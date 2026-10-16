@@ -1,0 +1,291 @@
+import {
+  CAMPOS_OPERACIONAIS_MAQUINA,
+  alterarMaquinaSchema,
+  criarMaquinaSchema,
+  idParamSchema,
+  listarMaquinasSchema,
+} from '@glpi/shared';
+import { and, asc, desc, eq, sql, type SQL } from 'drizzle-orm';
+import type { FastifyInstance } from 'fastify';
+import type { ZodTypeProvider } from 'fastify-type-provider-zod';
+import { exigir, usuarioObrigatorio } from '../autorizacao.js';
+import type { Tx } from '../db/cliente.js';
+import {
+  clientes,
+  eventosMaquina,
+  maquinaTags,
+  maquinas,
+  setores,
+  tags,
+  unidades,
+  usuarios,
+} from '../db/schema.js';
+import { ErroHttp, MENSAGENS } from '../erros.js';
+import { auditarCadastro } from './comum.js';
+
+const MAPA_MAQUINA = {
+  unidadeId: 'unidade_id',
+  setorId: 'setor_id',
+  nome: 'nome',
+  patrimonio: 'patrimonio',
+  serial: 'serial',
+  usuarioAtual: 'usuario_atual',
+  sistemaOperacional: 'sistema_operacional',
+  ipInterno: 'ip_interno',
+  anydeskId: 'anydesk_id',
+  garantiaAte: 'garantia_ate',
+  notaFiscal: 'nota_fiscal',
+  tags: 'tags',
+};
+
+const OPERACIONAIS = new Set<string>(CAMPOS_OPERACIONAIS_MAQUINA);
+
+async function nomesDasTags(tx: Tx, maquinaId: string): Promise<string[]> {
+  const r = await tx
+    .select({ nome: tags.nome })
+    .from(maquinaTags)
+    .innerJoin(tags, eq(tags.id, maquinaTags.tagId))
+    .where(eq(maquinaTags.maquinaId, maquinaId))
+    .orderBy(asc(tags.nome));
+  return r.map((t) => t.nome);
+}
+
+/** Replaces the machine tags, creating the ones that do not exist yet for the customer. */
+export async function definirTags(
+  tx: Tx,
+  maquinaId: string,
+  clienteId: string,
+  nomes: string[],
+): Promise<void> {
+  const ids: string[] = [];
+  for (const nome of nomes) {
+    const [existente] = await tx
+      .select({ id: tags.id })
+      .from(tags)
+      .where(and(eq(tags.clienteId, clienteId), sql`lower(${tags.nome}) = lower(${nome})`));
+    if (existente) {
+      ids.push(existente.id);
+    } else {
+      const [nova] = await tx.insert(tags).values({ clienteId, nome }).returning({ id: tags.id });
+      if (nova) ids.push(nova.id);
+    }
+  }
+  await tx.delete(maquinaTags).where(eq(maquinaTags.maquinaId, maquinaId));
+  if (ids.length) {
+    await tx.insert(maquinaTags).values(ids.map((tagId) => ({ maquinaId, tagId, clienteId })));
+  }
+}
+
+export function rotasMaquinas(appBase: FastifyInstance): void {
+  const app = appBase.withTypeProvider<ZodTypeProvider>();
+
+  // List (no AnyDesk ID in lists, for anyone).
+  app.get(
+    '/api/maquinas',
+    { config: exigir('ver_maquinas'), schema: { querystring: listarMaquinasSchema } },
+    async (req) => {
+      const { clienteId, unidadeId, inativas } = req.query;
+      const filtros: SQL[] = [];
+      if (clienteId) filtros.push(eq(maquinas.clienteId, clienteId));
+      if (unidadeId) filtros.push(eq(maquinas.unidadeId, unidadeId));
+      if (!inativas) filtros.push(eq(maquinas.ativo, true));
+      return req.comoUsuario((tx) =>
+        tx
+          .select({
+            id: maquinas.id,
+            nome: maquinas.nome,
+            clienteId: maquinas.clienteId,
+            unidadeId: maquinas.unidadeId,
+            unidade: unidades.nome,
+            setor: setores.nome,
+            usuarioAtual: maquinas.usuarioAtual,
+            patrimonio: maquinas.patrimonio,
+            sistemaOperacional: maquinas.sistemaOperacional,
+            ativo: maquinas.ativo,
+          })
+          .from(maquinas)
+          .innerJoin(unidades, eq(unidades.id, maquinas.unidadeId))
+          .leftJoin(setores, eq(setores.id, maquinas.setorId))
+          .where(and(...filtros))
+          .orderBy(asc(maquinas.nome))
+          .limit(1000),
+      );
+    },
+  );
+
+  // Machine record ("ficha"). AnyDesk ID only for the team.
+  app.get(
+    '/api/maquinas/:id',
+    { config: exigir('ver_maquinas'), schema: { params: idParamSchema } },
+    async (req) => {
+      const u = usuarioObrigatorio(req);
+      return req.comoUsuario(async (tx) => {
+        const [m] = await tx
+          .select({
+            maquina: maquinas,
+            cliente: {
+              id: clientes.id,
+              nome: clientes.razaoSocial,
+              codigo: clientes.codigoCliente,
+            },
+            unidade: { id: unidades.id, nome: unidades.nome },
+            setorNome: setores.nome,
+          })
+          .from(maquinas)
+          .innerJoin(clientes, eq(clientes.id, maquinas.clienteId))
+          .innerJoin(unidades, eq(unidades.id, maquinas.unidadeId))
+          .leftJoin(setores, eq(setores.id, maquinas.setorId))
+          .where(eq(maquinas.id, req.params.id));
+        if (!m) throw new ErroHttp(404, MENSAGENS.naoEncontrado);
+        const equipe = u.tipo === 'equipe';
+        const { anydeskId, ...resto } = m.maquina;
+        return {
+          ...resto,
+          ...(equipe ? { anydeskId } : {}),
+          cliente: m.cliente,
+          unidade: m.unidade,
+          setor: m.maquina.setorId ? { id: m.maquina.setorId, nome: m.setorNome } : null,
+          tags: equipe ? await nomesDasTags(tx, m.maquina.id) : [],
+        };
+      });
+    },
+  );
+
+  // Machine history: team only (customer users get 404, and RLS hides the table anyway).
+  app.get(
+    '/api/maquinas/:id/historico',
+    { config: exigir('ver_maquinas'), schema: { params: idParamSchema } },
+    async (req) => {
+      if (usuarioObrigatorio(req).tipo !== 'equipe')
+        throw new ErroHttp(404, MENSAGENS.naoEncontrado);
+      return req.comoUsuario(async (tx) => {
+        const [m] = await tx
+          .select({ id: maquinas.id })
+          .from(maquinas)
+          .where(eq(maquinas.id, req.params.id));
+        if (!m) throw new ErroHttp(404, MENSAGENS.naoEncontrado);
+        return tx
+          .select({
+            id: eventosMaquina.id,
+            tipo: eventosMaquina.tipo,
+            dadosAnteriores: eventosMaquina.dadosAnteriores,
+            dadosNovos: eventosMaquina.dadosNovos,
+            ocorridoEm: eventosMaquina.ocorridoEm,
+            autor: usuarios.nome,
+          })
+          .from(eventosMaquina)
+          .leftJoin(usuarios, eq(usuarios.id, eventosMaquina.autorId))
+          .where(eq(eventosMaquina.maquinaId, m.id))
+          .orderBy(desc(eventosMaquina.ocorridoEm))
+          .limit(500);
+      });
+    },
+  );
+
+  app.get(
+    '/api/clientes/:id/tags',
+    { config: exigir('editar_maquinas', 'cadastrar_maquinas'), schema: { params: idParamSchema } },
+    async (req) =>
+      req.comoUsuario(async (tx) =>
+        (
+          await tx
+            .select({ nome: tags.nome })
+            .from(tags)
+            .where(and(eq(tags.clienteId, req.params.id), eq(tags.ativo, true)))
+            .orderBy(asc(tags.nome))
+        ).map((t) => t.nome),
+      ),
+  );
+
+  app.post(
+    '/api/maquinas',
+    { config: exigir('cadastrar_maquinas'), schema: { body: criarMaquinaSchema } },
+    async (req, reply) => {
+      const { tags: nomes, ...dados } = req.body;
+      const m = await req.comoUsuario(async (tx) => {
+        const [nova] = await tx.insert(maquinas).values(dados).returning();
+        if (!nova) throw new Error('maquina not created');
+        if (nomes.length) await definirTags(tx, nova.id, nova.clienteId, nomes);
+        await auditarCadastro(tx, req, {
+          acao: 'maquina_criada',
+          entidade: 'maquinas',
+          entidadeId: nova.id,
+          clienteId: nova.clienteId,
+        });
+        return nova;
+      });
+      return reply.status(201).send({ id: m.id });
+    },
+  );
+
+  app.patch(
+    '/api/maquinas/:id',
+    {
+      config: exigir('editar_maquinas', 'cadastrar_maquinas'),
+      schema: { params: idParamSchema, body: alterarMaquinaSchema },
+    },
+    async (req, reply) => {
+      const u = usuarioObrigatorio(req);
+      const corpo = req.body;
+      // Application check; the database trigger enforces the same rule.
+      if (!u.permissoes.includes('cadastrar_maquinas')) {
+        const proibidos = Object.keys(corpo).filter((k) => !OPERACIONAIS.has(k));
+        if (proibidos.length) {
+          throw new ErroHttp(403, 'Você só pode alterar os dados operacionais da máquina.');
+        }
+      }
+      await req.comoUsuario(async (tx) => {
+        const [antes] = await tx.select().from(maquinas).where(eq(maquinas.id, req.params.id));
+        if (!antes) throw new ErroHttp(404, MENSAGENS.naoEncontrado);
+        const { tags: nomes, ...campos } = corpo;
+        // Moving to another unit drops the sector unless a new one is sent.
+        if (
+          campos.unidadeId &&
+          campos.unidadeId !== antes.unidadeId &&
+          campos.setorId === undefined
+        ) {
+          campos.setorId = null;
+        }
+        if (Object.keys(campos).length) {
+          await tx.update(maquinas).set(campos).where(eq(maquinas.id, antes.id));
+        }
+        const tagsAntes = await nomesDasTags(tx, antes.id);
+        if (nomes) await definirTags(tx, antes.id, antes.clienteId, nomes);
+        await auditarCadastro(tx, req, {
+          acao: 'maquina_alterada',
+          entidade: 'maquinas',
+          entidadeId: antes.id,
+          clienteId: antes.clienteId,
+          antes: { ...antes, tags: tagsAntes },
+          depois: corpo,
+          mapa: MAPA_MAQUINA,
+        });
+      });
+      return reply.status(204).send();
+    },
+  );
+
+  for (const [acao, ativo] of [
+    ['desativar', false],
+    ['reativar', true],
+  ] as const) {
+    app.post(
+      `/api/maquinas/:id/${acao}`,
+      { config: exigir('cadastrar_maquinas'), schema: { params: idParamSchema } },
+      async (req, reply) => {
+        await req.comoUsuario(async (tx) => {
+          const [m] = await tx.select().from(maquinas).where(eq(maquinas.id, req.params.id));
+          if (!m) throw new ErroHttp(404, MENSAGENS.naoEncontrado);
+          await tx.update(maquinas).set({ ativo }).where(eq(maquinas.id, m.id));
+          await auditarCadastro(tx, req, {
+            acao: ativo ? 'maquina_reativada' : 'maquina_desativada',
+            entidade: 'maquinas',
+            entidadeId: m.id,
+            clienteId: m.clienteId,
+          });
+        });
+        return reply.status(204).send();
+      },
+    );
+  }
+}

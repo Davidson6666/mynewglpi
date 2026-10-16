@@ -49,7 +49,9 @@ describe('technician portfolio', () => {
   it('lists only portfolio customers and gets 404 for others', async () => {
     const { cookies } = await usuarioLogado(app, { perfis: ['tecnico'], carteira: [a.id] });
     const lista = await get(app, '/api/clientes', cookies);
-    expect(lista.json()).toEqual([{ id: a.id, nome: 'Hospital A' }]);
+    expect(lista.json().map((c: { id: string; nome: string }) => [c.id, c.nome])).toEqual([
+      [a.id, 'Hospital A'],
+    ]);
     expect((await get(app, `/api/clientes/${a.id}`, cookies)).statusCode).toBe(200);
     const outro = await get(app, `/api/clientes/${b.id}`, cookies);
     expect(outro.statusCode).toBe(404);

@@ -43,6 +43,13 @@
       "when": 1792161810476,
       "tag": "0005_seguranca_cadastros",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1792162433170,
+      "tag": "0006_rls_leitura_apos_insercao",
+      "breakpoints": true
     }
   ]
 }

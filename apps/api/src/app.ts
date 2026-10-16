@@ -5,7 +5,10 @@ import Fastify, { type FastifyInstance, type FastifyServerOptions } from 'fastif
 import { serializerCompiler, validatorCompiler } from 'fastify-type-provider-zod';
 import { rotasAuth } from './auth/rotas.js';
 import { registrarAutorizacao } from './autorizacao.js';
-import { rotasClientes } from './clientes/rotas.js';
+import { rotasBusca } from './cadastros/busca.js';
+import { rotasCarteira } from './cadastros/carteira.js';
+import { rotasClientes } from './cadastros/clientes.js';
+import { rotasMaquinas } from './cadastros/maquinas.js';
 import type { Config } from './config.js';
 import type { Db } from './db/cliente.js';
 import type { Mailer } from './email/email.js';
@@ -63,5 +66,8 @@ export async function construirApp(
   rotasAuth(app);
   rotasUsuarios(app);
   rotasClientes(app);
+  rotasMaquinas(app);
+  rotasCarteira(app);
+  rotasBusca(app);
   return app;
 }
