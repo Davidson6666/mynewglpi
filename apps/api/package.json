@@ -12,7 +12,8 @@
     "test:isolamento": "vitest run --project isolamento",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "tsx --conditions=development --env-file=../../.env src/db/migrar.ts",
-    "db:seed": "tsx --conditions=development --env-file=../../.env src/db/seed.ts"
+    "db:seed": "tsx --conditions=development --env-file=../../.env src/db/seed.ts",
+    "modelos:gerar": "tsx --conditions=development src/importacao/gerar-modelos.ts"
   },
   "dependencies": {
     "@fastify/cookie": "11.1.3",

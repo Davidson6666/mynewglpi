@@ -9,6 +9,7 @@ import { rotasBusca } from './cadastros/busca.js';
 import { rotasCarteira } from './cadastros/carteira.js';
 import { rotasClientes } from './cadastros/clientes.js';
 import { rotasMaquinas } from './cadastros/maquinas.js';
+import { rotasImportacao } from './importacao/rotas.js';
 import type { Config } from './config.js';
 import type { Db } from './db/cliente.js';
 import type { Mailer } from './email/email.js';
@@ -69,5 +70,6 @@ export async function construirApp(
   rotasMaquinas(app);
   rotasCarteira(app);
   rotasBusca(app);
+  rotasImportacao(app);
   return app;
 }
