@@ -1,6 +1,6 @@
 # Design system
 
-> **Status: PROPOSAL, waiting for David's approval.** Nothing here is implemented until approved. Tokens map to shadcn/ui CSS variables and Tailwind theme.
+> **Status: APPROVED by David on 2026-10-16** (option A, Inter + JetBrains Mono, 14px tables). Tokens map to shadcn/ui CSS variables and Tailwind theme.
 
 ## Principles
 
@@ -20,12 +20,11 @@ Logo: [assets/logo-cybertec.png](assets/logo-cybertec.png) (CYBERTEC, Soluções
 | `--brand-red` | `#AE3335` | Logo arc and "CYBER" (contrast about 6:1 on white) |
 | `--brand-charcoal` | `#363435` | "TEC" and tagline |
 
-**Open decision:** red already means "atrasado" and destructive actions in this system. Options:
+**Decision (option A):** primary actions use charcoal. Brand red is identity only: logo, active menu item indicator, a thin top bar detail. Inside the app, red keeps a single meaning: alert ("atrasado", destructive actions, "Crítica").
 
-- **A (recommended):** primary buttons use charcoal (`#363435`; dark mode: light gray button with dark text). Brand red only for identity: logo, active menu item, top bar detail. Red keeps a single meaning (alert) inside the app.
-- **B:** primary buttons use brand red. "Atrasado" and destructive move to other treatments (e.g. orange badge, outline-only delete button). Stronger brand presence, but "Abrir chamado" and "Excluir" become visually close.
-
-If A or B is approved, the teal proposal below is dropped.
+- Brand red is never used on buttons, badges or text that is not an alert.
+- Links are charcoal (dark mode: light gray) and always underlined, since their color is close to body text.
+- Dark mode needs a light version of the logo ("TEC" and tagline in white). **Pending:** ask for a negative/SVG version of the logo; until then, show the PNG on a light badge.
 
 ## Color tokens
 
@@ -33,17 +32,18 @@ If A or B is approved, the teal proposal below is dropped.
 
 | Token | Light | Dark | Use |
 |---|---|---|---|
-| `--background` | `#FFFFFF` | `#0B1120` | Page |
-| `--surface` | `#F8FAFC` | `#111827` | Cards, sidebar, table header |
-| `--border` | `#E2E8F0` | `#1F2937` | Dividers, inputs |
-| `--foreground` | `#0F172A` | `#E5E7EB` | Main text |
-| `--muted-foreground` | `#475569` | `#9CA3AF` | Secondary text, labels |
-| `--accent` (shadcn `--primary`) | `#0F766E` | `#2DD4BF` | Primary buttons, focus ring, links |
-| `--accent-hover` | `#115E59` | `#5EEAD4` | Hover on primary |
-| `--accent-foreground` | `#FFFFFF` | `#042F2E` | Text on accent |
+| `--background` | `#FFFFFF` | `#111111` | Page |
+| `--surface` | `#FAFAFA` | `#1A1A1A` | Cards, sidebar, table header |
+| `--border` | `#E4E4E7` | `#2A2A2A` | Dividers, inputs |
+| `--foreground` | `#18181B` | `#E4E4E7` | Main text |
+| `--muted-foreground` | `#52525B` | `#A1A1AA` | Secondary text, labels |
+| `--accent` (shadcn `--primary`) | `#363435` | `#E4E4E7` | Primary buttons, focus ring, links |
+| `--accent-hover` | `#1F1E1E` | `#FFFFFF` | Hover on primary |
+| `--accent-foreground` | `#FFFFFF` | `#18181B` | Text on accent |
+| `--brand` | `#AE3335` | `#D2484A` | Logo, active nav indicator, top bar detail (identity only) |
 | `--destructive` | `#B91C1C` | `#F87171` | Destructive actions |
 
-Accent proposal: **teal (petrol)**. It stands apart from the status palette (blue, violet, amber, red, green) and reads as "technical" without being the generic default blue. Contrast of `#0F766E` on white is about 5.4:1 (AA).
+Neutrals are warm-neutral grays (no blue tint) to sit with the charcoal of the logo. Charcoal `#363435` on white has a contrast of about 12:1.
 
 ### Ticket status (badge background / text)
 
@@ -88,8 +88,10 @@ Shown as a text label plus a 1–4 bar icon, not as a colored badge, so it does 
 
 Follows the system by default, with a manual toggle (system / light / dark) saved per user.
 
-## Open questions for approval
+## Decisions
 
-1. Accent: teal `#0F766E` OK, or would you prefer another color (e.g. the store's brand color)?
-2. Inter + JetBrains Mono OK?
-3. Default text size 14px in tables OK for the team?
+- 2026-10-16: option A (charcoal primary, brand red for identity only), Inter + JetBrains Mono, 14px table text. Approved by David.
+
+## Pending
+
+- Light/negative version of the logo (SVG preferred) for dark mode.

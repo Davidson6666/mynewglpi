@@ -22,7 +22,9 @@
 **Blocked / waiting for David**
 - `docs/etapa-1.md`: the stage 1 prompt text was not available in this session; needs to be pasted.
 - Closed data model: not available in this session; glossary table names are provisional and columns are missing.
-- `docs/design.md`: tokens waiting for approval.
+- Light/negative logo (SVG preferred) for dark mode.
+
+**Design approved (2026-10-16):** charcoal primary actions, brand red (`#AE3335`) for identity only, Inter + JetBrains Mono, 14px tables. See `docs/design.md`.
 
 **Known pending items** (from CLAUDE.md §12)
 - Retention periods: waiting for accountant/lawyer confirmation; keep configurable.
