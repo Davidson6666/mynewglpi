@@ -1,0 +1,94 @@
+// Fixed permission list. The database `permissoes` table is seeded from this list;
+// never add a permission directly in the database.
+export const PERMISSOES = [
+  'ver_chamados',
+  'atender_chamados',
+  'abrir_chamados',
+  'ver_clientes_carteira',
+  'ver_todos_clientes',
+  'ver_maquinas',
+  'conectar_remoto',
+  'ver_sessoes_remotas',
+  'ver_sessoes_remotas_todas',
+  'ver_relatorios',
+  'gerenciar_usuarios',
+  'convidar_usuarios',
+  'gerenciar_configuracoes',
+  'ver_auditoria',
+] as const;
+
+export type Permissao = (typeof PERMISSOES)[number];
+
+export const TIPOS_USUARIO = ['equipe', 'cliente'] as const;
+export type TipoUsuario = (typeof TIPOS_USUARIO)[number];
+
+export const PERFIS = ['admin', 'gestor', 'tecnico', 'tecnico_amplo', 'cliente'] as const;
+export type Perfil = (typeof PERFIS)[number];
+
+const TECNICO: readonly Permissao[] = [
+  'ver_chamados',
+  'atender_chamados',
+  'abrir_chamados',
+  'ver_clientes_carteira',
+  'ver_maquinas',
+  'conectar_remoto',
+  'ver_sessoes_remotas',
+];
+
+interface DefinicaoPerfil {
+  nome: string;
+  tipo: TipoUsuario;
+  permissoes: readonly Permissao[];
+}
+
+// Initial profiles approved in docs/etapa-1.md. Seeded into `perfis` and `perfil_permissoes`.
+export const DEFINICAO_PERFIS: Record<Perfil, DefinicaoPerfil> = {
+  admin: { nome: 'Admin', tipo: 'equipe', permissoes: PERMISSOES },
+  gestor: {
+    nome: 'Gestor',
+    tipo: 'equipe',
+    permissoes: PERMISSOES.filter(
+      (p) => p !== 'gerenciar_usuarios' && p !== 'gerenciar_configuracoes',
+    ),
+  },
+  tecnico: { nome: 'Técnico', tipo: 'equipe', permissoes: TECNICO },
+  tecnico_amplo: {
+    nome: 'Técnico com acesso amplo',
+    tipo: 'equipe',
+    permissoes: [...TECNICO, 'ver_todos_clientes'],
+  },
+  cliente: {
+    nome: 'Cliente',
+    tipo: 'cliente',
+    permissoes: ['abrir_chamados', 'ver_chamados', 'ver_maquinas'],
+  },
+};
+
+export interface PermissaoIndividual {
+  permissao: Permissao;
+  concedida: boolean;
+}
+
+/**
+ * Effective permissions = union of profile permissions, plus individual grants,
+ * minus individual revocations. A revocation (concedida = false) always wins.
+ * Mirrored in SQL by `app_permissoes()`; both are tested against each other.
+ */
+export function permissoesEfetivas(
+  perfis: readonly Perfil[],
+  individuais: readonly PermissaoIndividual[] = [],
+): Permissao[] {
+  const resultado = new Set<Permissao>();
+  for (const perfil of perfis) {
+    for (const p of DEFINICAO_PERFIS[perfil].permissoes) resultado.add(p);
+  }
+  for (const i of individuais) if (i.concedida) resultado.add(i.permissao);
+  for (const i of individuais) if (!i.concedida) resultado.delete(i.permissao);
+  return PERMISSOES.filter((p) => resultado.has(p));
+}
+
+/** True when every permission of `alvo` is held by `concedente` (used to block privilege escalation). */
+export function contemTodas(concedente: readonly Permissao[], alvo: readonly Permissao[]): boolean {
+  const set = new Set(concedente);
+  return alvo.every((p) => set.has(p));
+}

@@ -1,0 +1,109 @@
+import { describe, expect, it } from 'vitest';
+import { DEFINICAO_PERFIS, PERFIS, PERMISSOES, contemTodas, permissoesEfetivas } from './permissoes.js';
+import { visaoInicial, visoesDisponiveis } from './visoes.js';
+
+describe('permissoesEfetivas', () => {
+  it('unions permissions of multiple profiles', () => {
+    const p = permissoesEfetivas(['tecnico', 'cliente']);
+    expect(p).toContain('conectar_remoto');
+    expect(p).toContain('abrir_chamados');
+    expect(p).not.toContain('ver_relatorios');
+  });
+
+  it('adds individual grants to profile permissions', () => {
+    const p = permissoesEfetivas(['tecnico'], [{ permissao: 'ver_relatorios', concedida: true }]);
+    expect(p).toContain('ver_relatorios');
+    expect(p).toContain('atender_chamados');
+  });
+
+  it('individual revocation wins over the profile', () => {
+    const p = permissoesEfetivas(['tecnico'], [{ permissao: 'conectar_remoto', concedida: false }]);
+    expect(p).not.toContain('conectar_remoto');
+  });
+
+  it('revocation wins even if the same permission is also granted individually', () => {
+    const p = permissoesEfetivas(
+      ['admin'],
+      [
+        { permissao: 'ver_auditoria', concedida: true },
+        { permissao: 'ver_auditoria', concedida: false },
+      ],
+    );
+    expect(p).not.toContain('ver_auditoria');
+  });
+
+  it('returns permissions in canonical order without duplicates', () => {
+    const p = permissoesEfetivas(['admin', 'gestor']);
+    expect(p).toEqual([...PERMISSOES]);
+  });
+});
+
+describe('initial profiles', () => {
+  it('admin has every permission', () => {
+    expect(permissoesEfetivas(['admin'])).toEqual([...PERMISSOES]);
+  });
+
+  it('gestor has everything except user and settings management', () => {
+    const p = permissoesEfetivas(['gestor']);
+    expect(p).not.toContain('gerenciar_usuarios');
+    expect(p).not.toContain('gerenciar_configuracoes');
+    expect(p).toContain('convidar_usuarios');
+    expect(p).toContain('ver_auditoria');
+    expect(p).toContain('ver_sessoes_remotas_todas');
+  });
+
+  it('tecnico sees only own remote sessions and only portfolio customers', () => {
+    const p = permissoesEfetivas(['tecnico']);
+    expect(p).toContain('ver_sessoes_remotas');
+    expect(p).not.toContain('ver_sessoes_remotas_todas');
+    expect(p).toContain('ver_clientes_carteira');
+    expect(p).not.toContain('ver_todos_clientes');
+  });
+
+  it('tecnico_amplo equals tecnico plus ver_todos_clientes', () => {
+    const tecnico = permissoesEfetivas(['tecnico']);
+    const amplo = permissoesEfetivas(['tecnico_amplo']);
+    expect(amplo.filter((p) => !tecnico.includes(p))).toEqual(['ver_todos_clientes']);
+  });
+
+  it('cliente cannot manage, invite or connect', () => {
+    const p = permissoesEfetivas(['cliente']);
+    expect(p).toEqual(['ver_chamados', 'abrir_chamados', 'ver_maquinas']);
+  });
+});
+
+describe('contemTodas', () => {
+  it('blocks a gestor from granting the admin profile', () => {
+    expect(contemTodas(permissoesEfetivas(['gestor']), DEFINICAO_PERFIS.admin.permissoes)).toBe(false);
+    expect(contemTodas(permissoesEfetivas(['gestor']), DEFINICAO_PERFIS.tecnico.permissoes)).toBe(true);
+  });
+});
+
+describe('home view per profile (criterion 12)', () => {
+  const esperado = {
+    admin: 'usuarios',
+    gestor: 'painel',
+    tecnico: 'fila',
+    tecnico_amplo: 'fila',
+    cliente: 'meus_chamados',
+  } as const;
+
+  for (const perfil of PERFIS) {
+    it(`${perfil} lands on ${esperado[perfil]}`, () => {
+      const tipo = DEFINICAO_PERFIS[perfil].tipo;
+      expect(visaoInicial(tipo, permissoesEfetivas([perfil]))).toBe(esperado[perfil]);
+    });
+  }
+
+  it('gestor can switch between painel and fila', () => {
+    expect(visoesDisponiveis('equipe', permissoesEfetivas(['gestor']))).toEqual(['painel', 'fila']);
+  });
+
+  it('tecnico has a single view and no switch', () => {
+    expect(visoesDisponiveis('equipe', permissoesEfetivas(['tecnico']))).toEqual(['fila']);
+  });
+
+  it('a customer user never gets team views, even with extra permissions', () => {
+    expect(visoesDisponiveis('cliente', permissoesEfetivas(['admin']))).toEqual(['meus_chamados']);
+  });
+});

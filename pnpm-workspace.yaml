@@ -1,0 +1,11 @@
+packages:
+  - apps/*
+  - packages/*
+
+saveExact: true
+engineStrict: true
+
+# Packages allowed to run install scripts (native modules only). Review before adding.
+allowBuilds:
+  argon2: true
+  esbuild: true
