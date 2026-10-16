@@ -42,3 +42,15 @@
 **Decisions:** recorded in `docs/etapa-1.md` ("Decisões" and "Parâmetros de segurança adotados").
 
 **Pending:** listed in `docs/etapa-1.md` ("Pendências"). Next: write `docs/etapa-2.md` (records: clientes, unidades, setores, máquinas, carteira, ficha da máquina).
+
+## 2026-10-16 — Stage 2 (records and machine record): done, except XLSX
+
+**Done**
+- Customers (with `codigo_cliente`), units, sectors, contracts, machines, tags; logical deletion only.
+- Composite keys per customer, per-customer uniqueness, trigram search indexes, RLS on every new table.
+- Database triggers: operational vs management machine fields, machine events, no deactivation of units/sectors with active machines.
+- Portfolio and customer-user unit links (`gerenciar_carteira`); global search with the AnyDesk "dado sensível" rule.
+- Machine record with tabs and history; CSV import with preview and confirmation.
+- Tests: 22 shared, 153 API (38 isolation), 42 browser. `pnpm audit` clean.
+
+**Waiting for David:** XLSX library choice; which read accesses to audit. Full list in `docs/etapa-2.md` ("Pendências").

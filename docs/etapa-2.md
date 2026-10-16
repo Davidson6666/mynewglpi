@@ -201,3 +201,39 @@ Levantamento feito em 2026-10-16 (registro npm e base de avisos do GitHub):
 Alternativa só de leitura, que é o que a importação precisa: `read-excel-file` 9.3.12 (MIT, publicada em outubro de 2026, nenhum aviso registrado, dependências `fflate`, `saxen`, `unzipper-esm`, `worker-f`).
 
 **Situação:** a importação foi construída com CSV, e o leitor de XLSX entra num único ponto (`apps/api/src/importacao/leitura.ts`) depois da decisão.
+
+### 2026-10-16: achados durante a implementação
+- **Logs com parâmetros de consulta:** quando uma consulta falhava, o Drizzle colocava os parâmetros (que podem ter hash de senha ou ID do AnyDesk) na mensagem de erro, e o tratamento de erros gravava essa mensagem no log. Corrigido: erros de banco são registrados só com código, tabela e restrição.
+- **RLS após inserção:** criar cliente ou unidade falhava porque a política de leitura consultava a própria tabela, e a linha nova ainda não aparecia para essa consulta. Corrigido na migração `0006_rls_leitura_apos_insercao.sql`.
+- **Cabeçalhos de planilha escritos à mão** ("Código do Cliente") são aceitos: acentos, maiúsculas e preposições são ignorados na comparação.
+
+## Critérios de aceite e onde são testados
+
+| # | Critério | Teste |
+|---|---|---|
+| 1 | Técnico sem o cliente na carteira não vê cliente, unidades nem máquinas, nem por ID | `cadastros-db.isolamento.test.ts`, `cadastros-api.isolamento.test.ts` |
+| 2 | Unidade ou setor de outro cliente rejeitado pelo banco | `cadastros-db.test.ts`, `cadastros-api.test.ts` |
+| 3 | Patrimônio e serial únicos por cliente | `cadastros-db.test.ts`, `cadastros-api.test.ts` |
+| 4 | Usuário de cliente vê só unidades vinculadas e suas máquinas | `cadastros-db.isolamento.test.ts`, `cadastros-api.isolamento.test.ts`, `cadastros-api.test.ts` |
+| 5 | Unidade com máquinas ativas não é desativada | `cadastros-db.test.ts`, `cadastros-api.test.ts`, `apps/web/e2e/cadastros.spec.ts` |
+| 6 | Troca de usuário gera `eventos_maquina` com antes e depois | `cadastros-db.test.ts`, `cadastros-api.test.ts`, `cadastros.spec.ts` |
+| 7 | Auditoria sem senha, token ou ID do AnyDesk | `cadastros-db.test.ts` (o banco recusa), `cadastros-api.test.ts` (inclui logs) |
+| 8 | Busca respeita a carteira; resultado pelo AnyDesk marcado como sensível | `cadastros-api.isolamento.test.ts`, `cadastros.spec.ts` |
+| 9 | Busca em menos de 1 s com 5.000 máquinas | `cadastros-api.test.ts` |
+| 10 | Linha com erro não impede as demais; nada gravado antes de confirmar | `importacao.test.ts`, `cadastros.spec.ts` |
+| 11 | CNPJ com dígito inválido rejeitado | `cadastros-api.test.ts`, `cadastros.spec.ts` |
+| 12 | Ficha sem botão de conexão remota | `cadastros.spec.ts` |
+| 13 | Tabelas de histórico sem `UPDATE`/`DELETE` | `cadastros-db.test.ts` |
+| 14 | Telas sem rolagem horizontal no celular | `cadastros.spec.ts` (todas as telas, diálogos e resultados de busca) |
+
+Resultado: 22 testes no pacote compartilhado, 153 na API (38 de isolamento), 42 no navegador (celular e desktop). `pnpm audit` sem vulnerabilidades.
+
+## Pendências
+
+- **XLSX:** aguardando a decisão do David sobre `exceljs` ou `read-excel-file` (seção "Dependência nova"). Hoje a importação aceita só CSV.
+- **Registro de acessos de leitura:** o CLAUDE.md §5 pede que acessos a dados de cliente sejam auditados. Ainda não há registro de leitura (por exemplo, abrir a ficha da máquina ou ver o ID do AnyDesk). Precisa de decisão: quais leituras registrar e novas ações em `auditoria`.
+- **Cliente pessoa física:** só há CNPJ. Avaliar CPF.
+- **Mapeamento da exportação do GLPI** para a importação.
+- **Etapa 5:** indicar na ficha a origem (manual ou agente) de sistema operacional e IP.
+- **Técnico cadastrando máquina:** revisar depois do uso real.
+- **Importação por quem só tem carteira:** se um código já existe num cliente que a pessoa não vê, a importação inteira falha com "Já existe um cliente com este código". Só afeta permissões individuais fora dos perfis padrão.

@@ -2,7 +2,7 @@
 
 In-house replacement for the store's GLPI: customers, sites (unidades), departments (setores), machines, maintenance tickets (chamados), remote access and knowledge base.
 
-Project rules: [CLAUDE.md](CLAUDE.md). Status: [docs/progresso.md](docs/progresso.md). Current stage: [docs/etapa-1.md](docs/etapa-1.md).
+Project rules: [CLAUDE.md](CLAUDE.md). Status: [docs/progresso.md](docs/progresso.md). Stages: [docs/etapa-1.md](docs/etapa-1.md), [docs/etapa-2.md](docs/etapa-2.md).
 
 ## Layout
 
@@ -40,14 +40,18 @@ pnpm audit               # dependency vulnerabilities, before closing each stage
 
 The isolation suite (`*.isolamento.test.ts`) must pass before any stage is considered done (CLAUDE.md §8). Browser tests run their own API (port 3100) and web server (port 5174) against the test database. First time only: `pnpm --filter @glpi/web exec playwright install chromium`.
 
+## Spreadsheet import
+
+Templates live in [docs/modelos-importacao](docs/modelos-importacao) and are also downloadable on the import screen. Customers are referenced by `codigo_cliente`; units and sectors by name. CSV only for now (`;` or `,`, UTF-8 or Windows-1252); up to 5,000 rows and 5 MB. After changing the template columns in `apps/api/src/importacao/modelos.ts`, run `pnpm --filter @glpi/api modelos:gerar` (a test fails if the files drift).
+
 ## Database roles
 
 | Role | Used by | Notes |
 |---|---|---|
 | `glpi_owner` | migrations and seed | owns the schema; bypasses RLS as owner |
-| `glpi_app` | the running API | not owner, no BYPASSRLS: RLS always applies; only SELECT/INSERT on history tables |
+| `glpi_app` | the running API | not owner, no BYPASSRLS: RLS always applies; only SELECT/INSERT on history tables (`auditoria`, `eventos_maquina`); no DELETE on records (logical deletion) |
 
-Each authenticated request runs in a transaction with `app.usuario_id` set; RLS policies derive what the user can see from that id alone. See `apps/api/drizzle/0001_seguranca.sql`.
+Each authenticated request runs in a transaction with `app.usuario_id` set; RLS policies derive what the user can see from that id alone. See `apps/api/drizzle/0001_seguranca.sql` and `0005_seguranca_cadastros.sql` (machine triggers: operational vs management fields, machine events, no deactivation with active machines).
 
 ## Authorization middleware
 
@@ -63,7 +67,7 @@ Every route declares `config.acesso` (`publico`, `autenticado` or `exigir(...per
 
 | Skill / plugin | Used for | Why |
 |---|---|---|
-| `modern-web-guidance` | Stage 1 web screens | Guides applied: `autofill-sign-in-form` (autocomplete, `current-password`/`new-password`, show-password toggle), `dark-mode-toggle` (`<meta name="color-scheme">` + `light-dark()`, three-state choice in the user menu), `platform-controls-dismiss-dialog` (native `<dialog>` with `showModal()`). |
+| `modern-web-guidance` | Stage 1 and 2 web screens | Guides applied: `autofill-sign-in-form` (autocomplete, `current-password`/`new-password`, show-password toggle), `dark-mode-toggle` (`<meta name="color-scheme">` + `light-dark()`, three-state choice in the user menu), `platform-controls-dismiss-dialog` (native `<dialog>` with `showModal()`). |
 | `security-review` | End of each stage | Data is sensitive (hospitals, law firms, LGPD). In stage 1 everything was already committed on `main`, so the skill had no pending diff; a manual review was done instead and its findings fixed (commit `fix(security): ...`). |
 | `code-review` | Before each commit batch | Correctness review of the diff. |
 | `simplify` | After implementing a step | Keeps code small and readable. |
