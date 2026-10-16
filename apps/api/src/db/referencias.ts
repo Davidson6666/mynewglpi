@@ -71,7 +71,7 @@ const ANOS_DE_FERIADOS = 5;
  * Stage 3 configuration seed. Inserts only what is missing, so changes made on screen
  * (holidays removed, hours or SLA edited) are never overwritten.
  */
-async function sincronizarExpediente(db: Db): Promise<void> {
+export async function sincronizarExpediente(db: Db): Promise<void> {
   await db.transaction(async (tx) => {
     for (const u of URGENCIAS) {
       const [existe] = await tx

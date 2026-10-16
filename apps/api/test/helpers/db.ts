@@ -2,6 +2,7 @@ import type { Perfil, PermissaoIndividual } from '@glpi/shared';
 import { eq, inArray, sql } from 'drizzle-orm';
 import { randomUUID } from 'node:crypto';
 import { comoUsuario, criarDb, type Db, type Tx } from '../../src/db/cliente.js';
+import { sincronizarExpediente } from '../../src/db/referencias.js';
 import {
   chamados,
   clientes,
@@ -46,6 +47,8 @@ export async function limparBanco(): Promise<void> {
       usuario_cliente_unidades, usuario_cliente, usuario_carteira, usuario_permissoes,
       usuario_perfis, usuarios, unidades, clientes CASCADE
   `);
+  // TRUNCATE ... CASCADE also empties politicas_sla (it references clientes): reload defaults.
+  await sincronizarExpediente(owner.db);
 }
 
 export async function criarCliente(nome = `Cliente ${randomUUID().slice(0, 8)}`) {

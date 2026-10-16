@@ -1,9 +1,9 @@
-import { buscaSchema } from '@glpi/shared';
-import { and, asc, eq, ilike, or, sql, type SQL } from 'drizzle-orm';
+import { buscaSchema, numeroExibido } from '@glpi/shared';
+import { and, asc, desc, eq, ilike, or, sql, type SQL } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { autenticado, usuarioObrigatorio } from '../autorizacao.js';
-import { clientes, maquinas, setores, unidades } from '../db/schema.js';
+import { chamados, clientes, maquinas, setores, unidades } from '../db/schema.js';
 import { contem } from './comum.js';
 
 const LIMITE_POR_GRUPO = 10;
@@ -51,7 +51,36 @@ export function rotasBusca(appBase: FastifyInstance): void {
               .limit(LIMITE_POR_GRUPO)
           : [];
 
-        if (!podeVerMaquinas) return { clientes: grupoClientes, maquinas: [] };
+        // Tickets by number ("HOSP-EX-12" or "12") or title. Team only; RLS applies.
+        const numero = /^(?:(.+)-)?(\d{1,9})$/.exec(q.trim());
+        const porNumero = numero
+          ? and(
+              eq(chamados.numero, Number(numero[2])),
+              numero[1] ? eq(clientes.codigoCliente, numero[1].toUpperCase()) : undefined,
+            )
+          : undefined;
+        const grupoChamados =
+          equipe && u.permissoes.includes('ver_chamados')
+            ? (
+                await tx
+                  .select({
+                    id: chamados.id,
+                    numero: chamados.numero,
+                    codigoCliente: clientes.codigoCliente,
+                    titulo: chamados.titulo,
+                    status: chamados.status,
+                    cliente: clientes.razaoSocial,
+                  })
+                  .from(chamados)
+                  .innerJoin(clientes, eq(clientes.id, chamados.clienteId))
+                  .where(or(ilike(chamados.titulo, padrao), porNumero))
+                  .orderBy(desc(chamados.abertoEm))
+                  .limit(LIMITE_POR_GRUPO)
+              ).map((c) => ({ ...c, numeroExibido: numeroExibido(c.codigoCliente, c.numero) }))
+            : [];
+
+        if (!podeVerMaquinas)
+          return { clientes: grupoClientes, chamados: grupoChamados, maquinas: [] };
 
         const campos: [string, SQL][] = [
           ['nome', sql`${maquinas.nome} ilike ${padrao}`],
@@ -106,7 +135,7 @@ export function rotasBusca(appBase: FastifyInstance): void {
             sensivel: l.sensivel,
           };
         });
-        return { clientes: grupoClientes, maquinas: maquinasEncontradas };
+        return { clientes: grupoClientes, chamados: grupoChamados, maquinas: maquinasEncontradas };
       });
     },
   );

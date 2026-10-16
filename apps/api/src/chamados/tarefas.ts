@@ -173,16 +173,14 @@ export async function executarTarefas(d: DependenciasTarefas, agora = new Date()
           fechar.map((f) => f.id),
         ),
       );
-    await db
-      .insert(chamadoEventos)
-      .values(
-        fechar.map((f) => ({
-          chamadoId: f.id,
-          clienteId: f.clienteId,
-          tipo: 'fechado_automaticamente' as const,
-          criadoEm: agora,
-        })),
-      );
+    await db.insert(chamadoEventos).values(
+      fechar.map((f) => ({
+        chamadoId: f.id,
+        clienteId: f.clienteId,
+        tipo: 'fechado_automaticamente' as const,
+        criadoEm: agora,
+      })),
+    );
   }
 
   await enviarPendentes(db, d.telegram, {

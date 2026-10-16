@@ -158,7 +158,7 @@ describe('global search (criterion 8)', () => {
     const porUsuario = await get(app, '/api/busca?q=ana', cookies);
     expect(porUsuario.json().maquinas.map((m: { id: string }) => m.id)).toEqual([maquinaA.id]);
     const porCliente = await get(app, '/api/busca?q=Advocacia', cookies);
-    expect(porCliente.json()).toEqual({ clientes: [], maquinas: [] });
+    expect(porCliente.json()).toEqual({ clientes: [], chamados: [], maquinas: [] });
   });
 
   it('a match by AnyDesk ID is flagged as sensitive and the ID is not returned', async () => {
