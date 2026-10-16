@@ -1,0 +1,133 @@
+# CLAUDE.md: Sistema de Chamados e Inventário da Loja
+
+## 1. Skills e plugins
+
+- Antes de começar qualquer tarefa, verifique as skills e plugins disponíveis no ambiente e use todos os que forem relevantes para o trabalho.
+- Se uma skill importante para o projeto não estiver disponível, ou se você perceber que alguma ferramenta agregaria valor (testes, segurança, design, documentação, acessibilidade, etc.), você pode pesquisar e propor a instalação.
+- Ao pesquisar, use apenas fontes oficiais ou amplamente confiáveis (repositórios oficiais do Anthropic, do framework ou da ferramenta). Nunca instale código de fonte desconhecida sem antes mostrar ao David o nome, a origem e o que ele faz, e aguardar aprovação.
+- Registre no README quais skills e plugins foram usados e por quê.
+
+## 2. Contexto do projeto
+
+Sistema próprio para substituir o GLPI de uma loja de informática. Centraliza cadastro de clientes, unidades, setores e máquinas, além de chamados de manutenção, acesso remoto e base de conhecimento.
+
+- **Usuários da equipe:** 4 técnicos, 1 gestor e o David, que faz desenvolvimento e atendimento.
+- **Clientes:** empresas de vários portes, incluindo hospitais e escritórios de advocacia. Dados de clientes são sensíveis e tratados com rigor de LGPD.
+- **Sistemas operacionais das máquinas:** Windows, Linux e macOS.
+- **Atendimento:** local e remoto. Acesso remoto via AnyDesk, já instalado na maioria das máquinas.
+- **Escopo:** apenas chamados de manutenção. Não há prontuário, dado de saúde ou dado financeiro de cliente.
+
+## 3. Stack
+
+- **Frontend:** React com TypeScript, Vite, Tailwind CSS e shadcn/ui.
+- **Backend:** Node.js com Fastify e TypeScript.
+- **Acesso ao banco:** Drizzle ORM.
+- **Banco:** PostgreSQL com Row Level Security (RLS) ativada nas tabelas de negócio.
+- **Agente de coleta:** Go, um executável por sistema operacional (a partir da etapa 5).
+- **Notificações da equipe:** bot oficial do Telegram.
+- **Armazenamento de anexos:** serviço de objetos compatível com S3.
+- **Hospedagem:** Render para desenvolvimento e homologação. Produção deve ficar em região do Brasil (AWS sa-east-1, GCP southamerica-east1 ou Azure Brazil South). Não use recursos proprietários do Render no código de aplicação, para que a migração seja simples.
+
+## 4. Idioma e nomes
+
+- Código, comentários e documentação técnica: **inglês**.
+- Interface do usuário e mensagens para o usuário: **português do Brasil**.
+- Nomes de entidades de negócio na interface e na documentação de domínio: português (cliente, unidade, setor, máquina, chamado, artigo).
+- Nomes de tabelas e colunas no banco: **português**, em snake_case, conforme o glossário em `docs/glossario.md`.
+- Mantenha um glossário único. Não invente sinônimos.
+
+## 5. Princípios não negociáveis
+
+### Isolamento entre clientes
+- Toda tabela de negócio tem `cliente_id`. Toda consulta de cliente é filtrada no banco por RLS, e também na aplicação.
+- Um usuário de cliente nunca enxerga dados de outro cliente, mesmo acessando diretamente por ID ou URL. Essa regra é testada automaticamente.
+- Um técnico só vê clientes da sua carteira, exceto perfis com acesso amplo, gestor e admin.
+
+### Dados sensíveis
+- Senhas com hash forte (Argon2id ou bcrypt com custo adequado). Nunca em texto puro, nunca em log.
+- Tokens de agente armazenados apenas como hash.
+- Senhas de acesso remoto (AnyDesk) não são armazenadas. Apenas o ID, com acesso restrito.
+- Anexos passam por remoção de metadados (inclusive GPS) e verificação de malware antes de ficarem disponíveis.
+- Comentários internos nunca aparecem na API do portal do cliente.
+
+### Histórico e auditoria
+- Tabelas de histórico (eventos de chamado, sessões remotas, eventos de máquina, auditoria) são somente de inserção. A aplicação não tem permissão de `UPDATE` ou `DELETE` nelas.
+- Correções são feitas com novo registro, explicando o motivo.
+- Acessos a dados de cliente e exportações são registrados na auditoria.
+
+### LGPD e retenção
+- Coletar somente metadados de inventário, nunca conteúdo de arquivos.
+- Retenção conforme `docs/retencao.md`. Enquanto o prazo não estiver confirmado com o contador ou advogado, deixe-o configurável, com valor padrão marcado como provisório.
+- O sistema deve permitir exportação e exclusão de dados sob pedido, respeitando as obrigações de retenção.
+
+### Segurança geral
+- HTTPS obrigatório.
+- Limitação de tentativas de login.
+- Validação de todas as entradas na borda da API (schema validation).
+- Dependências com versões fixadas e verificação de vulnerabilidades antes de cada etapa.
+- Nenhum segredo no código. Use variáveis de ambiente e um arquivo `.env.example` sem valores reais.
+
+## 6. Perfis e permissões
+
+Perfis iniciais, com permissões individuais ajustáveis pelo admin:
+
+- **Admin:** tudo, incluindo usuários e configurações. Uso restrito a manutenção.
+- **Gestor:** todos os clientes, chamados, relatórios e histórico de sessões. Sem gerenciamento de usuários e configurações.
+- **Técnico:** chamados, máquinas e clientes da carteira. Sem relatórios gerais e sem gestão de usuários.
+- **Técnico com acesso amplo:** igual ao técnico, mas com visão de todos os clientes.
+- **Cliente:** abrir chamados, acompanhar os próprios chamados e ver as máquinas vinculadas à sua conta, nas unidades permitidas.
+
+Um usuário pode ter mais de um perfil. A tela inicial depende das permissões ativas: quem atende cai na fila, quem tem visão de gestão cai no painel, e quem tem os dois alterna por um botão no topo.
+
+## 7. Regras de negócio resumidas
+
+- **Chamado:** título curto, descrição, urgência declarada pelo cliente (crítica, alta, média, baixa), categoria opcional e status (aberto, em atendimento, aguardando cliente, aguardando peça, visita agendada, resolvido, fechado).
+- **Urgência:** o cliente escolhe. O técnico pode confirmar ou alterar, com motivo registrado.
+- **Pausas:** o tempo em "aguardando" não conta no SLA.
+- **Resolução:** o cliente tem prazo para confirmar. Sem resposta, o chamado fecha automaticamente, com registro. "O problema continua" reabre o chamado com o mesmo técnico.
+- **SLA:** prazos por urgência, configuráveis por cliente, com alertas antes do estouro.
+- **Sessão remota:** registrada com técnico, cliente, máquina, chamado, modo (com ou sem confirmação), horário e resultado.
+- **Notificações:** o Telegram recebe apenas número, cliente, urgência e título, com link para o sistema. Nunca a descrição do problema.
+
+## 8. Convenções de código
+
+- TypeScript em modo estrito. Sem `any` sem justificativa em comentário.
+- Testes: unitários para regras de negócio, de integração para a API e testes específicos de isolamento entre clientes. Os testes de isolamento são obrigatórios antes de cada etapa ser considerada concluída.
+- Commits pequenos, com mensagens em inglês no formato Conventional Commits.
+- Migrações de banco versionadas, nunca alterações manuais.
+- Componentes de interface seguem o design system definido em `docs/design.md`.
+- Nenhuma tela de operação pode depender de rolagem horizontal no celular.
+
+## 9. Design e interface
+
+- Visual limpo e sóbrio, com uma cor de destaque para ações principais.
+- Status com cores padronizadas em todo o sistema (aberto, em atendimento, atrasado, resolvido).
+- Modo escuro disponível.
+- Tipografia legível em tabelas densas.
+- Linguagem de tarefa nos botões ("Abrir chamado", "Assumir", "Conectar"), sem termos técnicos do banco.
+- Mensagens de erro em português claro, sem códigos.
+- Busca global sempre visível, como caminho principal de navegação.
+
+## 10. Fluxo de trabalho
+
+1. Leia o `CLAUDE.md` e o documento da etapa atual antes de escrever código.
+2. Planeje a etapa em uma lista curta e mostre ao David antes de implementar, se houver decisão em aberto.
+3. Implemente em pequenos passos, rodando os testes a cada um.
+4. Ao final da etapa, rode a suíte completa, incluindo os testes de isolamento.
+5. Só considere a etapa concluída quando todos os critérios de aceite estiverem atendidos.
+6. Registre no `docs/progresso.md` o que foi feito, decisões tomadas e pendências.
+
+## 11. Quando parar e perguntar
+
+Pare e pergunte ao David antes de:
+- Mudar o modelo de dados de forma que afete tabelas de histórico.
+- Instalar dependência ou skill de fonte não oficial.
+- Alterar regras de retenção, permissões ou isolamento entre clientes.
+- Qualquer decisão que afete a segurança ou os dados de clientes.
+- Qualquer ação que envolva enviar mensagens reais, publicar algo ou apagar dados.
+
+## 12. Pendências conhecidas
+
+- Prazos de retenção: aguardando confirmação com contador ou advogado. Manter configurável.
+- Plano comercial do AnyDesk: verificar antes da integração em massa.
+- Migração de hospedagem para região do Brasil: antes do primeiro cliente real.
