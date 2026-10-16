@@ -15,6 +15,34 @@
       "when": 1792159175236,
       "tag": "0001_seguranca",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1792161760261,
+      "tag": "0002_extensoes",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1792161776096,
+      "tag": "0003_cadastros",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1792161776842,
+      "tag": "0004_remover_contrato_id",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1792161810476,
+      "tag": "0005_seguranca_cadastros",
+      "breakpoints": true
     }
   ]
 }

@@ -4,7 +4,9 @@ import { randomUUID } from 'node:crypto';
 import { comoUsuario, criarDb, type Db, type Tx } from '../../src/db/cliente.js';
 import {
   clientes,
+  maquinas,
   perfis,
+  setores,
   permissoes,
   unidades,
   usuarioCarteira,
@@ -33,14 +35,19 @@ export async function encerrarConexoes(): Promise<void> {
 /** Removes all non-reference data between tests. */
 export async function limparBanco(): Promise<void> {
   await owner.db.execute(sql`
-    TRUNCATE auditoria, tentativas_login, redefinicoes_senha, sessoes_login, convites,
+    TRUNCATE eventos_maquina, maquina_tags, tags, maquinas, setores, contratos,
+      auditoria, tentativas_login, redefinicoes_senha, sessoes_login, convites,
       usuario_cliente_unidades, usuario_cliente, usuario_carteira, usuario_permissoes,
       usuario_perfis, usuarios, unidades, clientes CASCADE
   `);
 }
 
 export async function criarCliente(nome = `Cliente ${randomUUID().slice(0, 8)}`) {
-  const [c] = await owner.db.insert(clientes).values({ razaoSocial: nome }).returning();
+  const codigoCliente = `T${randomUUID().slice(0, 8).toUpperCase()}`;
+  const [c] = await owner.db
+    .insert(clientes)
+    .values({ razaoSocial: nome, codigoCliente })
+    .returning();
   if (!c) throw new Error('cliente not created');
   const [u] = await owner.db
     .insert(unidades)
@@ -48,6 +55,32 @@ export async function criarCliente(nome = `Cliente ${randomUUID().slice(0, 8)}`)
     .returning();
   if (!u) throw new Error('unidade not created');
   return { ...c, unidadeId: u.id };
+}
+
+export async function criarSetor(c: { id: string; unidadeId: string }, nome = 'Recepção') {
+  const [s] = await owner.db
+    .insert(setores)
+    .values({ clienteId: c.id, unidadeId: c.unidadeId, nome })
+    .returning();
+  if (!s) throw new Error('setor not created');
+  return s;
+}
+
+export async function criarMaquina(
+  c: { id: string; unidadeId: string },
+  extra: Partial<typeof maquinas.$inferInsert> = {},
+) {
+  const [m] = await owner.db
+    .insert(maquinas)
+    .values({
+      clienteId: c.id,
+      unidadeId: c.unidadeId,
+      nome: `PC-${randomUUID().slice(0, 6)}`,
+      ...extra,
+    })
+    .returning();
+  if (!m) throw new Error('maquina not created');
+  return m;
 }
 
 export interface NovoUsuario {

@@ -1,22 +1,32 @@
 // Database schema. Table and column names follow docs/glossario.md (Portuguese, snake_case).
 // RLS policies, grants and SQL helper functions live in the custom migration drizzle/*_seguranca.sql.
-import { ACOES_AUDITORIA, TIPOS_USUARIO } from '@glpi/shared';
-import { sql } from 'drizzle-orm';
+import {
+  ACOES_AUDITORIA,
+  STATUS_AGENTE,
+  TIPOS_CONTRATO,
+  TIPOS_EVENTO_MAQUINA,
+  TIPOS_USUARIO,
+} from '@glpi/shared';
+import { sql, type SQL } from 'drizzle-orm';
 import {
   boolean,
   check,
+  date,
   foreignKey,
   index,
   inet,
   jsonb,
+  numeric,
   pgEnum,
   pgTable,
   primaryKey,
   text,
   timestamp,
   unique,
+  uniqueIndex,
   uuid,
   varchar,
+  type PgColumn,
 } from 'drizzle-orm/pg-core';
 
 const id = () => uuid('id').primaryKey().defaultRandom();
@@ -25,20 +35,37 @@ const agora = (nome: string) => ts(nome).notNull().defaultNow();
 
 export const tipoUsuario = pgEnum('tipo_usuario', TIPOS_USUARIO);
 export const acaoAuditoria = pgEnum('acao_auditoria', ACOES_AUDITORIA);
+export const tipoContrato = pgEnum('tipo_contrato', TIPOS_CONTRATO);
+export const statusAgente = pgEnum('status_agente', STATUS_AGENTE);
+export const tipoEventoMaquina = pgEnum('tipo_evento_maquina', TIPOS_EVENTO_MAQUINA);
 
-// ---------- Cadastros (only the columns needed now; screens come in stage 2) ----------
+/** Trigram index for ILIKE '%term%' searches (pg_trgm, created in drizzle/0002_extensoes.sql). */
+const trigrama = (nome: string, coluna: PgColumn) =>
+  index(nome).using('gin', sql`${coluna} gin_trgm_ops` as SQL);
 
-export const clientes = pgTable('clientes', {
-  id: id(),
-  razaoSocial: text('razao_social').notNull(),
-  nomeFantasia: text('nome_fantasia'),
-  cnpj: varchar('cnpj', { length: 14 }).unique(),
-  endereco: text('endereco'),
-  // FK to contratos is added in stage 2, when the table exists.
-  contratoId: uuid('contrato_id'),
-  observacoesInternas: text('observacoes_internas'),
-  ativo: boolean('ativo').notNull().default(true),
-});
+// ---------- Cadastros ----------
+
+export const clientes = pgTable(
+  'clientes',
+  {
+    id: id(),
+    // Defined by the store; the key used by the import spreadsheets.
+    codigoCliente: text('codigo_cliente').notNull().unique(),
+    razaoSocial: text('razao_social').notNull(),
+    nomeFantasia: text('nome_fantasia'),
+    cnpj: varchar('cnpj', { length: 14 }).unique(),
+    endereco: text('endereco'),
+    observacoesInternas: text('observacoes_internas'),
+    ativo: boolean('ativo').notNull().default(true),
+  },
+  (t) => [
+    check('clientes_codigo_formato', sql`${t.codigoCliente} ~ '^[A-Z0-9][A-Z0-9_-]{0,19}$'`),
+    check('clientes_cnpj_formato', sql`${t.cnpj} ~ '^[0-9]{14}$'`),
+    trigrama('clientes_razao_social_trgm', t.razaoSocial),
+    trigrama('clientes_nome_fantasia_trgm', t.nomeFantasia),
+    trigrama('clientes_codigo_trgm', t.codigoCliente),
+  ],
+);
 
 export const unidades = pgTable(
   'unidades',
@@ -50,11 +77,139 @@ export const unidades = pgTable(
     nome: text('nome').notNull(),
     endereco: text('endereco'),
     responsavelLocal: text('responsavel_local'),
+    ativo: boolean('ativo').notNull().default(true),
   },
   (t) => [
-    // Lets usuario_cliente_unidades guarantee the unit belongs to the same customer.
+    // Lets dependent tables guarantee the unit belongs to the same customer.
     unique('unidades_id_cliente_unico').on(t.id, t.clienteId),
     index('unidades_cliente_idx').on(t.clienteId),
+  ],
+);
+
+export const setores = pgTable(
+  'setores',
+  {
+    id: id(),
+    clienteId: uuid('cliente_id').notNull(),
+    unidadeId: uuid('unidade_id').notNull(),
+    nome: text('nome').notNull(),
+    ativo: boolean('ativo').notNull().default(true),
+  },
+  (t) => [
+    foreignKey({
+      name: 'setores_unidade_fk',
+      columns: [t.unidadeId, t.clienteId],
+      foreignColumns: [unidades.id, unidades.clienteId],
+    }),
+    // Lets maquinas guarantee the sector is in the same unit and customer.
+    unique('setores_id_unidade_cliente_unico').on(t.id, t.unidadeId, t.clienteId),
+    index('setores_unidade_idx').on(t.unidadeId),
+  ],
+);
+
+export const contratos = pgTable(
+  'contratos',
+  {
+    id: id(),
+    clienteId: uuid('cliente_id')
+      .notNull()
+      .references(() => clientes.id),
+    tipo: tipoContrato('tipo').notNull(),
+    horasIncluidas: numeric('horas_incluidas', { precision: 7, scale: 2 }),
+    inicio: date('inicio').notNull(),
+    fim: date('fim'),
+    ativo: boolean('ativo').notNull().default(true),
+  },
+  (t) => [
+    check('contratos_periodo', sql`${t.fim} is null or ${t.fim} >= ${t.inicio}`),
+    check('contratos_horas', sql`${t.horasIncluidas} is null or ${t.horasIncluidas} >= 0`),
+    index('contratos_cliente_idx').on(t.clienteId),
+  ],
+);
+
+export const maquinas = pgTable(
+  'maquinas',
+  {
+    id: id(),
+    clienteId: uuid('cliente_id')
+      .notNull()
+      .references(() => clientes.id),
+    unidadeId: uuid('unidade_id').notNull(),
+    setorId: uuid('setor_id'),
+    nome: text('nome').notNull(),
+    patrimonio: text('patrimonio'),
+    serial: text('serial'),
+    usuarioAtual: text('usuario_atual'),
+    sistemaOperacional: text('sistema_operacional'),
+    ipInterno: text('ip_interno'),
+    // Restricted: never shown to customer users nor written to audit records or logs.
+    anydeskId: text('anydesk_id'),
+    statusAgente: statusAgente('status_agente').notNull().default('sem_agente'),
+    ultimoContatoEm: ts('ultimo_contato_em'),
+    garantiaAte: date('garantia_ate'),
+    notaFiscal: text('nota_fiscal'),
+    ativo: boolean('ativo').notNull().default(true),
+  },
+  (t) => [
+    foreignKey({
+      name: 'maquinas_unidade_fk',
+      columns: [t.unidadeId, t.clienteId],
+      foreignColumns: [unidades.id, unidades.clienteId],
+    }),
+    foreignKey({
+      name: 'maquinas_setor_fk',
+      columns: [t.setorId, t.unidadeId, t.clienteId],
+      foreignColumns: [setores.id, setores.unidadeId, setores.clienteId],
+    }),
+    unique('maquinas_id_cliente_unico').on(t.id, t.clienteId),
+    unique('maquinas_patrimonio_cliente_unico').on(t.clienteId, t.patrimonio),
+    unique('maquinas_serial_cliente_unico').on(t.clienteId, t.serial),
+    index('maquinas_cliente_idx').on(t.clienteId),
+    index('maquinas_unidade_idx').on(t.unidadeId),
+    trigrama('maquinas_nome_trgm', t.nome),
+    trigrama('maquinas_usuario_atual_trgm', t.usuarioAtual),
+    trigrama('maquinas_serial_trgm', t.serial),
+    trigrama('maquinas_patrimonio_trgm', t.patrimonio),
+    trigrama('maquinas_ip_trgm', t.ipInterno),
+    trigrama('maquinas_anydesk_trgm', t.anydeskId),
+  ],
+);
+
+export const tags = pgTable(
+  'tags',
+  {
+    id: id(),
+    clienteId: uuid('cliente_id')
+      .notNull()
+      .references(() => clientes.id),
+    nome: text('nome').notNull(),
+    ativo: boolean('ativo').notNull().default(true),
+  },
+  (t) => [
+    unique('tags_id_cliente_unico').on(t.id, t.clienteId),
+    uniqueIndex('tags_nome_cliente_unico').on(t.clienteId, sql`lower(${t.nome})`),
+  ],
+);
+
+export const maquinaTags = pgTable(
+  'maquina_tags',
+  {
+    maquinaId: uuid('maquina_id').notNull(),
+    tagId: uuid('tag_id').notNull(),
+    clienteId: uuid('cliente_id').notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.maquinaId, t.tagId] }),
+    foreignKey({
+      name: 'maquina_tags_maquina_fk',
+      columns: [t.maquinaId, t.clienteId],
+      foreignColumns: [maquinas.id, maquinas.clienteId],
+    }).onDelete('cascade'),
+    foreignKey({
+      name: 'maquina_tags_tag_fk',
+      columns: [t.tagId, t.clienteId],
+      foreignColumns: [tags.id, tags.clienteId],
+    }),
   ],
 );
 
@@ -245,6 +400,31 @@ export const tentativasLogin = pgTable(
   (t) => [
     index('tentativas_login_email_idx').on(t.email, t.ocorridaEm),
     index('tentativas_login_ip_idx').on(t.ip, t.ocorridaEm),
+  ],
+);
+
+// ---------- Histórico de máquina (insert only; written by database triggers) ----------
+
+export const eventosMaquina = pgTable(
+  'eventos_maquina',
+  {
+    id: id(),
+    maquinaId: uuid('maquina_id').notNull(),
+    clienteId: uuid('cliente_id').notNull(),
+    // Null when there is no user context (owner maintenance, the stage 5 agent).
+    autorId: uuid('autor_id').references(() => usuarios.id),
+    tipo: tipoEventoMaquina('tipo').notNull(),
+    dadosAnteriores: jsonb('dados_anteriores'),
+    dadosNovos: jsonb('dados_novos'),
+    ocorridoEm: agora('ocorrido_em'),
+  },
+  (t) => [
+    foreignKey({
+      name: 'eventos_maquina_maquina_fk',
+      columns: [t.maquinaId, t.clienteId],
+      foreignColumns: [maquinas.id, maquinas.clienteId],
+    }),
+    index('eventos_maquina_maquina_idx').on(t.maquinaId, t.ocorridoEm),
   ],
 );
 

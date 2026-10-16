@@ -15,6 +15,30 @@ export const ACOES_AUDITORIA = [
   'permissoes_alteradas',
   'acesso_redefinido',
   'senha_redefinida',
+  // Stage 2
+  'cliente_criado',
+  'cliente_alterado',
+  'cliente_desativado',
+  'cliente_reativado',
+  'unidade_criada',
+  'unidade_alterada',
+  'unidade_desativada',
+  'unidade_reativada',
+  'setor_criado',
+  'setor_alterado',
+  'setor_desativado',
+  'setor_reativado',
+  'maquina_criada',
+  'maquina_alterada',
+  'maquina_desativada',
+  'maquina_reativada',
+  'contrato_criado',
+  'contrato_alterado',
+  'contrato_desativado',
+  'contrato_reativado',
+  'carteira_alterada',
+  'unidades_usuario_alteradas',
+  'importacao_realizada',
 ] as const;
 export type AcaoAuditoria = (typeof ACOES_AUDITORIA)[number];
 
@@ -26,6 +50,26 @@ export const MOTIVOS_AUDITORIA = [
   'bloqueio_ip',
 ] as const;
 
+const valorAuditado = z.union([
+  z.string().max(500),
+  z.number(),
+  z.boolean(),
+  z.null(),
+  z.array(z.string().max(200)).max(5000),
+]);
+
+/**
+ * One changed field. Sensitive fields (CAMPOS_SEM_VALOR_NA_AUDITORIA) are recorded only as
+ * `{ campo, alterado: true }`, never with values.
+ */
+const alteracaoSchema = z.union([
+  z.object({ campo: z.string().max(60), antes: valorAuditado, depois: valorAuditado }).strict(),
+  z.object({ campo: z.string().max(60), alterado: z.literal(true) }).strict(),
+]);
+
+export const TIPOS_IMPORTACAO = ['clientes', 'unidades', 'setores', 'maquinas'] as const;
+export type TipoImportacao = (typeof TIPOS_IMPORTACAO)[number];
+
 // Fixed key list for auditoria.detalhes. Never add keys that could carry passwords,
 // tokens or customer data. The database enforces the same key list with a CHECK.
 export const detalhesAuditoriaSchema = z
@@ -36,9 +80,22 @@ export const detalhesAuditoriaSchema = z
     permissoes_antes: z.array(z.enum(PERMISSOES)),
     permissoes_depois: z.array(z.enum(PERMISSOES)),
     dispositivo_novo: z.boolean(),
+    alteracoes: z.array(alteracaoSchema).max(100),
+    importacao: z
+      .object({
+        tipo: z.enum(TIPOS_IMPORTACAO),
+        arquivo: z.string().max(255),
+        linhas_importadas: z.number().int().min(0),
+        linhas_com_erro: z.number().int().min(0),
+      })
+      .strict(),
   })
   .partial()
   .strict();
 
 export type DetalhesAuditoria = z.infer<typeof detalhesAuditoriaSchema>;
+export type Alteracao = z.infer<typeof alteracaoSchema>;
+
+/** Fields whose values never go to the audit log (approved in docs/etapa-2.md). */
+export const CAMPOS_SEM_VALOR_NA_AUDITORIA = ['anydesk_id', 'observacoes_internas'] as const;
 export const CHAVES_DETALHES_AUDITORIA = Object.keys(detalhesAuditoriaSchema.shape);

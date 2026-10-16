@@ -117,3 +117,43 @@ describe('home view per profile (criterion 12)', () => {
     expect(visoesDisponiveis('cliente', permissoesEfetivas(['admin']))).toEqual(['meus_chamados']);
   });
 });
+
+describe('stage 2 profiles (docs/etapa-2.md)', () => {
+  it('tecnico keeps stage 1 permissions and edits only operational machine data', () => {
+    expect(permissoesEfetivas(['tecnico'])).toEqual([
+      'ver_chamados',
+      'atender_chamados',
+      'abrir_chamados',
+      'ver_clientes_carteira',
+      'ver_maquinas',
+      'conectar_remoto',
+      'ver_sessoes_remotas',
+      'editar_maquinas',
+    ]);
+  });
+
+  it('tecnico does not register customers or machines, import or manage portfolios', () => {
+    const p = permissoesEfetivas(['tecnico_amplo']);
+    for (const negada of [
+      'cadastrar_clientes',
+      'cadastrar_maquinas',
+      'importar_cadastros',
+      'gerenciar_carteira',
+    ] as const) {
+      expect(p).not.toContain(negada);
+    }
+  });
+
+  it('gestor has every stage 2 permission', () => {
+    const p = permissoesEfetivas(['gestor']);
+    for (const ok of [
+      'cadastrar_clientes',
+      'editar_maquinas',
+      'cadastrar_maquinas',
+      'importar_cadastros',
+      'gerenciar_carteira',
+    ] as const) {
+      expect(p).toContain(ok);
+    }
+  });
+});

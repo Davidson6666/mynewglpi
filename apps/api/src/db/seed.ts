@@ -53,11 +53,14 @@ try {
     });
 
     if (config.NODE_ENV === 'development' && (await tx.select().from(clientes)).length === 0) {
-      for (const nomeCliente of [
-        'Hospital Exemplo (dados fictícios)',
-        'Advocacia Exemplo (dados fictícios)',
-      ]) {
-        const [c] = await tx.insert(clientes).values({ razaoSocial: nomeCliente }).returning();
+      for (const [codigoCliente, nomeCliente] of [
+        ['HOSP-EX', 'Hospital Exemplo (dados fictícios)'],
+        ['ADV-EX', 'Advocacia Exemplo (dados fictícios)'],
+      ] as const) {
+        const [c] = await tx
+          .insert(clientes)
+          .values({ codigoCliente, razaoSocial: nomeCliente })
+          .returning();
         if (c) await tx.insert(unidades).values({ clienteId: c.id, nome: 'Matriz' });
       }
     }

@@ -15,6 +15,12 @@ export const PERMISSOES = [
   'convidar_usuarios',
   'gerenciar_configuracoes',
   'ver_auditoria',
+  // Stage 2 (docs/etapa-2.md)
+  'cadastrar_clientes',
+  'editar_maquinas',
+  'cadastrar_maquinas',
+  'importar_cadastros',
+  'gerenciar_carteira',
 ] as const;
 
 export type Permissao = (typeof PERMISSOES)[number];
@@ -33,6 +39,8 @@ const TECNICO: readonly Permissao[] = [
   'ver_maquinas',
   'conectar_remoto',
   'ver_sessoes_remotas',
+  // Operational machine fields only; the database trigger enforces the column list.
+  'editar_maquinas',
 ];
 
 interface DefinicaoPerfil {
@@ -41,7 +49,7 @@ interface DefinicaoPerfil {
   permissoes: readonly Permissao[];
 }
 
-// Initial profiles approved in docs/etapa-1.md. Seeded into `perfis` and `perfil_permissoes`.
+// Profiles approved in docs/etapa-1.md and docs/etapa-2.md. Seeded into `perfis` and `perfil_permissoes`.
 export const DEFINICAO_PERFIS: Record<Perfil, DefinicaoPerfil> = {
   admin: { nome: 'Admin', tipo: 'equipe', permissoes: PERMISSOES },
   gestor: {
@@ -109,4 +117,9 @@ export const ROTULO_PERMISSAO: Record<Permissao, string> = {
   convidar_usuarios: 'Convidar usuários',
   gerenciar_configuracoes: 'Gerenciar configurações',
   ver_auditoria: 'Ver auditoria',
+  cadastrar_clientes: 'Cadastrar clientes, unidades, setores e contratos',
+  editar_maquinas: 'Editar dados operacionais de máquinas',
+  cadastrar_maquinas: 'Cadastrar, editar e desativar máquinas',
+  importar_cadastros: 'Importar planilhas',
+  gerenciar_carteira: 'Gerenciar carteira e unidades de usuários de cliente',
 };
