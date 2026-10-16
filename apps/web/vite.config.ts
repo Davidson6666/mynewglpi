@@ -13,6 +13,6 @@ export default defineConfig({
     port: 5173,
     strictPort: true,
     // Same origin for the browser: session cookies stay SameSite=Strict and first-party.
-    proxy: { '/api': 'http://127.0.0.1:3000' },
+    proxy: { '/api': process.env.API_PROXY ?? 'http://127.0.0.1:3000' },
   },
 });

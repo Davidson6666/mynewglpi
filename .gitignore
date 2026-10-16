@@ -35,3 +35,6 @@ Thumbs.db
 # Local database data
 .data/
 pgdata/
+.e2e-credenciais.json
+test-results/
+playwright-report/

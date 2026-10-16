@@ -9,3 +9,7 @@ engineStrict: true
 allowBuilds:
   argon2: true
   esbuild: true
+
+# drizzle-kit pulls an old esbuild (GHSA-67mh-4wv8-2f99) through @esbuild-kit; force the patched line.
+overrides:
+  '@esbuild-kit/core-utils>esbuild': 0.25.12

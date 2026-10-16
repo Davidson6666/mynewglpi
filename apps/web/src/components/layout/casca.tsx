@@ -126,9 +126,11 @@ function MenuUsuario({ usuario }: { usuario: SessaoUsuario }) {
     try {
       await api('/api/auth/logout', { metodo: 'POST', corpo: {} });
     } finally {
+      // Navigate first and wait for it (router navigations are transitions): clearing the
+      // session while still on a protected page would redirect as if it had expired.
+      await navegar('/entrar', { replace: true });
       queryClient.setQueryData(CHAVE_SESSAO, null);
       queryClient.removeQueries({ predicate: (q) => q.queryKey[0] !== CHAVE_SESSAO[0] });
-      navegar('/entrar', { replace: true });
     }
   };
 
