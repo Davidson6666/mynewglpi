@@ -21,6 +21,9 @@ export const PERMISSOES = [
   'cadastrar_maquinas',
   'importar_cadastros',
   'gerenciar_carteira',
+  // Stage 3 (docs/etapa-3.md)
+  'gerenciar_expediente',
+  'atribuir_chamados',
 ] as const;
 
 export type Permissao = (typeof PERMISSOES)[number];
@@ -122,4 +125,6 @@ export const ROTULO_PERMISSAO: Record<Permissao, string> = {
   cadastrar_maquinas: 'Cadastrar, editar e desativar máquinas',
   importar_cadastros: 'Importar planilhas',
   gerenciar_carteira: 'Gerenciar carteira e unidades de usuários de cliente',
+  gerenciar_expediente: 'Gerenciar horários, feriados e prazos de SLA',
+  atribuir_chamados: 'Atribuir chamados a outros técnicos',
 };

@@ -39,6 +39,13 @@ export const ACOES_AUDITORIA = [
   'carteira_alterada',
   'unidades_usuario_alteradas',
   'importacao_realizada',
+  // Stage 3
+  'dado_sensivel_visualizado',
+  'acesso_negado',
+  'feriado_criado',
+  'feriado_removido',
+  'expediente_alterado',
+  'politica_sla_alterada',
 ] as const;
 export type AcaoAuditoria = (typeof ACOES_AUDITORIA)[number];
 
@@ -67,6 +74,10 @@ const alteracaoSchema = z.union([
   z.object({ campo: z.string().max(60), alterado: z.literal(true) }).strict(),
 ]);
 
+/** Sensitive reads recorded in the audit (docs/etapa-3.md): field name only, never the value. */
+export const CAMPOS_SENSIVEIS = ['anydesk_id', 'historico_maquina', 'sessoes_remotas'] as const;
+export const RECURSOS_AUDITADOS = ['clientes', 'maquinas', 'chamados'] as const;
+
 export const TIPOS_IMPORTACAO = ['clientes', 'unidades', 'setores', 'maquinas'] as const;
 export type TipoImportacao = (typeof TIPOS_IMPORTACAO)[number];
 
@@ -89,6 +100,11 @@ export const detalhesAuditoriaSchema = z
         linhas_com_erro: z.number().int().min(0),
       })
       .strict(),
+    campo: z.enum(CAMPOS_SENSIVEIS),
+    maquina_id: z.uuid(),
+    chamado_id: z.uuid(),
+    recurso: z.enum(RECURSOS_AUDITADOS),
+    recurso_id: z.uuid(),
   })
   .partial()
   .strict();

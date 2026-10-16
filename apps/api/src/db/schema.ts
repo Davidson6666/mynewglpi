@@ -2,10 +2,21 @@
 // RLS policies, grants and SQL helper functions live in the custom migration drizzle/*_seguranca.sql.
 import {
   ACOES_AUDITORIA,
+  CANAIS_NOTIFICACAO,
+  CONTAGENS_SLA,
+  MODOS_ACESSO,
+  RESULTADOS_SESSAO,
   STATUS_AGENTE,
+  STATUS_CHAMADO,
+  STATUS_NOTIFICACAO,
+  STATUS_PAUSA,
   TIPOS_CONTRATO,
+  TIPOS_EVENTO_CHAMADO,
   TIPOS_EVENTO_MAQUINA,
+  TIPOS_FERIADO,
+  TIPOS_NOTIFICACAO,
   TIPOS_USUARIO,
+  URGENCIAS,
 } from '@glpi/shared';
 import { sql, type SQL } from 'drizzle-orm';
 import {
@@ -15,12 +26,15 @@ import {
   foreignKey,
   index,
   inet,
+  integer,
   jsonb,
   numeric,
   pgEnum,
   pgTable,
   primaryKey,
+  smallint,
   text,
+  time,
   timestamp,
   unique,
   uniqueIndex,
@@ -38,6 +52,17 @@ export const acaoAuditoria = pgEnum('acao_auditoria', ACOES_AUDITORIA);
 export const tipoContrato = pgEnum('tipo_contrato', TIPOS_CONTRATO);
 export const statusAgente = pgEnum('status_agente', STATUS_AGENTE);
 export const tipoEventoMaquina = pgEnum('tipo_evento_maquina', TIPOS_EVENTO_MAQUINA);
+export const modoAcesso = pgEnum('modo_acesso', MODOS_ACESSO);
+export const urgencia = pgEnum('urgencia', URGENCIAS);
+export const statusChamado = pgEnum('status_chamado', STATUS_CHAMADO);
+export const motivoPausa = pgEnum('motivo_pausa', STATUS_PAUSA);
+export const tipoEventoChamado = pgEnum('tipo_evento_chamado', TIPOS_EVENTO_CHAMADO);
+export const resultadoSessao = pgEnum('resultado_sessao', RESULTADOS_SESSAO);
+export const canalNotificacao = pgEnum('canal_notificacao', CANAIS_NOTIFICACAO);
+export const tipoNotificacao = pgEnum('tipo_notificacao', TIPOS_NOTIFICACAO);
+export const statusNotificacao = pgEnum('status_notificacao', STATUS_NOTIFICACAO);
+export const contagemSla = pgEnum('contagem_sla', CONTAGENS_SLA);
+export const tipoFeriado = pgEnum('tipo_feriado', TIPOS_FERIADO);
 
 /** Trigram index for ILIKE '%term%' searches (pg_trgm, created in drizzle/0002_extensoes.sql). */
 const trigrama = (nome: string, coluna: PgColumn) =>
@@ -148,6 +173,8 @@ export const maquinas = pgTable(
     ultimoContatoEm: ts('ultimo_contato_em'),
     garantiaAte: date('garantia_ate'),
     notaFiscal: text('nota_fiscal'),
+    // Operational field (stage 3): suggested mode when connecting.
+    modoAcessoPadrao: modoAcesso('modo_acesso_padrao').notNull().default('com_confirmacao'),
     ativo: boolean('ativo').notNull().default(true),
   },
   (t) => [
@@ -449,3 +476,307 @@ export const auditoria = pgTable(
     index('auditoria_cliente_idx').on(t.clienteId),
   ],
 );
+
+// ---------- Chamados (stage 3) ----------
+
+export const categorias = pgTable('categorias', {
+  id: id(),
+  // Null for global categories.
+  clienteId: uuid('cliente_id').references(() => clientes.id),
+  nome: text('nome').notNull(),
+});
+
+export const chamados = pgTable(
+  'chamados',
+  {
+    id: id(),
+    // Set by a database trigger: per-customer sequence without gaps.
+    numero: integer('numero').notNull().default(0),
+    clienteId: uuid('cliente_id')
+      .notNull()
+      .references(() => clientes.id),
+    unidadeId: uuid('unidade_id'),
+    setorId: uuid('setor_id'),
+    maquinaId: uuid('maquina_id'),
+    solicitanteId: uuid('solicitante_id'),
+    solicitanteNome: text('solicitante_nome'),
+    titulo: text('titulo').notNull(),
+    descricao: text('descricao').notNull(),
+    urgenciaDeclarada: urgencia('urgencia_declarada').notNull(),
+    urgenciaConfirmada: urgencia('urgencia_confirmada'),
+    categoriaId: uuid('categoria_id').references(() => categorias.id),
+    status: statusChamado('status').notNull().default('aberto'),
+    responsavelId: uuid('responsavel_id').references(() => usuarios.id),
+    abertoEm: agora('aberto_em'),
+    primeiroAtendimentoEm: ts('primeiro_atendimento_em'),
+    prazoPrimeiroAtendimento: ts('prazo_primeiro_atendimento').notNull(),
+    // Null while paused (the resolution clock is stopped).
+    prazoResolucao: ts('prazo_resolucao'),
+    resolvidoEm: ts('resolvido_em'),
+    prazoConfirmacao: ts('prazo_confirmacao'),
+    fechadoEm: ts('fechado_em'),
+    resumoSolucao: text('resumo_solucao'),
+    reaberturas: integer('reaberturas').notNull().default(0),
+    chamadoOrigemId: uuid('chamado_origem_id'),
+  },
+  (t) => [
+    unique('chamados_id_cliente_unico').on(t.id, t.clienteId),
+    unique('chamados_numero_cliente_unico').on(t.clienteId, t.numero),
+    foreignKey({
+      name: 'chamados_unidade_fk',
+      columns: [t.unidadeId, t.clienteId],
+      foreignColumns: [unidades.id, unidades.clienteId],
+    }),
+    foreignKey({
+      name: 'chamados_setor_fk',
+      columns: [t.setorId, t.unidadeId, t.clienteId],
+      foreignColumns: [setores.id, setores.unidadeId, setores.clienteId],
+    }),
+    foreignKey({
+      name: 'chamados_maquina_fk',
+      columns: [t.maquinaId, t.clienteId],
+      foreignColumns: [maquinas.id, maquinas.clienteId],
+    }),
+    foreignKey({
+      name: 'chamados_solicitante_fk',
+      columns: [t.solicitanteId, t.clienteId],
+      foreignColumns: [usuarioCliente.usuarioId, usuarioCliente.clienteId],
+    }),
+    foreignKey({
+      name: 'chamados_origem_fk',
+      columns: [t.chamadoOrigemId, t.clienteId],
+      foreignColumns: [t.id, t.clienteId],
+    }),
+    check('chamados_setor_exige_unidade', sql`${t.setorId} is null or ${t.unidadeId} is not null`),
+    index('chamados_status_idx').on(t.status),
+    index('chamados_responsavel_idx').on(t.responsavelId),
+    index('chamados_maquina_idx').on(t.maquinaId),
+    trigrama('chamados_titulo_trgm', t.titulo),
+  ],
+);
+
+export const chamadoEventos = pgTable(
+  'chamado_eventos',
+  {
+    id: id(),
+    chamadoId: uuid('chamado_id').notNull(),
+    clienteId: uuid('cliente_id').notNull(),
+    tipo: tipoEventoChamado('tipo').notNull(),
+    // Null = system (scheduled jobs).
+    autorId: uuid('autor_id').references(() => usuarios.id),
+    dados: jsonb('dados'),
+    criadoEm: agora('criado_em'),
+  },
+  (t) => [
+    foreignKey({
+      name: 'chamado_eventos_chamado_fk',
+      columns: [t.chamadoId, t.clienteId],
+      foreignColumns: [chamados.id, chamados.clienteId],
+    }),
+    index('chamado_eventos_chamado_idx').on(t.chamadoId, t.criadoEm),
+  ],
+);
+
+export const chamadoComentarios = pgTable(
+  'chamado_comentarios',
+  {
+    id: id(),
+    chamadoId: uuid('chamado_id').notNull(),
+    clienteId: uuid('cliente_id').notNull(),
+    autorId: uuid('autor_id')
+      .notNull()
+      .references(() => usuarios.id),
+    texto: text('texto').notNull(),
+    interno: boolean('interno').notNull().default(true),
+    criadoEm: agora('criado_em'),
+  },
+  (t) => [
+    foreignKey({
+      name: 'chamado_comentarios_chamado_fk',
+      columns: [t.chamadoId, t.clienteId],
+      foreignColumns: [chamados.id, chamados.clienteId],
+    }),
+    index('chamado_comentarios_chamado_idx').on(t.chamadoId, t.criadoEm),
+  ],
+);
+
+export const pausas = pgTable(
+  'pausas',
+  {
+    id: id(),
+    chamadoId: uuid('chamado_id').notNull(),
+    clienteId: uuid('cliente_id').notNull(),
+    motivo: motivoPausa('motivo').notNull(),
+    inicio: agora('inicio'),
+    fim: ts('fim'),
+  },
+  (t) => [
+    foreignKey({
+      name: 'pausas_chamado_fk',
+      columns: [t.chamadoId, t.clienteId],
+      foreignColumns: [chamados.id, chamados.clienteId],
+    }),
+    index('pausas_chamado_idx').on(t.chamadoId),
+  ],
+);
+
+export const visitas = pgTable(
+  'visitas',
+  {
+    id: id(),
+    chamadoId: uuid('chamado_id').notNull(),
+    clienteId: uuid('cliente_id').notNull(),
+    tecnicoId: uuid('tecnico_id')
+      .notNull()
+      .references(() => usuarios.id),
+    agendadaPara: ts('agendada_para'),
+    saidaEm: ts('saida_em'),
+    chegadaEm: ts('chegada_em'),
+    retornoEm: ts('retorno_em'),
+    observacoes: text('observacoes'),
+  },
+  (t) => [
+    foreignKey({
+      name: 'visitas_chamado_fk',
+      columns: [t.chamadoId, t.clienteId],
+      foreignColumns: [chamados.id, chamados.clienteId],
+    }),
+  ],
+);
+
+export const sessoesRemotas = pgTable(
+  'sessoes_remotas',
+  {
+    id: id(),
+    chamadoId: uuid('chamado_id').notNull(),
+    maquinaId: uuid('maquina_id').notNull(),
+    tecnicoId: uuid('tecnico_id')
+      .notNull()
+      .references(() => usuarios.id),
+    clienteId: uuid('cliente_id').notNull(),
+    modo: modoAcesso('modo').notNull(),
+    pessoaAceitouNome: text('pessoa_aceitou_nome'),
+    iniciadaEm: agora('iniciada_em'),
+    encerradaEm: ts('encerrada_em'),
+    resultado: resultadoSessao('resultado').notNull().default('tentativa'),
+    confirmadaPeloAgente: boolean('confirmada_pelo_agente').notNull().default(false),
+  },
+  (t) => [
+    foreignKey({
+      name: 'sessoes_remotas_chamado_fk',
+      columns: [t.chamadoId, t.clienteId],
+      foreignColumns: [chamados.id, chamados.clienteId],
+    }),
+    foreignKey({
+      name: 'sessoes_remotas_maquina_fk',
+      columns: [t.maquinaId, t.clienteId],
+      foreignColumns: [maquinas.id, maquinas.clienteId],
+    }),
+    index('sessoes_remotas_chamado_idx').on(t.chamadoId),
+  ],
+);
+
+// ---------- SLA, expediente e feriados ----------
+
+export const politicasSla = pgTable(
+  'politicas_sla',
+  {
+    id: id(),
+    // Null = default policy.
+    clienteId: uuid('cliente_id').references(() => clientes.id),
+    urgencia: urgencia('urgencia').notNull(),
+    prazoRespostaMin: integer('prazo_resposta_min').notNull(),
+    prazoResolucaoMin: integer('prazo_resolucao_min').notNull(),
+    resolucaoContagem: contagemSla('resolucao_contagem').notNull(),
+    alertaPercentual: smallint('alerta_percentual').notNull().default(80),
+    escalarSemResponsavelMin: integer('escalar_sem_responsavel_min'),
+  },
+  (t) => [
+    uniqueIndex('politicas_sla_cliente_urgencia_unico').on(
+      sql`coalesce(${t.clienteId}, '00000000-0000-0000-0000-000000000000'::uuid)`,
+      t.urgencia,
+    ),
+    check(
+      'politicas_sla_valores',
+      sql`${t.prazoRespostaMin} > 0 and ${t.prazoResolucaoMin} > 0 and ${t.alertaPercentual} between 1 and 99`,
+    ),
+  ],
+);
+
+export const horariosExpediente = pgTable(
+  'horarios_expediente',
+  {
+    id: id(),
+    diaSemana: smallint('dia_semana').notNull().unique(),
+    inicio: time('inicio').notNull(),
+    fim: time('fim').notNull(),
+    pausaInicio: time('pausa_inicio'),
+    pausaFim: time('pausa_fim'),
+  },
+  (t) => [
+    check(
+      'horarios_expediente_valores',
+      sql`${t.diaSemana} between 0 and 6 and ${t.fim} > ${t.inicio}`,
+    ),
+    check(
+      'horarios_expediente_pausa',
+      sql`(${t.pausaInicio} is null and ${t.pausaFim} is null) or (${t.pausaInicio} > ${t.inicio} and ${t.pausaFim} > ${t.pausaInicio} and ${t.pausaFim} < ${t.fim})`,
+    ),
+  ],
+);
+
+export const feriados = pgTable(
+  'feriados',
+  {
+    id: id(),
+    data: date('data').notNull().unique(),
+    descricao: text('descricao').notNull(),
+    tipo: tipoFeriado('tipo').notNull(),
+    horarioInicio: time('horario_inicio'),
+    horarioFim: time('horario_fim'),
+  },
+  (t) => [
+    check(
+      'feriados_horario',
+      sql`(${t.tipo} = 'fechado' and ${t.horarioInicio} is null and ${t.horarioFim} is null) or (${t.tipo} = 'horario_reduzido' and ${t.horarioFim} > ${t.horarioInicio})`,
+    ),
+  ],
+);
+
+// ---------- Notificações ----------
+
+export const notificacoes = pgTable(
+  'notificacoes',
+  {
+    id: id(),
+    // Null for the Telegram group.
+    destinatarioId: uuid('destinatario_id').references(() => usuarios.id),
+    clienteId: uuid('cliente_id').references(() => clientes.id),
+    canal: canalNotificacao('canal').notNull(),
+    tipo: tipoNotificacao('tipo').notNull(),
+    // Usually a ticket id.
+    referenciaId: uuid('referencia_id'),
+    status: statusNotificacao('status').notNull().default('pendente'),
+    tentativas: integer('tentativas').notNull().default(0),
+    proximaTentativaEm: ts('proxima_tentativa_em'),
+    criadaEm: agora('criada_em'),
+    enviadaEm: ts('enviada_em'),
+    lidaEm: ts('lida_em'),
+  },
+  (t) => [
+    index('notificacoes_destinatario_idx').on(t.destinatarioId, t.lidaEm),
+    index('notificacoes_fila_idx').on(t.status, t.proximaTentativaEm),
+  ],
+);
+
+/** One row per delivery attempt (insert only). `erro` holds a code, never URL or token. */
+export const notificacaoEnvios = pgTable('notificacao_envios', {
+  id: id(),
+  notificacaoId: uuid('notificacao_id')
+    .notNull()
+    .references(() => notificacoes.id),
+  tentativa: integer('tentativa').notNull(),
+  sucesso: boolean('sucesso').notNull(),
+  erro: text('erro'),
+  ocorridoEm: agora('ocorrido_em'),
+});

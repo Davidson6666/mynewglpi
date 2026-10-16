@@ -3,6 +3,7 @@ import { eq, inArray, sql } from 'drizzle-orm';
 import { randomUUID } from 'node:crypto';
 import { comoUsuario, criarDb, type Db, type Tx } from '../../src/db/cliente.js';
 import {
+  chamados,
   clientes,
   maquinas,
   perfis,
@@ -17,7 +18,9 @@ import {
   usuarios,
 } from '../../src/db/schema.js';
 
-function url(nome: 'TEST_DATABASE_URL' | 'TEST_DATABASE_OWNER_URL'): string {
+function url(
+  nome: 'TEST_DATABASE_URL' | 'TEST_DATABASE_OWNER_URL' | 'TEST_DATABASE_SISTEMA_URL',
+): string {
   const v = process.env[nome];
   if (!v) throw new Error(`${nome} is not set`);
   return v;
@@ -27,15 +30,18 @@ function url(nome: 'TEST_DATABASE_URL' | 'TEST_DATABASE_OWNER_URL'): string {
 export const owner = criarDb(url('TEST_DATABASE_OWNER_URL'));
 /** Application connection: role glpi_app, the one the API uses. Assertions go through it. */
 export const app = criarDb(url('TEST_DATABASE_URL'));
+/** Scheduled-jobs connection: role glpi_sistema. */
+export const sistema = criarDb(url('TEST_DATABASE_SISTEMA_URL'));
 
 export async function encerrarConexoes(): Promise<void> {
-  await Promise.all([owner.pool.end(), app.pool.end()]);
+  await Promise.all([owner.pool.end(), app.pool.end(), sistema.pool.end()]);
 }
 
 /** Removes all non-reference data between tests. */
 export async function limparBanco(): Promise<void> {
   await owner.db.execute(sql`
-    TRUNCATE eventos_maquina, maquina_tags, tags, maquinas, setores, contratos,
+    TRUNCATE notificacao_envios, notificacoes, sessoes_remotas, visitas, pausas,
+      chamado_comentarios, chamado_eventos, chamados, eventos_maquina, maquina_tags, tags, maquinas, setores, contratos,
       auditoria, tentativas_login, redefinicoes_senha, sessoes_login, convites,
       usuario_cliente_unidades, usuario_cliente, usuario_carteira, usuario_permissoes,
       usuario_perfis, usuarios, unidades, clientes CASCADE
@@ -154,4 +160,24 @@ export async function erroDoBanco(p: Promise<unknown>): Promise<string> {
     return causa?.message ?? (e as Error).message;
   }
   throw new Error('expected the query to fail');
+}
+
+export async function criarChamado(
+  c: { id: string; unidadeId: string },
+  extra: Partial<typeof chamados.$inferInsert> = {},
+) {
+  const [ch] = await owner.db
+    .insert(chamados)
+    .values({
+      clienteId: c.id,
+      unidadeId: c.unidadeId,
+      titulo: 'Impressora não imprime',
+      descricao: 'Descrição de teste',
+      urgenciaDeclarada: 'media',
+      prazoPrimeiroAtendimento: new Date(Date.now() + 8 * 3_600_000),
+      ...extra,
+    })
+    .returning();
+  if (!ch) throw new Error('chamado not created');
+  return ch;
 }

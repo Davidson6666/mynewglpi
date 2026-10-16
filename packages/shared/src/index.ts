@@ -5,3 +5,5 @@ export * from './visoes.js';
 export * from './auditoria.js';
 export * from './api.js';
 export * from './cadastros-api.js';
+export * from './chamados.js';
+export * from './calendario.js';

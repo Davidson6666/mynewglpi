@@ -1,7 +1,22 @@
-import { DEFINICAO_PERFIS, PERFIS, PERMISSOES } from '@glpi/shared';
-import { eq, notInArray } from 'drizzle-orm';
+import {
+  DEFINICAO_PERFIS,
+  HORARIOS_PADRAO,
+  PERFIS,
+  PERMISSOES,
+  SLA_PADRAO,
+  URGENCIAS,
+  feriadosNacionais,
+} from '@glpi/shared';
+import { and, eq, gte, isNull, lte, notInArray, sql } from 'drizzle-orm';
 import type { Db } from './cliente.js';
-import { perfilPermissoes, perfis, permissoes } from './schema.js';
+import {
+  feriados,
+  horariosExpediente,
+  perfilPermissoes,
+  perfis,
+  permissoes,
+  politicasSla,
+} from './schema.js';
 
 /**
  * Versioned seed of permissions and profiles. The source of truth is @glpi/shared, so the
@@ -44,6 +59,56 @@ export async function sincronizarReferencias(db: Db): Promise<void> {
           return { perfilId: perfil.id, permissaoId };
         }),
       );
+    }
+  });
+  await sincronizarExpediente(db);
+}
+
+/** Years of national holidays loaded ahead. */
+const ANOS_DE_FERIADOS = 5;
+
+/**
+ * Stage 3 configuration seed. Inserts only what is missing, so changes made on screen
+ * (holidays removed, hours or SLA edited) are never overwritten.
+ */
+async function sincronizarExpediente(db: Db): Promise<void> {
+  await db.transaction(async (tx) => {
+    for (const u of URGENCIAS) {
+      const [existe] = await tx
+        .select({ id: politicasSla.id })
+        .from(politicasSla)
+        .where(and(isNull(politicasSla.clienteId), eq(politicasSla.urgencia, u)));
+      if (existe) continue;
+      const p = SLA_PADRAO[u];
+      await tx.insert(politicasSla).values({
+        urgencia: u,
+        prazoRespostaMin: p.respostaMin,
+        prazoResolucaoMin: p.resolucaoMin,
+        resolucaoContagem: p.contagem,
+        alertaPercentual: p.alertaPercentual,
+        escalarSemResponsavelMin: p.escalarSemResponsavelMin,
+      });
+    }
+
+    const [horarios] = await tx.select({ n: sql<number>`count(*)::int` }).from(horariosExpediente);
+    if ((horarios?.n ?? 0) === 0) await tx.insert(horariosExpediente).values(HORARIOS_PADRAO);
+
+    const anoAtual = new Date().getUTCFullYear();
+    for (let ano = anoAtual; ano < anoAtual + ANOS_DE_FERIADOS; ano++) {
+      const [noAno] = await tx
+        .select({ n: sql<number>`count(*)::int` })
+        .from(feriados)
+        .where(and(gte(feriados.data, `${ano}-01-01`), lte(feriados.data, `${ano}-12-31`)));
+      if ((noAno?.n ?? 0) > 0) continue;
+      await tx
+        .insert(feriados)
+        .values(
+          feriadosNacionais(ano).map((f) => ({
+            data: f.data,
+            descricao: f.descricao,
+            tipo: f.tipo,
+          })),
+        );
     }
   });
 }

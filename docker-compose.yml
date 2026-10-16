@@ -7,6 +7,7 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_SUPERUSER_PASSWORD:?set in .env}
       GLPI_OWNER_PASSWORD: ${GLPI_OWNER_PASSWORD:?set in .env}
       GLPI_APP_PASSWORD: ${GLPI_APP_PASSWORD:?set in .env}
+      GLPI_SISTEMA_PASSWORD: ${GLPI_SISTEMA_PASSWORD:?set in .env}
     ports:
       - '127.0.0.1:5433:5432'
     volumes:
