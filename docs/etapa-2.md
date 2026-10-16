@@ -184,3 +184,20 @@ Pare e pergunte ao David se encontrar:
 - **Contratos e tags** não aparecem para usuários de cliente.
 - **Importação:** só cria registros novos (não atualiza existentes). A prévia não grava nada; a confirmação reenvia o arquivo, que é validado de novo, e grava só as linhas válidas, numa única transação.
 - **CSV:** aceita separador `;` ou `,`, UTF-8 (com ou sem BOM) ou Windows-1252, que é o padrão do Excel em português. Tags numa mesma célula, separadas por vírgula. Datas no formato dd/mm/aaaa.
+
+## Dependência nova: exceljs (NÃO instalada, aguardando o David)
+
+Levantamento feito em 2026-10-16 (registro npm e base de avisos do GitHub):
+
+| Item | Resultado |
+|---|---|
+| Versão candidata | `exceljs` 4.4.0, licença MIT, repositório github.com/exceljs/exceljs |
+| Última versão publicada | 2023-10-19: sem lançamento há três anos |
+| Avisos do próprio pacote | só um antigo (XSS, < 1.6.0, 2018), não afeta a 4.4.0 |
+| `tmp` (dependência) | dois avisos **altos** em 2026 (path traversal); corrigidos na 0.2.7, que a faixa `^0.2.0` já resolve |
+| `uuid` (dependência, `^8.3.0`) | aviso **médio** de 2026 (corrigido só na 11.1.1); a faixa do exceljs não alcança a correção, então `pnpm audit` acusaria. Seria preciso forçar `uuid` 11 via `overrides` e testar |
+| `jszip`, `unzipper`, `fast-csv` | avisos antigos, já corrigidos nas versões que a faixa resolve |
+
+Alternativa só de leitura, que é o que a importação precisa: `read-excel-file` 9.3.12 (MIT, publicada em outubro de 2026, nenhum aviso registrado, dependências `fflate`, `saxen`, `unzipper-esm`, `worker-f`).
+
+**Situação:** a importação foi construída com CSV, e o leitor de XLSX entra num único ponto (`apps/api/src/importacao/leitura.ts`) depois da decisão.
