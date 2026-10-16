@@ -197,3 +197,8 @@ Resultado final da etapa: 19 testes no pacote compartilhado, 92 na API (20 de is
 - Política de retenção dos logs da aplicação (contêm IP).
 - Busca global: a caixa já está no topo, mas os resultados chegam com os cadastros (etapa 2).
 - Escrita em `clientes` e `unidades` (políticas de RLS) chega com as telas da etapa 2.
+
+### 2026-10-16: alterações feitas durante a etapa 2
+- Políticas de RLS de `usuario_carteira` e `usuario_cliente_unidades`: a gestão passou de `gerenciar_usuarios` para `gerenciar_carteira` (permissão nova da etapa 2, de admin e gestor). Decisão aprovada no `docs/etapa-2.md`.
+- `clientes.contrato_id` removida; a relação é `contratos.cliente_id`.
+- Perfis ganharam as permissões novas da etapa 2 (ver `docs/etapa-2.md`).

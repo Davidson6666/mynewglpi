@@ -154,3 +154,33 @@ Pare e pergunte ao David se encontrar:
 - Necessidade de alterar tabelas de histórico já criadas.
 - Mudança nas permissões propostas acima.
 - Formato de planilha real da loja que não se encaixe no modelo.
+
+---
+
+## Decisões (registradas durante a etapa)
+
+### 2026-10-16: respostas do David
+- **Técnico** mantém as permissões da etapa 1 (`ver_chamados`, `atender_chamados`, `abrir_chamados`, `conectar_remoto`, `ver_sessoes_remotas`) e tem `ver_clientes_carteira`, `ver_maquinas` e `editar_maquinas`.
+- **Divisão de permissões de máquina:**
+  - `editar_maquinas`: só campos operacionais. Técnico, técnico com acesso amplo, gestor e admin.
+  - `cadastrar_maquinas` (nova): criar, editar todos os campos e desativar. Gestor e admin.
+  - A regra também vale no banco, por gatilho que confere o usuário e as colunas alteradas.
+- **Campos operacionais:** usuário atual, tags, ID do AnyDesk, sistema operacional, IP interno e setor (só dentro da mesma unidade). **Campos de gestão:** patrimônio, serial, nota fiscal, garantia, unidade, nome e ativo.
+- **Técnico não cria máquina nesta etapa.** Equipamento fora do cadastro é registrado no chamado e o gestor cadastra. Revisar depois do uso real.
+- **Etapa 5:** quando o agente preencher sistema operacional e IP, a ficha deve indicar a origem de cada valor (manual ou coletado).
+- **Auditoria (tabela de histórico já existente):** novas chaves em `detalhes`, `alteracoes` e `importacao`, e novas ações. ID do AnyDesk e observações internas entram só como `{campo, alterado: true}`. Nada que já existe muda.
+- **`eventos_maquina`:** ganha `cliente_id` e `autor_id`. Guarda o valor anterior e o novo do ID do AnyDesk. Condições: a tabela é invisível para usuários de cliente, no banco e na API; esses valores nunca aparecem em exportação, relatório ou log.
+- **`eventos_maquina.tipo`:** lista fechada desde já, incluindo os valores da etapa 5: `maquina_criada`, `maquina_desativada`, `maquina_reativada`, `troca_usuario`, `troca_anydesk`, `troca_sistema`, `troca_ip`, `troca_hardware`, `instalacao_agente`, `revogacao_agente`.
+- **Planilhas:** a chave de referência é `clientes.codigo_cliente`, único, definido pela loja. O CNPJ continua como dado cadastral, opcional e validado. Mapeamento da exportação do GLPI fica pendente.
+- **Aprovados:** `ativo` em unidades, setores, contratos e tags; `cliente_id` em `maquina_tags`; `status_agente` começando como `sem_agente`; busca por ID do AnyDesk só para a equipe, com o selo "dado sensível" e sem mostrar o ID.
+- **XLSX:** exceljs aprovado com condições (limites de 5 MB, 5.000 linhas e tamanho descompactado; versão fixada; `pnpm audit` limpo; histórico de avisos conferido). Instalação só depois de avisar o David (CLAUDE.md §11). Ver seção "Dependência nova: exceljs".
+
+### 2026-10-16: detalhes de implementação (decididos pelo agente)
+- **Carteira e unidades de usuário de cliente** passam a ser geridos com `gerenciar_carteira` (antes, as políticas da etapa 1 usavam `gerenciar_usuarios`). O vínculo do usuário de cliente com o cliente continua com `gerenciar_usuarios`. Registrado também em `docs/etapa-1.md`.
+- **Eventos de máquina gerados no banco:** criação, desativação, reativação e trocas de usuário, ID do AnyDesk, sistema e IP são registrados por gatilho. Assim nenhum caminho (tela, importação, API) esquece o registro.
+- **Setor da máquina:** a chave estrangeira composta `(setor_id, unidade_id, cliente_id)` garante que o setor pertence à mesma unidade e ao mesmo cliente da máquina.
+- **Unidade e setor com máquinas ativas** não podem ser desativados, regra também garantida por gatilho no banco.
+- **`status_agente` e `ultimo_contato_em`** ficam somente leitura para o papel da aplicação até a etapa 5.
+- **Contratos e tags** não aparecem para usuários de cliente.
+- **Importação:** só cria registros novos (não atualiza existentes). A prévia não grava nada; a confirmação reenvia o arquivo, que é validado de novo, e grava só as linhas válidas, numa única transação.
+- **CSV:** aceita separador `;` ou `,`, UTF-8 (com ou sem BOM) ou Windows-1252, que é o padrão do Excel em português. Tags numa mesma célula, separadas por vírgula. Datas no formato dd/mm/aaaa.
