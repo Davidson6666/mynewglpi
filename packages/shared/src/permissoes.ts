@@ -92,3 +92,21 @@ export function contemTodas(concedente: readonly Permissao[], alvo: readonly Per
   const set = new Set(concedente);
   return alvo.every((p) => set.has(p));
 }
+
+// User-facing labels (pt-BR) for the admin screens.
+export const ROTULO_PERMISSAO: Record<Permissao, string> = {
+  ver_chamados: 'Ver chamados',
+  atender_chamados: 'Atender chamados',
+  abrir_chamados: 'Abrir chamados',
+  ver_clientes_carteira: 'Ver clientes da carteira',
+  ver_todos_clientes: 'Ver todos os clientes',
+  ver_maquinas: 'Ver máquinas',
+  conectar_remoto: 'Conectar remotamente',
+  ver_sessoes_remotas: 'Ver as próprias sessões remotas',
+  ver_sessoes_remotas_todas: 'Ver todas as sessões remotas',
+  ver_relatorios: 'Ver relatórios',
+  gerenciar_usuarios: 'Gerenciar usuários',
+  convidar_usuarios: 'Convidar usuários',
+  gerenciar_configuracoes: 'Gerenciar configurações',
+  ver_auditoria: 'Ver auditoria',
+};

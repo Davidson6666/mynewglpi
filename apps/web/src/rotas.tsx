@@ -1,0 +1,123 @@
+import type { Permissao, Visao } from '@glpi/shared';
+import type { ReactNode } from 'react';
+import { createBrowserRouter, Navigate, Outlet, useLocation } from 'react-router';
+import { Casca } from './components/layout/casca';
+import { TelaPublica } from './components/layout/tela-publica';
+import { Carregando, ErroAoCarregar } from './components/ui/estados';
+import { mensagemDeErro } from './lib/api';
+import { CAMINHO_VISAO, tem, useSessao } from './lib/sessao';
+import { Convite } from './paginas/convite';
+import { Convites } from './paginas/convites';
+import { Entrar } from './paginas/entrar';
+import { Fila, MeusChamados, Painel, SemAcesso } from './paginas/placeholders';
+import { RecuperarSenha } from './paginas/recuperar-senha';
+import { RedefinirSenha } from './paginas/redefinir-senha';
+import { UsuarioDetalhe } from './paginas/usuario-detalhe';
+import { Usuarios } from './paginas/usuarios';
+
+function Protegida() {
+  const { data, isPending, error, refetch } = useSessao();
+  const local = useLocation();
+  if (isPending) return <Carregando />;
+  if (error)
+    return <ErroAoCarregar mensagem={mensagemDeErro(error)} tentarDeNovo={() => void refetch()} />;
+  if (!data) {
+    const volta = local.pathname === '/' ? '' : `?volta=${encodeURIComponent(local.pathname)}`;
+    return <Navigate to={`/entrar${volta}`} replace />;
+  }
+  return (
+    <Casca usuario={data}>
+      <Outlet />
+    </Casca>
+  );
+}
+
+function Inicio() {
+  const { data } = useSessao();
+  if (!data?.visaoInicial) return <SemAcesso />;
+  return <Navigate to={CAMINHO_VISAO[data.visaoInicial]} replace />;
+}
+
+/** The UI mirrors the API rules; the API enforces them regardless. */
+function ExigeVisao({ visao, children }: { visao: Visao; children: ReactNode }) {
+  const { data } = useSessao();
+  return data?.visoes.includes(visao) ? children : <Navigate to="/" replace />;
+}
+
+function ExigePermissao({
+  permissoes,
+  children,
+}: {
+  permissoes: Permissao[];
+  children: ReactNode;
+}) {
+  const { data } = useSessao();
+  return data && tem(data, ...permissoes) ? children : <Navigate to="/" replace />;
+}
+
+export const roteador = createBrowserRouter([
+  {
+    element: <TelaPublica />,
+    children: [
+      { path: '/entrar', element: <Entrar /> },
+      { path: '/recuperar-senha', element: <RecuperarSenha /> },
+      { path: '/redefinir-senha', element: <RedefinirSenha /> },
+      { path: '/convite', element: <Convite /> },
+    ],
+  },
+  {
+    element: <Protegida />,
+    children: [
+      { path: '/', element: <Inicio /> },
+      {
+        path: '/fila',
+        element: (
+          <ExigeVisao visao="fila">
+            <Fila />
+          </ExigeVisao>
+        ),
+      },
+      {
+        path: '/painel',
+        element: (
+          <ExigeVisao visao="painel">
+            <Painel />
+          </ExigeVisao>
+        ),
+      },
+      {
+        path: '/meus-chamados',
+        element: (
+          <ExigeVisao visao="meus_chamados">
+            <MeusChamados />
+          </ExigeVisao>
+        ),
+      },
+      {
+        path: '/usuarios',
+        element: (
+          <ExigeVisao visao="usuarios">
+            <Usuarios />
+          </ExigeVisao>
+        ),
+      },
+      {
+        path: '/usuarios/:id',
+        element: (
+          <ExigeVisao visao="usuarios">
+            <UsuarioDetalhe />
+          </ExigeVisao>
+        ),
+      },
+      {
+        path: '/convites',
+        element: (
+          <ExigePermissao permissoes={['convidar_usuarios']}>
+            <Convites />
+          </ExigePermissao>
+        ),
+      },
+      { path: '*', element: <Navigate to="/" replace /> },
+    ],
+  },
+]);

@@ -1,12 +1,10 @@
 import { z } from 'zod';
+import { SENHA_MAX, SENHA_MIN } from './constantes.js';
 import { PERFIS, PERMISSOES, TIPOS_USUARIO } from './permissoes.js';
 import { VISOES } from './visoes.js';
 
 // Request/response contracts shared by API (validation at the edge) and web (forms).
 // User-facing messages are pt-BR on purpose.
-
-export const SENHA_MIN = 10;
-export const SENHA_MAX = 128;
 
 const email = z
   .string()

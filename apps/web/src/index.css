@@ -1,0 +1,105 @@
+@import 'tailwindcss';
+@import '@fontsource-variable/inter';
+@import '@fontsource-variable/jetbrains-mono';
+
+/*
+ * Design tokens from docs/design.md (approved 2026-10-16).
+ * Each token holds both schemes via light-dark(), which follows the CSS color-scheme.
+ * The <meta name="color-scheme"> override is mapped back to the property below, so
+ * no `.dark` class is needed and the page follows the system if JS never runs.
+ */
+:root {
+  color-scheme: light dark;
+
+  &:has(> head > meta[name='color-scheme'][content='dark']) {
+    color-scheme: dark;
+  }
+  &:has(> head > meta[name='color-scheme'][content='light']) {
+    color-scheme: light;
+  }
+
+  --background: light-dark(#ffffff, #111111);
+  --surface: light-dark(#fafafa, #1a1a1a);
+  --border: light-dark(#e4e4e7, #2a2a2a);
+  --foreground: light-dark(#18181b, #e4e4e7);
+  --muted-foreground: light-dark(#52525b, #a1a1aa);
+  --accent: light-dark(#363435, #e4e4e7);
+  --accent-hover: light-dark(#1f1e1e, #ffffff);
+  --accent-foreground: light-dark(#ffffff, #18181b);
+  --brand: light-dark(#ae3335, #d2484a);
+  --destructive: light-dark(#b91c1c, #f87171);
+  --destructive-surface: light-dark(#fee2e2, #450a0a);
+  --destructive-text: light-dark(#991b1b, #fca5a5);
+  --success-surface: light-dark(#dcfce7, #052e16);
+  --success-text: light-dark(#166534, #86efac);
+
+  /* Ticket status (used from stage 3) */
+  --status-aberto-bg: light-dark(#dbeafe, #172554);
+  --status-aberto-fg: light-dark(#1e40af, #93c5fd);
+  --status-atendimento-bg: light-dark(#ede9fe, #2e1065);
+  --status-atendimento-fg: light-dark(#5b21b6, #c4b5fd);
+  --status-aguardando-bg: light-dark(#fef3c7, #451a03);
+  --status-aguardando-fg: light-dark(#92400e, #fcd34d);
+  --status-atrasado-bg: light-dark(#fee2e2, #450a0a);
+  --status-atrasado-fg: light-dark(#991b1b, #fca5a5);
+  --status-resolvido-bg: light-dark(#dcfce7, #052e16);
+  --status-resolvido-fg: light-dark(#166534, #86efac);
+  --status-fechado-bg: light-dark(#f1f5f9, #1f2937);
+  --status-fechado-fg: light-dark(#475569, #9ca3af);
+
+  accent-color: var(--accent);
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-surface: var(--surface);
+  --color-border: var(--border);
+  --color-foreground: var(--foreground);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-hover: var(--accent-hover);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-brand: var(--brand);
+  --color-destructive: var(--destructive);
+  --color-destructive-surface: var(--destructive-surface);
+  --color-destructive-text: var(--destructive-text);
+  --color-success-surface: var(--success-surface);
+  --color-success-text: var(--success-text);
+
+  --font-sans: 'Inter Variable', ui-sans-serif, system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono Variable', ui-monospace, monospace;
+  --radius-control: 6px;
+  --radius-card: 8px;
+}
+
+@layer base {
+  html {
+    background: var(--background);
+    color: var(--foreground);
+    font-family: var(--font-sans);
+    font-size: 100%;
+    -webkit-text-size-adjust: 100%;
+  }
+  body {
+    @apply text-sm;
+    min-height: 100dvh;
+    overflow-x: clip;
+  }
+  /* 16px inputs on small screens prevent iOS zoom on focus. */
+  input,
+  select,
+  textarea {
+    @apply text-base sm:text-sm;
+  }
+  table,
+  .tabular {
+    font-variant-numeric: tabular-nums;
+  }
+  :focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+  a {
+    @apply underline underline-offset-2;
+  }
+}

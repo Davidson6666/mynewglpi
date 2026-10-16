@@ -1,3 +1,4 @@
+export * from './constantes.js';
 export * from './permissoes.js';
 export * from './visoes.js';
 export * from './auditoria.js';
