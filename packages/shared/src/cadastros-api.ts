@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { TIPOS_IMPORTACAO } from './auditoria.js';
 import { TIPOS_CONTRATO, cnpjValido } from './cadastros.js';
+import { MODOS_ACESSO } from './chamados.js';
 
 // Request contracts of the stage 2 records API. Messages are pt-BR (shown as-is).
 
@@ -138,6 +139,7 @@ const camposMaquina = {
   anydeskId: anydeskSchema,
   garantiaAte: dataOpcional,
   notaFiscal: textoOpcional(60),
+  modoAcessoPadrao: z.enum(MODOS_ACESSO).optional(),
 };
 
 export const criarMaquinaSchema = z.object({

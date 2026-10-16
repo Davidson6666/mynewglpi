@@ -100,15 +100,13 @@ async function sincronizarExpediente(db: Db): Promise<void> {
         .from(feriados)
         .where(and(gte(feriados.data, `${ano}-01-01`), lte(feriados.data, `${ano}-12-31`)));
       if ((noAno?.n ?? 0) > 0) continue;
-      await tx
-        .insert(feriados)
-        .values(
-          feriadosNacionais(ano).map((f) => ({
-            data: f.data,
-            descricao: f.descricao,
-            tipo: f.tipo,
-          })),
-        );
+      await tx.insert(feriados).values(
+        feriadosNacionais(ano).map((f) => ({
+          data: f.data,
+          descricao: f.descricao,
+          tipo: f.tipo,
+        })),
+      );
     }
   });
 }

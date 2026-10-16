@@ -8,6 +8,7 @@ import {
 import { and, asc, desc, eq, sql, type SQL } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
+import { auditarLeituraSensivel, naoEncontrado } from '../acesso.js';
 import { exigir, usuarioObrigatorio } from '../autorizacao.js';
 import type { Tx } from '../db/cliente.js';
 import {
@@ -35,6 +36,7 @@ const MAPA_MAQUINA = {
   anydeskId: 'anydesk_id',
   garantiaAte: 'garantia_ate',
   notaFiscal: 'nota_fiscal',
+  modoAcessoPadrao: 'modo_acesso_padrao',
   tags: 'tags',
 };
 
@@ -113,13 +115,14 @@ export function rotasMaquinas(appBase: FastifyInstance): void {
     },
   );
 
-  // Machine record ("ficha"). AnyDesk ID only for the team.
+  // Machine record ("ficha"). The AnyDesk ID is never sent here: the team reveals it on
+  // demand (audited), and customer users never get it.
   app.get(
     '/api/maquinas/:id',
     { config: exigir('ver_maquinas'), schema: { params: idParamSchema } },
     async (req) => {
       const u = usuarioObrigatorio(req);
-      return req.comoUsuario(async (tx) => {
+      const r = await req.comoUsuario(async (tx) => {
         const [m] = await tx
           .select({
             maquina: maquinas,
@@ -136,35 +139,62 @@ export function rotasMaquinas(appBase: FastifyInstance): void {
           .innerJoin(unidades, eq(unidades.id, maquinas.unidadeId))
           .leftJoin(setores, eq(setores.id, maquinas.setorId))
           .where(eq(maquinas.id, req.params.id));
-        if (!m) throw new ErroHttp(404, MENSAGENS.naoEncontrado);
+        if (!m) return null;
         const equipe = u.tipo === 'equipe';
         const { anydeskId, ...resto } = m.maquina;
         return {
           ...resto,
-          ...(equipe ? { anydeskId } : {}),
+          ...(equipe ? { temAnydesk: anydeskId !== null } : {}),
           cliente: m.cliente,
           unidade: m.unidade,
           setor: m.maquina.setorId ? { id: m.maquina.setorId, nome: m.setorNome } : null,
           tags: equipe ? await nomesDasTags(tx, m.maquina.id) : [],
         };
       });
+      return r ?? naoEncontrado(req, 'maquinas', req.params.id);
+    },
+  );
+
+  // Reveal the AnyDesk ID (to copy or connect). Team only; audited without the value.
+  app.post(
+    '/api/maquinas/:id/anydesk',
+    { config: exigir('ver_maquinas'), schema: { params: idParamSchema } },
+    async (req) => {
+      if (usuarioObrigatorio(req).tipo !== 'equipe')
+        throw new ErroHttp(404, MENSAGENS.naoEncontrado);
+      const m = await req.comoUsuario(async (tx) => {
+        const [x] = await tx
+          .select({ id: maquinas.id, clienteId: maquinas.clienteId, anydeskId: maquinas.anydeskId })
+          .from(maquinas)
+          .where(eq(maquinas.id, req.params.id));
+        return x ?? null;
+      });
+      if (!m) return naoEncontrado(req, 'maquinas', req.params.id);
+      if (!m.anydeskId) throw new ErroHttp(404, 'Esta máquina não tem ID do AnyDesk cadastrado.');
+      await auditarLeituraSensivel(req, {
+        campo: 'anydesk_id',
+        maquinaId: m.id,
+        clienteId: m.clienteId,
+      });
+      return { anydeskId: m.anydeskId };
     },
   );
 
   // Machine history: team only (customer users get 404, and RLS hides the table anyway).
+  // Opening it is a sensitive read (it holds former AnyDesk IDs).
   app.get(
     '/api/maquinas/:id/historico',
     { config: exigir('ver_maquinas'), schema: { params: idParamSchema } },
     async (req) => {
       if (usuarioObrigatorio(req).tipo !== 'equipe')
         throw new ErroHttp(404, MENSAGENS.naoEncontrado);
-      return req.comoUsuario(async (tx) => {
+      const r = await req.comoUsuario(async (tx) => {
         const [m] = await tx
-          .select({ id: maquinas.id })
+          .select({ id: maquinas.id, clienteId: maquinas.clienteId })
           .from(maquinas)
           .where(eq(maquinas.id, req.params.id));
-        if (!m) throw new ErroHttp(404, MENSAGENS.naoEncontrado);
-        return tx
+        if (!m) return null;
+        const eventos = await tx
           .select({
             id: eventosMaquina.id,
             tipo: eventosMaquina.tipo,
@@ -178,7 +208,15 @@ export function rotasMaquinas(appBase: FastifyInstance): void {
           .where(eq(eventosMaquina.maquinaId, m.id))
           .orderBy(desc(eventosMaquina.ocorridoEm))
           .limit(500);
+        return { m, eventos };
       });
+      if (!r) return naoEncontrado(req, 'maquinas', req.params.id);
+      await auditarLeituraSensivel(req, {
+        campo: 'historico_maquina',
+        maquinaId: r.m.id,
+        clienteId: r.m.clienteId,
+      });
+      return r.eventos;
     },
   );
 

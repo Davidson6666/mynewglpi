@@ -9,6 +9,7 @@ import {
 import { and, asc, eq, ilike, inArray, or, sql, type SQL } from 'drizzle-orm';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
+import { naoEncontrado } from '../acesso.js';
 import { exigir, usuarioObrigatorio } from '../autorizacao.js';
 import type { Tx } from '../db/cliente.js';
 import {
@@ -114,8 +115,9 @@ export function rotasClientes(appBase: FastifyInstance): void {
     async (req) => {
       const u = usuarioObrigatorio(req);
       const id = req.params.id;
-      return req.comoUsuario(async (tx) => {
-        const c = await buscarOu404(tx.select().from(clientes).where(eq(clientes.id, id)));
+      const r = await req.comoUsuario(async (tx) => {
+        const [c] = await tx.select().from(clientes).where(eq(clientes.id, id));
+        if (!c) return null;
         const us = await tx
           .select()
           .from(unidades)
@@ -205,6 +207,7 @@ export function rotasClientes(appBase: FastifyInstance): void {
           usuariosCliente,
         };
       });
+      return r ?? naoEncontrado(req, 'clientes', id);
     },
   );
 

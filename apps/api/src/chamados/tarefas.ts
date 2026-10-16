@@ -1,0 +1,232 @@
+import type { TipoEventoChamado } from '@glpi/shared';
+import { and, eq, gte, inArray, notInArray, sql } from 'drizzle-orm';
+import type pg from 'pg';
+import type { Db } from '../db/cliente.js';
+import { chamadoEventos, chamados } from '../db/schema.js';
+import { enviarPendentes, gestores, notificar } from './notificacoes.js';
+import { estadoSla, prazoDePrimeiroAtendimento, prazoDeResolucao } from './sla.js';
+import type { Telegram } from './telegram.js';
+
+/**
+ * Scheduled jobs (every minute): SLA alerts, escalations, overdue tickets, auto-close and
+ * notification delivery. They act on behalf of nobody, so they use the glpi_sistema role;
+ * the events they write have no author ("Sistema").
+ */
+export interface DependenciasTarefas {
+  db: Db;
+  telegram: Telegram;
+  appUrl: string;
+  maxTentativas: number;
+}
+
+type Marca = { fase: 'primeiro_atendimento' | 'resolucao' | 'sem_responsavel' };
+
+async function jaMarcado(
+  db: Db,
+  chamadoId: string,
+  tipo: TipoEventoChamado,
+  marca: Marca,
+  desde: Date,
+): Promise<boolean> {
+  const [e] = await db
+    .select({ id: chamadoEventos.id })
+    .from(chamadoEventos)
+    .where(
+      and(
+        eq(chamadoEventos.chamadoId, chamadoId),
+        eq(chamadoEventos.tipo, tipo),
+        gte(chamadoEventos.criadoEm, desde),
+        sql`${chamadoEventos.dados} ->> 'fase' = ${marca.fase}`,
+      ),
+    )
+    .limit(1);
+  return !!e;
+}
+
+async function marcar(
+  db: Db,
+  c: { id: string; clienteId: string },
+  tipo: TipoEventoChamado,
+  marca: Marca,
+  agora: Date,
+) {
+  await db
+    .insert(chamadoEventos)
+    .values({ chamadoId: c.id, clienteId: c.clienteId, tipo, dados: marca, criadoEm: agora });
+}
+
+/** One pass of every job. `agora` is injectable for tests. */
+export async function executarTarefas(d: DependenciasTarefas, agora = new Date()): Promise<void> {
+  const { db } = d;
+  const abertos = await db
+    .select()
+    .from(chamados)
+    .where(notInArray(chamados.status, ['resolvido', 'fechado']));
+  const listaGestores = abertos.length ? await gestores(db) : [];
+
+  for (const c of abertos) {
+    const sla = await estadoSla(db, c.id);
+    const responsavelOuGestores = c.responsavelId ? [c.responsavelId] : listaGestores;
+
+    // First response (calendar time, never paused).
+    if (!c.primeiroAtendimentoEm) {
+      const alerta = prazoDePrimeiroAtendimento(
+        c.abertoEm,
+        sla.politica,
+        sla.politica.alertaPercentual / 100,
+      );
+      if (
+        agora >= alerta &&
+        !(await jaMarcado(db, c.id, 'sla_alerta', { fase: 'primeiro_atendimento' }, c.abertoEm))
+      ) {
+        await marcar(db, c, 'sla_alerta', { fase: 'primeiro_atendimento' }, agora);
+        await notificar(db, {
+          tipo: 'sla_alerta',
+          chamadoId: c.id,
+          clienteId: c.clienteId,
+          destinatarios: responsavelOuGestores,
+        });
+      }
+      // Without an assignee: critical after N minutes; others at the alert threshold.
+      if (!c.responsavelId) {
+        const limite = sla.politica.escalarSemResponsavelMin
+          ? new Date(c.abertoEm.getTime() + sla.politica.escalarSemResponsavelMin * 60_000)
+          : alerta;
+        if (
+          agora >= limite &&
+          !(await jaMarcado(db, c.id, 'escalonado', { fase: 'sem_responsavel' }, c.abertoEm))
+        ) {
+          await marcar(db, c, 'escalonado', { fase: 'sem_responsavel' }, agora);
+          await notificar(db, {
+            tipo: 'escalonamento',
+            chamadoId: c.id,
+            clienteId: c.clienteId,
+            destinatarios: listaGestores,
+          });
+        }
+      }
+      if (
+        agora >= c.prazoPrimeiroAtendimento &&
+        !(await jaMarcado(db, c.id, 'sla_estourado', { fase: 'primeiro_atendimento' }, c.abertoEm))
+      ) {
+        await marcar(db, c, 'sla_estourado', { fase: 'primeiro_atendimento' }, agora);
+        await notificar(db, {
+          tipo: 'sla_estourado',
+          chamadoId: c.id,
+          clienteId: c.clienteId,
+          destinatarios: listaGestores,
+        });
+      }
+    }
+
+    // Resolution (stopped while paused: no deadline).
+    const prazo = prazoDeResolucao(sla.base, sla.politica, sla.cal, sla.pausas);
+    if (prazo) {
+      const alerta = prazoDeResolucao(
+        sla.base,
+        sla.politica,
+        sla.cal,
+        sla.pausas,
+        sla.politica.alertaPercentual / 100,
+      );
+      if (
+        alerta &&
+        agora >= alerta &&
+        !(await jaMarcado(db, c.id, 'sla_alerta', { fase: 'resolucao' }, sla.base))
+      ) {
+        await marcar(db, c, 'sla_alerta', { fase: 'resolucao' }, agora);
+        await notificar(db, {
+          tipo: 'sla_alerta',
+          chamadoId: c.id,
+          clienteId: c.clienteId,
+          destinatarios: responsavelOuGestores,
+        });
+      }
+      if (
+        agora >= prazo &&
+        !(await jaMarcado(db, c.id, 'sla_estourado', { fase: 'resolucao' }, sla.base))
+      ) {
+        await marcar(db, c, 'sla_estourado', { fase: 'resolucao' }, agora);
+        await notificar(db, {
+          tipo: 'sla_estourado',
+          chamadoId: c.id,
+          clienteId: c.clienteId,
+          destinatarios: listaGestores,
+        });
+      }
+    }
+  }
+
+  // Auto-close resolved tickets after the confirmation deadline.
+  const vencidos = await db
+    .select({ id: chamados.id, clienteId: chamados.clienteId, prazo: chamados.prazoConfirmacao })
+    .from(chamados)
+    .where(eq(chamados.status, 'resolvido'));
+  const fechar = vencidos.filter((v) => v.prazo && agora >= v.prazo);
+  if (fechar.length) {
+    await db
+      .update(chamados)
+      .set({ status: 'fechado', fechadoEm: agora })
+      .where(
+        inArray(
+          chamados.id,
+          fechar.map((f) => f.id),
+        ),
+      );
+    await db
+      .insert(chamadoEventos)
+      .values(
+        fechar.map((f) => ({
+          chamadoId: f.id,
+          clienteId: f.clienteId,
+          tipo: 'fechado_automaticamente' as const,
+          criadoEm: agora,
+        })),
+      );
+  }
+
+  await enviarPendentes(db, d.telegram, {
+    appUrl: d.appUrl,
+    maxTentativas: d.maxTentativas,
+    agora,
+  });
+}
+
+const CHAVE_TRAVA = 4_242_001;
+
+/**
+ * Starts the minute loop. A session-level advisory lock makes sure only one API
+ * instance runs the jobs at a time.
+ */
+export function agendarTarefas(
+  d: DependenciasTarefas,
+  pool: pg.Pool,
+  registrarErro: (err: unknown) => void,
+): () => void {
+  let rodando = false;
+  const passo = async () => {
+    if (rodando) return;
+    rodando = true;
+    const cliente = await pool.connect();
+    try {
+      const r = await cliente.query<{ ok: boolean }>('select pg_try_advisory_lock($1) as ok', [
+        CHAVE_TRAVA,
+      ]);
+      if (!r.rows[0]?.ok) return;
+      try {
+        await executarTarefas(d);
+      } finally {
+        await cliente.query('select pg_advisory_unlock($1)', [CHAVE_TRAVA]);
+      }
+    } catch (err) {
+      registrarErro(err);
+    } finally {
+      cliente.release();
+      rodando = false;
+    }
+  };
+  const t = setInterval(() => void passo(), 60_000);
+  t.unref();
+  void passo();
+  return () => clearInterval(t);
+}

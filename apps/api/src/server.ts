@@ -3,6 +3,8 @@ import { construirApp, REDACAO_LOG } from './app.js';
 import { carregarConfig } from './config.js';
 import { criarDb } from './db/cliente.js';
 import { criarMailerSmtp } from './email/email.js';
+import { agendarTarefas } from './chamados/tarefas.js';
+import { criarTelegram } from './chamados/telegram.js';
 
 const config = carregarConfig();
 const { db } = criarDb(config.DATABASE_URL);
@@ -31,6 +33,27 @@ const limpar = async () => {
 };
 void limpar();
 setInterval(limpar, 3600_000).unref();
+
+// Scheduled jobs: SLA alerts, escalations, auto-close and notification delivery.
+if (config.DATABASE_SISTEMA_URL) {
+  const sistema = criarDb(config.DATABASE_SISTEMA_URL);
+  agendarTarefas(
+    {
+      db: sistema.db,
+      telegram: criarTelegram(config),
+      appUrl: config.APP_URL,
+      maxTentativas: config.NOTIFICACAO_MAX_TENTATIVAS,
+    },
+    sistema.pool,
+    (err) =>
+      app.log.error(
+        { err: { tipo: (err as Error).name, mensagem: (err as Error).message } },
+        'scheduled jobs failed',
+      ),
+  );
+} else {
+  app.log.warn('DATABASE_SISTEMA_URL not set: scheduled jobs disabled');
+}
 
 // Render and other hosts need 0.0.0.0; local development stays on loopback.
 await app.listen({ port: config.API_PORT, host: process.env.API_HOST ?? '127.0.0.1' });

@@ -47,6 +47,7 @@ export const CAMPOS_OPERACIONAIS_MAQUINA = [
   'sistemaOperacional',
   'ipInterno',
   'setorId',
+  'modoAcessoPadrao',
   'tags',
 ] as const;
 

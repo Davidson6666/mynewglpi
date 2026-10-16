@@ -69,6 +69,31 @@ const POR_RESTRICAO: Record<string, { status: number; mensagem: string; campo?: 
     campo: 'setorId',
   },
   tags_nome_cliente_unico: { status: 409, mensagem: 'Já existe uma tag com este nome.' },
+  chamados_unidade_fk: {
+    status: 400,
+    mensagem: 'A unidade escolhida não pertence a este cliente.',
+    campo: 'unidadeId',
+  },
+  chamados_setor_fk: {
+    status: 400,
+    mensagem: 'O setor escolhido não pertence a esta unidade.',
+    campo: 'setorId',
+  },
+  chamados_maquina_fk: {
+    status: 400,
+    mensagem: 'A máquina escolhida não pertence a este cliente.',
+    campo: 'maquinaId',
+  },
+  chamados_setor_exige_unidade: {
+    status: 400,
+    mensagem: 'Para escolher o setor, escolha também a unidade.',
+    campo: 'unidadeId',
+  },
+  feriados_data_unique: {
+    status: 409,
+    mensagem: 'Já existe um feriado nesta data.',
+    campo: 'data',
+  },
 };
 
 const POR_MENSAGEM: Record<string, { status: number; mensagem: string }> = {
@@ -84,6 +109,27 @@ const POR_MENSAGEM: Record<string, { status: number; mensagem: string }> = {
   unidades_com_maquinas_ativas: {
     status: 409,
     mensagem: 'Esta unidade ainda tem máquinas ativas. Mova ou desative as máquinas antes.',
+  },
+  transicao_invalida: {
+    status: 409,
+    mensagem: 'Essa mudança de status não é permitida para este chamado.',
+  },
+  reabertura_expirada: {
+    status: 409,
+    mensagem: 'O prazo de 7 dias para reabrir este chamado passou.',
+  },
+  sessao_exige_chamado_aberto: {
+    status: 400,
+    mensagem: 'Só é possível conectar dentro de um chamado aberto.',
+  },
+  sessao_imutavel: { status: 400, mensagem: 'Uma sessão remota registrada não pode ser alterada.' },
+  sessao_maquina_diferente_do_chamado: {
+    status: 400,
+    mensagem: 'A conexão precisa ser na máquina do chamado.',
+  },
+  chamado_identidade_imutavel: {
+    status: 400,
+    mensagem: 'O cliente e o número do chamado não podem ser alterados.',
   },
   setores_com_maquinas_ativas: {
     status: 409,

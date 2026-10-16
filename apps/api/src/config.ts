@@ -8,6 +8,8 @@ const segredo32 = z
 const schema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   DATABASE_URL: z.url(),
+  // Scheduled jobs (glpi_sistema). Optional: without it the jobs do not run.
+  DATABASE_SISTEMA_URL: z.url().optional(),
   API_PORT: z.coerce.number().int().default(3000),
   APP_URL: z.url(),
   MFA_ENCRYPTION_KEY: segredo32,
@@ -30,6 +32,13 @@ const schema = z.object({
   // database lockout, mainly against CPU abuse of public endpoints that hash passwords.
   LIMITE_PUBLICO_POR_MIN: minutos.default(30),
   LIMITE_AUTENTICADO_POR_MIN: minutos.default(600),
+  // Stage 3: Telegram. The token is a secret: never logged, printed or stored.
+  TELEGRAM_BOT_TOKEN: z.string().optional(),
+  TELEGRAM_CHAT_ID: z.string().optional(),
+  // 'false' (default): notifications are recorded as simulated, nothing leaves the server.
+  TELEGRAM_ENVIO_ATIVO: z.enum(['true', 'false']).default('false'),
+  TELEGRAM_API_URL: z.url().default('https://api.telegram.org'),
+  NOTIFICACAO_MAX_TENTATIVAS: minutos.default(5),
 });
 
 export type Config = z.infer<typeof schema>;

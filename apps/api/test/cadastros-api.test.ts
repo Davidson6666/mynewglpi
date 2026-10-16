@@ -236,11 +236,15 @@ describe('machines', () => {
     const ficha = (await get(app, `/api/maquinas/${m.id}`, cookies)).json();
     expect(ficha).toMatchObject({
       usuarioAtual: 'joana',
-      anydeskId: '123456789',
+      temAnydesk: true,
       setor: { id: setor.id },
       tags: ['Financeiro', 'Impressora'],
       statusAgente: 'sem_agente',
     });
+    // Stage 3: the record never carries the AnyDesk ID; it is revealed on demand.
+    expect(ficha.anydeskId).toBeUndefined();
+    const revelado = await post(app, `/api/maquinas/${m.id}/anydesk`, {}, cookies);
+    expect(revelado.json()).toEqual({ anydeskId: '123456789' });
   });
 
   it('user change creates a machine event with old and new values (criterion 6, API)', async () => {
