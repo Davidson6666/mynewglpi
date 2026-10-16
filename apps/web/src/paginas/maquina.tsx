@@ -1,0 +1,314 @@
+import { GARANTIA_ALERTA_DIAS, ROTULO_EVENTO_MAQUINA, diasParaFimDaGarantia } from '@glpi/shared';
+import { useQuery } from '@tanstack/react-query';
+import { ArrowLeft, Check, Copy, Pencil } from 'lucide-react';
+import { useState, type ReactNode } from 'react';
+import { Link, useParams } from 'react-router';
+import { FormMaquina } from '@/components/formularios/maquina';
+import { Abas } from '@/components/ui/abas';
+import { Alerta } from '@/components/ui/alerta';
+import { Button } from '@/components/ui/button';
+import { Dialogo } from '@/components/ui/dialogo';
+import { Carregando, ErroAoCarregar, Vazio } from '@/components/ui/estados';
+import { api, mensagemDeErro } from '@/lib/api';
+import { useEnvio } from '@/lib/envio';
+import { tem, useSessao } from '@/lib/sessao';
+import type { EventoMaquina, MaquinaFicha } from '@/lib/tipos';
+import { formatarData, formatarDataHora } from '@/lib/utils';
+
+export function Maquina() {
+  const { id = '' } = useParams();
+  const q = useQuery({
+    queryKey: ['maquina', id],
+    queryFn: () => api<MaquinaFicha>(`/api/maquinas/${id}`),
+  });
+  return (
+    <>
+      {q.data && (
+        <Link
+          to={`/clientes/${q.data.cliente.id}`}
+          className="mb-4 inline-flex items-center gap-1 no-underline hover:underline"
+        >
+          <ArrowLeft className="size-4" aria-hidden />
+          {q.data.cliente.nome}
+        </Link>
+      )}
+      {q.isPending && <Carregando />}
+      {q.isError && (
+        <ErroAoCarregar mensagem={mensagemDeErro(q.error)} tentarDeNovo={() => void q.refetch()} />
+      )}
+      {q.data && <Ficha m={q.data} />}
+    </>
+  );
+}
+
+function Dado({ rotulo, children, mono }: { rotulo: string; children: ReactNode; mono?: boolean }) {
+  return (
+    <div className="min-w-0">
+      <dt className="text-xs text-muted-foreground">{rotulo}</dt>
+      <dd className={mono ? 'font-mono break-all' : 'break-words'}>{children ?? '—'}</dd>
+    </div>
+  );
+}
+
+function Ficha({ m }: { m: MaquinaFicha }) {
+  const { data: eu } = useSessao();
+  const [aba, setAba] = useState('resumo');
+  const [editar, setEditar] = useState(false);
+  const podeEditar = eu ? tem(eu, 'editar_maquinas', 'cadastrar_maquinas') : false;
+  const completo = eu ? tem(eu, 'cadastrar_maquinas') : false;
+  const equipe = eu?.tipo === 'equipe';
+
+  return (
+    <div className="flex flex-col gap-4">
+      <header className="flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h1 className="text-xl font-semibold break-words">
+            {m.nome}
+            {!m.ativo && (
+              <span className="ml-2 rounded-control bg-surface px-1.5 py-0.5 align-middle text-xs font-normal text-muted-foreground">
+                Desativada
+              </span>
+            )}
+          </h1>
+          <p className="text-muted-foreground">
+            {m.cliente.nome} · {m.unidade.nome}
+            {m.setor?.nome ? ` · ${m.setor.nome}` : ''}
+          </p>
+          <dl className="mt-2 flex flex-wrap gap-x-6 gap-y-1">
+            <Dado rotulo="Agente">Sem agente</Dado>
+            <Dado rotulo="Usuário atual">{m.usuarioAtual}</Dado>
+          </dl>
+        </div>
+        {/* No remote connection in stage 2: it arrives in stage 3 with session logging. */}
+        <div className="flex flex-wrap gap-2">
+          {podeEditar && (
+            <Button variante="secundario" onClick={() => setEditar(true)}>
+              <Pencil className="size-4" aria-hidden />
+              Editar
+            </Button>
+          )}
+          {completo && <AlternarAtivo m={m} />}
+        </div>
+      </header>
+
+      <Abas
+        rotulo="Ficha da máquina"
+        ativa={aba}
+        aoMudar={setAba}
+        abas={[
+          { id: 'resumo', rotulo: 'Resumo', conteudo: <Resumo m={m} /> },
+          {
+            id: 'tecnicos',
+            rotulo: 'Dados técnicos',
+            conteudo: <DadosTecnicos m={m} mostrarAnydesk={equipe} />,
+          },
+          {
+            id: 'chamados',
+            rotulo: 'Chamados',
+            conteudo: (
+              <Vazio titulo="Nenhum chamado ainda">
+                Os chamados desta máquina aparecem aqui a partir da etapa de chamados.
+              </Vazio>
+            ),
+          },
+          ...(equipe
+            ? [{ id: 'historico', rotulo: 'Histórico', conteudo: <Historico id={m.id} /> }]
+            : []),
+        ]}
+      />
+
+      <Dialogo aberto={editar} aoFechar={() => setEditar(false)} titulo="Editar máquina">
+        <FormMaquina
+          clienteId={m.clienteId}
+          maquina={m}
+          completo={completo}
+          aoConcluir={() => setEditar(false)}
+        />
+      </Dialogo>
+    </div>
+  );
+}
+
+function Resumo({ m }: { m: MaquinaFicha }) {
+  const dias = diasParaFimDaGarantia(m.garantiaAte);
+  return (
+    <div className="flex flex-col gap-4">
+      {dias !== null && dias < 0 && (
+        <Alerta tipo="erro">Garantia vencida em {formatarData(m.garantiaAte)}.</Alerta>
+      )}
+      {dias !== null && dias >= 0 && dias <= GARANTIA_ALERTA_DIAS && (
+        <Alerta tipo="info">
+          A garantia vence em {dias === 0 ? 'hoje' : `${dias} ${dias === 1 ? 'dia' : 'dias'}`} (
+          {formatarData(m.garantiaAte)}).
+        </Alerta>
+      )}
+      <dl className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+        <Dado rotulo="Cliente">
+          <Link to={`/clientes/${m.cliente.id}`}>{m.cliente.nome}</Link>
+        </Dado>
+        <Dado rotulo="Unidade">{m.unidade.nome}</Dado>
+        <Dado rotulo="Setor">{m.setor?.nome}</Dado>
+        <Dado rotulo="Usuário atual">{m.usuarioAtual}</Dado>
+        <Dado rotulo="Sistema operacional">{m.sistemaOperacional}</Dado>
+        <Dado rotulo="Garantia até">{m.garantiaAte ? formatarData(m.garantiaAte) : null}</Dado>
+        <Dado rotulo="Tags">{m.tags.length ? m.tags.join(', ') : null}</Dado>
+        <Dado rotulo="Último contato do agente">
+          {m.ultimoContatoEm ? formatarDataHora(m.ultimoContatoEm) : 'Sem agente'}
+        </Dado>
+      </dl>
+    </div>
+  );
+}
+
+function DadosTecnicos({ m, mostrarAnydesk }: { m: MaquinaFicha; mostrarAnydesk: boolean }) {
+  return (
+    <dl className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+      <Dado rotulo="Sistema operacional">{m.sistemaOperacional}</Dado>
+      <Dado rotulo="IP interno" mono>
+        {m.ipInterno}
+      </Dado>
+      <Dado rotulo="Serial" mono>
+        {m.serial}
+      </Dado>
+      <Dado rotulo="Patrimônio" mono>
+        {m.patrimonio}
+      </Dado>
+      <Dado rotulo="Nota fiscal" mono>
+        {m.notaFiscal}
+      </Dado>
+      {mostrarAnydesk && (
+        <Dado rotulo="ID do AnyDesk" mono>
+          {m.anydeskId ? <Copiar valor={m.anydeskId} rotulo="Copiar ID do AnyDesk" /> : null}
+        </Dado>
+      )}
+    </dl>
+  );
+}
+
+function Copiar({ valor, rotulo }: { valor: string; rotulo: string }) {
+  const [copiado, setCopiado] = useState(false);
+  const [falhou, setFalhou] = useState(false);
+  const copiar = async () => {
+    try {
+      await navigator.clipboard.writeText(valor);
+      setCopiado(true);
+      setTimeout(() => setCopiado(false), 2000);
+    } catch {
+      setFalhou(true);
+    }
+  };
+  return (
+    <span className="inline-flex flex-wrap items-center gap-2">
+      <span>{valor}</span>
+      <Button
+        variante="secundario"
+        tamanho="pequeno"
+        onClick={() => void copiar()}
+        aria-label={rotulo}
+      >
+        {copiado ? (
+          <Check className="size-4" aria-hidden />
+        ) : (
+          <Copy className="size-4" aria-hidden />
+        )}
+        {copiado ? 'Copiado' : 'Copiar'}
+      </Button>
+      {falhou && (
+        <span className="text-xs text-destructive">
+          Não foi possível copiar. Selecione e copie manualmente.
+        </span>
+      )}
+    </span>
+  );
+}
+
+const CAMPO_DO_EVENTO: Partial<Record<EventoMaquina['tipo'], string>> = {
+  troca_usuario: 'usuario_atual',
+  troca_anydesk: 'anydesk_id',
+  troca_sistema: 'sistema_operacional',
+  troca_ip: 'ip_interno',
+};
+
+function Historico({ id }: { id: string }) {
+  const q = useQuery({
+    queryKey: ['historico', id],
+    queryFn: () => api<EventoMaquina[]>(`/api/maquinas/${id}/historico`),
+  });
+  if (q.isPending) return <Carregando />;
+  if (q.isError)
+    return (
+      <ErroAoCarregar mensagem={mensagemDeErro(q.error)} tentarDeNovo={() => void q.refetch()} />
+    );
+  if (q.data.length === 0) return <Vazio titulo="Sem histórico" />;
+  return (
+    <ol className="flex flex-col divide-y divide-border">
+      {q.data.map((e) => {
+        const campo = CAMPO_DO_EVENTO[e.tipo];
+        const antes = campo ? e.dadosAnteriores?.[campo] : undefined;
+        const depois = campo ? e.dadosNovos?.[campo] : undefined;
+        return (
+          <li key={e.id} className="flex flex-col gap-0.5 py-3">
+            <span className="font-medium">{ROTULO_EVENTO_MAQUINA[e.tipo]}</span>
+            {campo && (
+              <span className="break-words">
+                <span className="text-muted-foreground">{antes ?? '(vazio)'}</span> →{' '}
+                {depois ?? '(vazio)'}
+              </span>
+            )}
+            <span className="text-xs text-muted-foreground tabular">
+              {formatarDataHora(e.ocorridoEm)} · {e.autor ?? 'Sistema'}
+            </span>
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
+function AlternarAtivo({ m }: { m: MaquinaFicha }) {
+  const [confirmar, setConfirmar] = useState(false);
+  const envio = useEnvio(
+    () =>
+      api(`/api/maquinas/${m.id}/${m.ativo ? 'desativar' : 'reativar'}`, {
+        metodo: 'POST',
+        corpo: {},
+      }),
+    [['maquina', m.id], ['historico', m.id], ['cliente', m.clienteId], ['maquinas'], ['busca']],
+    () => setConfirmar(false),
+  );
+  return (
+    <>
+      <Button variante={m.ativo ? 'destrutivo' : 'secundario'} onClick={() => setConfirmar(true)}>
+        {m.ativo ? 'Desativar' : 'Reativar'}
+      </Button>
+      <Dialogo
+        aberto={confirmar}
+        aoFechar={() => setConfirmar(false)}
+        titulo={m.ativo ? 'Desativar máquina?' : 'Reativar máquina?'}
+      >
+        <p className="mb-4">
+          {m.ativo
+            ? 'A máquina sai das listas e da busca. O histórico continua guardado e ela pode ser reativada.'
+            : 'A máquina volta para as listas e para a busca.'}
+        </p>
+        {envio.error && (
+          <Alerta tipo="erro" className="mb-4">
+            {mensagemDeErro(envio.error)}
+          </Alerta>
+        )}
+        <div className="flex flex-wrap justify-end gap-2">
+          <Button variante="secundario" onClick={() => setConfirmar(false)}>
+            Cancelar
+          </Button>
+          <Button
+            variante={m.ativo ? 'destrutivo' : 'primario'}
+            carregando={envio.isPending}
+            onClick={() => envio.mutate(undefined)}
+          >
+            {m.ativo ? 'Desativar' : 'Reativar'}
+          </Button>
+        </div>
+      </Dialogo>
+    </>
+  );
+}

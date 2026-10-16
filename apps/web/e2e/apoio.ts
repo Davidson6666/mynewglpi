@@ -7,6 +7,8 @@ import { ARQUIVO_CREDENCIAIS } from './global-setup';
 interface Credenciais {
   senha: string;
   usuarios: Record<Perfil, { email: string; segredo: string | null }>;
+  clienteId: string;
+  maquinaId: string;
 }
 
 export function credenciais(): Credenciais {

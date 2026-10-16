@@ -1,12 +1,13 @@
 import { ROTULO_VISAO, type SessaoUsuario } from '@glpi/shared';
 import { useQueryClient } from '@tanstack/react-query';
-import { ChevronDown, LogOut, Mail, Search } from 'lucide-react';
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { ChevronDown, LogOut, Mail } from 'lucide-react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, NavLink, useNavigate } from 'react-router';
 import { api } from '@/lib/api';
 import { CAMINHO_VISAO, CHAVE_SESSAO, tem } from '@/lib/sessao';
 import { aplicarTema, lerTema, ouvirTemaDeOutrasAbas, type Tema } from '@/lib/tema';
 import { cn } from '@/lib/utils';
+import { BuscaGlobal } from './busca-global';
 import { Logo } from './logo';
 
 /** Authenticated shell: top bar with logo, global search, view switch and user menu. */
@@ -21,65 +22,60 @@ export function Casca({ usuario, children }: { usuario: SessaoUsuario; children:
           <BuscaGlobal />
           <MenuUsuario usuario={usuario} />
         </div>
-        {usuario.visoes.length > 1 && <AlternarVisao usuario={usuario} />}
+        <Navegacao usuario={usuario} />
       </header>
       <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-6">{children}</main>
     </div>
   );
 }
 
-function BuscaGlobal() {
-  const [aviso, setAviso] = useState(false);
-  const enviar = (e: FormEvent) => {
-    e.preventDefault();
-    setAviso(true);
-  };
+const classeLink = ({ isActive }: { isActive: boolean }) =>
+  cn(
+    'block rounded-control px-3 py-1.5 text-center font-medium no-underline',
+    isActive ? 'bg-accent text-accent-foreground' : 'text-muted-foreground hover:bg-surface',
+  );
+
+/** View switch (who has more than one home view) and the records sections. */
+function Navegacao({ usuario }: { usuario: SessaoUsuario }) {
+  const secoes = [
+    {
+      para: '/clientes',
+      rotulo: 'Clientes',
+      mostrar: tem(usuario, 'ver_clientes_carteira', 'ver_todos_clientes'),
+    },
+    { para: '/carteira', rotulo: 'Carteira', mostrar: tem(usuario, 'gerenciar_carteira') },
+    { para: '/importar', rotulo: 'Importar', mostrar: tem(usuario, 'importar_cadastros') },
+  ].filter((s) => s.mostrar);
+  if (usuario.visoes.length < 2 && secoes.length === 0) return null;
   return (
-    // Always visible as the main navigation path (CLAUDE.md §9). Results arrive with stage 2.
-    <form role="search" onSubmit={enviar} className="order-last w-full sm:order-none sm:flex-1">
-      <label htmlFor="busca-global" className="sr-only">
-        Buscar
-      </label>
-      <div className="relative">
-        <Search
-          className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
-          aria-hidden
-        />
-        <input
-          id="busca-global"
-          type="search"
-          enterKeyHint="search"
-          placeholder="Buscar chamados, clientes, máquinas…"
-          className="w-full min-w-0 rounded-control border border-border bg-surface py-2 pr-3 pl-9"
-          onChange={() => setAviso(false)}
-        />
+    <div className="border-t border-border">
+      <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-3 px-4 py-1.5">
+        {usuario.visoes.length > 1 && <AlternarVisao usuario={usuario} />}
+        {secoes.length > 0 && (
+          <nav aria-label="Cadastros">
+            <ul className="flex flex-wrap gap-1">
+              {secoes.map((s) => (
+                <li key={s.para}>
+                  <NavLink to={s.para} className={classeLink}>
+                    {s.rotulo}
+                  </NavLink>
+                </li>
+              ))}
+            </ul>
+          </nav>
+        )}
       </div>
-      {aviso && (
-        <p role="status" className="mt-1 text-xs text-muted-foreground">
-          A busca fica disponível quando os cadastros chegarem.
-        </p>
-      )}
-    </form>
+    </div>
   );
 }
 
 function AlternarVisao({ usuario }: { usuario: SessaoUsuario }) {
   return (
-    <nav aria-label="Alternar visão" className="border-t border-border">
-      <ul className="mx-auto flex max-w-6xl gap-1 px-4 py-1.5">
+    <nav aria-label="Alternar visão">
+      <ul className="flex flex-wrap gap-1">
         {usuario.visoes.map((v) => (
-          <li key={v} className="min-w-0 flex-1 sm:flex-none">
-            <NavLink
-              to={CAMINHO_VISAO[v]}
-              className={({ isActive }) =>
-                cn(
-                  'block rounded-control px-3 py-1.5 text-center font-medium no-underline',
-                  isActive
-                    ? 'bg-accent text-accent-foreground'
-                    : 'text-muted-foreground hover:bg-surface',
-                )
-              }
-            >
+          <li key={v}>
+            <NavLink to={CAMINHO_VISAO[v]} className={classeLink}>
               {ROTULO_VISAO[v]}
             </NavLink>
           </li>

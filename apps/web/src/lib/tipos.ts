@@ -35,3 +35,141 @@ export interface ConvitePendente {
   criadoEm: string;
   expiraEm: string;
 }
+
+// ---------- Stage 2: records ----------
+
+export interface ClienteResumo {
+  id: string;
+  codigoCliente: string;
+  nome: string;
+  nomeFantasia: string | null;
+  cnpj: string | null;
+  ativo: boolean;
+  maquinasAtivas: number;
+  naCarteira: boolean;
+}
+
+export interface Setor {
+  id: string;
+  unidadeId: string;
+  nome: string;
+  ativo: boolean;
+}
+
+export interface Unidade {
+  id: string;
+  clienteId: string;
+  nome: string;
+  endereco: string | null;
+  responsavelLocal: string | null;
+  ativo: boolean;
+  maquinasAtivas: number;
+  setores: Setor[];
+}
+
+export interface Contrato {
+  id: string;
+  tipo: 'avulso' | 'mensal' | 'por_horas';
+  horasIncluidas: string | null;
+  inicio: string;
+  fim: string | null;
+  ativo: boolean;
+}
+
+export interface ClienteDetalhe {
+  id: string;
+  codigoCliente: string;
+  razaoSocial: string;
+  nomeFantasia: string | null;
+  cnpj: string | null;
+  endereco: string | null;
+  observacoesInternas: string | null;
+  ativo: boolean;
+  unidades: Unidade[];
+  contratos: Contrato[];
+  tecnicos: { id: string; nome: string }[];
+  usuariosCliente: {
+    id: string;
+    nome: string;
+    email: string;
+    ativo: boolean;
+    unidadeIds: string[];
+  }[];
+}
+
+export interface MaquinaResumo {
+  id: string;
+  nome: string;
+  clienteId: string;
+  unidadeId: string;
+  unidade: string;
+  setor: string | null;
+  usuarioAtual: string | null;
+  patrimonio: string | null;
+  sistemaOperacional: string | null;
+  ativo: boolean;
+}
+
+export interface MaquinaFicha {
+  id: string;
+  nome: string;
+  clienteId: string;
+  unidadeId: string;
+  setorId: string | null;
+  patrimonio: string | null;
+  serial: string | null;
+  usuarioAtual: string | null;
+  sistemaOperacional: string | null;
+  ipInterno: string | null;
+  /** Present only for team users. */
+  anydeskId?: string | null;
+  statusAgente: 'sem_agente';
+  ultimoContatoEm: string | null;
+  garantiaAte: string | null;
+  notaFiscal: string | null;
+  ativo: boolean;
+  cliente: { id: string; nome: string; codigo: string };
+  unidade: { id: string; nome: string };
+  setor: { id: string; nome: string | null } | null;
+  tags: string[];
+}
+
+export interface EventoMaquina {
+  id: string;
+  tipo: import('@glpi/shared').TipoEventoMaquina;
+  dadosAnteriores: Record<string, string | null> | null;
+  dadosNovos: Record<string, string | null> | null;
+  ocorridoEm: string;
+  autor: string | null;
+}
+
+export interface ResultadoBusca {
+  clientes: { id: string; codigoCliente: string; nome: string }[];
+  maquinas: {
+    id: string;
+    nome: string;
+    cliente: string;
+    unidade: string;
+    setor: string | null;
+    usuarioAtual: string | null;
+    correspondencia: 'nome' | 'ip' | 'usuario' | 'serial' | 'patrimonio' | 'cliente' | null;
+    ipInterno: string | null;
+    serial: string | null;
+    patrimonio: string | null;
+    sensivel: boolean;
+  }[];
+}
+
+export interface Carteira {
+  tecnicos: { id: string; nome: string; email: string; clienteIds: string[] }[];
+  clientes: { id: string; codigoCliente: string; nome: string }[];
+}
+
+export interface PreviaImportacao {
+  tipo: import('@glpi/shared').TipoImportacao;
+  total: number;
+  validas: number;
+  comErro: number;
+  erros: { linha: number; resumo: string; mensagens: string[] }[];
+  amostra: { linha: number; resumo: string }[];
+}

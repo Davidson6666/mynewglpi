@@ -6,7 +6,12 @@ import { TelaPublica } from './components/layout/tela-publica';
 import { Carregando, ErroAoCarregar } from './components/ui/estados';
 import { mensagemDeErro } from './lib/api';
 import { CAMINHO_VISAO, tem, useSessao } from './lib/sessao';
+import { Carteira } from './paginas/carteira';
+import { Cliente } from './paginas/cliente';
+import { Clientes } from './paginas/clientes';
 import { Convite } from './paginas/convite';
+import { Importar } from './paginas/importar';
+import { Maquina } from './paginas/maquina';
 import { Convites } from './paginas/convites';
 import { Entrar } from './paginas/entrar';
 import { Fila, MeusChamados, Painel, SemAcesso } from './paginas/placeholders';
@@ -114,6 +119,46 @@ export const roteador = createBrowserRouter([
         element: (
           <ExigePermissao permissoes={['convidar_usuarios']}>
             <Convites />
+          </ExigePermissao>
+        ),
+      },
+      {
+        path: '/clientes',
+        element: (
+          <ExigePermissao permissoes={['ver_clientes_carteira', 'ver_todos_clientes']}>
+            <Clientes />
+          </ExigePermissao>
+        ),
+      },
+      {
+        path: '/clientes/:id',
+        element: (
+          <ExigePermissao permissoes={['ver_clientes_carteira', 'ver_todos_clientes']}>
+            <Cliente />
+          </ExigePermissao>
+        ),
+      },
+      {
+        path: '/maquinas/:id',
+        element: (
+          <ExigePermissao permissoes={['ver_maquinas']}>
+            <Maquina />
+          </ExigePermissao>
+        ),
+      },
+      {
+        path: '/carteira',
+        element: (
+          <ExigePermissao permissoes={['gerenciar_carteira']}>
+            <Carteira />
+          </ExigePermissao>
+        ),
+      },
+      {
+        path: '/importar',
+        element: (
+          <ExigePermissao permissoes={['importar_cadastros']}>
+            <Importar />
           </ExigePermissao>
         ),
       },

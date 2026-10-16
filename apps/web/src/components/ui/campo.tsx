@@ -1,4 +1,5 @@
 import { Eye, EyeOff } from 'lucide-react';
+import type React from 'react';
 import { useId, useState, type InputHTMLAttributes, type ReactNode } from 'react';
 import { cn } from '@/lib/utils';
 
@@ -61,6 +62,70 @@ export function Campo({ rotulo, erro, ajuda, id, className, type, ...props }: Ca
           {erro}
         </p>
       )}
+    </div>
+  );
+}
+
+interface SelecaoProps extends React.SelectHTMLAttributes<HTMLSelectElement> {
+  rotulo: string;
+  erro?: string | undefined;
+  children: ReactNode;
+}
+
+export function Selecao({ rotulo, erro, id, className, children, ...props }: SelecaoProps) {
+  const gerado = useId();
+  const idCampo = id ?? gerado;
+  return (
+    <div className={cn('flex flex-col gap-1.5', className)}>
+      <label htmlFor={idCampo} className="font-medium">
+        {rotulo}
+      </label>
+      <select
+        id={idCampo}
+        className={classeInput}
+        aria-invalid={erro ? true : undefined}
+        aria-describedby={erro ? `${idCampo}-erro` : undefined}
+        {...props}
+      >
+        {children}
+      </select>
+      {erro && (
+        <p id={`${idCampo}-erro`} className="text-xs text-destructive">
+          {erro}
+        </p>
+      )}
+    </div>
+  );
+}
+
+interface AreaTextoProps extends React.TextareaHTMLAttributes<HTMLTextAreaElement> {
+  rotulo: string;
+  erro?: string | undefined;
+  ajuda?: ReactNode;
+}
+
+export function AreaTexto({ rotulo, erro, ajuda, id, className, ...props }: AreaTextoProps) {
+  const gerado = useId();
+  const idCampo = id ?? gerado;
+  return (
+    <div className={cn('flex flex-col gap-1.5', className)}>
+      <label htmlFor={idCampo} className="font-medium">
+        {rotulo}
+      </label>
+      <textarea
+        id={idCampo}
+        rows={3}
+        className={cn(classeInput, 'py-2')}
+        aria-invalid={erro ? true : undefined}
+        aria-describedby={ajuda ? `${idCampo}-ajuda` : undefined}
+        {...props}
+      />
+      {ajuda && (
+        <p id={`${idCampo}-ajuda`} className="text-xs text-muted-foreground">
+          {ajuda}
+        </p>
+      )}
+      {erro && <p className="text-xs text-destructive">{erro}</p>}
     </div>
   );
 }

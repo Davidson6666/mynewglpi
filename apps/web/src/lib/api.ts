@@ -6,6 +6,8 @@ export class ErroDaApi extends Error {
     readonly status: number,
     readonly mensagem: string,
     readonly campos: Record<string, string> = {},
+    /** Whole error body, for extra fields (e.g. machines blocking a deactivation). */
+    readonly dados: Record<string, unknown> = {},
   ) {
     super(mensagem);
   }
@@ -32,7 +34,12 @@ export async function api<T>(
   const dados: unknown = await r.json().catch(() => null);
   if (!r.ok) {
     const e = (dados ?? {}) as Partial<ErroApi>;
-    throw new ErroDaApi(r.status, e.mensagem ?? MSG_REDE, e.campos ?? {});
+    throw new ErroDaApi(
+      r.status,
+      e.mensagem ?? MSG_REDE,
+      e.campos ?? {},
+      (dados ?? {}) as Record<string, unknown>,
+    );
   }
   return dados as T;
 }
