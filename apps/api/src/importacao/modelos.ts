@@ -55,5 +55,6 @@ export const MODELOS: Record<TipoImportacao, Coluna[]> = {
 
 /** CSV template: UTF-8 with BOM and ';' so Excel in Portuguese opens it correctly. */
 export function modeloCsv(tipo: TipoImportacao): string {
-  return `﻿${MODELOS[tipo].map((c) => c.nome).join(';')}\r\n`;
+  const BOM = '\u{FEFF}';
+  return `${BOM}${MODELOS[tipo].map((c) => c.nome).join(';')}\r\n`;
 }

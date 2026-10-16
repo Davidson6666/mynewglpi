@@ -25,7 +25,7 @@ export function decodificar(bytes: Buffer): string {
   } catch {
     texto = new TextDecoder('windows-1252').decode(bytes);
   }
-  return texto.replace(/^﻿/, '');
+  return texto.startsWith('\u{FEFF}') ? texto.slice(1) : texto;
 }
 
 /** Picks ';' or ',' by counting them in the header line, outside quotes. */
