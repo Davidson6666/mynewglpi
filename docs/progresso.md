@@ -19,9 +19,7 @@
 - Git initialized (`main`) with `.gitignore` covering node_modules, .env and build output.
 - Drafts created: `docs/retencao.md` (all periods provisional), `docs/design.md` (token proposal), `docs/glossario.md` (terms only).
 
-**Blocked / waiting for David**
-- `docs/etapa-1.md`: the stage 1 prompt text was not available in this session; needs to be pasted.
-- Closed data model: not available in this session; glossary table names are provisional and columns are missing.
+**Waiting for David**
 - Light/negative logo (SVG preferred) for dark mode.
 
 **Design approved (2026-10-16):** charcoal primary actions, brand red (`#AE3335`) for identity only, Inter + JetBrains Mono, 14px tables. See `docs/design.md`.
@@ -30,3 +28,17 @@
 - Retention periods: waiting for accountant/lawyer confirmation; keep configurable.
 - AnyDesk commercial plan: check before mass integration.
 - Move hosting to a Brazilian region before the first real customer.
+
+## 2026-10-16 — Stage 1 (authentication, profiles and permissions): done
+
+**Done**
+- Monorepo (pnpm): `apps/api` (Fastify, Drizzle), `apps/web` (React, Vite, Tailwind), `packages/shared`.
+- Database: auth tables, `clientes`/`unidades` (no UI), RLS policies driven by `app.usuario_id`, `glpi_app` role with insert-only `auditoria`, versioned seed of permissions and profiles.
+- API: login with Argon2id and opaque session cookie, mandatory TOTP for the team, lockout, password recovery, invitations, new-device warning, user management, authorization middleware that fails closed.
+- Web: login/MFA/enrolment, invitation, recovery and reset screens; app shell with global search, view switch and appearance menu; user management screens; home view per profile.
+- Tests: 19 shared, 92 API (20 mandatory isolation), 28 browser (phone and desktop). All passing. `pnpm audit` clean.
+- End-of-stage security review: 4 findings fixed (see docs/etapa-1.md).
+
+**Decisions:** recorded in `docs/etapa-1.md` ("Decisões" and "Parâmetros de segurança adotados").
+
+**Pending:** listed in `docs/etapa-1.md` ("Pendências"). Next: write `docs/etapa-2.md` (records: clientes, unidades, setores, máquinas, carteira, ficha da máquina).

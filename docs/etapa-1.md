@@ -140,3 +140,60 @@ Pare e pergunte ao David se encontrar:
 - Escopo de `ver_sessoes_remotas` implementado com uma segunda permissão, `ver_sessoes_remotas_todas` (admin e gestor). Quem tem só `ver_sessoes_remotas` vê as próprias.
 - `perfis.codigo` (chave estável usada no código) e `criado_em` em `usuarios` e `convites`, para ordenação e exibição.
 - Quem convida só pode atribuir um perfil cujas permissões estejam contidas nas suas (impede que um gestor convide um admin).
+
+### 2026-10-16: correções da revisão de segurança do fim da etapa
+- "Redefinir acesso" troca a senha por uma aleatória inutilizável, além de encerrar sessões e zerar o MFA. Antes, quem soubesse a senha antiga podia entrar e cadastrar o próprio autenticador.
+- Ninguém altera os próprios perfis, permissões ou acesso (evita que um admin se tranque para fora por engano).
+- Convite e nova senha validam o token antes de calcular o Argon2 (tokens falsos não consomem CPU).
+- Limite de requisições por IP, em memória e por instância: 30/min nas rotas públicas, 600/min nas autenticadas (configurável). É uma camada extra; o bloqueio principal continua sendo o do banco.
+
+## Parâmetros de segurança adotados
+
+Todos configuráveis por variável de ambiente (`.env.example`).
+
+| Parâmetro | Valor |
+|---|---|
+| Hash de senha | Argon2id, m = 19 MiB, t = 2, p = 1 |
+| Senha | mínimo 10, máximo 128 caracteres; colar é permitido |
+| Token de sessão | 256 bits aleatórios; no banco só o SHA-256 |
+| Cookie de sessão | `glpi_sessao`, `HttpOnly`, `Secure`, `SameSite=Strict`, `Path=/` |
+| Sessão da equipe | 2h de inatividade, 12h absoluta |
+| Sessão de cliente | 2h de inatividade, 7 dias absoluta |
+| MFA | TOTP (SHA-1, 6 dígitos, 30 s, tolerância de ±1 passo); segredo com AES-256-GCM; obrigatório para a equipe, cadastro no primeiro login |
+| Etapa entre senha e código | cookie assinado (HMAC-SHA256), válido por 5 min |
+| Bloqueio de login | 5 falhas/15 min por e-mail ou 20 por IP; bloqueio de 15 min; códigos MFA errados contam |
+| Recuperação de senha | link de uso único, 30 min; no máximo 3 links por conta a cada 15 min; resposta idêntica com ou sem conta |
+| Convite | uso único, 72h; um convite novo cancela o anterior do mesmo e-mail |
+| Retenção de `tentativas_login` | 30 dias, rotina de hora em hora |
+| CSRF | `SameSite=Strict` + recusa de `Origin` diferente do app em métodos de escrita |
+
+## Critérios de aceite e onde são testados
+
+| # | Critério | Teste |
+|---|---|---|
+| 1 | 403 ao criar usuário sem `gerenciar_usuarios` | `apps/api/test/usuarios.test.ts` |
+| 2 | Cliente não acessa dados de outro cliente (banco e API) | `apps/api/test/db.isolamento.test.ts`, `apps/api/test/api.isolamento.test.ts` |
+| 3 | Desativado perde acesso na hora | `apps/api/test/auth.test.ts` |
+| 4 | Convite expirado ou usado não cria conta | `apps/api/test/usuarios.test.ts`, `apps/api/test/db.test.ts`, `apps/web/e2e/convite.spec.ts` |
+| 5 | Bloqueio por tentativas, mensagem genérica | `apps/api/test/auth.test.ts` |
+| 6 | `auditoria` sem `UPDATE`/`DELETE` para o papel da aplicação | `apps/api/test/db.test.ts` |
+| 7 | Senha nunca em texto puro no banco ou em log | `apps/api/test/auth.test.ts` |
+| 8 | Cookie com `httpOnly`, `secure`, `sameSite=strict` | `apps/api/test/auth.test.ts` |
+| 9 | Recuperação responde igual com ou sem conta | `apps/api/test/auth.test.ts` |
+| 10 | Dispositivo novo gera registro e e-mail | `apps/api/test/auth.test.ts` |
+| 11 | Sem rolagem horizontal no celular | `apps/web/e2e/responsivo.spec.ts` (e verificação em todas as telas dos outros testes de navegador) |
+| 12 | Tela inicial por perfil, para os cinco perfis | `packages/shared/src/permissoes.test.ts`, `apps/api/test/usuarios.test.ts`, `apps/web/e2e/inicio.spec.ts` |
+
+Resultado final da etapa: 19 testes no pacote compartilhado, 92 na API (20 de isolamento) e 28 no navegador (celular e desktop), todos passando. `pnpm audit` sem vulnerabilidades.
+
+## Pendências
+
+- Prazos de retenção (`docs/retencao.md`): aguardando contador ou advogado.
+- Versão clara/negativa da logo (SVG, de preferência) para o modo escuro.
+- Provedor de e-mail real para homologação; avaliar onde os e-mails ficam armazenados.
+- Cabeçalhos de segurança do front em produção (CSP, HSTS) dependem da hospedagem escolhida.
+- Reuso de código TOTP dentro da janela de 30 s não é bloqueado; avaliar guardar o último passo usado.
+- O limite de requisições é por instância; com várias instâncias, considerar um armazenamento compartilhado.
+- Política de retenção dos logs da aplicação (contêm IP).
+- Busca global: a caixa já está no topo, mas os resultados chegam com os cadastros (etapa 2).
+- Escrita em `clientes` e `unidades` (políticas de RLS) chega com as telas da etapa 2.
