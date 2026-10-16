@@ -1,0 +1,124 @@
+import type { Perfil, PermissaoIndividual } from '@glpi/shared';
+import { eq, inArray, sql } from 'drizzle-orm';
+import { randomUUID } from 'node:crypto';
+import { comoUsuario, criarDb, type Db, type Tx } from '../../src/db/cliente.js';
+import {
+  clientes,
+  perfis,
+  permissoes,
+  unidades,
+  usuarioCarteira,
+  usuarioCliente,
+  usuarioClienteUnidades,
+  usuarioPerfis,
+  usuarioPermissoes,
+  usuarios,
+} from '../../src/db/schema.js';
+
+function url(nome: 'TEST_DATABASE_URL' | 'TEST_DATABASE_OWNER_URL'): string {
+  const v = process.env[nome];
+  if (!v) throw new Error(`${nome} is not set`);
+  return v;
+}
+
+/** Owner connection: fixtures only (bypasses RLS). */
+export const owner = criarDb(url('TEST_DATABASE_OWNER_URL'));
+/** Application connection: role glpi_app, the one the API uses. Assertions go through it. */
+export const app = criarDb(url('TEST_DATABASE_URL'));
+
+export async function encerrarConexoes(): Promise<void> {
+  await Promise.all([owner.pool.end(), app.pool.end()]);
+}
+
+/** Removes all non-reference data between tests. */
+export async function limparBanco(): Promise<void> {
+  await owner.db.execute(sql`
+    TRUNCATE auditoria, tentativas_login, redefinicoes_senha, sessoes_login, convites,
+      usuario_cliente_unidades, usuario_cliente, usuario_carteira, usuario_permissoes,
+      usuario_perfis, usuarios, unidades, clientes CASCADE
+  `);
+}
+
+export async function criarCliente(nome = `Cliente ${randomUUID().slice(0, 8)}`) {
+  const [c] = await owner.db.insert(clientes).values({ razaoSocial: nome }).returning();
+  if (!c) throw new Error('cliente not created');
+  const [u] = await owner.db
+    .insert(unidades)
+    .values({ clienteId: c.id, nome: `${nome} - Matriz` })
+    .returning();
+  if (!u) throw new Error('unidade not created');
+  return { ...c, unidadeId: u.id };
+}
+
+export interface NovoUsuario {
+  perfis: Perfil[];
+  tipo?: 'equipe' | 'cliente';
+  clientes?: string[];
+  unidades?: { clienteId: string; unidadeId: string }[];
+  carteira?: string[];
+  individuais?: PermissaoIndividual[];
+  ativo?: boolean;
+  senhaHash?: string;
+  email?: string;
+  mfaAtivo?: boolean;
+  mfaSegredo?: string | null;
+}
+
+export async function criarUsuario(n: NovoUsuario) {
+  const tipo = n.tipo ?? (n.perfis.includes('cliente') ? 'cliente' : 'equipe');
+  const [u] = await owner.db
+    .insert(usuarios)
+    .values({
+      nome: 'Usuário Teste',
+      email: n.email ?? `${randomUUID()}@teste.local`,
+      senhaHash: n.senhaHash ?? 'not-a-real-hash',
+      tipo,
+      ativo: n.ativo ?? true,
+      mfaAtivo: n.mfaAtivo ?? false,
+      mfaSegredo: n.mfaSegredo ?? null,
+    })
+    .returning();
+  if (!u) throw new Error('usuario not created');
+
+  const ps = await owner.db.select().from(perfis).where(inArray(perfis.codigo, n.perfis));
+  if (ps.length) {
+    await owner.db
+      .insert(usuarioPerfis)
+      .values(ps.map((p) => ({ usuarioId: u.id, perfilId: p.id })));
+  }
+  for (const clienteId of n.clientes ?? []) {
+    await owner.db.insert(usuarioCliente).values({ usuarioId: u.id, clienteId });
+  }
+  for (const v of n.unidades ?? []) {
+    await owner.db.insert(usuarioClienteUnidades).values({ usuarioId: u.id, ...v });
+  }
+  for (const clienteId of n.carteira ?? []) {
+    await owner.db.insert(usuarioCarteira).values({ usuarioId: u.id, clienteId });
+  }
+  for (const i of n.individuais ?? []) {
+    const [p] = await owner.db.select().from(permissoes).where(eq(permissoes.codigo, i.permissao));
+    if (!p) throw new Error(`unknown permission ${i.permissao}`);
+    await owner.db
+      .insert(usuarioPermissoes)
+      .values({ usuarioId: u.id, permissaoId: p.id, concedida: i.concedida });
+  }
+  return u;
+}
+
+/** Runs a query as the application role, in the RLS context of `usuarioId`. */
+export function comoApp<T>(usuarioId: string | null, fn: (tx: Tx) => Promise<T>): Promise<T> {
+  return comoUsuario(app.db, usuarioId, fn);
+}
+
+export type { Db };
+
+/** Resolves to the PostgreSQL error message of a failed query (Drizzle wraps it in `cause`). */
+export async function erroDoBanco(p: Promise<unknown>): Promise<string> {
+  try {
+    await p;
+  } catch (e) {
+    const causa = (e as { cause?: { message?: string } }).cause;
+    return causa?.message ?? (e as Error).message;
+  }
+  throw new Error('expected the query to fail');
+}

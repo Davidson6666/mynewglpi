@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { DEFINICAO_PERFIS, PERFIS, PERMISSOES, contemTodas, permissoesEfetivas } from './permissoes.js';
+import {
+  DEFINICAO_PERFIS,
+  PERFIS,
+  PERMISSOES,
+  contemTodas,
+  permissoesEfetivas,
+} from './permissoes.js';
 import { visaoInicial, visoesDisponiveis } from './visoes.js';
 
 describe('permissoesEfetivas', () => {
@@ -74,8 +80,12 @@ describe('initial profiles', () => {
 
 describe('contemTodas', () => {
   it('blocks a gestor from granting the admin profile', () => {
-    expect(contemTodas(permissoesEfetivas(['gestor']), DEFINICAO_PERFIS.admin.permissoes)).toBe(false);
-    expect(contemTodas(permissoesEfetivas(['gestor']), DEFINICAO_PERFIS.tecnico.permissoes)).toBe(true);
+    expect(contemTodas(permissoesEfetivas(['gestor']), DEFINICAO_PERFIS.admin.permissoes)).toBe(
+      false,
+    );
+    expect(contemTodas(permissoesEfetivas(['gestor']), DEFINICAO_PERFIS.tecnico.permissoes)).toBe(
+      true,
+    );
   });
 });
 
