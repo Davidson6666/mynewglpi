@@ -67,9 +67,17 @@ function Conteudo({ u }: { u: UsuarioDetalhado }) {
         <Dado rotulo="Verificação em duas etapas">{u.mfaAtivo ? 'Ativa' : 'Não ativada'}</Dado>
         <Dado rotulo="Último acesso">{formatarDataHora(u.ultimoLoginEm)}</Dado>
       </dl>
-      <EditarPerfis u={u} />
-      <EditarPermissoes u={u} />
-      {eu?.id !== u.id && <Acoes u={u} />}
+      {eu?.id === u.id ? (
+        <Alerta tipo="info">
+          Este é o seu usuário. Para mudar seus perfis ou permissões, peça a outro administrador.
+        </Alerta>
+      ) : (
+        <>
+          <EditarPerfis u={u} />
+          <EditarPermissoes u={u} />
+          <Acoes u={u} />
+        </>
+      )}
     </div>
   );
 }

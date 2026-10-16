@@ -32,10 +32,13 @@ import {
 } from '../db/schema.js';
 import { emailConvite } from '../email/modelos.js';
 import { ErroHttp, MENSAGENS } from '../erros.js';
+import { gerarHashSenha } from '../seguranca/senha.js';
 import { gerarToken, hashToken } from '../seguranca/tokens.js';
 
 const MSG_PERFIL_NAO_PERMITIDO = 'Você não pode conceder este perfil.';
 const MSG_PERMISSAO_NAO_PERMITIDA = 'Você não pode conceder uma permissão que não tem.';
+// Nobody changes their own access: prevents an admin from locking everyone out by mistake.
+const MSG_PROPRIO_ACESSO = 'Você não pode alterar o próprio acesso. Peça a outro administrador.';
 
 /**
  * Team users are visible to user managers; customer users only when linked to a customer
@@ -324,6 +327,7 @@ export function rotasUsuarios(appBase: FastifyInstance): void {
     },
     async (req, reply) => {
       const atual = usuarioObrigatorio(req);
+      if (req.params.id === atual.id) throw new ErroHttp(400, MSG_PROPRIO_ACESSO);
       const novos = [...new Set(req.body.perfis)].sort();
       await req.comoUsuario(async (tx) => {
         const u = await buscarUsuarioVisivel(tx, req.params.id);
@@ -376,6 +380,7 @@ export function rotasUsuarios(appBase: FastifyInstance): void {
     },
     async (req, reply) => {
       const atual = usuarioObrigatorio(req);
+      if (req.params.id === atual.id) throw new ErroHttp(400, MSG_PROPRIO_ACESSO);
       // One entry per permission; the last one wins if repeated.
       const porCodigo = new Map(req.body.individuais.map((i) => [i.permissao, i.concedida]));
       const individuais = PERMISSOES.filter((p) => porCodigo.has(p)).map((p) => ({
@@ -419,18 +424,22 @@ export function rotasUsuarios(appBase: FastifyInstance): void {
     },
   );
 
-  // Resets access: ends all sessions, clears MFA and e-mails a password link.
+  // Resets access: ends all sessions, clears MFA, replaces the password with an unusable
+  // random one (so the old password cannot be used to enrol a new authenticator) and
+  // e-mails a password link.
   app.post(
     '/api/usuarios/:id/redefinir-acesso',
     { config: exigir('gerenciar_usuarios'), schema: { params: idParamSchema } },
     async (req, reply) => {
       const atual = usuarioObrigatorio(req);
+      if (req.params.id === atual.id) throw new ErroHttp(400, MSG_PROPRIO_ACESSO);
+      const senhaInutilizavel = await gerarHashSenha(gerarToken());
       const u = await req.comoUsuario(async (tx) => {
         const alvo = await buscarUsuarioVisivel(tx, req.params.id);
         if (!alvo.ativo) throw new ErroHttp(400, 'Reative o usuário antes de redefinir o acesso.');
         await tx
           .update(usuarios)
-          .set({ mfaAtivo: false, mfaSegredo: null })
+          .set({ mfaAtivo: false, mfaSegredo: null, senhaHash: senhaInutilizavel })
           .where(eq(usuarios.id, alvo.id));
         await revogarSessoesDoUsuario(tx, alvo.id);
         await registrarAuditoria(tx, {

@@ -32,6 +32,7 @@ export default defineConfig({
         DATABASE_URL: process.env.TEST_DATABASE_URL ?? '',
         API_PORT: String(API_PORTA),
         APP_URL: URL_APP,
+        LIMITE_PUBLICO_POR_MIN: '1000',
       },
     },
     {

@@ -300,6 +300,20 @@ export function rotasAuth(appBase: FastifyInstance): void {
     '/api/auth/redefinir-senha',
     { config: publico, schema: { body: redefinirSenhaSchema } },
     async (req, reply) => {
+      const tokenHash = hashToken(req.body.token);
+      // Cheap check first: Argon2 only runs for a token that exists, so random tokens
+      // cannot be used to burn CPU. The UPDATE below re-checks it atomically.
+      const [valido] = await db
+        .select({ id: redefinicoesSenha.id })
+        .from(redefinicoesSenha)
+        .where(
+          and(
+            eq(redefinicoesSenha.tokenHash, tokenHash),
+            isNull(redefinicoesSenha.usadoEm),
+            gt(redefinicoesSenha.expiraEm, sql`now()`),
+          ),
+        );
+      if (!valido) throw new ErroHttp(400, MSG_LINK_INVALIDO);
       const senhaHash = await gerarHashSenha(req.body.senha);
       const ok = await db.transaction(async (tx) => {
         const [r] = await tx
@@ -307,7 +321,7 @@ export function rotasAuth(appBase: FastifyInstance): void {
           .set({ usadoEm: new Date() })
           .where(
             and(
-              eq(redefinicoesSenha.tokenHash, hashToken(req.body.token)),
+              eq(redefinicoesSenha.tokenHash, tokenHash),
               isNull(redefinicoesSenha.usadoEm),
               gt(redefinicoesSenha.expiraEm, sql`now()`),
             ),
@@ -349,11 +363,17 @@ export function rotasAuth(appBase: FastifyInstance): void {
     '/api/convites/aceitar',
     { config: publico, schema: { body: aceitarConviteSchema } },
     async (req, reply) => {
+      const tokenHash = hashToken(req.body.token);
+      // Cheap check first (see redefinir-senha); aceitar_convite re-checks atomically.
+      const consulta = await db.execute<{ valido: boolean }>(
+        sql`select valido from consultar_convite(${tokenHash})`,
+      );
+      if (!consulta.rows[0]?.valido) throw new ErroHttp(400, MSG_CONVITE_INVALIDO);
       const senhaHash = await gerarHashSenha(req.body.senha);
       let id: string | null;
       try {
         const r = await db.execute<{ id: string | null }>(
-          sql`select aceitar_convite(${hashToken(req.body.token)}, ${req.body.nome}, ${senhaHash}, ${req.ip}::inet) as id`,
+          sql`select aceitar_convite(${tokenHash}, ${req.body.nome}, ${senhaHash}, ${req.ip}::inet) as id`,
         );
         id = r.rows[0]?.id ?? null;
       } catch (err) {

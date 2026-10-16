@@ -16,6 +16,9 @@ export const config: Config = carregarConfig({
   NODE_ENV: 'test',
   DATABASE_URL: process.env.TEST_DATABASE_URL,
   APP_URL: 'http://localhost:5173',
+  // The suites log in many times per minute from 127.0.0.1; the limiter has its own test.
+  LIMITE_PUBLICO_POR_MIN: '100000',
+  LIMITE_AUTENTICADO_POR_MIN: '100000',
 });
 export const ORIGEM = 'http://localhost:5173';
 

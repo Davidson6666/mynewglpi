@@ -26,6 +26,10 @@ const schema = z.object({
   RECUPERACAO_SENHA_MIN: minutos.default(30),
   CONVITE_HORAS: minutos.default(72),
   TENTATIVAS_LOGIN_RETENCAO_DIAS: minutos.default(30),
+  // Requests per minute per IP (in memory, per instance): an extra layer on top of the
+  // database lockout, mainly against CPU abuse of public endpoints that hash passwords.
+  LIMITE_PUBLICO_POR_MIN: minutos.default(30),
+  LIMITE_AUTENTICADO_POR_MIN: minutos.default(600),
 });
 
 export type Config = z.infer<typeof schema>;
