@@ -280,3 +280,28 @@ Pare e pergunte ao David se encontrar:
 - Qualquer necessidade de colocar o token em arquivo, log, banco ou chat.
 - Mudança nas regras de sessão remota, como permitir conexão sem chamado.
 - Dúvida sobre feriados municipais antes da confirmação pelo decreto.
+
+---
+
+## Decisões (registradas durante a etapa)
+
+### 2026-10-16: respostas do David
+- **Expediente com pausa para almoço:** segunda a sexta, 08:30–12:00 e 13:30–18:00 (8 horas). Sábado, 08:30–12:30, sem pausa. Domingo fechado. Com isso, **1 dia útil = 8 horas de expediente** fica confirmado, e os prazos de resolução propostos ficam aprovados.
+- **Critérios recalculados por causa da pausa:**
+  - Critério 6, 2º caso: alta aberta segunda 20/04/2026 às 17:30, com 21/04 fechado, vence **quarta 22/04 às 17:30** (30 min na segunda; 3h30 + 4h na quarta).
+  - Critério 8: resolvido sexta às 17:00 fecha automaticamente **quarta às 11:30** (1h sexta, 4h sábado, 8h segunda, 8h terça, 3h quarta).
+  - Critério 6, 1º caso: sem mudança (segunda às 12:00).
+- **Encerramento de sessão remota:** uma única atualização permitida, de `tentativa` para o resultado final, preenchendo `encerrada_em` uma só vez. Todo o resto é imutável e não há `DELETE`, garantido por gatilho.
+- **Notificações:** `notificacoes` funciona como fila (status, tentativas, próxima tentativa). Cada tentativa de envio fica em `notificacao_envios`, somente de inserção.
+- **Permissões novas:** `gerenciar_expediente` (horários, feriados e políticas de SLA) e `atribuir_chamados` (atribuir a outro técnico), para gestor e admin.
+- **Modelo:** `chamados` ganha `setor_id`, `solicitante_nome`, `primeiro_atendimento_em`, `prazo_primeiro_atendimento`, `prazo_resolucao`, `prazo_confirmacao` e `chamado_origem_id`; `solicitante_id` fica opcional; `motivo_pausa` sai (a fonte é `pausas.motivo`). `cliente_id` em eventos, comentários, pausas e visitas. `notificacoes.destinatario_id` opcional (o grupo do Telegram não é usuário).
+- **"Chamados que atendeu":** inclui chamados de que o técnico foi responsável, mesmo fora da carteira.
+- **XLSX (pendência da etapa 2):** usar `read-excel-file`.
+
+### 2026-10-16: detalhes de implementação (decididos pelo agente)
+- **Reabertura de chamado fechado vai para `aberto`**, mantendo o técnico, porque o critério 3 proíbe `fechado` → `em_atendimento`. O banco só aceita `fechado` → `aberto` até 7 dias corridos depois do fechamento.
+- **Rotinas automáticas** (alertas de SLA, escalonamento, fechamento automático, reenvio de notificações) rodam a cada minuto dentro da API, com trava no Postgres para não rodarem em duplicidade. Usam um papel de banco próprio, `glpi_sistema`, com permissões mínimas e sem passar pelo RLS de usuário, porque não agem em nome de ninguém. O autor dos eventos que elas geram é "Sistema".
+- **Fuso:** os cálculos usam o horário de Brasília (UTC−3, sem horário de verão desde 2019).
+- **Número exibido do chamado:** código do cliente e número sequencial, por exemplo `HOSP-EX-12`.
+- **Pessoa que aceitou a conexão:** guardada como nome em texto (`pessoa_aceitou_nome`), porque normalmente é um funcionário do cliente sem conta no sistema.
+- **Escalonamento:** aviso no painel para os usuários com perfil gestor e mensagem no grupo do Telegram (sem envio real até a aprovação do David).

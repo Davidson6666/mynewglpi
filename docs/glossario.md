@@ -16,7 +16,7 @@ Convenções gerais, presentes em todas as tabelas:
 
 **setores**: `id`, `cliente_id`, `unidade_id`, `nome`, `ativo`. Pertence a uma unidade do mesmo cliente. Não pode ser desativado com máquinas ativas.
 
-**maquinas**: `id`, `cliente_id`, `unidade_id`, `setor_id`, `nome`, `patrimonio`, `serial`, `usuario_atual`, `sistema_operacional`, `ip_interno`, `anydesk_id`, `status_agente`, `ultimo_contato_em`, `garantia_ate`, `nota_fiscal`, `ativo`. Unidade e setor do mesmo cliente (e o setor da mesma unidade), garantido por chave estrangeira composta. `patrimonio` e `serial` são únicos dentro do cliente. Campos operacionais (editáveis com `editar_maquinas`): `usuario_atual`, `anydesk_id`, `sistema_operacional`, `ip_interno`, `setor_id` e tags. Os demais exigem `cadastrar_maquinas`. `status_agente` e `ultimo_contato_em` são somente leitura até a etapa 5. `anydesk_id` nunca é exibido para usuários de cliente.
+**maquinas**: `id`, `cliente_id`, `unidade_id`, `setor_id`, `nome`, `patrimonio`, `serial`, `usuario_atual`, `sistema_operacional`, `ip_interno`, `anydesk_id`, `status_agente`, `ultimo_contato_em`, `garantia_ate`, `nota_fiscal`, `modo_acesso_padrao`, `ativo`. Unidade e setor do mesmo cliente (e o setor da mesma unidade), garantido por chave estrangeira composta. `patrimonio` e `serial` são únicos dentro do cliente. Campos operacionais (editáveis com `editar_maquinas`): `usuario_atual`, `anydesk_id`, `sistema_operacional`, `ip_interno`, `setor_id`, `modo_acesso_padrao` e tags. Os demais exigem `cadastrar_maquinas`. `status_agente` e `ultimo_contato_em` são somente leitura até a etapa 5. `anydesk_id` nunca é exibido para usuários de cliente.
 
 **tags**: `id`, `cliente_id`, `nome`, `ativo`. Nome único por cliente, sem diferenciar maiúsculas.
 
@@ -62,29 +62,35 @@ Convenções gerais, presentes em todas as tabelas:
 
 ## Chamados
 
-**chamados**: `id`, `numero`, `cliente_id`, `unidade_id`, `maquina_id`, `solicitante_id`, `titulo`, `descricao`, `urgencia_declarada`, `urgencia_confirmada`, `categoria_id`, `status`, `responsavel_id`, `aberto_em`, `resolvido_em`, `fechado_em`, `resumo_solucao`, `motivo_pausa`, `reaberturas`.
+**chamados**: `id`, `numero`, `cliente_id`, `unidade_id`, `setor_id`, `maquina_id`, `solicitante_id`, `solicitante_nome`, `titulo`, `descricao`, `urgencia_declarada`, `urgencia_confirmada`, `categoria_id`, `status`, `responsavel_id`, `aberto_em`, `primeiro_atendimento_em`, `prazo_primeiro_atendimento`, `prazo_resolucao`, `resolvido_em`, `prazo_confirmacao`, `fechado_em`, `resumo_solucao`, `reaberturas`, `chamado_origem_id`. `numero` é sequencial por cliente, gerado no banco, sem lacunas. Unidade, setor, máquina, solicitante e chamado de origem são do mesmo cliente (chave composta). `solicitante_id` é opcional (quem pediu pode não ter conta); `solicitante_nome` guarda o nome informado. `prazo_resolucao` é nulo enquanto o chamado está em pausa. Número exibido: `codigo_cliente-numero`.
 
 **categorias**: `id`, `cliente_id`, `nome`. `cliente_id` nulo para categorias globais.
 
-**chamado_eventos** (histórico): `id`, `chamado_id`, `tipo`, `autor_id`, `dados`, `criado_em`.
+**chamado_eventos** (histórico): `id`, `chamado_id`, `cliente_id`, `tipo`, `autor_id`, `dados`, `criado_em`. `autor_id` nulo quando a ação é do sistema (rotinas automáticas).
 
-**chamado_comentarios**: `id`, `chamado_id`, `autor_id`, `texto`, `interno`.
+**chamado_comentarios**: `id`, `chamado_id`, `cliente_id`, `autor_id`, `texto`, `interno`, `criado_em`. Sem edição. Comentário interno nunca é visível para usuário de cliente (RLS).
 
-**chamado_anexos**: `id`, `chamado_id`, `arquivo_storage_key`, `tipo_mime`, `tamanho`, `verificado_em`, `metadados_removidos_em`.
+**chamado_anexos**: `id`, `chamado_id`, `arquivo_storage_key`, `tipo_mime`, `tamanho`, `verificado_em`, `metadados_removidos_em`. (Etapa 4.)
 
-**sessoes_remotas** (histórico): `id`, `chamado_id`, `maquina_id`, `tecnico_id`, `cliente_id`, `modo`, `pessoa_aceitou_id`, `iniciada_em`, `encerrada_em`, `resultado`, `confirmada_pelo_agente`.
+**sessoes_remotas** (histórico): `id`, `chamado_id`, `maquina_id`, `tecnico_id`, `cliente_id`, `modo`, `pessoa_aceitou_nome`, `iniciada_em`, `encerrada_em`, `resultado`, `confirmada_pelo_agente`. Somente inserção, com uma única exceção garantida por gatilho: o encerramento, que muda `resultado` de `tentativa` para o valor final e preenche `encerrada_em` uma vez. `confirmada_pelo_agente` é sempre falso até a etapa 5. Invisível para usuários de cliente.
 
-**visitas**: `id`, `chamado_id`, `tecnico_id`, `saida_em`, `chegada_em`, `retorno_em`, `observacoes`.
+**visitas**: `id`, `chamado_id`, `cliente_id`, `tecnico_id`, `agendada_para`, `saida_em`, `chegada_em`, `retorno_em`, `observacoes`.
 
-**pausas**: `id`, `chamado_id`, `motivo`, `inicio`, `fim`.
+**pausas**: `id`, `chamado_id`, `cliente_id`, `motivo`, `inicio`, `fim`. Abertas e fechadas por gatilho na mudança de status. Nunca apagadas.
 
-**pesquisas_satisfacao**: `id`, `chamado_id`, `nota`, `comentario`, `criada_em`.
+**pesquisas_satisfacao**: `id`, `chamado_id`, `nota`, `comentario`, `criada_em`. (Etapa 6.)
 
 ## SLA e notificações
 
-**politicas_sla**: `id`, `cliente_id`, `urgencia`, `prazo_resposta_min`, `prazo_resolucao_min`, `alerta_em_min`, `escalar_em_min`. `cliente_id` nulo para a política padrão.
+**politicas_sla**: `id`, `cliente_id`, `urgencia`, `prazo_resposta_min`, `prazo_resolucao_min`, `resolucao_contagem`, `alerta_percentual`, `escalar_sem_responsavel_min`. `cliente_id` nulo para a política padrão. Primeiro atendimento sempre em tempo corrido; resolução em `corrido` ou `expediente`. `escalar_sem_responsavel_min` nulo significa escalar ao atingir `alerta_percentual` do primeiro atendimento.
 
-**notificacoes**: `id`, `destinatario_id`, `canal`, `tipo`, `referencia_id`, `enviada_em`, `lida_em`, `tentativas`.
+**horarios_expediente**: `id`, `dia_semana`, `inicio`, `fim`, `pausa_inicio`, `pausa_fim`. `dia_semana` de 0 (domingo) a 6 (sábado); sem linha = sem expediente. Horário de Brasília.
+
+**feriados**: `id`, `data`, `descricao`, `tipo`, `horario_inicio`, `horario_fim`. Os horários só são preenchidos para `horario_reduzido`.
+
+**notificacoes**: `id`, `destinatario_id`, `cliente_id`, `canal`, `tipo`, `referencia_id`, `status`, `tentativas`, `proxima_tentativa_em`, `criada_em`, `enviada_em`, `lida_em`. Fila: `destinatario_id` nulo para o grupo do Telegram. O conteúdo enviado é montado na hora do envio (número, cliente, urgência, título e link), nunca guardado com a descrição.
+
+**notificacao_envios** (histórico): `id`, `notificacao_id`, `tentativa`, `sucesso`, `erro`, `ocorrido_em`. Uma linha por tentativa. `erro` guarda só um código (nunca URL, token ou resposta completa).
 
 ## Base de conhecimento
 
@@ -106,16 +112,22 @@ Valores aceitos pelas colunas de tipo enumerado. Devem virar enums no código e 
 
 - `usuarios.tipo`: `equipe`, `cliente`
 - `perfis.codigo`: `admin`, `gestor`, `tecnico`, `tecnico_amplo`, `cliente`
-- `permissoes.codigo`: `ver_chamados`, `atender_chamados`, `abrir_chamados`, `ver_clientes_carteira`, `ver_todos_clientes`, `ver_maquinas`, `conectar_remoto`, `ver_sessoes_remotas`, `ver_sessoes_remotas_todas`, `ver_relatorios`, `gerenciar_usuarios`, `convidar_usuarios`, `gerenciar_configuracoes`, `ver_auditoria`, `cadastrar_clientes`, `editar_maquinas`, `cadastrar_maquinas`, `importar_cadastros`, `gerenciar_carteira`
-- `auditoria.acao`: `login_sucesso`, `login_falha`, `login_bloqueado`, `logout`, `mfa_ativado`, `convite_criado`, `convite_aceito`, `usuario_desativado`, `usuario_reativado`, `perfis_alterados`, `permissoes_alteradas`, `acesso_redefinido`, `senha_redefinida`, `cliente_criado`, `cliente_alterado`, `cliente_desativado`, `cliente_reativado`, `unidade_criada`, `unidade_alterada`, `unidade_desativada`, `unidade_reativada`, `setor_criado`, `setor_alterado`, `setor_desativado`, `setor_reativado`, `maquina_criada`, `maquina_alterada`, `maquina_desativada`, `maquina_reativada`, `contrato_criado`, `contrato_alterado`, `contrato_desativado`, `contrato_reativado`, `carteira_alterada`, `unidades_usuario_alteradas`, `importacao_realizada`
-- `auditoria.detalhes` (chaves permitidas): `motivo`, `perfis_antes`, `perfis_depois`, `permissoes_antes`, `permissoes_depois`, `dispositivo_novo`, `alteracoes` (lista de `{campo, antes, depois}`; para `anydesk_id` e `observacoes_internas` só `{campo, alterado: true}`), `importacao` (`{tipo, arquivo, linhas_importadas, linhas_com_erro}`)
+- `permissoes.codigo`: `ver_chamados`, `atender_chamados`, `abrir_chamados`, `ver_clientes_carteira`, `ver_todos_clientes`, `ver_maquinas`, `conectar_remoto`, `ver_sessoes_remotas`, `ver_sessoes_remotas_todas`, `ver_relatorios`, `gerenciar_usuarios`, `convidar_usuarios`, `gerenciar_configuracoes`, `ver_auditoria`, `cadastrar_clientes`, `editar_maquinas`, `cadastrar_maquinas`, `importar_cadastros`, `gerenciar_carteira`, `gerenciar_expediente`, `atribuir_chamados`
+- `auditoria.acao`: `login_sucesso`, `login_falha`, `login_bloqueado`, `logout`, `mfa_ativado`, `convite_criado`, `convite_aceito`, `usuario_desativado`, `usuario_reativado`, `perfis_alterados`, `permissoes_alteradas`, `acesso_redefinido`, `senha_redefinida`, `cliente_criado`, `cliente_alterado`, `cliente_desativado`, `cliente_reativado`, `unidade_criada`, `unidade_alterada`, `unidade_desativada`, `unidade_reativada`, `setor_criado`, `setor_alterado`, `setor_desativado`, `setor_reativado`, `maquina_criada`, `maquina_alterada`, `maquina_desativada`, `maquina_reativada`, `contrato_criado`, `contrato_alterado`, `contrato_desativado`, `contrato_reativado`, `carteira_alterada`, `unidades_usuario_alteradas`, `importacao_realizada`, `dado_sensivel_visualizado`, `acesso_negado`, `feriado_criado`, `feriado_removido`, `expediente_alterado`, `politica_sla_alterada`
+- `auditoria.detalhes` (chaves permitidas): `motivo`, `perfis_antes`, `perfis_depois`, `permissoes_antes`, `permissoes_depois`, `dispositivo_novo`, `alteracoes` (lista de `{campo, antes, depois}`; para `anydesk_id` e `observacoes_internas` só `{campo, alterado: true}`), `importacao` (`{tipo, arquivo, linhas_importadas, linhas_com_erro}`), `campo` (dado sensível lido: `anydesk_id`, `historico_maquina` ou `sessoes_remotas`), `maquina_id`, `chamado_id`, `recurso` e `recurso_id` (acesso negado)
 - `maquinas.status_agente`: `sem_agente` (demais valores na etapa 5)
 - `eventos_maquina.tipo`: `maquina_criada`, `maquina_desativada`, `maquina_reativada`, `troca_usuario`, `troca_anydesk`, `troca_sistema`, `troca_ip`, `troca_hardware`, `instalacao_agente`, `revogacao_agente` (os quatro últimos usados a partir da etapa 5)
 - `contratos.tipo`: `avulso`, `mensal`, `por_horas`
 - `chamados.urgencia_declarada` e `urgencia_confirmada`: `critica`, `alta`, `media`, `baixa`
-- `chamados.status`: `aberto`, `em_atendimento`, `aguardando_cliente`, `aguardando_peca`, `visita_agendada`, `resolvido`, `fechado`
+- `chamados.status`: `aberto`, `em_atendimento`, `aguardando_cliente`, `aguardando_peca`, `visita_agendada`, `resolvido`, `fechado`. Transições: definidas em `packages/shared/src/chamados.ts` e recusadas pelo banco quando inválidas
+- `chamado_eventos.tipo`: `aberto`, `status_alterado`, `assumido`, `atribuido`, `urgencia_confirmada`, `urgencia_alterada`, `primeiro_atendimento`, `comentario`, `visita_registrada`, `sessao_iniciada`, `sessao_encerrada`, `modo_acesso_alterado`, `resolvido`, `confirmado`, `fechado_automaticamente`, `reaberto`, `reaberto_como_novo`, `sla_alerta`, `sla_estourado`, `escalonado`, `correcao`
+- Nomes na interface para urgência: `critica` = Crítico, `alta` = Alto, `media` = Normal, `baixa` = Baixo
 - `pausas.motivo`: `aguardando_cliente`, `aguardando_peca`, `visita_agendada`
-- `sessoes_remotas.modo`: `com_confirmacao`, `nao_atendido`
+- `sessoes_remotas.modo` e `maquinas.modo_acesso_padrao`: `com_confirmacao`, `nao_atendido`
 - `sessoes_remotas.resultado`: `tentativa`, `concluida`, `cancelada`, `nao_conectou`
 - `artigos.visibilidade`: `interno`, `publico`
 - `notificacoes.canal`: `painel`, `telegram`, `email`, `push`, `whatsapp`
+- `notificacoes.tipo`: `chamado_novo`, `chamado_critico`, `sla_alerta`, `sla_estourado`, `escalonamento`, `comentario`, `atribuido`, `envio_falhou`
+- `notificacoes.status`: `pendente`, `enviada`, `falhou`
+- `politicas_sla.resolucao_contagem`: `corrido`, `expediente`
+- `feriados.tipo`: `fechado`, `horario_reduzido`
