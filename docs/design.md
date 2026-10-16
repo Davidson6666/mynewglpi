@@ -11,6 +11,22 @@
 - Global search is always visible in the top bar.
 - UI copy in pt-BR, task language, plain error messages without codes.
 
+## Brand
+
+Logo: [assets/logo-cybertec.png](assets/logo-cybertec.png) (CYBERTEC, Soluções em Informática).
+
+| Token | Value | Source |
+|---|---|---|
+| `--brand-red` | `#AE3335` | Logo arc and "CYBER" (contrast about 6:1 on white) |
+| `--brand-charcoal` | `#363435` | "TEC" and tagline |
+
+**Open decision:** red already means "atrasado" and destructive actions in this system. Options:
+
+- **A (recommended):** primary buttons use charcoal (`#363435`; dark mode: light gray button with dark text). Brand red only for identity: logo, active menu item, top bar detail. Red keeps a single meaning (alert) inside the app.
+- **B:** primary buttons use brand red. "Atrasado" and destructive move to other treatments (e.g. orange badge, outline-only delete button). Stronger brand presence, but "Abrir chamado" and "Excluir" become visually close.
+
+If A or B is approved, the teal proposal below is dropped.
+
 ## Color tokens
 
 ### Base
