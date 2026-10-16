@@ -26,15 +26,17 @@ Convenções gerais, presentes em todas as tabelas:
 
 ## Usuários e acesso
 
-**usuarios**: `id`, `nome`, `email`, `senha_hash`, `tipo`, `ativo`, `mfa_ativo`, `ultimo_login_em`.
+**usuarios**: `id`, `nome`, `email`, `senha_hash`, `tipo`, `ativo`, `mfa_ativo`, `mfa_segredo`, `ultimo_login_em`, `criado_em`. `email` é único e guardado em minúsculas. `mfa_segredo` é criptografado (AES-256-GCM, chave em variável de ambiente).
 
-**perfis**: `id`, `nome`.
+**perfis**: `id`, `codigo`, `nome`. `codigo` é a chave estável usada no código; `nome` é o texto exibido.
 
 **permissoes**: `id`, `codigo`. Lista fixa definida no código.
 
 **perfil_permissoes**: `perfil_id`, `permissao_id`.
 
-**usuario_permissoes**: `usuario_id`, `permissao_id`, `concedida`.
+**usuario_perfis**: `usuario_id`, `perfil_id`. Um usuário pode ter vários perfis.
+
+**usuario_permissoes**: `usuario_id`, `permissao_id`, `concedida`. `concedida = true` soma à permissão do perfil; `concedida = false` remove e vence a do perfil.
 
 **usuario_carteira**: `usuario_id`, `cliente_id`.
 
@@ -42,9 +44,13 @@ Convenções gerais, presentes em todas as tabelas:
 
 **usuario_cliente_unidades**: `usuario_id`, `cliente_id`, `unidade_id`. Vínculo explícito de unidades permitidas. Populado a partir da etapa 2.
 
-**convites**: `id`, `email`, `cliente_id`, `token_hash`, `expira_em`, `usado_em`.
+**convites**: `id`, `email`, `cliente_id`, `perfil_id`, `criado_por_id`, `token_hash`, `criado_em`, `expira_em`, `usado_em`. `cliente_id` nulo para convites da equipe.
 
-**sessoes_login**: `id`, `usuario_id`, `dispositivo`, `ip`, `criada_em`, `expira_em`, `revogada_em`.
+**sessoes_login**: `id`, `usuario_id`, `token_hash`, `dispositivo`, `ip`, `criada_em`, `ultima_atividade_em`, `expira_em`, `revogada_em`. `dispositivo` é o hash do identificador do dispositivo (cookie próprio), usado para detectar dispositivo novo.
+
+**redefinicoes_senha**: `id`, `usuario_id`, `token_hash`, `criada_em`, `expira_em`, `usado_em`. Link de uso único.
+
+**tentativas_login**: `id`, `email`, `ip`, `ocorrida_em`. Só falhas. Registros com mais de 30 dias são apagados por rotina.
 
 ## Máquinas e agente
 
@@ -92,13 +98,17 @@ Convenções gerais, presentes em todas as tabelas:
 
 ## Auditoria
 
-**auditoria** (histórico): `id`, `usuario_id`, `acao`, `entidade`, `entidade_id`, `cliente_id`, `ip`, `ocorrido_em`.
+**auditoria** (histórico): `id`, `usuario_id`, `acao`, `entidade`, `entidade_id`, `cliente_id`, `ip`, `detalhes`, `ocorrido_em`. `detalhes` (jsonb) aceita só as chaves listadas em "Valores controlados"; nunca senha, token ou dado de cliente.
 
 ## Valores controlados
 
 Valores aceitos pelas colunas de tipo enumerado. Devem virar enums no código e no banco.
 
 - `usuarios.tipo`: `equipe`, `cliente`
+- `perfis.codigo`: `admin`, `gestor`, `tecnico`, `tecnico_amplo`, `cliente`
+- `permissoes.codigo`: `ver_chamados`, `atender_chamados`, `abrir_chamados`, `ver_clientes_carteira`, `ver_todos_clientes`, `ver_maquinas`, `conectar_remoto`, `ver_sessoes_remotas`, `ver_sessoes_remotas_todas`, `ver_relatorios`, `gerenciar_usuarios`, `convidar_usuarios`, `gerenciar_configuracoes`, `ver_auditoria`
+- `auditoria.acao`: `login_sucesso`, `login_falha`, `login_bloqueado`, `logout`, `mfa_ativado`, `convite_criado`, `convite_aceito`, `usuario_desativado`, `usuario_reativado`, `perfis_alterados`, `permissoes_alteradas`, `acesso_redefinido`, `senha_redefinida`
+- `auditoria.detalhes` (chaves permitidas): `motivo`, `perfis_antes`, `perfis_depois`, `permissoes_antes`, `permissoes_depois`, `dispositivo_novo`
 - `contratos.tipo`: `avulso`, `mensal`, `por_horas`
 - `chamados.urgencia_declarada` e `urgencia_confirmada`: `critica`, `alta`, `media`, `baixa`
 - `chamados.status`: `aberto`, `em_atendimento`, `aguardando_cliente`, `aguardando_peca`, `visita_agendada`, `resolvido`, `fechado`

@@ -111,3 +111,32 @@ Pare e pergunte ao David se encontrar:
 - Ambiguidade em alguma permissão ou em algum perfil.
 - Necessidade de alterar tabelas de histórico já criadas.
 - Dúvida sobre parâmetros de segurança com impacto para o usuário, como tempo de sessão.
+
+---
+
+## Decisões (registradas durante a etapa)
+
+### 2026-10-16: modelo de dados (aprovado por David)
+- Nova tabela `usuario_perfis` (`usuario_id`, `perfil_id`): um usuário pode ter vários perfis.
+- `clientes` e `unidades` criadas nesta etapa, sem tela, para que o isolamento (critério 2) seja testado de verdade. `clientes.contrato_id` fica sem chave estrangeira até a etapa 2, quando `contratos` for criada.
+- Colunas novas: `sessoes_login.token_hash`, `sessoes_login.ultima_atividade_em`, `usuarios.mfa_segredo` (criptografado com chave em variável de ambiente), `convites.perfil_id`, `convites.criado_por_id`.
+- Novas tabelas: `redefinicoes_senha` e `tentativas_login`. Registros de `tentativas_login` com mais de 30 dias são apagados por rotina (e-mail e IP são dados pessoais).
+- `auditoria.detalhes` (jsonb): lista fixa de chaves permitidas, validada na aplicação e no banco. Alteração de permissão guarda só os códigos antes e depois.
+
+### 2026-10-16: permissões (aprovado por David)
+- `usuario_permissoes.concedida = falso` remove a permissão. Precedência: permissão individual com `concedida = falso` vence a do perfil; `concedida = verdadeiro` soma.
+- Nova permissão `convidar_usuarios`, para admin e gestor.
+- Gestor vê a auditoria.
+- `ver_sessoes_remotas` tem escopo: admin e gestor veem todas; técnico vê só as sessões dos chamados que atendeu.
+
+### 2026-10-16: parâmetros de segurança (aprovado por David)
+- Argon2id: 19 MiB de memória, 2 iterações, paralelismo 1 (mínimo OWASP).
+- Sessão de equipe: 2h de inatividade, 12h absoluta. Sessão de cliente: 2h de inatividade, 7 dias absoluta.
+- Bloqueio: 5 falhas em 15 min por e-mail, ou 20 por IP, bloqueia por 15 min. Durante o bloqueio, "Esqueci a senha" continua funcionando e a mensagem continua genérica (mitiga bloqueio proposital de uma vítima).
+- Link de recuperação: 30 min. Convite: 72h.
+- E-mail no desenvolvimento: Mailpit (nada é enviado de verdade). Na escolha do provedor real, considerar onde os e-mails ficam armazenados.
+
+### 2026-10-16: detalhes de implementação (decididos pelo agente, sem impacto em histórico)
+- Escopo de `ver_sessoes_remotas` implementado com uma segunda permissão, `ver_sessoes_remotas_todas` (admin e gestor). Quem tem só `ver_sessoes_remotas` vê as próprias.
+- `perfis.codigo` (chave estável usada no código) e `criado_em` em `usuarios` e `convites`, para ordenação e exibição.
+- Quem convida só pode atribuir um perfil cujas permissões estejam contidas nas suas (impede que um gestor convide um admin).
