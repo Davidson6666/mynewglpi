@@ -71,6 +71,20 @@
       "when": 1792194075857,
       "tag": "0009_sessoes_proprias",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1792199431644,
+      "tag": "0010_portal_cliente",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1792199547429,
+      "tag": "0011_seguranca_portal",
+      "breakpoints": true
     }
   ]
 }

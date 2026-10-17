@@ -122,6 +122,8 @@ describe('customer API (criterion 18)', () => {
       perfis: ['cliente'],
       clientes: [a.id],
       unidades: [{ clienteId: a.id, unidadeId: a.unidadeId }],
+      // Stage 4: only the customer manager sees tickets opened by others.
+      gestorCliente: true,
     });
     const r = await get(app, `/api/chamados/${chA.id}`, cookies);
     expect(r.statusCode).toBe(200);

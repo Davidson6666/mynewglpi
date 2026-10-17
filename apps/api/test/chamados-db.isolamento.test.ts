@@ -1,4 +1,5 @@
 // MANDATORY isolation tests for the stage 3 tables (RLS through glpi_app).
+import { EVENTOS_VISIVEIS_CLIENTE } from '@glpi/shared';
 import { eq } from 'drizzle-orm';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import {
@@ -121,12 +122,14 @@ describe('remote sessions visibility (criterion 15, database level)', () => {
 });
 
 describe('customer user (criterion 18, database level)', () => {
-  it('never sees internal comments, events, pauses, visits or sessions', async () => {
+  it('never sees internal comments, internal events, pauses or sessions', async () => {
     const u = await criarUsuario({
       perfis: ['cliente'],
       clientes: [a.id],
       unidades: [{ clienteId: a.id, unidadeId: a.unidadeId }],
     });
+    // Stage 4: a common customer user sees only the tickets they opened.
+    await owner.db.update(chamados).set({ solicitanteId: u.id }).where(eq(chamados.id, chA.id));
     const comentarios = await comoApp(u.id, (tx) => tx.select().from(chamadoComentarios));
     expect(comentarios.map((c) => c.texto)).toEqual(['público']);
     const interno = await owner.db
@@ -140,9 +143,15 @@ describe('customer user (criterion 18, database level)', () => {
         ),
       ).toEqual([]);
     }
-    for (const tabela of [chamadoEventos, pausas, visitas, sessoesRemotas]) {
+    for (const tabela of [pausas, sessoesRemotas]) {
       expect(await comoApp(u.id, (tx) => tx.select().from(tabela))).toEqual([]);
     }
+    // Stage 4: only the customer timeline events, and the visit (for its date) of own tickets.
+    const eventos = await comoApp(u.id, (tx) => tx.select().from(chamadoEventos));
+    expect(eventos.length).toBeGreaterThan(0);
+    for (const e of eventos) expect(EVENTOS_VISIVEIS_CLIENTE).toContain(e.tipo);
+    const vs = await comoApp(u.id, (tx) => tx.select().from(visitas));
+    expect(vs.map((v) => v.chamadoId)).toEqual([chA.id]);
     expect((await comoApp(u.id, (tx) => tx.select().from(chamados))).map((c) => c.id)).toEqual([
       chA.id,
     ]);

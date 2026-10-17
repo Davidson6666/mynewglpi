@@ -46,6 +46,17 @@ export const ACOES_AUDITORIA = [
   'feriado_removido',
   'expediente_alterado',
   'politica_sla_alterada',
+  // Stage 4 (customer portal; shown in the customer manager's "Acessos" panel)
+  'chamado_aberto',
+  'chamado_comentado',
+  'chamado_confirmado',
+  'chamado_reaberto',
+  'anexo_enviado',
+  'anexo_baixado',
+  'solicitacao_lgpd_criada',
+  'solicitacao_lgpd_atualizada',
+  'consentimento_whatsapp_dado',
+  'consentimento_whatsapp_retirado',
 ] as const;
 export type AcaoAuditoria = (typeof ACOES_AUDITORIA)[number];
 

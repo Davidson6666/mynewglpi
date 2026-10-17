@@ -8,3 +8,4 @@ export * from './cadastros-api.js';
 export * from './chamados.js';
 export * from './calendario.js';
 export * from './chamados-api.js';
+export * from './portal.js';

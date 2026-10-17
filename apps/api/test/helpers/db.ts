@@ -41,7 +41,7 @@ export async function encerrarConexoes(): Promise<void> {
 /** Removes all non-reference data between tests. */
 export async function limparBanco(): Promise<void> {
   await owner.db.execute(sql`
-    TRUNCATE notificacao_envios, notificacoes, sessoes_remotas, visitas, pausas,
+    TRUNCATE chamado_anexos, solicitacoes_lgpd, notificacao_envios, notificacoes, sessoes_remotas, visitas, pausas,
       chamado_comentarios, chamado_eventos, chamados, eventos_maquina, maquina_tags, tags, maquinas, setores, contratos,
       auditoria, tentativas_login, redefinicoes_senha, sessoes_login, convites,
       usuario_cliente_unidades, usuario_cliente, usuario_carteira, usuario_permissoes,
@@ -98,6 +98,8 @@ export interface NovoUsuario {
   clientes?: string[];
   unidades?: { clienteId: string; unidadeId: string }[];
   carteira?: string[];
+  /** Customer manager of every customer in `clientes` (usuario_cliente.e_gestor_do_cliente). */
+  gestorCliente?: boolean;
   individuais?: PermissaoIndividual[];
   ativo?: boolean;
   senhaHash?: string;
@@ -129,7 +131,9 @@ export async function criarUsuario(n: NovoUsuario) {
       .values(ps.map((p) => ({ usuarioId: u.id, perfilId: p.id })));
   }
   for (const clienteId of n.clientes ?? []) {
-    await owner.db.insert(usuarioCliente).values({ usuarioId: u.id, clienteId });
+    await owner.db
+      .insert(usuarioCliente)
+      .values({ usuarioId: u.id, clienteId, eGestorDoCliente: n.gestorCliente ?? false });
   }
   for (const v of n.unidades ?? []) {
     await owner.db.insert(usuarioClienteUnidades).values({ usuarioId: u.id, ...v });

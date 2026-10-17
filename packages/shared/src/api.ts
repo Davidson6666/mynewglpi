@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { SENHA_MAX, SENHA_MIN } from './constantes.js';
-import { PERFIS, PERMISSOES, TIPOS_USUARIO } from './permissoes.js';
+import { PERFIS, PERMISSOES, PERMISSOES_SO_POR_VINCULO, TIPOS_USUARIO } from './permissoes.js';
 import { VISOES } from './visoes.js';
 
 // Request/response contracts shared by API (validation at the edge) and web (forms).
@@ -52,7 +52,15 @@ export const alterarPerfisSchema = z.object({
 });
 
 export const alterarPermissoesSchema = z.object({
-  individuais: z.array(z.object({ permissao: z.enum(PERMISSOES), concedida: z.boolean() })),
+  individuais: z.array(
+    z.object({
+      // Link-only permissions (customer manager) cannot be granted individually.
+      permissao: z.enum(PERMISSOES).refine((p) => !PERMISSOES_SO_POR_VINCULO.includes(p), {
+        error: 'Essa permissão vem do vínculo de gestor do cliente.',
+      }),
+      concedida: z.boolean(),
+    }),
+  ),
 });
 
 export const idParamSchema = z.object({ id: z.uuid() });

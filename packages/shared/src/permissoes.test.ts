@@ -3,6 +3,7 @@ import {
   DEFINICAO_PERFIS,
   PERFIS,
   PERMISSOES,
+  PERMISSOES_SO_POR_VINCULO,
   contemTodas,
   permissoesEfetivas,
 } from './permissoes.js';
@@ -40,13 +41,15 @@ describe('permissoesEfetivas', () => {
 
   it('returns permissions in canonical order without duplicates', () => {
     const p = permissoesEfetivas(['admin', 'gestor']);
-    expect(p).toEqual([...PERMISSOES]);
+    expect(p).toEqual(PERMISSOES.filter((x) => !PERMISSOES_SO_POR_VINCULO.includes(x)));
   });
 });
 
 describe('initial profiles', () => {
-  it('admin has every permission', () => {
-    expect(permissoesEfetivas(['admin'])).toEqual([...PERMISSOES]);
+  it('admin has every permission except the link-only ones', () => {
+    expect(permissoesEfetivas(['admin'])).toEqual(
+      PERMISSOES.filter((x) => !PERMISSOES_SO_POR_VINCULO.includes(x)),
+    );
   });
 
   it('gestor has everything except user and settings management', () => {
@@ -154,6 +157,24 @@ describe('stage 2 profiles (docs/etapa-2.md)', () => {
       'gerenciar_carteira',
     ] as const) {
       expect(p).toContain(ok);
+    }
+  });
+
+  it('gerenciar_equipe_cliente comes only from the customer-manager link (stage 4)', () => {
+    for (const perfil of PERFIS) {
+      expect(permissoesEfetivas([perfil])).not.toContain('gerenciar_equipe_cliente');
+    }
+    expect(
+      permissoesEfetivas(['cliente'], [{ permissao: 'gerenciar_equipe_cliente', concedida: true }]),
+    ).not.toContain('gerenciar_equipe_cliente');
+    expect(permissoesEfetivas(['cliente'], [], true)).toContain('gerenciar_equipe_cliente');
+  });
+
+  it('LGPD requests are handled by gestor and admin only', () => {
+    expect(permissoesEfetivas(['admin'])).toContain('atender_solicitacoes_lgpd');
+    expect(permissoesEfetivas(['gestor'])).toContain('atender_solicitacoes_lgpd');
+    for (const p of ['tecnico', 'tecnico_amplo', 'cliente'] as const) {
+      expect(permissoesEfetivas([p])).not.toContain('atender_solicitacoes_lgpd');
     }
   });
 });

@@ -16,6 +16,9 @@ const TEXTO: Record<TipoNotificacao, string> = {
   comentario: 'Novo comentário',
   atribuido: 'Chamado atribuído a você',
   envio_falhou: 'Falha no envio',
+  status_alterado: 'Status do chamado alterado',
+  reaberto: 'Chamado reaberto pelo cliente',
+  solicitacao_lgpd: 'Nova solicitação de dados (LGPD)',
 };
 
 /** Panel notifications. Failed Telegram deliveries also show here for managers. */

@@ -10,6 +10,10 @@ import {
   STATUS_CHAMADO,
   STATUS_NOTIFICACAO,
   STATUS_PAUSA,
+  STATUS_SOLICITACAO_LGPD,
+  STATUS_VERIFICACAO_ANEXO,
+  TIPOS_MIME_ANEXO,
+  TIPOS_SOLICITACAO_LGPD,
   TIPOS_CONTRATO,
   TIPOS_EVENTO_CHAMADO,
   TIPOS_EVENTO_MAQUINA,
@@ -63,6 +67,9 @@ export const tipoNotificacao = pgEnum('tipo_notificacao', TIPOS_NOTIFICACAO);
 export const statusNotificacao = pgEnum('status_notificacao', STATUS_NOTIFICACAO);
 export const contagemSla = pgEnum('contagem_sla', CONTAGENS_SLA);
 export const tipoFeriado = pgEnum('tipo_feriado', TIPOS_FERIADO);
+export const statusVerificacaoAnexo = pgEnum('status_verificacao_anexo', STATUS_VERIFICACAO_ANEXO);
+export const tipoSolicitacaoLgpd = pgEnum('tipo_solicitacao_lgpd', TIPOS_SOLICITACAO_LGPD);
+export const statusSolicitacaoLgpd = pgEnum('status_solicitacao_lgpd', STATUS_SOLICITACAO_LGPD);
 
 /** Trigram index for ILIKE '%term%' searches (pg_trgm, created in drizzle/0002_extensoes.sql). */
 const trigrama = (nome: string, coluna: PgColumn) =>
@@ -256,8 +263,18 @@ export const usuarios = pgTable(
     mfaSegredo: text('mfa_segredo'),
     ultimoLoginEm: ts('ultimo_login_em'),
     criadoEm: agora('criado_em'),
+    // WhatsApp consent (customer accounts only). The consent date is never erased;
+    // withdrawal is recorded separately so both moments can be proven.
+    consentimentoWhatsappEm: ts('consentimento_whatsapp_em'),
+    consentimentoWhatsappRetiradoEm: ts('consentimento_whatsapp_retirado_em'),
   },
-  (t) => [check('usuarios_email_minusculo', sql`${t.email} = lower(${t.email})`)],
+  (t) => [
+    check('usuarios_email_minusculo', sql`${t.email} = lower(${t.email})`),
+    check(
+      'usuarios_consentimento_whatsapp',
+      sql`(${t.tipo} = 'cliente' or (${t.consentimentoWhatsappEm} is null and ${t.consentimentoWhatsappRetiradoEm} is null)) and (${t.consentimentoWhatsappRetiradoEm} is null or (${t.consentimentoWhatsappEm} is not null and ${t.consentimentoWhatsappRetiradoEm} >= ${t.consentimentoWhatsappEm}))`,
+    ),
+  ],
 );
 
 export const perfis = pgTable('perfis', {
@@ -381,8 +398,19 @@ export const convites = pgTable(
     criadoEm: agora('criado_em'),
     expiraEm: ts('expira_em').notNull(),
     usadoEm: ts('usado_em'),
+    // Customer invitations: units granted on acceptance (stage 4).
+    unidadeIds: uuid('unidade_ids')
+      .array()
+      .notNull()
+      .default(sql`'{}'::uuid[]`),
   },
-  (t) => [check('convites_email_minusculo', sql`${t.email} = lower(${t.email})`)],
+  (t) => [
+    check('convites_email_minusculo', sql`${t.email} = lower(${t.email})`),
+    check(
+      'convites_unidades_so_cliente',
+      sql`${t.clienteId} is not null or cardinality(${t.unidadeIds}) = 0`,
+    ),
+  ],
 );
 
 export const sessoesLogin = pgTable(
@@ -600,6 +628,52 @@ export const chamadoComentarios = pgTable(
   ],
 );
 
+/**
+ * Ticket attachments (stage 4). The object key is random; the original name is display-only.
+ * Born `pendente`; only the verification job (glpi_sistema) sets `aprovado`/`bloqueado`.
+ */
+export const chamadoAnexos = pgTable(
+  'chamado_anexos',
+  {
+    id: id(),
+    chamadoId: uuid('chamado_id').notNull(),
+    clienteId: uuid('cliente_id').notNull(),
+    enviadoPorId: uuid('enviado_por_id')
+      .notNull()
+      .references(() => usuarios.id),
+    nomeOriginal: text('nome_original').notNull(),
+    arquivoStorageKey: uuid('arquivo_storage_key').notNull().unique().defaultRandom(),
+    tipoMime: text('tipo_mime', { enum: TIPOS_MIME_ANEXO }).notNull(),
+    tamanho: integer('tamanho').notNull(),
+    statusVerificacao: statusVerificacaoAnexo('status_verificacao').notNull().default('pendente'),
+    motivoBloqueio: text('motivo_bloqueio'),
+    metadadosRemovidosEm: ts('metadados_removidos_em').notNull(),
+    verificadoEm: ts('verificado_em'),
+    criadoEm: agora('criado_em'),
+  },
+  (t) => [
+    foreignKey({
+      name: 'chamado_anexos_chamado_fk',
+      columns: [t.chamadoId, t.clienteId],
+      foreignColumns: [chamados.id, chamados.clienteId],
+    }),
+    index('chamado_anexos_chamado_idx').on(t.chamadoId),
+    index('chamado_anexos_pendentes_idx')
+      .on(t.criadoEm)
+      .where(sql`${t.statusVerificacao} = 'pendente'`),
+    check(
+      'chamado_anexos_tipo_mime',
+      sql`${t.tipoMime} in (${sql.raw(TIPOS_MIME_ANEXO.map((m) => `'${m}'`).join(', '))})`,
+    ),
+    check('chamado_anexos_tamanho', sql`${t.tamanho} > 0`),
+    check('chamado_anexos_nome', sql`length(${t.nomeOriginal}) between 1 and 255`),
+    check(
+      'chamado_anexos_verificacao',
+      sql`(${t.statusVerificacao} = 'pendente' and ${t.verificadoEm} is null and ${t.motivoBloqueio} is null) or (${t.statusVerificacao} = 'aprovado' and ${t.verificadoEm} is not null and ${t.motivoBloqueio} is null) or (${t.statusVerificacao} = 'bloqueado' and ${t.verificadoEm} is not null and length(${t.motivoBloqueio}) between 1 and 200)`,
+    ),
+  ],
+);
+
 export const pausas = pgTable(
   'pausas',
   {
@@ -740,6 +814,34 @@ export const feriados = pgTable(
       'feriados_horario',
       sql`(${t.tipo} = 'fechado' and ${t.horarioInicio} is null and ${t.horarioFim} is null) or (${t.tipo} = 'horario_reduzido' and ${t.horarioFim} > ${t.horarioInicio})`,
     ),
+  ],
+);
+
+// ---------- Privacidade (LGPD) ----------
+
+/** Copy/deletion requests made by customer users (stage 4). Handled manually by the team. */
+export const solicitacoesLgpd = pgTable(
+  'solicitacoes_lgpd',
+  {
+    id: id(),
+    clienteId: uuid('cliente_id')
+      .notNull()
+      .references(() => clientes.id),
+    usuarioId: uuid('usuario_id')
+      .notNull()
+      .references(() => usuarios.id),
+    tipo: tipoSolicitacaoLgpd('tipo').notNull(),
+    status: statusSolicitacaoLgpd('status').notNull().default('aberta'),
+    criadaEm: agora('criada_em'),
+    concluidaEm: ts('concluida_em'),
+    observacoesInternas: text('observacoes_internas'),
+  },
+  (t) => [
+    check(
+      'solicitacoes_lgpd_conclusao',
+      sql`(${t.status} = 'concluida') = (${t.concluidaEm} is not null)`,
+    ),
+    index('solicitacoes_lgpd_cliente_idx').on(t.clienteId, t.criadaEm),
   ],
 );
 

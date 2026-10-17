@@ -121,6 +121,10 @@ export const TIPOS_NOTIFICACAO = [
   'comentario',
   'atribuido',
   'envio_falhou',
+  // Stage 4
+  'status_alterado',
+  'reaberto',
+  'solicitacao_lgpd',
 ] as const;
 export type TipoNotificacao = (typeof TIPOS_NOTIFICACAO)[number];
 export const STATUS_NOTIFICACAO = ['pendente', 'enviada', 'falhou'] as const;

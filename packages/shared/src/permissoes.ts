@@ -24,9 +24,21 @@ export const PERMISSOES = [
   // Stage 3 (docs/etapa-3.md)
   'gerenciar_expediente',
   'atribuir_chamados',
+  // Stage 4 (docs/etapa-4.md)
+  'gerenciar_equipe_cliente',
+  'atender_solicitacoes_lgpd',
 ] as const;
 
 export type Permissao = (typeof PERMISSOES)[number];
+
+/**
+ * Comes only from the customer-manager link (usuario_cliente.e_gestor_do_cliente), never from
+ * a profile or an individual grant, and is scoped to that customer by the database.
+ */
+export const PERMISSAO_GESTOR_CLIENTE = 'gerenciar_equipe_cliente' satisfies Permissao;
+
+/** Permissions that can never be granted through profiles or individual grants. */
+export const PERMISSOES_SO_POR_VINCULO: readonly Permissao[] = [PERMISSAO_GESTOR_CLIENTE];
 
 export const TIPOS_USUARIO = ['equipe', 'cliente'] as const;
 export type TipoUsuario = (typeof TIPOS_USUARIO)[number];
@@ -46,6 +58,11 @@ const TECNICO: readonly Permissao[] = [
   'editar_maquinas',
 ];
 
+// Every permission a team profile may hold (link-only permissions excluded).
+const DA_EQUIPE: readonly Permissao[] = PERMISSOES.filter(
+  (p) => !PERMISSOES_SO_POR_VINCULO.includes(p),
+);
+
 interface DefinicaoPerfil {
   nome: string;
   tipo: TipoUsuario;
@@ -54,11 +71,11 @@ interface DefinicaoPerfil {
 
 // Profiles approved in docs/etapa-1.md and docs/etapa-2.md. Seeded into `perfis` and `perfil_permissoes`.
 export const DEFINICAO_PERFIS: Record<Perfil, DefinicaoPerfil> = {
-  admin: { nome: 'Admin', tipo: 'equipe', permissoes: PERMISSOES },
+  admin: { nome: 'Admin', tipo: 'equipe', permissoes: DA_EQUIPE },
   gestor: {
     nome: 'Gestor',
     tipo: 'equipe',
-    permissoes: PERMISSOES.filter(
+    permissoes: DA_EQUIPE.filter(
       (p) => p !== 'gerenciar_usuarios' && p !== 'gerenciar_configuracoes',
     ),
   },
@@ -83,11 +100,14 @@ export interface PermissaoIndividual {
 /**
  * Effective permissions = union of profile permissions, plus individual grants,
  * minus individual revocations. A revocation (concedida = false) always wins.
+ * Link-only permissions are ignored in profiles and grants; `gerenciar_equipe_cliente`
+ * is added when the user is a customer manager (`eGestorCliente`).
  * Mirrored in SQL by `app_permissoes()`; both are tested against each other.
  */
 export function permissoesEfetivas(
   perfis: readonly Perfil[],
   individuais: readonly PermissaoIndividual[] = [],
+  eGestorCliente = false,
 ): Permissao[] {
   const resultado = new Set<Permissao>();
   for (const perfil of perfis) {
@@ -95,6 +115,8 @@ export function permissoesEfetivas(
   }
   for (const i of individuais) if (i.concedida) resultado.add(i.permissao);
   for (const i of individuais) if (!i.concedida) resultado.delete(i.permissao);
+  for (const p of PERMISSOES_SO_POR_VINCULO) resultado.delete(p);
+  if (eGestorCliente) resultado.add(PERMISSAO_GESTOR_CLIENTE);
   return PERMISSOES.filter((p) => resultado.has(p));
 }
 
@@ -127,4 +149,6 @@ export const ROTULO_PERMISSAO: Record<Permissao, string> = {
   gerenciar_carteira: 'Gerenciar carteira e unidades de usuários de cliente',
   gerenciar_expediente: 'Gerenciar horários, feriados e prazos de SLA',
   atribuir_chamados: 'Atribuir chamados a outros técnicos',
+  gerenciar_equipe_cliente: 'Gerenciar a equipe do próprio cliente (gestor do cliente)',
+  atender_solicitacoes_lgpd: 'Atender solicitações de cópia e exclusão de dados',
 };

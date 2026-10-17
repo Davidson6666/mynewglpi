@@ -32,6 +32,9 @@ const TITULO: Record<TipoNotificacao, string> = {
   comentario: 'Novo comentário',
   atribuido: 'Chamado atribuído a você',
   envio_falhou: 'Falha no envio de notificação',
+  status_alterado: 'Status do chamado alterado',
+  reaberto: 'Chamado reaberto pelo cliente',
+  solicitacao_lgpd: 'Nova solicitação de dados (LGPD)',
 };
 
 /** Active users with the gestor profile (escalation recipients). */
