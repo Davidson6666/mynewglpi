@@ -3,7 +3,7 @@ import { sql } from 'drizzle-orm';
 import { registrarAuditoria } from './auditoria.js';
 import { ErroHttp, MENSAGENS } from './erros.js';
 
-type Recurso = 'clientes' | 'maquinas' | 'chamados' | 'chamado_anexos';
+type Recurso = 'clientes' | 'maquinas' | 'chamados' | 'chamado_anexos' | 'usuarios';
 
 /**
  * Ends a request for a record the user cannot see. When the record exists (outside the

@@ -90,7 +90,13 @@ const alteracaoSchema = z.union([
 
 /** Sensitive reads recorded in the audit (docs/etapa-3.md): field name only, never the value. */
 export const CAMPOS_SENSIVEIS = ['anydesk_id', 'historico_maquina', 'sessoes_remotas'] as const;
-export const RECURSOS_AUDITADOS = ['clientes', 'maquinas', 'chamados', 'chamado_anexos'] as const;
+export const RECURSOS_AUDITADOS = [
+  'clientes',
+  'maquinas',
+  'chamados',
+  'chamado_anexos',
+  'usuarios',
+] as const;
 
 export const TIPOS_IMPORTACAO = ['clientes', 'unidades', 'setores', 'maquinas'] as const;
 export type TipoImportacao = (typeof TIPOS_IMPORTACAO)[number];

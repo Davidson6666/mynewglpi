@@ -2,10 +2,12 @@
 // 127.0.0.1, S3 credentials are not in the versioned compose file, and upload stays off.
 import { MOTIVOS_AUDITORIA_ANEXO_TESTE } from './helpers/motivos.js';
 import { MOTIVOS_RECUSA_ANEXO } from '@glpi/shared';
+import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { MENSAGEM_RECUSA } from '../src/anexos/preparar.js';
+import { EICAR } from '../src/anexos/scanner.js';
 import { gerarLink, lerLink, VALIDADE_LINK_MS } from '../src/anexos/link.js';
 
 const raiz = (p: string) => fileURLToPath(new URL(`../../../${p}`, import.meta.url));
@@ -63,5 +65,51 @@ describe('download link token', () => {
   it('is refused with another secret', () => {
     const { token } = gerarLink(dados, segredo);
     expect(lerLink(token, Buffer.alloc(32, 1))).toBeNull();
+  });
+});
+
+describe('what the "Situação atual" table of docs/etapa-4.md claims', () => {
+  const pacotes = (p: string) => {
+    const j = JSON.parse(readFileSync(raiz(p), 'utf8')) as {
+      dependencies?: Record<string, string>;
+      devDependencies?: Record<string, string>;
+    };
+    return { ...j.dependencies, ...j.devDependencies };
+  };
+
+  it('does not install the presigner, pdf-lib or MinIO anywhere', () => {
+    for (const p of [
+      'package.json',
+      'apps/api/package.json',
+      'apps/web/package.json',
+      'packages/shared/package.json',
+    ]) {
+      const nomes = Object.keys(pacotes(p));
+      expect(
+        nomes.filter((n) => /presigner|pdf-lib|minio/i.test(n)),
+        p,
+      ).toEqual([]);
+    }
+    expect(compose).not.toMatch(/minio/i);
+  });
+
+  it('pins the approved packages to exact versions', () => {
+    const api = pacotes('apps/api/package.json');
+    expect(api['@fastify/multipart']).toBe('10.1.2');
+    expect(api['@aws-sdk/client-s3']).toBe('3.1146.0');
+    expect(api.sharp).toBe('0.35.5');
+  });
+
+  it('no versioned file contains the EICAR test signature (it is built at run time)', () => {
+    // The real signature is 68 characters; it is built at run time by the scanner module,
+    // so no versioned file contains it as a literal.
+    const eicar = EICAR;
+    expect(eicar).toHaveLength(68);
+    expect(eicar.startsWith('X5O!P%@AP[4')).toBe(true);
+    const arquivos = execFileSync('git', ['ls-files', '-z'], { cwd: raiz(''), encoding: 'utf8' })
+      .split('\0')
+      .filter((f) => f && !/\.(png|ico|woff2?)$/.test(f));
+    const com = arquivos.filter((f) => readFileSync(raiz(f), 'utf8').includes(eicar));
+    expect(com).toEqual([]);
   });
 });

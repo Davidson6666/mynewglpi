@@ -20,6 +20,7 @@ import type { Config } from './config.js';
 import type { Db } from './db/cliente.js';
 import type { Mailer } from './email/email.js';
 import { ErroHttp, registrarTratamentoDeErros } from './erros.js';
+import { rotasEquipeCliente } from './usuarios/equipe-cliente.js';
 import { rotasUsuarios } from './usuarios/rotas.js';
 
 /** Attachment storage (stage 4). Absent when storage is not configured. */
@@ -106,6 +107,7 @@ export async function construirApp(
   app.get('/api/saude', { config: { acesso: { tipo: 'publico' } } }, async () => ({ ok: true }));
   rotasAuth(app);
   rotasUsuarios(app);
+  rotasEquipeCliente(app);
   rotasClientes(app);
   rotasMaquinas(app);
   rotasCarteira(app);

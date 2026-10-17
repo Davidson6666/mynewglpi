@@ -17,6 +17,27 @@ export function emailConvite(para: string, link: string, horas: number): Mensage
   };
 }
 
+/**
+ * Sent instead of the invitation when the address already has an account. It carries no
+ * link and no customer name, so it reveals nothing to anyone but the owner of the address.
+ */
+export function emailConviteJaTemConta(para: string, urlEntrada: string): Mensagem {
+  return {
+    para,
+    assunto: 'Você já tem acesso ao sistema de chamados da Cybertec',
+    texto:
+      `Alguém pediu um convite para este e-mail, mas ele já tem uma conta no sistema.
+
+` +
+      `Para entrar, use o endereço abaixo. Se esqueceu a senha, use "Esqueci a senha" na tela de entrada:
+${urlEntrada}
+
+` +
+      `Se você não esperava isso, pode ignorar este e-mail.` +
+      ASSINATURA,
+  };
+}
+
 export function emailRecuperacao(para: string, link: string, minutos: number): Mensagem {
   return {
     para,

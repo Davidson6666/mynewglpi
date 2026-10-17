@@ -47,6 +47,30 @@ export const criarConviteSchema = z.object({
   clienteId: z.uuid().nullable(),
 });
 
+/**
+ * A customer manager invites a colleague (docs/etapa-4.md). There is NO profile field: the
+ * profile is always `cliente`, decided by the server. Unknown keys (such as `perfil`) are
+ * refused instead of ignored.
+ */
+export const convidarColegaSchema = z
+  .object({
+    email,
+    clienteId: z.uuid(),
+    unidadeIds: z.array(z.uuid()).min(1, { error: 'Escolha ao menos uma unidade.' }).max(50),
+  })
+  .strict();
+export type ConvidarColegaInput = z.infer<typeof convidarColegaSchema>;
+
+/** Same answer whether or not the e-mail already has an account (no account enumeration). */
+export const MSG_CONVITE_COLEGA =
+  'Pronto. Se o e-mail estiver correto, a pessoa vai receber as instruções para entrar.';
+
+/** Convites per customer manager per hour (blocks using the portal to send e-mail spam). */
+export const LIMITE_CONVITES_POR_HORA = 20;
+
+/** Store admin marks or unmarks a customer user as manager of a customer. */
+export const gestorDoClienteSchema = z.object({ clienteId: z.uuid(), eGestor: z.boolean() });
+
 export const alterarPerfisSchema = z.object({
   perfis: z.array(z.enum(PERFIS)).min(1, { error: 'Escolha ao menos um perfil.' }),
 });
