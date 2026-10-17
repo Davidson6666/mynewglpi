@@ -59,7 +59,7 @@ export function rotasImportacao(appBase: FastifyInstance): void {
     async (req) => {
       const { tipo, nomeArquivo, conteudoBase64 } = req.body;
       exigirCadastro(req, tipo);
-      const planilha = lerPlanilha(nomeArquivo, conteudoBase64);
+      const planilha = await lerPlanilha(nomeArquivo, conteudoBase64);
       // Read-only, but inside a user transaction so RLS limits the referenced customers.
       const linhas = await req.comoUsuario((tx) => validar(tx, tipo, planilha));
       return resumir(tipo, linhas);
@@ -74,7 +74,7 @@ export function rotasImportacao(appBase: FastifyInstance): void {
     async (req) => {
       const { tipo, nomeArquivo, conteudoBase64 }: ImportacaoInput = req.body;
       exigirCadastro(req, tipo);
-      const planilha = lerPlanilha(nomeArquivo, conteudoBase64);
+      const planilha = await lerPlanilha(nomeArquivo, conteudoBase64);
       return req.comoUsuario(async (tx) => {
         const linhas = await validar(tx, tipo, planilha);
         const importadas = await gravar(tx, tipo, linhas);

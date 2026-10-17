@@ -215,15 +215,13 @@ describe('Telegram', () => {
     const c = await criarCliente();
     const ch = await criarChamado(c);
     const t0 = new Date();
-    await owner.db
-      .insert(notificacoes)
-      .values({
-        canal: 'telegram',
-        tipo: 'chamado_critico',
-        referenciaId: ch.id,
-        clienteId: c.id,
-        proximaTentativaEm: t0,
-      });
+    await owner.db.insert(notificacoes).values({
+      canal: 'telegram',
+      tipo: 'chamado_critico',
+      referenciaId: ch.id,
+      clienteId: c.id,
+      proximaTentativaEm: t0,
+    });
     telegram.falharProximas = 99;
     for (const m of [0, 1, 3, 7, 15]) await rodar(new Date(t0.getTime() + minutos(m)));
     const [n] = await owner.db

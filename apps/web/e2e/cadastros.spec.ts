@@ -79,7 +79,9 @@ test('machine record: tabs, AnyDesk copy, no remote connection button', async ({
   await semRolagemHorizontal(page);
 
   await abas.getByRole('tab', { name: 'Chamados' }).click();
-  await expect(page.getByRole('tabpanel').getByRole('button', { name: 'Abrir chamado' })).toBeVisible();
+  await expect(
+    page.getByRole('tabpanel').getByRole('button', { name: 'Abrir chamado' }),
+  ).toBeVisible();
 
   await abas.getByRole('tab', { name: 'Histórico' }).click();
   await expect(page.getByText('Máquina cadastrada')).toBeVisible();
@@ -140,7 +142,7 @@ test('portfolio and import screens', async ({ page }, info) => {
   await semRolagemHorizontal(page);
   await page.getByLabel('O que você vai importar?').selectOption('unidades');
   const unidade = `Filial ${info.project.name}`;
-  await page.getByLabel('Arquivo CSV').setInputFiles({
+  await page.getByLabel('Planilha (CSV ou Excel)').setInputFiles({
     name: 'unidades.csv',
     mimeType: 'text/csv',
     buffer: Buffer.from(`codigo_cliente;nome\nHOSP-EX;${unidade}\nNAO-EXISTE;Outra\n`),

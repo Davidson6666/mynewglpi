@@ -52,12 +52,8 @@ export function Importar() {
     setErroArquivo(null);
     const arquivo = (new FormData(e.currentTarget).get('arquivo') as File | null) ?? null;
     if (!arquivo || arquivo.size === 0) return setErroArquivo('Escolha um arquivo.');
-    if (!/\.csv$/i.test(arquivo.name)) {
-      return setErroArquivo(
-        /\.xlsx$/i.test(arquivo.name)
-          ? 'Arquivos do Excel (.xlsx) ainda não são aceitos. No Excel, use "Salvar como" e escolha "CSV".'
-          : 'Envie um arquivo CSV (.csv).',
-      );
+    if (!/\.(csv|xlsx)$/i.test(arquivo.name)) {
+      return setErroArquivo('Envie uma planilha CSV (.csv) ou do Excel (.xlsx).');
     }
     if (arquivo.size > TAMANHO_MAXIMO)
       return setErroArquivo('O arquivo passa de 5 MB. Divida a planilha.');
@@ -98,8 +94,8 @@ export function Importar() {
           </Selecao>
           <p className="text-muted-foreground">
             Use o modelo: a primeira linha precisa ter os nomes das colunas. Clientes são
-            identificados pelo código do cliente; unidades e setores, pelo nome. Até 5.000 linhas e
-            5 MB por arquivo.
+            identificados pelo código do cliente; unidades e setores, pelo nome. Aceita CSV ou Excel
+            (.xlsx), até 5.000 linhas e 5 MB por arquivo.
           </p>
           <a
             href={`/api/importacao/modelos/${tipo}`}
@@ -111,13 +107,13 @@ export function Importar() {
           </a>
           <div className="flex flex-col gap-1.5">
             <label htmlFor={idArquivo} className="font-medium">
-              Arquivo CSV
+              Planilha (CSV ou Excel)
             </label>
             <input
               id={idArquivo}
               name="arquivo"
               type="file"
-              accept=".csv,text/csv"
+              accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
               required
               className={`${classeInput} py-1.5`}
             />
