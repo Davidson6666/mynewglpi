@@ -6,6 +6,7 @@ import { chamadoEventos, chamados } from '../db/schema.js';
 import { enviarPendentes, gestores, notificar } from './notificacoes.js';
 import { estadoSla, prazoDePrimeiroAtendimento, prazoDeResolucao } from './sla.js';
 import type { Telegram } from './telegram.js';
+import { verificarAnexosPendentes, type DependenciasVerificacao } from '../anexos/verificacao.js';
 
 /**
  * Scheduled jobs (every minute): SLA alerts, escalations, overdue tickets, auto-close and
@@ -17,6 +18,8 @@ export interface DependenciasTarefas {
   telegram: Telegram;
   appUrl: string;
   maxTentativas: number;
+  /** Attachment verification (stage 4). Absent while attachment upload is off. */
+  anexos?: Omit<DependenciasVerificacao, 'db'>;
 }
 
 type Marca = { fase: 'primeiro_atendimento' | 'resolucao' | 'sem_responsavel' };
@@ -188,6 +191,8 @@ export async function executarTarefas(d: DependenciasTarefas, agora = new Date()
     maxTentativas: d.maxTentativas,
     agora,
   });
+
+  if (d.anexos) await verificarAnexosPendentes({ db, ...d.anexos });
 }
 
 const CHAVE_TRAVA = 4_242_001;

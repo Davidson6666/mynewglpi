@@ -1,5 +1,6 @@
 import pg from 'pg';
 import { migrar } from '../src/db/migrar.js';
+import { armazenamentoTeste } from './helpers/armazenamento.js';
 
 // Recreates the test database schema from scratch and applies all migrations.
 export default async function setup(): Promise<void> {
@@ -14,4 +15,6 @@ export default async function setup(): Promise<void> {
   `);
   await cliente.end();
   await migrar(url);
+  // Attachment tests run against the S3-compatible server from docker-compose.
+  await armazenamentoTeste().garantirBucket();
 }

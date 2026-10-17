@@ -25,5 +25,26 @@ services:
       - '127.0.0.1:1025:1025'
       - '127.0.0.1:8025:8025'
 
+  # S3-compatible object storage for attachments (docs/etapa-4.md). Development only:
+  # the application talks plain S3, so production can use any compatible provider.
+  # SeaweedFS 4.48 (Apache-2.0), pinned; credentials come from .env.
+  seaweedfs:
+    image: chrislusf/seaweedfs:4.48
+    entrypoint: ['/bin/sh', '-c']
+    command:
+      - >-
+        printf '{"identities":[{"name":"glpi","credentials":[{"accessKey":"%s","secretKey":"%s"}],"actions":["Admin","Read","Write","List","Tagging"]}]}'
+        "$S3_ACCESS_KEY_ID" "$S3_SECRET_ACCESS_KEY" > /tmp/s3.json &&
+        exec weed server -dir=/data -ip=127.0.0.1 -ip.bind=0.0.0.0 -master.volumeSizeLimitMB=64 -volume.max=0
+        -s3 -s3.port=8333 -s3.config=/tmp/s3.json
+    environment:
+      S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID:?set in .env}
+      S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:?set in .env}
+    ports:
+      - '127.0.0.1:8333:8333'
+    volumes:
+      - s3data:/data
+
 volumes:
   pgdata:
+  s3data:

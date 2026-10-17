@@ -49,6 +49,27 @@ export async function gestores(db: Conexao): Promise<string[]> {
 }
 
 /**
+ * Recipients of a new LGPD request (David, 2026-10-16/17): the store's managers (gestor
+ * profile), who answer for the company to customers, and the admins, who carry out the copy
+ * or deletion. Never technicians, never the customer's own manager.
+ */
+export async function destinatariosSolicitacaoLgpd(db: Conexao): Promise<string[]> {
+  const r = await db
+    .selectDistinct({ id: usuarios.id })
+    .from(usuarios)
+    .innerJoin(usuarioPerfis, eq(usuarioPerfis.usuarioId, usuarios.id))
+    .innerJoin(perfis, eq(perfis.id, usuarioPerfis.perfilId))
+    .where(
+      and(
+        eq(usuarios.ativo, true),
+        eq(usuarios.tipo, 'equipe'),
+        inArray(perfis.codigo, ['gestor', 'admin']),
+      ),
+    );
+  return r.map((x) => x.id);
+}
+
+/**
  * Queues notifications about a ticket: panel entries for `destinatarios` (delivered
  * immediately) and, for group-worthy types, one pending Telegram message.
  */

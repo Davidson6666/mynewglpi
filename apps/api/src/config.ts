@@ -39,7 +39,36 @@ const schema = z.object({
   TELEGRAM_ENVIO_ATIVO: z.enum(['true', 'false']).default('false'),
   TELEGRAM_API_URL: z.url().default('https://api.telegram.org'),
   NOTIFICACAO_MAX_TENTATIVAS: minutos.default(5),
+  // Stage 4: attachments. Upload stays OFF until a real malware scanner exists, in every
+  // environment (David, 2026-10-16). The fake scanner is a test double, never in production.
+  ANEXOS_ENVIO_ATIVO: z.enum(['true', 'false']).default('false'),
+  ANEXOS_SCANNER: z.enum(['nenhum', 'falso']).default('nenhum'),
+  ANEXOS_LINK_SECRET: segredo32.optional(),
+  S3_ENDPOINT: z.url().optional(),
+  S3_REGION: z.string().min(1).default('us-east-1'),
+  S3_BUCKET: z.string().min(3).optional(),
+  S3_FORCE_PATH_STYLE: z.enum(['true', 'false']).default('false'),
+  S3_ACCESS_KEY_ID: z.string().min(1).optional(),
+  S3_SECRET_ACCESS_KEY: z.string().min(1).optional(),
 });
+
+/** Cross-field rules for attachments. Returns the offending variable names. */
+function problemasAnexos(c: z.infer<typeof schema>): string[] {
+  const p: string[] = [];
+  if (c.NODE_ENV === 'production' && c.ANEXOS_SCANNER === 'falso') p.push('ANEXOS_SCANNER');
+  if (c.ANEXOS_ENVIO_ATIVO === 'true') {
+    if (c.ANEXOS_SCANNER === 'nenhum') p.push('ANEXOS_SCANNER');
+    for (const k of [
+      'ANEXOS_LINK_SECRET',
+      'S3_BUCKET',
+      'S3_ACCESS_KEY_ID',
+      'S3_SECRET_ACCESS_KEY',
+    ] as const) {
+      if (!c[k]) p.push(k);
+    }
+  }
+  return p;
+}
 
 export type Config = z.infer<typeof schema>;
 
@@ -49,6 +78,10 @@ export function carregarConfig(env: NodeJS.ProcessEnv = process.env): Config {
     // Only variable names are printed, never values.
     const campos = r.error.issues.map((i) => i.path.join('.')).join(', ');
     throw new Error(`Invalid environment configuration: ${campos}`);
+  }
+  const anexos = problemasAnexos(r.data);
+  if (anexos.length) {
+    throw new Error(`Invalid environment configuration: ${anexos.join(', ')}`);
   }
   return r.data;
 }
