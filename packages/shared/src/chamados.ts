@@ -49,8 +49,10 @@ export function chamadoAberto(s: StatusChamado): boolean {
 const ATIVOS: StatusChamado[] = ['em_atendimento', ...STATUS_PAUSA, 'resolvido'];
 
 /**
- * Valid transitions. Reopening goes to `aberto` (keeping the technician); `fechado` ->
- * `aberto` is also limited by the database to 7 days after closing.
+ * Valid transitions (docs/etapa-4.md, approved 2026-10-17). Reopening keeps the technician:
+ * - `resolvido` -> `em_atendimento` (needs a technician) or `aberto` (no technician);
+ * - `fechado` -> `aberto` only, and only within 7 calendar days of closing (database trigger).
+ * `fechado` -> `em_atendimento` stays forbidden (criterion 3 of docs/etapa-3.md).
  */
 export const TRANSICOES: Record<StatusChamado, readonly StatusChamado[]> = {
   aberto: ATIVOS,
@@ -58,7 +60,7 @@ export const TRANSICOES: Record<StatusChamado, readonly StatusChamado[]> = {
   aguardando_cliente: ATIVOS.filter((s) => s !== 'aguardando_cliente'),
   aguardando_peca: ATIVOS.filter((s) => s !== 'aguardando_peca'),
   visita_agendada: ATIVOS.filter((s) => s !== 'visita_agendada'),
-  resolvido: ['fechado', 'aberto'],
+  resolvido: ['fechado', 'em_atendimento', 'aberto'],
   fechado: ['aberto'],
 };
 

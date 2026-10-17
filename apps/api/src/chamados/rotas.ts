@@ -572,7 +572,9 @@ export function rotasChamados(appBase: FastifyInstance): void {
           await tx
             .update(chamados)
             .set({
-              status: 'aberto',
+              // docs/etapa-4.md: a resolved ticket goes back to the same technician; a closed
+              // one (within 7 days) reopens as aberto, still with the same technician.
+              status: c.status === 'resolvido' && c.responsavelId ? 'em_atendimento' : 'aberto',
               reaberturas: c.reaberturas + 1,
               resolvidoEm: null,
               prazoConfirmacao: null,

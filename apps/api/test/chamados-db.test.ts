@@ -71,6 +71,38 @@ describe('status transitions (criterion 3)', () => {
     ).toMatch(/reabertura_expirada/);
   });
 
+  // docs/etapa-4.md (approved 2026-10-17).
+  it('reopening keeps the technician: resolvido -> em_atendimento, fechado -> aberto', async () => {
+    const c = await criarCliente();
+    const t = await criarUsuario({ perfis: ['tecnico'], carteira: [c.id] });
+    const comTecnico = await criarChamado(c, { responsavelId: t.id });
+    const semTecnico = await criarChamado(c);
+    for (const ch of [comTecnico, semTecnico]) {
+      await owner.db.update(chamados).set({ status: 'resolvido' }).where(eq(chamados.id, ch.id));
+    }
+    const mudar = (id: string, status: StatusChamado) =>
+      comoApp(t.id, (tx) => tx.update(chamados).set({ status }).where(eq(chamados.id, id)));
+
+    expect(await erroDoBanco(mudar(comTecnico.id, 'aberto'))).toMatch(/reabertura_com_tecnico/);
+    expect(await erroDoBanco(mudar(semTecnico.id, 'em_atendimento'))).toMatch(
+      /reabertura_sem_tecnico/,
+    );
+    await mudar(comTecnico.id, 'em_atendimento');
+    await mudar(semTecnico.id, 'aberto');
+
+    // Closed within 7 days: only back to aberto, never straight to em_atendimento.
+    const fechado = await criarChamado(c, { responsavelId: t.id });
+    await owner.db.update(chamados).set({ status: 'resolvido' }).where(eq(chamados.id, fechado.id));
+    await owner.db
+      .update(chamados)
+      .set({ status: 'fechado', fechadoEm: new Date(Date.now() - 6 * 86_400_000) })
+      .where(eq(chamados.id, fechado.id));
+    expect(await erroDoBanco(mudar(fechado.id, 'em_atendimento'))).toMatch(/transicao_invalida/);
+    await mudar(fechado.id, 'aberto');
+    const [depois] = await owner.db.select().from(chamados).where(eq(chamados.id, fechado.id));
+    expect(depois).toMatchObject({ status: 'aberto', responsavelId: t.id });
+  });
+
   it('every status change creates an event with author, previous and new value (criterion 4)', async () => {
     const c = await criarCliente();
     const t = await criarUsuario({ perfis: ['tecnico'], carteira: [c.id] });

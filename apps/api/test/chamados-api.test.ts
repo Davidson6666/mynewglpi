@@ -298,6 +298,26 @@ describe('resolution and reopening (criterion 22)', () => {
     expect(ch).toMatchObject({ status: 'aberto', responsavelId: tec.usuario.id, reaberturas: 1 });
   });
 
+  it('a resolved (not closed) ticket goes back to em_atendimento with the same technician', async () => {
+    const { c, tec } = await cenario();
+    const a = await abrir(tec.cookies, c);
+    await post(app, `/api/chamados/${a.id}/assumir`, {}, tec.cookies);
+    await post(app, `/api/chamados/${a.id}/resolver`, { resumo: 'Reiniciado' }, tec.cookies);
+    const r = await post(
+      app,
+      `/api/chamados/${a.id}/reabrir`,
+      { motivo: 'Voltou a travar' },
+      tec.cookies,
+    );
+    expect(r.json()).toEqual({ id: a.id, novo: false });
+    const [ch] = await owner.db.select().from(chamados).where(eq(chamados.id, a.id));
+    expect(ch).toMatchObject({
+      status: 'em_atendimento',
+      responsavelId: tec.usuario.id,
+      reaberturas: 1,
+    });
+  });
+
   it('after 7 days a new ticket is created, linked to the old one', async () => {
     const { c, tec } = await cenario();
     const a = await abrir(tec.cookies, c);
