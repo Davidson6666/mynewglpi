@@ -349,7 +349,7 @@ Resultado final: 39 testes no pacote compartilhado, 215 na API (48 de isolamento
 
 ## Pendências
 
-- **Primeiro envio real ao grupo de teste:** aguardando aprovação do David. Antes, falta preencher `TELEGRAM_CHAT_ID` (rodar `node scripts/telegram-chat-id.mjs` depois de mandar um comando no grupo) e ligar `TELEGRAM_ENVIO_ATIVO=true`.
+- **Primeiro envio real ao grupo de teste:** feito em 2026-10-16, com aprovação do David, por `scripts/telegram-teste.mjs --confirmo` (uma mensagem fictícia, entregue). O envio automático do sistema continua desligado (`TELEGRAM_ENVIO_ATIVO=false`) até o David pedir para ligar no grupo de teste.
 - **Grupo da equipe:** só com nova aprovação explícita.
 - **Feriados municipais de Campo Mourão:** cadastrar pela tela quando o decreto de 2026 confirmar as datas.
 - **Link `anydesk://ID`:** conferir manualmente numa máquina com AnyDesk instalado (o formato foi o pedido na etapa; o navegador de teste não abre aplicativos externos).
