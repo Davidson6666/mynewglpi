@@ -300,6 +300,7 @@ Pare e pergunte ao David se encontrar:
 
 ### 2026-10-16: detalhes de implementação (decididos pelo agente)
 - **Reabertura de chamado fechado vai para `aberto`**, mantendo o técnico, porque o critério 3 proíbe `fechado` → `em_atendimento`. O banco só aceita `fechado` → `aberto` até 7 dias corridos depois do fechamento.
+  - **Alterado na etapa 4 (2026-10-17, aprovado pelo David):** chamado `resolvido` (ainda não fechado) passa a voltar para `em_atendimento` com o mesmo técnico. `fechado` continua voltando só para `aberto`, até 7 dias; o critério 3 não muda. Detalhes em `docs/etapa-4.md`.
 - **Rotinas automáticas** (alertas de SLA, escalonamento, fechamento automático, reenvio de notificações) rodam a cada minuto dentro da API, com trava no Postgres para não rodarem em duplicidade. Usam um papel de banco próprio, `glpi_sistema`, com permissões mínimas e sem passar pelo RLS de usuário, porque não agem em nome de ninguém. O autor dos eventos que elas geram é "Sistema".
 - **Fuso:** os cálculos usam o horário de Brasília (UTC−3, sem horário de verão desde 2019).
 - **Número exibido do chamado:** código do cliente e número sequencial, por exemplo `HOSP-EX-12`.

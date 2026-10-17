@@ -21,7 +21,7 @@ Requirements: Node 24+, pnpm 12, Docker Desktop.
 ```sh
 cp .env.example .env          # then fill the secrets (command to generate them is in the file)
 pnpm install
-pnpm db:up                    # PostgreSQL 18 (port 5433) + Mailpit (SMTP 1025, UI http://localhost:8025)
+pnpm db:up                    # PostgreSQL 18 (5433), Mailpit (SMTP 1025, UI :8025), SeaweedFS S3 (8333)
 pnpm db:migrate               # migrations + versioned seed of permissions and profiles
 pnpm db:seed -- voce@empresa.com.br "Seu Nome"   # first admin; prints a one-time link to set the password
 pnpm dev                      # API on :3000, web on http://localhost:5173
@@ -40,6 +40,15 @@ pnpm audit               # dependency vulnerabilities, before closing each stage
 ```
 
 The isolation suite (`*.isolamento.test.ts`) must pass before any stage is considered done (CLAUDE.md §8). Browser tests run their own API (port 3100) and web server (port 5174) against the test database. First time only: `pnpm --filter @glpi/web exec playwright install chromium`.
+
+## Attachments: storage and malware scanner
+
+Attachments (stage 4) go through: size check, type detection by content, metadata removal (images re-encoded with `sharp`; PDFs checked and cleaned by an in-house structure reader, see `apps/api/src/anexos/pdf.ts`), storage under a random UUID key, then a malware scan by the minute job before anyone can download them.
+
+- **Upload is OFF** (`ANEXOS_ENVIO_ATIVO=false`) in every environment until a real scanner is chosen. The configuration refuses `ANEXOS_ENVIO_ATIVO=true` without a scanner, and refuses `ANEXOS_SCANNER=falso` (test double) in production.
+- **Storage** is any S3-compatible service (`S3_*` variables in `.env.example`). The application uses only `PutObject` and `GetObject`. Development and tests use SeaweedFS 4.48 (Apache-2.0) from `docker-compose.yml`, on buckets `S3_BUCKET` and `TEST_S3_BUCKET` (created automatically in dev/test). Production: a provider in São Paulo, still to be chosen.
+- **Downloads** go through the API (session checked on every request, 5-minute link bound to the user), never a presigned S3 URL.
+- The tests need `pnpm db:up` running (attachment tests store and read real objects).
 
 ## Spreadsheet import
 
@@ -108,4 +117,4 @@ No third-party skill has been installed. Any proposal follows CLAUDE.md §1 (off
 
 ### Third-party packages with install scripts
 
-pnpm blocks install scripts by default; only these are allowed (`pnpm-workspace.yaml`): `argon2` (native Argon2id binding) and `esbuild` (platform binary used by Vite, tsx and drizzle-kit).
+pnpm blocks install scripts by default; only these are allowed (`pnpm-workspace.yaml`): `argon2` (native Argon2id binding) and `esbuild` (platform binary used by Vite, tsx and drizzle-kit). `sharp` (stage 4) ships prebuilt libvips binaries as optional packages and needs no install script.
