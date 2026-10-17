@@ -506,8 +506,10 @@ describe('who can make someone a customer manager', () => {
     const gestorLoja = await usuarioLogado(t.app, { perfis: ['gestor'] });
     const corpo = { clienteId: c.a.id, eGestor: true };
 
-    expect((await marcar(c.gestor.cookies, c.colega.usuario.id, corpo)).statusCode).toBe(403);
-    expect((await marcar(c.colega.cookies, c.colega.usuario.id, corpo)).statusCode).toBe(403);
+    // Customers (manager or not) get the answer of an unknown route; the store manager, who
+    // is team but lacks gerenciar_usuarios, gets 403.
+    expect((await marcar(c.gestor.cookies, c.colega.usuario.id, corpo)).statusCode).toBe(404);
+    expect((await marcar(c.colega.cookies, c.colega.usuario.id, corpo)).statusCode).toBe(404);
     expect((await marcar(gestorLoja.cookies, c.colega.usuario.id, corpo)).statusCode).toBe(403);
     expect((await marcar({}, c.colega.usuario.id, corpo)).statusCode).toBe(401);
     const antes = await owner.db

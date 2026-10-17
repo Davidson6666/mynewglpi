@@ -26,7 +26,7 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import { naoEncontrado } from '../acesso.js';
-import { exigir, usuarioObrigatorio } from '../autorizacao.js';
+import { exigirCliente, usuarioObrigatorio } from '../autorizacao.js';
 import type { Tx } from '../db/cliente.js';
 import {
   chamadoComentarios,
@@ -164,7 +164,7 @@ function textoDoEvento(tipo: string, dados: unknown): string | null {
 
 export function rotasPortal(appBase: FastifyInstance): void {
   const app = appBase.withTypeProvider<ZodTypeProvider>();
-  const ver = exigir('ver_chamados');
+  const ver = exigirCliente('ver_chamados');
   const naoEncerrado = ne(chamados.status, 'fechado');
 
   // ---------- Home: what needs the customer, and what is going on ----------

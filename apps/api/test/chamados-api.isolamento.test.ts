@@ -126,8 +126,8 @@ describe('customer API (criterion 18)', () => {
       gestorCliente: true,
     });
     // Step 7: customers read tickets through the portal API; /api/chamados is the team's.
-    expect((await get(app, `/api/chamados/${chA.id}`, cookies)).statusCode).toBe(403);
-    expect((await get(app, '/api/chamados', cookies)).statusCode).toBe(403);
+    expect((await get(app, `/api/chamados/${chA.id}`, cookies)).statusCode).toBe(404);
+    expect((await get(app, '/api/chamados', cookies)).statusCode).toBe(404);
     const r = await get(app, `/api/portal/chamados/${chA.id}`, cookies);
     expect(r.statusCode).toBe(200);
     expect(r.body).not.toContain('Senha do roteador');

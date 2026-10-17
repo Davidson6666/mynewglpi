@@ -11,7 +11,7 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import { registrarAuditoria } from '../auditoria.js';
-import { autenticado, COOKIE_SESSAO, publico, usuarioObrigatorio } from '../autorizacao.js';
+import { autenticadoCliente, COOKIE_SESSAO, publico, usuarioObrigatorio } from '../autorizacao.js';
 import { comoUsuario } from '../db/cliente.js';
 import { redefinicoesSenha, sessoesLogin, usuarios } from '../db/schema.js';
 import { descreverDispositivo, emailNovoDispositivo, emailRecuperacao } from '../email/modelos.js';
@@ -221,11 +221,11 @@ export function rotasAuth(appBase: FastifyInstance): void {
   );
 
   // ---------- Session ----------
-  app.get('/api/auth/sessao', { config: autenticado }, async (req) => {
+  app.get('/api/auth/sessao', { config: autenticadoCliente }, async (req) => {
     return montarSessaoUsuario(db, usuarioObrigatorio(req));
   });
 
-  app.post('/api/auth/logout', { config: autenticado }, async (req, reply) => {
+  app.post('/api/auth/logout', { config: autenticadoCliente }, async (req, reply) => {
     const u = usuarioObrigatorio(req);
     await req.comoUsuario(async (tx) => {
       await tx

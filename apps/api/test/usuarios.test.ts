@@ -62,7 +62,8 @@ describe('authorization middleware', () => {
       { email: 'novo@teste.local', perfil: 'cliente', clienteId: c.id },
       cookies,
     );
-    expect(r.statusCode).toBe(403);
+    // Customers get the answer of an unknown route (docs/etapa-4.md), not a 403.
+    expect(r.statusCode).toBe(404);
     expect(await owner.db.select().from(convites)).toEqual([]);
   });
 

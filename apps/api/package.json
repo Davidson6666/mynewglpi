@@ -10,6 +10,7 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:isolamento": "vitest run --project isolamento",
+    "test:rapido": "vitest run --exclude test/acesso-cliente.isolamento.test.ts",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "tsx --conditions=development --env-file=../../.env src/db/migrar.ts",
     "db:seed": "tsx --conditions=development --env-file=../../.env src/db/seed.ts",

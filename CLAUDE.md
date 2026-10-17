@@ -93,6 +93,7 @@ Um usuário pode ter mais de um perfil. A tela inicial depende das permissões a
 
 - TypeScript em modo estrito. Sem `any` sem justificativa em comentário.
 - Testes: unitários para regras de negócio, de integração para a API e testes específicos de isolamento entre clientes. Os testes de isolamento são obrigatórios antes de cada etapa ser considerada concluída.
+- Nunca desligue nem pule testes para acelerar o trabalho. No dia a dia use `pnpm test:rapido`; a suíte completa (`pnpm test`, que inclui os testes de isolamento) roda antes de cada commit.
 - Commits pequenos, com mensagens em inglês no formato Conventional Commits.
 - Migrações de banco versionadas, nunca alterações manuais.
 - Componentes de interface seguem o design system definido em `docs/design.md`.
@@ -106,7 +107,7 @@ Um usuário pode ter mais de um perfil. A tela inicial depende das permissões a
 - Tipografia legível em tabelas densas.
 - Linguagem de tarefa nos botões ("Abrir chamado", "Assumir", "Conectar"), sem termos técnicos do banco.
 - Mensagens de erro em português claro, sem códigos.
-- Busca global sempre visível, como caminho principal de navegação.
+- Busca global sempre visível, como caminho principal de navegação. A busca global da barra superior é da equipe; o portal do cliente tem busca própria, só com chamados e máquinas das unidades liberadas ao usuário.
 
 ## 10. Fluxo de trabalho
 

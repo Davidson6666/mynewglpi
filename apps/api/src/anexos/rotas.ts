@@ -14,7 +14,7 @@ import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import { naoEncontrado } from '../acesso.js';
 import { registrarAuditoria } from '../auditoria.js';
-import { exigir, usuarioObrigatorio } from '../autorizacao.js';
+import { autenticadoCliente, exigirCliente, usuarioObrigatorio } from '../autorizacao.js';
 import { chamadoAnexos, chamados } from '../db/schema.js';
 import { ErroHttp, MENSAGENS } from '../erros.js';
 import { gerarLink, lerLink } from './link.js';
@@ -35,7 +35,7 @@ function nomeParaCabecalho(nome: string): string {
 
 export function rotasAnexos(appBase: FastifyInstance): void {
   const app = appBase.withTypeProvider<ZodTypeProvider>();
-  const ver = exigir('ver_chamados');
+  const ver = exigirCliente('ver_chamados');
 
   // ---------- Upload (one file per request; the client sends them one by one) ----------
   app.post(
@@ -213,7 +213,7 @@ export function rotasAnexos(appBase: FastifyInstance): void {
   app.get(
     '/api/anexos/baixar/:token',
     {
-      config: { acesso: { tipo: 'autenticado' } },
+      config: autenticadoCliente,
       schema: { params: z.object({ token: z.string().min(10).max(600) }) },
     },
     async (req, reply) => {

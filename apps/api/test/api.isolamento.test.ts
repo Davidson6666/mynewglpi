@@ -32,7 +32,7 @@ describe('customer user', () => {
     const { cookies } = await usuarioLogado(app, { perfis: ['cliente'], clientes: [a.id] });
     for (const url of [`/api/clientes/${b.id}`, '/api/clientes', `/api/clientes/${a.id}`]) {
       const r = await get(app, url, cookies);
-      expect(r.statusCode, url).toBe(403);
+      expect(r.statusCode, url).toBe(404);
       expect(r.body).not.toContain('Advocacia B');
     }
   });
@@ -40,8 +40,8 @@ describe('customer user', () => {
   it('cannot list users or read another customer user by id', async () => {
     const outro = await criarUsuario({ perfis: ['cliente'], clientes: [b.id] });
     const { cookies } = await usuarioLogado(app, { perfis: ['cliente'], clientes: [a.id] });
-    expect((await get(app, '/api/usuarios', cookies)).statusCode).toBe(403);
-    expect((await get(app, `/api/usuarios/${outro.id}`, cookies)).statusCode).toBe(403);
+    expect((await get(app, '/api/usuarios', cookies)).statusCode).toBe(404);
+    expect((await get(app, `/api/usuarios/${outro.id}`, cookies)).statusCode).toBe(404);
   });
 });
 

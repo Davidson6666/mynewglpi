@@ -4,6 +4,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { auditoria, eventosMaquina, maquinas, usuarioClienteUnidades } from '../src/db/schema.js';
 import { criarAppTeste, get, post, usuarioLogado, type Cookies } from './helpers/app.js';
 import {
+  comoApp,
   criarCliente,
   criarMaquina,
   criarSetor,
@@ -354,7 +355,9 @@ describe('portfolio and customer-user units', () => {
       perfis: ['cliente'],
       clientes: [c.id],
     });
-    expect((await get(app, '/api/maquinas', cookiesCliente)).json()).toEqual([]);
+    // The customer machine API is closed (404); what a customer sees is decided by RLS.
+    const vistas = () => comoApp(cli.id, (tx) => tx.select({ id: maquinas.id }).from(maquinas));
+    expect(await vistas()).toEqual([]);
     const { cookies } = await usuarioLogado(app, { perfis: ['gestor'] });
     const r = await enviar(
       'PUT',
@@ -363,9 +366,7 @@ describe('portfolio and customer-user units', () => {
       cookies,
     );
     expect(r.statusCode).toBe(204);
-    expect(
-      (await get(app, '/api/maquinas', cookiesCliente)).json().map((x: { id: string }) => x.id),
-    ).toEqual([m.id]);
+    expect((await vistas()).map((x) => x.id)).toEqual([m.id]);
     const vinculos = await owner.db.select().from(usuarioClienteUnidades);
     expect(vinculos).toHaveLength(1);
     // A customer user can never link units to themselves.
@@ -378,7 +379,7 @@ describe('portfolio and customer-user units', () => {
           cookiesCliente,
         )
       ).statusCode,
-    ).toBe(403);
+    ).toBe(404);
   });
 
   it('rejects units of another customer', async () => {

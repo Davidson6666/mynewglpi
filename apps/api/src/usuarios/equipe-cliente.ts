@@ -23,7 +23,7 @@ import type { FastifyInstance } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { naoEncontrado } from '../acesso.js';
 import { registrarAuditoria } from '../auditoria.js';
-import { exigir, usuarioObrigatorio } from '../autorizacao.js';
+import { exigir, exigirCliente, usuarioObrigatorio } from '../autorizacao.js';
 import {
   clientes,
   convites,
@@ -40,7 +40,7 @@ import { gerarToken, hashToken } from '../seguranca/tokens.js';
 export function rotasEquipeCliente(appBase: FastifyInstance): void {
   const app = appBase.withTypeProvider<ZodTypeProvider>();
   const { config, mailer } = app.deps;
-  const gerir = exigir('gerenciar_equipe_cliente');
+  const gerir = exigirCliente('gerenciar_equipe_cliente');
 
   // ---------- "Minha equipe": members, pending invitations and my units ----------
   app.get('/api/equipe-cliente', { config: gerir }, async (req) => {

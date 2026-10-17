@@ -293,9 +293,9 @@ describe('nothing internal reaches the customer (mandatory)', () => {
   it('the team ticket API is closed to customers (it would show internal names and fields)', async () => {
     const c = await cenario();
     for (const quem of [c.comum, c.gestor]) {
-      expect((await get(t.app, '/api/chamados', quem.cookies)).statusCode).toBe(403);
+      expect((await get(t.app, '/api/chamados', quem.cookies)).statusCode).toBe(404);
       expect((await get(t.app, `/api/chamados/${c.proprio.id}`, quem.cookies)).statusCode).toBe(
-        403,
+        404,
       );
     }
     // And it still works for the team.

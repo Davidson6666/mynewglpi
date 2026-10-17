@@ -14,6 +14,7 @@
     "format": "prettier --write .",
     "test": "pnpm -r test",
     "test:isolamento": "pnpm --filter @glpi/api test:isolamento",
+    "test:rapido": "pnpm --filter @glpi/shared test && pnpm --filter @glpi/api test:rapido",
     "db:up": "docker compose up -d",
     "db:down": "docker compose down",
     "db:migrate": "pnpm --filter @glpi/api db:migrate",

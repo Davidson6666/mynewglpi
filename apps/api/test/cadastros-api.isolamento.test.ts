@@ -2,8 +2,10 @@
 import type { FastifyInstance } from 'fastify';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { contratos } from '../src/db/schema.js';
+import { maquinas } from '../src/db/schema.js';
 import { criarAppTeste, get, post, usuarioLogado } from './helpers/app.js';
 import {
+  comoApp,
   criarCliente,
   criarMaquina,
   criarSetor,
@@ -111,28 +113,36 @@ describe('technician outside the portfolio (criterion 1)', () => {
 });
 
 describe('customer user (criterion 4)', () => {
-  it('sees only machines of linked units; no AnyDesk ID, tags or history', async () => {
+  it('the team machine API is closed to customers: nothing about machines, AnyDesk, tags or history', async () => {
     const { cookies } = await usuarioLogado(app, {
       perfis: ['cliente'],
       clientes: [a.id],
       unidades: [{ clienteId: a.id, unidadeId: a.unidadeId }],
     });
-    const lista = await get(app, '/api/maquinas', cookies);
-    expect(lista.json().map((m: { id: string }) => m.id)).toEqual([maquinaA.id]);
-    const ficha = await get(app, `/api/maquinas/${maquinaA.id}`, cookies);
-    expect(ficha.statusCode).toBe(200);
-    expect(ficha.json().anydeskId).toBeUndefined();
-    expect(ficha.body).not.toContain('111222333');
-    expect((await get(app, `/api/maquinas/${maquinaA.id}/historico`, cookies)).statusCode).toBe(
-      404,
-    );
-    expect((await get(app, `/api/maquinas/${maquinaB.id}`, cookies)).statusCode).toBe(404);
+    for (const url of [
+      '/api/maquinas',
+      `/api/maquinas/${maquinaA.id}`,
+      `/api/maquinas/${maquinaA.id}/historico`,
+      `/api/maquinas/${maquinaA.id}/anydesk`,
+      `/api/maquinas/${maquinaB.id}`,
+    ]) {
+      const r = await get(app, url, cookies);
+      expect(r.statusCode, url).toBe(404);
+      expect(r.body, url).not.toContain('111222333');
+    }
   });
 
-  it('without linked units sees no machine', async () => {
-    const { cookies } = await usuarioLogado(app, { perfis: ['cliente'], clientes: [a.id] });
-    expect((await get(app, '/api/maquinas', cookies)).json()).toEqual([]);
-    expect((await get(app, `/api/maquinas/${maquinaA.id}`, cookies)).statusCode).toBe(404);
+  it('in the database, the customer sees only the machines of linked units (RLS)', async () => {
+    const vinculado = await usuarioLogado(app, {
+      perfis: ['cliente'],
+      clientes: [a.id],
+      unidades: [{ clienteId: a.id, unidadeId: a.unidadeId }],
+    });
+    const visiveis = await comoApp(vinculado.usuario.id, (tx) => tx.select().from(maquinas));
+    expect(visiveis.map((m) => m.id)).toEqual([maquinaA.id]);
+    // Without linked units, no machine at all.
+    const semUnidades = await usuarioLogado(app, { perfis: ['cliente'], clientes: [a.id] });
+    expect(await comoApp(semUnidades.usuario.id, (tx) => tx.select().from(maquinas))).toEqual([]);
   });
 
   it('cannot use the team endpoints', async () => {
@@ -142,11 +152,11 @@ describe('customer user (criterion 4)', () => {
       unidades: [{ clienteId: a.id, unidadeId: a.unidadeId }],
     });
     for (const url of ['/api/clientes', `/api/clientes/${a.id}`, '/api/carteira']) {
-      expect((await get(app, url, cookies)).statusCode, url).toBe(403);
+      expect((await get(app, url, cookies)).statusCode, url).toBe(404);
     }
     expect(
       (await patch(`/api/maquinas/${maquinaA.id}`, { usuarioAtual: 'x' }, cookies)).statusCode,
-    ).toBe(403);
+    ).toBe(404);
   });
 });
 
@@ -177,7 +187,11 @@ describe('global search (criterion 8)', () => {
       clientes: [a.id],
       unidades: [{ clienteId: a.id, unidadeId: a.unidadeId }],
     });
-    expect((await get(app, '/api/busca?q=111222', cookies)).json().maquinas).toEqual([]);
-    expect((await get(app, '/api/busca?q=HOSPITAL', cookies)).json().clientes).toEqual([]);
+    // The team search is closed to customers altogether (the portal has its own search).
+    for (const q of ['111222', 'HOSPITAL', 'PC-']) {
+      const r = await get(app, `/api/busca?q=${q}`, cookies);
+      expect(r.statusCode, q).toBe(404);
+      expect(r.body, q).not.toContain('111222333');
+    }
   });
 });
