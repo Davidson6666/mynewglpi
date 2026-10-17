@@ -305,3 +305,55 @@ Pare e pergunte ao David se encontrar:
 - **Número exibido do chamado:** código do cliente e número sequencial, por exemplo `HOSP-EX-12`.
 - **Pessoa que aceitou a conexão:** guardada como nome em texto (`pessoa_aceitou_nome`), porque normalmente é um funcionário do cliente sem conta no sistema.
 - **Escalonamento:** aviso no painel para os usuários com perfil gestor e mensagem no grupo do Telegram (sem envio real até a aprovação do David).
+
+### 2026-10-16: achados durante a implementação
+- **Políticas de SLA apagadas nos testes:** `TRUNCATE clientes CASCADE` também esvazia `politicas_sla` (que referencia clientes). A limpeza dos testes recarrega as políticas padrão. Em produção não há `TRUNCATE`.
+- **Leitura logo após inserir (RLS):** a sessão remota recém-criada não aparecia para a política de leitura no mesmo comando. Correção na migração `0009_sessoes_proprias.sql`: o técnico sempre vê as próprias sessões.
+- **Log das rotinas automáticas:** erros de banco passam a ser registrados só com código, como já era na API.
+- **Ficha da máquina:** o ID do AnyDesk deixou de vir junto com a ficha; agora é revelado sob demanda ("Mostrar ID"), com registro na auditoria.
+- **Busca global:** passou a incluir chamados (por número `HOSP-EX-12` ou título), respeitando a carteira.
+- **XLSX (pendência da etapa 2):** resolvido com `read-excel-file` 9.3.12. Limites: 5 MB, 5.000 linhas e 50 MB descompactados, verificados no diretório do ZIP antes de abrir o arquivo. Avisos conferidos (`fflate` corrigido na versão usada) e `pnpm audit` limpo.
+
+## Critérios de aceite e onde são testados
+
+| # | Critério | Teste |
+|---|---|---|
+| 1 | Técnico fora da carteira não vê o chamado (ID e busca) | `chamados-db.isolamento.test.ts`, `chamados-api.isolamento.test.ts` |
+| 2 | Máquina ou unidade de outro cliente recusada pelo banco | `chamados-db.test.ts` |
+| 3 | Transição inválida recusada pelo banco, mesmo pela API | `chamados-db.test.ts` (todos os pares), `chamados-api.test.ts` |
+| 4 | Evento com autor, data, anterior e novo | `chamados-db.test.ts` |
+| 5 | Primeiro atendimento 1h/4h/8h/24h em tempo corrido | `packages/shared/src/calendario.test.ts` |
+| 6 | Resolução em horas de expediente (casos de borda) | `calendario.test.ts` (valores recalculados com a pausa do almoço) |
+| 7 | Crítica no feriado de 21/04: 10:00 → 11:00 | `calendario.test.ts` |
+| 8 | Fechamento automático: sexta 17:00 → quarta 11:30 | `calendario.test.ts`, `tarefas.test.ts` |
+| 9 | Pausa não conta (cruzando início e fim) | `calendario.test.ts`, `chamados-api.test.ts`, `tarefas.test.ts` |
+| 10 | Crítico sem responsável por 10 min escala ao gestor | `tarefas.test.ts` |
+| 11 | Mudança de urgência sem motivo recusada | `chamados-api.test.ts` |
+| 12 | Sessão só dentro de chamado aberto | `chamados-db.test.ts`, `chamados-api.test.ts`, `apps/web/e2e/chamados.spec.ts` |
+| 13 | Sessão iniciada não pode ser alterada nem apagada | `chamados-db.test.ts` |
+| 14 | `confirmada_pelo_agente` sempre falso | `chamados-db.test.ts` (restrição no banco) |
+| 15 | Técnico vê só sessões dos chamados que atendeu | `chamados-db.isolamento.test.ts`, `chamados-api.isolamento.test.ts` |
+| 16 | Revelar o AnyDesk gera auditoria sem o valor | `chamados-api.test.ts` |
+| 17 | Abrir histórico da máquina é leitura sensível | `chamados-api.test.ts` |
+| 18 | Comentário interno nunca na API do cliente | `chamados-db.isolamento.test.ts`, `chamados-api.isolamento.test.ts` |
+| 19 | Telegram só com número, cliente, urgência, título e link | `tarefas.test.ts` |
+| 20 | Falha no Telegram registrada e reenviada | `tarefas.test.ts` |
+| 21 | Número sequencial por cliente, sem lacunas | `chamados-db.test.ts` (inclusive concorrência) |
+| 22 | Reabertura: mesmo técnico até 7 dias; depois, chamado novo vinculado | `chamados-api.test.ts` |
+| 23 | Feriado com horário reduzido | `calendario.test.ts` |
+| 24 | Telas sem rolagem horizontal no celular | `apps/web/e2e/chamados.spec.ts` |
+| 25 | Script do ID do grupo não imprime o token | `telegram-script.test.ts` (sem token, rede, token inválido, erro da API) |
+| 26 | Verificação manual: nenhum token em arquivo, commit, log ou documento | Feita em 2026-10-16: zero ocorrências na árvore, no histórico completo do git e nos logs de teste e do servidor. Há também o teste `segredos.test.ts`, que varre os arquivos versionados a cada execução |
+
+Resultado final: 39 testes no pacote compartilhado, 215 na API (48 de isolamento), 50 no navegador (celular e desktop). `pnpm audit` sem vulnerabilidades.
+
+## Pendências
+
+- **Primeiro envio real ao grupo de teste:** aguardando aprovação do David. Antes, falta preencher `TELEGRAM_CHAT_ID` (rodar `node scripts/telegram-chat-id.mjs` depois de mandar um comando no grupo) e ligar `TELEGRAM_ENVIO_ATIVO=true`.
+- **Grupo da equipe:** só com nova aprovação explícita.
+- **Feriados municipais de Campo Mourão:** cadastrar pela tela quando o decreto de 2026 confirmar as datas.
+- **Link `anydesk://ID`:** conferir manualmente numa máquina com AnyDesk instalado (o formato foi o pedido na etapa; o navegador de teste não abre aplicativos externos).
+- **Exceções de SLA por cliente:** o banco e a API de leitura suportam; a tela de edição mostra só a política padrão (edição das exceções fica para depois).
+- **Categorias de chamado:** tabela criada, sem tela de cadastro.
+- **Painel do gestor:** etapa 6. Hoje o gestor vê falhas de envio no sino de notificações.
+- **Tamanho do pacote do front:** 598 KB (176 KB comprimido). Dividir as páginas em pedaços carregados sob demanda numa próxima etapa.

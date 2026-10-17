@@ -2,7 +2,7 @@
 
 In-house replacement for the store's GLPI: customers, sites (unidades), departments (setores), machines, maintenance tickets (chamados), remote access and knowledge base.
 
-Project rules: [CLAUDE.md](CLAUDE.md). Status: [docs/progresso.md](docs/progresso.md). Stages: [docs/etapa-1.md](docs/etapa-1.md), [docs/etapa-2.md](docs/etapa-2.md).
+Project rules: [CLAUDE.md](CLAUDE.md). Status: [docs/progresso.md](docs/progresso.md). Stages: [docs/etapa-1.md](docs/etapa-1.md), [docs/etapa-2.md](docs/etapa-2.md), [docs/etapa-3.md](docs/etapa-3.md).
 
 ## Layout
 
@@ -10,7 +10,8 @@ Project rules: [CLAUDE.md](CLAUDE.md). Status: [docs/progresso.md](docs/progress
 |---|---|
 | `apps/api` | Fastify + Drizzle API. Migrations in `apps/api/drizzle`, schema in `src/db/schema.ts`. |
 | `apps/web` | React + Vite + Tailwind web app. Browser tests in `apps/web/e2e`. |
-| `packages/shared` | Permissions, profiles, home-view rules and API contracts shared by both. |
+| `packages/shared` | Permissions, profiles, home-view rules, ticket transitions, business-hours calendar and API contracts shared by both. |
+| `scripts/` | Setup helpers (`telegram-chat-id.mjs`). |
 | `docs/` | Glossary, retention, design system, stage specs and progress log. |
 
 ## Running locally
@@ -42,16 +43,39 @@ The isolation suite (`*.isolamento.test.ts`) must pass before any stage is consi
 
 ## Spreadsheet import
 
-Templates live in [docs/modelos-importacao](docs/modelos-importacao) and are also downloadable on the import screen. Customers are referenced by `codigo_cliente`; units and sectors by name. CSV only for now (`;` or `,`, UTF-8 or Windows-1252); up to 5,000 rows and 5 MB. After changing the template columns in `apps/api/src/importacao/modelos.ts`, run `pnpm --filter @glpi/api modelos:gerar` (a test fails if the files drift).
+Templates live in [docs/modelos-importacao](docs/modelos-importacao) and are also downloadable on the import screen. Customers are referenced by `codigo_cliente`; units and sectors by name. CSV (`;` or `,`, UTF-8 or Windows-1252) or Excel `.xlsx`; up to 5,000 rows and 5 MB (XLSX also limited to 50 MB uncompressed, checked before opening). After changing the template columns in `apps/api/src/importacao/modelos.ts`, run `pnpm --filter @glpi/api modelos:gerar` (a test fails if the files drift).
 
 ## Database roles
 
 | Role | Used by | Notes |
 |---|---|---|
 | `glpi_owner` | migrations and seed | owns the schema; bypasses RLS as owner |
-| `glpi_app` | the running API | not owner, no BYPASSRLS: RLS always applies; only SELECT/INSERT on history tables (`auditoria`, `eventos_maquina`); no DELETE on records (logical deletion) |
+| `glpi_sistema` | scheduled jobs only | BYPASSRLS with minimal grants: reads tickets/SLA/calendar, writes ticket status (auto-close), events and notifications; no access to machines, AnyDesk IDs or comments |
+| `glpi_app` | the running API | not owner, no BYPASSRLS: RLS always applies; only SELECT/INSERT on history tables (`auditoria`, `eventos_maquina`, `chamado_eventos`, `chamado_comentarios`, `notificacao_envios`; `sessoes_remotas` allows only its single closing update); no DELETE on records (logical deletion) |
 
 Each authenticated request runs in a transaction with `app.usuario_id` set; RLS policies derive what the user can see from that id alone. See `apps/api/drizzle/0001_seguranca.sql` and `0005_seguranca_cadastros.sql` (machine triggers: operational vs management fields, machine events, no deactivation with active machines).
+
+## Tickets, SLA and scheduled jobs
+
+Status transitions are defined once in `packages/shared/src/chamados.ts` and enforced again by a database trigger. Deadlines use the business-hours calendar (Mon-Fri 08:30-12:00 and 13:30-18:00, Sat 08:30-12:30, holidays) editable on screen at **Expediente e prazos**. Every minute the API runs the scheduled jobs (SLA alerts, escalation, auto-close, notification delivery) as `glpi_sistema`, guarded by a Postgres advisory lock so only one instance runs them. Without `DATABASE_SISTEMA_URL` the jobs are disabled.
+
+## Telegram notifications
+
+Messages carry only ticket number, customer, urgency, title and link, never the description. Configuration lives only in `.env` (never in code, logs, database or chat):
+
+| Variable | Meaning |
+|---|---|
+| `TELEGRAM_BOT_TOKEN` | Token from @BotFather. Secret. |
+| `TELEGRAM_CHAT_ID` | ID of the group that receives the messages. |
+| `TELEGRAM_ENVIO_ATIVO` | `false` (default): deliveries are recorded as simulated and nothing leaves the server. `true` only after David approves real sending. |
+
+To find the group ID: add the bot to the group, send a command there (e.g. `/teste@<bot_username>`), then run
+
+```sh
+node scripts/telegram-chat-id.mjs
+```
+
+It prints only chat IDs and names, never the token (tested). Failed deliveries are retried with growing delay (1, 2, 4, 8 minutes, up to `NOTIFICACAO_MAX_TENTATIVAS`); a definitive failure shows in the managers notification bell. A test (`apps/api/test/segredos.test.ts`) fails if any versioned file contains a bot-token pattern.
 
 ## Authorization middleware
 
@@ -67,7 +91,7 @@ Every route declares `config.acesso` (`publico`, `autenticado` or `exigir(...per
 
 | Skill / plugin | Used for | Why |
 |---|---|---|
-| `modern-web-guidance` | Stage 1 and 2 web screens | Guides applied: `autofill-sign-in-form` (autocomplete, `current-password`/`new-password`, show-password toggle), `dark-mode-toggle` (`<meta name="color-scheme">` + `light-dark()`, three-state choice in the user menu), `platform-controls-dismiss-dialog` (native `<dialog>` with `showModal()`). |
+| `modern-web-guidance` | Stage 1-3 web screens | Guides applied: `autofill-sign-in-form` (autocomplete, `current-password`/`new-password`, show-password toggle), `dark-mode-toggle` (`<meta name="color-scheme">` + `light-dark()`, three-state choice in the user menu), `platform-controls-dismiss-dialog` (native `<dialog>` with `showModal()`). |
 | `security-review` | End of each stage | Data is sensitive (hospitals, law firms, LGPD). In stage 1 everything was already committed on `main`, so the skill had no pending diff; a manual review was done instead and its findings fixed (commit `fix(security): ...`). |
 | `code-review` | Before each commit batch | Correctness review of the diff. |
 | `simplify` | After implementing a step | Keeps code small and readable. |

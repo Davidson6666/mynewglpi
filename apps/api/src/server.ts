@@ -3,6 +3,7 @@ import { construirApp, REDACAO_LOG } from './app.js';
 import { carregarConfig } from './config.js';
 import { criarDb } from './db/cliente.js';
 import { criarMailerSmtp } from './email/email.js';
+import { erroPg } from './erros.js';
 import { agendarTarefas } from './chamados/tarefas.js';
 import { criarTelegram } from './chamados/telegram.js';
 
@@ -45,11 +46,16 @@ if (config.DATABASE_SISTEMA_URL) {
       maxTentativas: config.NOTIFICACAO_MAX_TENTATIVAS,
     },
     sistema.pool,
-    (err) =>
+    (err) => {
+      // Same rule as the API: database errors by code only (messages carry query params).
+      const pg = erroPg(err);
       app.log.error(
-        { err: { tipo: (err as Error).name, mensagem: (err as Error).message } },
+        pg
+          ? { codigo: pg.code, tabela: pg.table, restricao: pg.constraint }
+          : { err: { tipo: (err as Error).name, mensagem: (err as Error).message } },
         'scheduled jobs failed',
-      ),
+      );
+    },
   );
 } else {
   app.log.warn('DATABASE_SISTEMA_URL not set: scheduled jobs disabled');

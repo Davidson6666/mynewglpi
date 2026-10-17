@@ -54,3 +54,15 @@
 - Tests: 22 shared, 153 API (38 isolation), 42 browser. `pnpm audit` clean.
 
 **Waiting for David:** XLSX library choice; which read accesses to audit. Full list in `docs/etapa-2.md` ("Pendências").
+
+## 2026-10-16 — Stage 3 (tickets, SLA, remote sessions, notifications): done, except the first real Telegram send
+
+**Done**
+- Tickets with per-customer numbering without gaps, transitions enforced by the database, events and pauses written by triggers, urgency with reason, comments (internal never reach customers), visits, resolution, confirmation, auto-close and reopening.
+- SLA: first response in calendar time; resolution in business hours (lunch break and holidays) with pauses; alerts at 80%, escalation, overdue. Business hours, holidays and default policies editable on screen.
+- Remote sessions only inside an open ticket, single close; AnyDesk ID revealed on demand. Sensitive reads and denied access audited.
+- Telegram with fake client in tests, retries, simulated by default; `scripts/telegram-chat-id.mjs`.
+- XLSX import (stage 2 pending item) with zip-bomb protection.
+- Tests: 39 shared, 215 API (48 isolation), 50 browser. `pnpm audit` clean. Criterion 26 checked: no token anywhere versioned, in history or logs.
+
+**Waiting for David:** `TELEGRAM_CHAT_ID` and approval of the first real message to the test group. Full list in `docs/etapa-3.md` ("Pendências").

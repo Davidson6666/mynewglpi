@@ -237,3 +237,6 @@ Resultado: 22 testes no pacote compartilhado, 153 na API (38 de isolamento), 42 
 - **Etapa 5:** indicar na ficha a origem (manual ou agente) de sistema operacional e IP.
 - **Técnico cadastrando máquina:** revisar depois do uso real.
 - **Importação por quem só tem carteira:** se um código já existe num cliente que a pessoa não vê, a importação inteira falha com "Já existe um cliente com este código". Só afeta permissões individuais fora dos perfis padrão.
+
+### 2026-10-16: XLSX resolvido na etapa 3
+- Decisão do David: `read-excel-file` 9.3.12, no lugar do exceljs. Implementado com os limites pedidos (5 MB, 5.000 linhas, 50 MB descompactados). Detalhes em `docs/etapa-3.md`.
