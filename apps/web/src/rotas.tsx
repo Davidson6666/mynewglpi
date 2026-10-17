@@ -17,7 +17,10 @@ import { Entrar } from './paginas/entrar';
 import { Chamado } from './paginas/chamado';
 import { Expediente } from './paginas/expediente';
 import { Fila } from './paginas/fila';
-import { MeusChamados, Painel, SemAcesso } from './paginas/placeholders';
+import { Painel, SemAcesso } from './paginas/placeholders';
+import { PortalChamado } from './paginas/portal-chamado';
+import { PortalChamados } from './paginas/portal-chamados';
+import { PortalInicio } from './paginas/portal-inicio';
 import { RecuperarSenha } from './paginas/recuperar-senha';
 import { RedefinirSenha } from './paginas/redefinir-senha';
 import { UsuarioDetalhe } from './paginas/usuario-detalhe';
@@ -97,7 +100,23 @@ export const roteador = createBrowserRouter([
         path: '/meus-chamados',
         element: (
           <ExigeVisao visao="meus_chamados">
-            <MeusChamados />
+            <PortalInicio />
+          </ExigeVisao>
+        ),
+      },
+      {
+        path: '/meus-chamados/todos',
+        element: (
+          <ExigeVisao visao="meus_chamados">
+            <PortalChamados />
+          </ExigeVisao>
+        ),
+      },
+      {
+        path: '/meus-chamados/:id',
+        element: (
+          <ExigeVisao visao="meus_chamados">
+            <PortalChamado />
           </ExigeVisao>
         ),
       },

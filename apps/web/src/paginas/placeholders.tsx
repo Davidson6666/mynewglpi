@@ -24,17 +24,6 @@ export function Painel() {
   );
 }
 
-export function MeusChamados() {
-  return (
-    <>
-      <Cabecalho titulo="Meus chamados" />
-      <Vazio titulo="Você ainda não tem chamados">
-        Em breve você poderá abrir e acompanhar seus chamados por aqui.
-      </Vazio>
-    </>
-  );
-}
-
 export function SemAcesso() {
   return (
     <>

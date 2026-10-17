@@ -37,7 +37,8 @@ export async function entrarComo(page: Page, perfil: Perfil): Promise<void> {
     await page.getByRole('button', { name: 'Confirmar código' }).click();
   }
   await expect(page).not.toHaveURL(/\/entrar/);
-  await expect(page.getByRole('search')).toBeVisible();
+  // Customers have no team search in the top bar.
+  if (perfil !== 'cliente') await expect(page.getByRole('search')).toBeVisible();
 }
 
 /** Criterion 11: the page must not scroll horizontally. */

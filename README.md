@@ -113,6 +113,8 @@ Every route declares `config.acesso` (`publico`, `autenticado` or `exigir(...per
 
 Not used: game, pixel-art, Vercel deploy and marketing-site skills (out of scope; hosting is Render, then a Brazilian region).
 
+**Project agent.** `.claude/agents/tarefas-leves.md` is a light helper (Haiku) for simple chores: re-reading docs, searching, summarizing long output, formatting and trivial lint fixes. It must stop and report (`PARE: segurança/isolamento`) when a chore touches security or customer isolation. RLS, triggers, migrations, permissions, authentication, attachments, status/SLA rules and the final review of acceptance criteria stay with the main model.
+
 No third-party skill has been installed. Any proposal follows CLAUDE.md §1 (official source, shown to David, approval first).
 
 ### Third-party packages with install scripts

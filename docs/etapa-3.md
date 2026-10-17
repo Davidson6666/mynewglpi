@@ -336,7 +336,7 @@ Pare e pergunte ao David se encontrar:
 | 15 | Técnico vê só sessões dos chamados que atendeu | `chamados-db.isolamento.test.ts`, `chamados-api.isolamento.test.ts` |
 | 16 | Revelar o AnyDesk gera auditoria sem o valor | `chamados-api.test.ts` |
 | 17 | Abrir histórico da máquina é leitura sensível | `chamados-api.test.ts` |
-| 18 | Comentário interno nunca na API do cliente | `chamados-db.isolamento.test.ts`, `chamados-api.isolamento.test.ts` |
+| 18 | Comentário interno nunca na API do cliente | `chamados-db.isolamento.test.ts`, `chamados-api.isolamento.test.ts` (alterado na etapa 4, passo 7: o cliente passou a usar `/api/portal/chamados/:id`; `/api/chamados` é só da equipe e responde 403 ao cliente, veja `docs/etapa-4.md`) |
 | 19 | Telegram só com número, cliente, urgência, título e link | `tarefas.test.ts` |
 | 20 | Falha no Telegram registrada e reenviada | `tarefas.test.ts` |
 | 21 | Número sequencial por cliente, sem lacunas | `chamados-db.test.ts` (inclusive concorrência) |

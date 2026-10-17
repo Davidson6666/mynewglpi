@@ -13,6 +13,8 @@ import { SinoNotificacoes } from './notificacoes';
 
 /** Authenticated shell: top bar with logo, global search, view switch and user menu. */
 export function Casca({ usuario, children }: { usuario: SessaoUsuario; children: ReactNode }) {
+  // Customers get no team tools: the search lists team-only screens and the bell is the team's.
+  const equipe = usuario.tipo === 'equipe';
   return (
     <div className="flex min-h-dvh flex-col">
       <header className="border-t-4 border-brand border-b border-b-border bg-background">
@@ -20,9 +22,9 @@ export function Casca({ usuario, children }: { usuario: SessaoUsuario; children:
           <Link to="/" className="h-9 shrink-0 no-underline" aria-label="Início">
             <Logo className="h-full" />
           </Link>
-          <BuscaGlobal />
+          {equipe && <BuscaGlobal />}
           <div className="ml-auto flex items-center gap-1">
-            <SinoNotificacoes />
+            {equipe && <SinoNotificacoes />}
             <MenuUsuario usuario={usuario} />
           </div>
         </div>
