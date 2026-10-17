@@ -1,0 +1,253 @@
+# Etapa 4: Portal do cliente, anexos e privacidade do cliente
+
+Leia o `CLAUDE.md`, o `docs/etapa-1.md`, o `docs/etapa-2.md`, o `docs/etapa-3.md` e o `docs/glossario.md` antes de começar. As etapas 1 a 3 estão concluídas. Alterações nelas exigem registro no documento da etapa correspondente.
+
+## Objetivo
+
+Permitir que o cliente acesse o portal com a própria conta, abra chamados, acompanhe o andamento, envie anexos, confirme ou reabra a solução e veja as próprias máquinas, sempre limitado aos dados da sua empresa e das unidades que a equipe liberou. Ao final, um cliente faz tudo o que precisa sem ligar para a loja, e nenhum dado de outro cliente, nem de outra unidade não liberada, aparece em nenhuma tela, API ou arquivo.
+
+## Escopo
+
+### Incluído
+- Portal do cliente com as telas de início, meus chamados, detalhe do chamado, minhas máquinas, unidade e contatos, notificações e página de contato de emergência.
+- Abertura de chamado pelo cliente, com urgência escolhida por ele.
+- Acompanhamento com linguagem de cliente (tradução dos status internos).
+- Comentários do cliente nos chamados.
+- Confirmação da solução e "O problema continua", com reabertura pelo cliente.
+- Anexos (imagens e PDF) com remoção de metadados, verificação de malware e links temporários.
+- Gestão de contatos do próprio cliente pelo gestor do cliente: convidar e desativar colegas.
+- Notificações por e-mail e avisos dentro do portal.
+- Portal instalável como aplicativo (PWA), sem notificações push nesta etapa.
+- Solicitação de cópia e de exclusão de dados (LGPD), com registro.
+- Painel "Acessos" do cliente, com as ações dos próprios usuários.
+
+### Fora de escopo
+- Abertura de chamado por e-mail (entrada por resposta de e-mail). Depende de decisão de provedor, veja as pendências.
+- Envio de WhatsApp. Nesta etapa, só o consentimento é guardado, para a etapa seguinte.
+- Notificações push no celular. Dependem de decisão e de chaves próprias, veja as pendências.
+- Pesquisa de satisfação, base de conhecimento e painel do gestor da loja (etapa 6).
+- Pagamentos, cobrança e saldo de horas.
+
+## Decisões desta etapa
+
+- **Quem vê o quê dentro do cliente.** Proposta, a confirmar pelo David:
+  - Usuário comum vê somente os chamados que ele abriu.
+  - Gestor do cliente vê todos os chamados das unidades que ele pode ver.
+  - Ver chamados de colegas não é padrão, para não expor a rotina de outros setores, principalmente em escritórios de advocacia e hospitais.
+- **Gestor do cliente.** É um vínculo em `usuario_cliente` (`e_gestor_do_cliente = true`), não um perfil novo. Ele ganha a permissão `gerenciar_equipe_cliente`, que vale somente para o próprio cliente. Ele convida e desativa colegas do próprio cliente, mas não cria perfis de equipe, não altera unidades e não vê dados de outro cliente.
+- **Unidades.** O cliente só vê chamados, máquinas e anexos das unidades liberadas pela equipe em `usuario_cliente_unidades`. Chamado de uma unidade não liberada não aparece, mesmo para o gestor do cliente.
+- **Urgência escolhida pelo cliente.** O formulário explica cada nível com um exemplo curto. Crítico avisa o gestor e o técnico pelo Telegram na hora. A escolha inicial é mantida como declarada; quem confirma é a equipe.
+- **Prazo de primeiro atendimento visível ao cliente.** A tela de confirmação mostra o prazo do site da loja: 1h, 4h, 8h ou 24h, conforme a urgência escolhida.
+- **Abertura de chamado e formulário.** O cliente não escolhe a máquina obrigatoriamente. Se o usuário tiver uma única máquina liberada, ela vem preenchida.
+- **Rascunho do formulário.** Fica salvo no próprio aparelho do cliente, para não perder texto se a conexão cair. O rascunho é apagado ao enviar o chamado, ao sair da conta e após 24 horas.
+- **Anexos.** Limites propostos, a confirmar: 10 MB por arquivo e 25 MB por chamado, com no máximo 5 arquivos por chamado.
+- **Solicitações de LGPD.** O cliente não exclui dados sozinho. O portal registra a solicitação, que é atendida pela equipe com registro. A exclusão respeita os prazos de retenção de `docs/retencao.md`.
+- **Consentimento de WhatsApp.** O cliente pode marcar o aceite na tela de contato. Nesta etapa, o aceite é guardado com data, sem enviar nenhuma mensagem.
+
+## Requisitos detalhados
+
+### Acesso e contas
+- Acesso só por convite, conforme a etapa 1. O cliente não cria conta sozinho.
+- O gestor do cliente convida colegas pela tela "Minha equipe", com perfil de cliente e vínculo às unidades liberadas. Ele não pode convidar com perfil de equipe da loja.
+- Desativar um colega revoga as sessões dele no mesmo instante, conforme a etapa 1.
+- Login com e-mail e senha, com autenticação em dois fatores opcional para o cliente.
+- Sessão de cliente: 2 horas de inatividade e 7 dias de duração máxima, conforme a etapa 1.
+
+### Banco de dados
+- Crie as tabelas: `solicitacoes_lgpd` (`id`, `cliente_id`, `usuario_id`, `tipo` com `copia` ou `exclusao`, `status`, `criada_em`, `concluida_em`, `observacoes_internas`).
+- Acrescente em `usuarios`, para contas de cliente: `consentimento_whatsapp_em` (nulo quando não há aceite).
+- Acrescente em `chamado_anexos`: `status_verificacao` com `pendente`, `aprovado` ou `bloqueado`, e `motivo_bloqueio`.
+- Permissão nova: `gerenciar_equipe_cliente`, vinculada somente ao vínculo de gestor do cliente.
+- Políticas de RLS atualizadas para que o usuário de cliente só enxergue linhas do próprio `cliente_id` e das unidades liberadas.
+- `solicitacoes_lgpd` e as ações de auditoria novas são somente de inserção para o papel da aplicação, exceto o status da solicitação, que é atualizado pela equipe com registro.
+- Comentários internos continuam filtrados no banco, conforme a etapa 3.
+
+### Tela inicial
+- Três blocos, nesta ordem:
+  - **Precisa da sua ação:** chamados resolvidos aguardando confirmação e chamados aguardando resposta do cliente.
+  - **Em andamento:** chamados com técnico atribuído, mostrando o nome do técnico.
+  - **Botão "Abrir chamado"** fixo na parte inferior da tela no celular.
+- Sem chamados, a tela mostra "Nenhum chamado em aberto", e não uma tela vazia.
+
+### Status para o cliente
+Os status internos são traduzidos. O cliente nunca vê os nomes técnicos.
+
+| Interno | O que o cliente vê |
+|---|---|
+| `aberto` | Recebido, aguardando atendimento |
+| `em_atendimento` | Sendo atendido por [nome do técnico] |
+| `aguardando_cliente` | Precisamos de uma resposta sua (em destaque) |
+| `aguardando_peca` | Aguardando peça |
+| `visita_agendada` | Visita marcada para [data e hora] |
+| `resolvido` | Resolvido. Confirme se está funcionando |
+| `fechado` | Encerrado |
+
+### Abertura de chamado pelo cliente
+- Campos, nesta ordem:
+  1. **Máquina** (opcional, com busca entre as máquinas liberadas). Preenchida se houver só uma.
+  2. **Urgência**, com as quatro opções e um exemplo em cada uma:
+     - Crítico: a operação parou, por exemplo a rede ou o servidor está fora do ar e ninguém consegue trabalhar.
+     - Alto: um setor parado ou com problema grave e sem alternativa.
+     - Normal: rotina do dia a dia, como lentidão, impressora ou configuração.
+     - Baixo: sem urgência, como instalação de programa, dúvida ou ajuste simples.
+  3. **Título curto**, com limite de 80 caracteres. Exemplo: "Sem internet no financeiro".
+  4. **Categoria**, opcional: internet, impressora, computador lento, sistema, e-mail, outros.
+  5. **Descrição**, com campo livre e incentivo a dizer quando começou e o que já tentou.
+  6. **Anexos**, opcionais.
+  7. **Contato para retorno**, preenchido com os dados da conta, com opção de outro telefone ou ramal.
+- Ao enviar, o cliente recebe a confirmação com o número do chamado e o prazo de primeiro atendimento da urgência escolhida.
+- Chamado crítico gera aviso imediato no Telegram, com o conteúdo permitido pela etapa 3.
+- Limite de 20 chamados por hora por usuário, para evitar envio em excesso por erro ou abuso.
+- Validação de todos os campos na API, não só na tela.
+
+### Detalhe do chamado
+- Linha do tempo com cada mudança de status, em linguagem de cliente, com data e hora.
+- Descrição original e anexos enviados.
+- Conversa: campo para comentar. Cada comentário do cliente gera um comentário visível para a equipe.
+- Comentários internos da equipe nunca aparecem.
+- Quando estiver resolvido: resumo da solução e dois botões, "Confirmar" e "O problema continua".
+- Ao confirmar, o chamado fecha com registro.
+- Ao clicar em "O problema continua", o chamado volta para `em_atendimento` com o mesmo técnico, se estiver dentro de 7 dias corridos do fechamento. Depois disso, o chamado é reaberto como novo e vinculado ao anterior. Em todos os casos, a reabertura pede uma breve descrição do que continua acontecendo.
+- O prazo para confirmar aparece na tela, com a contagem de dias úteis restantes.
+
+### Anexos
+- Tipos permitidos: JPEG, PNG, WEBP e PDF. O tipo é verificado pelo conteúdo do arquivo, e não só pela extensão.
+- Limites: 10 MB por arquivo, 25 MB por chamado e 5 arquivos por chamado.
+- Remoção de metadados antes de salvar:
+  - Imagens: remover EXIF, incluindo localização GPS, data de captura, modelo do aparelho e miniaturas embutidas.
+  - PDF: remover metadados de autor, programa de criação e campos de formulário que não forem necessários.
+- Verificação de malware antes de liberar o arquivo. Enquanto o arquivo estiver `pendente`, ele não pode ser baixado por ninguém, nem pelo cliente que enviou.
+- Arquivo `bloqueado` fica indisponível para o cliente e aparece para a equipe com o motivo.
+- Armazenamento em serviço compatível com S3, com nome do objeto gerado aleatoriamente (UUID), nunca com o nome original do arquivo.
+- Download por link temporário, com validade de 5 minutos. Cada requisição de download confere a sessão, o `cliente_id`, a unidade e o chamado. Um link copiado para outra pessoa não funciona depois de expirar.
+- Respostas de download com `Content-Disposition: attachment` e `X-Content-Type-Options: nosniff`.
+- Nome original do arquivo é mostrado apenas na interface, sem interferir no armazenamento.
+
+### Comentários e notificações
+- O cliente recebe notificação por e-mail quando o chamado muda de status ou quando a equipe responde. O e-mail não traz a descrição do problema, somente um resumo curto e o link para o portal.
+- Avisos dentro do portal, ao entrar, com as mudanças desde o último acesso.
+- Para mensagens enviadas pelo e-mail, o texto é em português claro, sem códigos técnicos.
+- Notificação por WhatsApp não é enviada nesta etapa, mesmo que o cliente tenha dado o aceite.
+
+### Minhas máquinas
+- Lista das máquinas liberadas ao usuário, com nome, setor, status simples (online ou offline) e data do último chamado.
+- Ficha com dados básicos e histórico de chamados daquela máquina.
+- Não mostra dados técnicos detalhados, ID do AnyDesk, sessões remotas, nem máquinas de outras unidades não liberadas.
+- O status "online ou offline" só aparece quando o agente existir (etapa 5). Até lá, aparece "não informado".
+
+### Minha unidade e contatos
+- Dados da empresa, unidades liberadas e setores.
+- Lista de pessoas autorizadas a abrir chamados, com o perfil de cada uma.
+- Aceite de WhatsApp com a data em que foi dado e a opção de retirar o aceite a qualquer momento.
+
+### Contato de emergência
+- Página pública, sem login, com o telefone e o WhatsApp da loja e o horário de atendimento.
+- Orientação para usar essa página quando a internet da empresa estiver fora, com a sugestão de usar os dados móveis do celular para abrir o chamado pelo portal, se possível.
+- Não exibe nenhum dado de cliente.
+
+### Solicitações de cópia e exclusão (LGPD)
+- Tela "Meus dados" com duas opções: solicitar cópia dos dados e solicitar exclusão.
+- Cada solicitação gera registro em `solicitacoes_lgpd` e aviso para o admin.
+- A equipe atende a solicitação manualmente nesta etapa, com registro do que foi entregue ou excluído.
+- Exclusão respeita os prazos de retenção e registra o motivo quando algum dado precisar ser mantido.
+- A cópia de dados é um arquivo gerado a partir dos dados do próprio cliente, com chamados, máquinas e contatos, sem dados de outros clientes e sem informações internas da loja.
+
+### Painel "Acessos"
+- Visível somente para o gestor do cliente.
+- Lista as ações dos usuários do próprio cliente: login, login em dispositivo novo, abertura de chamado, comentário, confirmação, reabertura e download de anexo.
+- Não mostra ações internas da equipe da loja.
+
+### Visões e permissões
+- Usuário de cliente acessa somente o portal do próprio cliente.
+- Gestor do cliente acessa o portal, a tela "Minha equipe" e o painel "Acessos".
+- Nenhum usuário de cliente vê ID do AnyDesk, sessões remotas, histórico interno de máquina ou comentário interno.
+
+### Interface e acessibilidade
+- Contraste adequado, fonte legível em telas pequenas, botões com área de toque generosa.
+- Mensagens de erro em português claro, por exemplo "Não foi possível enviar. Verifique sua conexão e tente de novo".
+- Formulário que funciona com conexão lenta: carregamento leve, com indicação de envio em andamento e rascunho salvo.
+- Todas as telas funcionam em celular, sem rolagem horizontal.
+- Portal instalável como aplicativo (PWA), com ícone e tela inicial. Sem notificações push nesta etapa.
+- Estados de carregamento, vazio e erro em todas as telas.
+- Modo claro e escuro, com os tokens de `docs/design.md`.
+
+## Critérios de aceite
+
+Todos precisam passar por teste automatizado, exceto os itens marcados como manual.
+
+1. Um usuário de cliente não lista, acessa nem baixa chamados, anexos ou máquinas de outro cliente, nem pelo ID, nem pela URL, nem pelo link de download.
+2. Um usuário de cliente não vê chamados, máquinas ou anexos de unidade não liberada, mesmo sendo do mesmo cliente.
+3. Um usuário comum vê somente os chamados que abriu. O gestor do cliente vê os chamados das unidades liberadas a ele.
+4. Comentário interno nunca aparece na API do cliente, nem na resposta de detalhe do chamado.
+5. Nenhum campo com ID do AnyDesk, sessão remota ou histórico interno de máquina aparece na API do cliente.
+6. Um arquivo enviado com GPS no EXIF é salvo sem a localização, verificado pela leitura do arquivo armazenado.
+7. Um arquivo com extensão de imagem mas conteúdo de outro tipo é recusado.
+8. Um arquivo acima de 10 MB é recusado, e um chamado acima de 25 MB é recusado.
+9. Um arquivo `pendente` não pode ser baixado por ninguém. Após aprovação pelo scanner, pode ser baixado pelo usuário autorizado.
+10. Um arquivo que o scanner bloqueia fica indisponível para o cliente, com o motivo visível para a equipe. O teste usa um scanner falso com um arquivo de teste de bloqueio conhecido.
+11. Um link de download expira em 5 minutos, e um link copiado por outro usuário não funciona.
+12. O nome original do arquivo não aparece no caminho de armazenamento.
+13. O gestor do cliente convida um colega com perfil de cliente, e não consegue convidar com perfil de equipe da loja.
+14. Desativar um colega revoga as sessões dele imediatamente, mesmo com token válido.
+15. Chamado aberto por cliente com urgência crítica gera aviso no Telegram sem a descrição, testado com o cliente falso.
+16. "O problema continua" dentro de 7 dias reabre com o mesmo técnico. Após 7 dias, cria chamado novo vinculado ao anterior.
+17. Confirmação da solução fecha o chamado com registro.
+18. A tela de confirmação mostra o prazo de primeiro atendimento correspondente à urgência escolhida.
+19. Um usuário de cliente com 20 chamados na última hora não consegue abrir o vigésimo primeiro.
+20. Uma solicitação de exclusão gera registro e aviso para o admin, sem excluir nada automaticamente.
+21. A cópia de dados gerada não contém dados de outros clientes nem informações internas da loja.
+22. A página de contato de emergência funciona sem login e não exibe nenhum dado de cliente.
+23. O aceite de WhatsApp é guardado com data, e pode ser retirado. Nenhuma mensagem de WhatsApp é enviada nesta etapa.
+24. Todas as telas funcionam em celular, sem rolagem horizontal. (manual, com capturas de tela em 360 px e 390 px)
+25. O formulário de abertura mantém o rascunho após queda de conexão, e apaga o rascunho ao enviar, ao sair da conta e após 24 horas. (manual, com teste de conexão lenta)
+26. Nenhum arquivo versionado, log ou resposta de erro contém dado de cliente de teste além dos fictícios. (manual, verificação do repositório e dos logs)
+
+## Entregáveis
+
+- Migrações das tabelas e colunas novas, com RLS atualizada.
+- Testes de isolamento para anexos, chamados, máquinas e solicitações de LGPD, no banco e na API.
+- Scanner falso para os testes, com arquivos de teste de aprovação e bloqueio.
+- Testes de remoção de metadados, de tipo de arquivo e de limite de tamanho.
+- Modelos de e-mail em português, sem descrição de chamado.
+- Portal instalável (PWA), com manifesto e ícones.
+- `docs/etapa-4.md` com decisões tomadas, limites aprovados e pendências.
+- Glossário atualizado com `solicitacoes_lgpd`, o consentimento de WhatsApp, o status de verificação de anexos e a permissão `gerenciar_equipe_cliente`.
+- README atualizado com a configuração do armazenamento e do scanner, sem valores reais.
+
+## Ordem sugerida
+
+1. Ajuste do glossário, das permissões e das políticas de RLS para o usuário de cliente.
+2. Migrações de `solicitacoes_lgpd`, `consentimento_whatsapp_em` e campos de anexo, com testes de isolamento.
+3. Testes de isolamento de anexos e de unidades antes de qualquer tela.
+4. Pipeline de anexos com remoção de metadados, verificação de tipo e scanner falso, com testes.
+5. Armazenamento e links temporários, com testes de expiração e de uso indevido.
+6. Gestão de equipe pelo gestor do cliente, com testes de limite de perfil.
+7. Tela inicial, lista de chamados e detalhe, com tradução de status.
+8. Abertura de chamado, com validação na API, limite de envio e rascunho.
+9. Comentários do cliente, confirmação e "O problema continua".
+10. Minhas máquinas, unidade e contatos, e aceite de WhatsApp.
+11. Notificações por e-mail e avisos no portal.
+12. Página de contato de emergência e PWA.
+13. Solicitações de LGPD e painel "Acessos".
+14. Suíte completa, critérios de aceite e documentação.
+
+## Pendências
+
+- **Scanner de malware:** escolher a ferramenta (por exemplo, ClamAV rodando no próprio servidor) e onde ela roda. Sem essa decisão, a etapa só fica pronta com o scanner falso.
+- **Armazenamento de anexos:** confirmar o provedor do serviço compatível com S3 e a região em São Paulo, conforme o `CLAUDE.md`. No desenvolvimento, usar MinIO no Docker.
+- **Provedor de e-mail real:** em desenvolvimento, Mailpit. A escolha do provedor para produção depende de onde os e-mails ficam armazenados.
+- **Abertura de chamado por e-mail:** precisa de um provedor com recebimento de e-mail e de uma decisão sobre como responder aos remetentes. Não bloqueia a etapa.
+- **Notificações push:** dependem de chaves próprias e de uma decisão sobre instalar o portal e pedir permissão de notificação. Fica para a etapa 6, a não ser que o David decida antes.
+- **Visibilidade de chamados dentro do cliente:** confirmar a proposta de que usuário comum vê só os próprios chamados.
+- **Limites de anexo e de envio:** confirmar 10 MB por arquivo, 25 MB por chamado, 5 arquivos e 20 chamados por hora.
+- **Resposta de LGPD:** confirmar o prazo que a loja se compromete a atender uma solicitação de cópia ou exclusão, e quem recebe o aviso.
+
+## Quando parar
+
+Pare e pergunte ao David se encontrar:
+- Dúvida sobre quem vê os chamados dentro de um cliente.
+- Escolha de scanner, armazenamento, provedor de e-mail ou push.
+- Qualquer dado de cliente real em ambiente de teste, ou qualquer envio real de e-mail ou WhatsApp.
+- Necessidade de alterar tabelas de histórico já criadas.
+- Mudança nos limites de anexo ou de envio.
+- Qualquer decisão sobre retenção, exclusão de dados ou aceite de WhatsApp.
