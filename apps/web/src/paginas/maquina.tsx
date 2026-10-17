@@ -12,8 +12,101 @@ import { Carregando, ErroAoCarregar, Vazio } from '@/components/ui/estados';
 import { api, mensagemDeErro } from '@/lib/api';
 import { useEnvio } from '@/lib/envio';
 import { tem, useSessao } from '@/lib/sessao';
-import type { EventoMaquina, MaquinaFicha } from '@/lib/tipos';
+import type { ChamadoFila, EventoMaquina, MaquinaFicha } from '@/lib/tipos';
 import { formatarData, formatarDataHora } from '@/lib/utils';
+import { numeroExibido } from '@glpi/shared';
+import { BadgeStatus, Urgencia } from '@/components/chamados/marcadores';
+import { NovoChamado } from '@/components/chamados/novo-chamado';
+
+/** Shows the AnyDesk ID only when asked: each reveal is audited (field and machine only). */
+function RevelarAnydesk({ maquinaId }: { maquinaId: string }) {
+  const revelar = useEnvio(
+    () =>
+      api<{ anydeskId: string }>(`/api/maquinas/${maquinaId}/anydesk`, {
+        metodo: 'POST',
+        corpo: {},
+      }),
+    [],
+  );
+  if (revelar.data) return <Copiar valor={revelar.data.anydeskId} rotulo="Copiar ID do AnyDesk" />;
+  return (
+    <span className="inline-flex flex-wrap items-center gap-2">
+      <Button
+        variante="secundario"
+        tamanho="pequeno"
+        carregando={revelar.isPending}
+        onClick={() => revelar.mutate(undefined)}
+      >
+        Mostrar ID
+      </Button>
+      <span className="text-xs text-muted-foreground">
+        Dado sensível: a consulta fica registrada.
+      </span>
+      {revelar.error && (
+        <span className="text-xs text-destructive">{mensagemDeErro(revelar.error)}</span>
+      )}
+    </span>
+  );
+}
+
+/** Tickets of this machine. Remote connection happens only inside a ticket (stage 3 rule). */
+function ChamadosDaMaquina({ m }: { m: MaquinaFicha }) {
+  const { data: eu } = useSessao();
+  const [novo, setNovo] = useState(false);
+  const q = useQuery({
+    queryKey: ['chamados', 'maquina', m.id],
+    queryFn: () => api<ChamadoFila[]>(`/api/chamados?maquinaId=${m.id}&encerrados=1`),
+  });
+  const abertos = q.data?.filter((c) => c.status !== 'resolvido' && c.status !== 'fechado') ?? [];
+  return (
+    <div className="flex flex-col gap-3">
+      {eu && tem(eu, 'abrir_chamados') && eu.tipo === 'equipe' && (
+        <div className="flex flex-wrap items-center gap-2">
+          <Button tamanho="pequeno" onClick={() => setNovo(true)}>
+            Abrir chamado
+          </Button>
+          {abertos.length === 0 && tem(eu, 'conectar_remoto') && (
+            <span className="text-xs text-muted-foreground">
+              Para conectar remotamente, abra um chamado: toda conexão fica registrada nele.
+            </span>
+          )}
+        </div>
+      )}
+      {q.isPending && <Carregando />}
+      {q.isError && (
+        <ErroAoCarregar mensagem={mensagemDeErro(q.error)} tentarDeNovo={() => void q.refetch()} />
+      )}
+      {q.data?.length === 0 && <Vazio titulo="Nenhum chamado ainda" />}
+      {q.data && q.data.length > 0 && (
+        <ul className="flex flex-col divide-y divide-border">
+          {q.data.map((c) => (
+            <li key={c.id}>
+              <Link
+                to={`/chamados/${c.id}`}
+                className="flex flex-col gap-1 py-2 no-underline hover:bg-surface"
+              >
+                <span className="flex flex-wrap items-center gap-2">
+                  <span className="font-mono text-xs text-muted-foreground">
+                    {numeroExibido(c.codigoCliente, c.numero)}
+                  </span>
+                  <BadgeStatus status={c.status} />
+                  <Urgencia urgencia={c.urgenciaConfirmada ?? c.urgenciaDeclarada} />
+                </span>
+                <span className="truncate font-medium">{c.titulo}</span>
+                <span className="text-xs text-muted-foreground tabular">
+                  Aberto em {formatarDataHora(c.abertoEm)}
+                </span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
+      <Dialogo aberto={novo} aoFechar={() => setNovo(false)} titulo="Abrir chamado">
+        <NovoChamado clienteId={m.clienteId} maquinaId={m.id} aoConcluir={() => setNovo(false)} />
+      </Dialogo>
+    </div>
+  );
+}
 
 export function Maquina() {
   const { id = '' } = useParams();
@@ -105,11 +198,7 @@ function Ficha({ m }: { m: MaquinaFicha }) {
           {
             id: 'chamados',
             rotulo: 'Chamados',
-            conteudo: (
-              <Vazio titulo="Nenhum chamado ainda">
-                Os chamados desta máquina aparecem aqui a partir da etapa de chamados.
-              </Vazio>
-            ),
+            conteudo: <ChamadosDaMaquina m={m} />,
           },
           ...(equipe
             ? [{ id: 'historico', rotulo: 'Histórico', conteudo: <Historico id={m.id} /> }]
@@ -178,7 +267,7 @@ function DadosTecnicos({ m, mostrarAnydesk }: { m: MaquinaFicha; mostrarAnydesk:
       </Dado>
       {mostrarAnydesk && (
         <Dado rotulo="ID do AnyDesk" mono>
-          {m.anydeskId ? <Copiar valor={m.anydeskId} rotulo="Copiar ID do AnyDesk" /> : null}
+          {m.temAnydesk ? <RevelarAnydesk maquinaId={m.id} /> : null}
         </Dado>
       )}
     </dl>

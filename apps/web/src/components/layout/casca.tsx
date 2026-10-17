@@ -1,6 +1,6 @@
 import { ROTULO_VISAO, type SessaoUsuario } from '@glpi/shared';
 import { useQueryClient } from '@tanstack/react-query';
-import { ChevronDown, LogOut, Mail } from 'lucide-react';
+import { ChevronDown, Clock, LogOut, Mail } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, NavLink, useNavigate } from 'react-router';
 import { api } from '@/lib/api';
@@ -9,6 +9,7 @@ import { aplicarTema, lerTema, ouvirTemaDeOutrasAbas, type Tema } from '@/lib/te
 import { cn } from '@/lib/utils';
 import { BuscaGlobal } from './busca-global';
 import { Logo } from './logo';
+import { SinoNotificacoes } from './notificacoes';
 
 /** Authenticated shell: top bar with logo, global search, view switch and user menu. */
 export function Casca({ usuario, children }: { usuario: SessaoUsuario; children: ReactNode }) {
@@ -20,7 +21,10 @@ export function Casca({ usuario, children }: { usuario: SessaoUsuario; children:
             <Logo className="h-full" />
           </Link>
           <BuscaGlobal />
-          <MenuUsuario usuario={usuario} />
+          <div className="ml-auto flex items-center gap-1">
+            <SinoNotificacoes />
+            <MenuUsuario usuario={usuario} />
+          </div>
         </div>
         <Navegacao usuario={usuario} />
       </header>
@@ -131,7 +135,7 @@ function MenuUsuario({ usuario }: { usuario: SessaoUsuario }) {
   };
 
   return (
-    <details ref={detalhes} className="relative ml-auto">
+    <details ref={detalhes} className="relative">
       <summary className="flex min-h-11 cursor-pointer list-none items-center gap-1 rounded-control px-2 hover:bg-surface sm:min-h-9 [&::-webkit-details-marker]:hidden">
         <span className="max-w-40 truncate font-medium">{usuario.nome}</span>
         <ChevronDown className="size-4 shrink-0" aria-hidden />
@@ -149,6 +153,18 @@ function MenuUsuario({ usuario }: { usuario: SessaoUsuario }) {
           >
             <Mail className="size-4" aria-hidden />
             Convidar usuários
+          </Link>
+        )}
+        {tem(usuario, 'gerenciar_expediente') && (
+          <Link
+            to="/configuracoes/expediente"
+            className="flex items-center gap-2 rounded-control px-2 py-2 no-underline hover:bg-surface"
+            onClick={() => {
+              if (detalhes.current) detalhes.current.open = false;
+            }}
+          >
+            <Clock className="size-4" aria-hidden />
+            Expediente e prazos
           </Link>
         )}
         <fieldset className="mt-1 border-t border-border px-2 pt-2">

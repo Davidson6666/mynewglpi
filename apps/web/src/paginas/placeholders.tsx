@@ -13,17 +13,6 @@ export function Cabecalho({ titulo, acoes }: { titulo: string; acoes?: ReactNode
   );
 }
 
-export function Fila() {
-  return (
-    <>
-      <Cabecalho titulo="Fila de chamados" />
-      <Vazio titulo="Nenhum chamado na fila">
-        A fila de atendimento chega na etapa de chamados.
-      </Vazio>
-    </>
-  );
-}
-
 export function Painel() {
   return (
     <>

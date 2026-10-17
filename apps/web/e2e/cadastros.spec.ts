@@ -71,12 +71,15 @@ test('machine record: tabs, AnyDesk copy, no remote connection button', async ({
 
   const abas = page.getByRole('tablist', { name: 'Ficha da máquina' });
   await abas.getByRole('tab', { name: 'Dados técnicos' }).click();
+  // Stage 3: the ID is hidden until revealed (each reveal is audited).
+  await expect(page.getByText('123456789')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Mostrar ID' }).click();
   await expect(page.getByText('123456789')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Copiar ID do AnyDesk' })).toBeVisible();
   await semRolagemHorizontal(page);
 
   await abas.getByRole('tab', { name: 'Chamados' }).click();
-  await expect(page.getByText('Nenhum chamado ainda')).toBeVisible();
+  await expect(page.getByRole('tabpanel').getByRole('button', { name: 'Abrir chamado' })).toBeVisible();
 
   await abas.getByRole('tab', { name: 'Histórico' }).click();
   await expect(page.getByText('Máquina cadastrada')).toBeVisible();

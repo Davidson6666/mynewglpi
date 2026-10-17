@@ -121,8 +121,9 @@ export interface MaquinaFicha {
   usuarioAtual: string | null;
   sistemaOperacional: string | null;
   ipInterno: string | null;
-  /** Present only for team users. */
-  anydeskId?: string | null;
+  /** Team only. The ID itself is revealed on demand (audited). */
+  temAnydesk?: boolean;
+  modoAcessoPadrao: import('@glpi/shared').ModoAcesso;
   statusAgente: 'sem_agente';
   ultimoContatoEm: string | null;
   garantiaAte: string | null;
@@ -172,4 +173,127 @@ export interface PreviaImportacao {
   comErro: number;
   erros: { linha: number; resumo: string; mensagens: string[] }[];
   amostra: { linha: number; resumo: string }[];
+}
+
+// ---------- Stage 3: tickets ----------
+
+type U = import('@glpi/shared').Urgencia;
+type S = import('@glpi/shared').StatusChamado;
+
+export interface ChamadoFila {
+  id: string;
+  numero: number;
+  codigoCliente: string;
+  cliente: string;
+  titulo: string;
+  urgenciaDeclarada: U;
+  urgenciaConfirmada: U | null;
+  status: S;
+  responsavel: string | null;
+  responsavelId: string | null;
+  abertoEm: string;
+  primeiroAtendimentoEm: string | null;
+  prazoPrimeiroAtendimento: string;
+  prazoResolucao: string | null;
+  maquina: string | null;
+}
+
+export interface ChamadoDetalhe {
+  id: string;
+  numero: number;
+  numeroExibido: string;
+  cliente: { id: string; nome: string; codigo: string };
+  unidade: { id: string; nome: string | null } | null;
+  setor: { id: string; nome: string | null } | null;
+  maquina: {
+    id: string;
+    nome: string;
+    temAnydesk: boolean;
+    modoAcessoPadrao: import('@glpi/shared').ModoAcesso;
+  } | null;
+  solicitanteNome: string | null;
+  titulo: string;
+  descricao: string;
+  urgenciaDeclarada: U;
+  urgenciaConfirmada: U | null;
+  status: S;
+  responsavel: { id: string; nome: string | null } | null;
+  abertoEm: string;
+  primeiroAtendimentoEm: string | null;
+  prazoPrimeiroAtendimento: string;
+  prazoResolucao: string | null;
+  resolvidoEm: string | null;
+  prazoConfirmacao: string | null;
+  fechadoEm: string | null;
+  resumoSolucao: string | null;
+  reaberturas: number;
+  chamadoOrigemId: string | null;
+  comentarios: { id: string; texto: string; interno: boolean; autor: string; criadoEm: string }[];
+  eventos: {
+    id: string;
+    tipo: import('@glpi/shared').TipoEventoChamado;
+    dados: Record<string, unknown> | null;
+    autor: string | null;
+    criadoEm: string;
+  }[];
+  sessoes: {
+    id: string;
+    tecnicoId: string;
+    tecnico: string;
+    modo: import('@glpi/shared').ModoAcesso;
+    pessoaAceitouNome: string | null;
+    iniciadaEm: string;
+    encerradaEm: string | null;
+    resultado: import('@glpi/shared').ResultadoSessao;
+  }[];
+  visitas: {
+    id: string;
+    tecnico: string;
+    agendadaPara: string | null;
+    saidaEm: string | null;
+    chegadaEm: string | null;
+    retornoEm: string | null;
+    observacoes: string | null;
+  }[];
+  pausas: { id: string; motivo: S; inicio: string; fim: string | null }[];
+}
+
+export interface Notificacao {
+  id: string;
+  tipo: import('@glpi/shared').TipoNotificacao;
+  canal: string;
+  status: string;
+  chamadoId: string | null;
+  numero: number | null;
+  titulo: string | null;
+  criadaEm: string;
+  lidaEm: string | null;
+}
+
+export interface Expediente {
+  horarios: {
+    id: string;
+    diaSemana: number;
+    inicio: string;
+    fim: string;
+    pausaInicio: string | null;
+    pausaFim: string | null;
+  }[];
+  feriados: {
+    id: string;
+    data: string;
+    descricao: string;
+    tipo: 'fechado' | 'horario_reduzido';
+    horarioInicio: string | null;
+    horarioFim: string | null;
+  }[];
+  politicas: {
+    id: string;
+    urgencia: U;
+    prazoRespostaMin: number;
+    prazoResolucaoMin: number;
+    resolucaoContagem: 'corrido' | 'expediente';
+    alertaPercentual: number;
+    escalarSemResponsavelMin: number | null;
+  }[];
 }

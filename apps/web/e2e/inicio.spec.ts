@@ -47,7 +47,7 @@ test('a technician typing an admin URL is sent back home', async ({ page }) => {
 
 test('logout returns to the login screen', async ({ page }) => {
   await entrarComo(page, 'cliente');
-  await page.locator('summary').click();
+  await page.locator('summary').filter({ hasText: 'Usuário Teste' }).click();
   await page.getByRole('button', { name: 'Sair' }).click();
   await expect(page).toHaveURL('/entrar');
   await page.goto('/meus-chamados');

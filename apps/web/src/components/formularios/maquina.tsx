@@ -1,3 +1,4 @@
+import { MODOS_ACESSO, ROTULO_MODO_ACESSO } from '@glpi/shared';
 import { useQuery } from '@tanstack/react-query';
 import { useId, useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router';
@@ -76,6 +77,13 @@ export function FormMaquina({
         .filter(Boolean),
     };
     if (!maquina) corpo.clienteId = clienteId;
+    // Editing: an empty AnyDesk field keeps the current ID (it is never sent to the form).
+    const remover = corpo.removerAnydesk === 'on';
+    delete corpo.removerAnydesk;
+    if (maquina && !v.anydeskId) {
+      if (remover) corpo.anydeskId = null;
+      else delete corpo.anydeskId;
+    }
     envio.mutate(corpo);
   };
 
@@ -158,10 +166,28 @@ export function FormMaquina({
         inputMode="numeric"
         autoComplete="off"
         className="font-mono"
-        defaultValue={maquina?.anydeskId ?? ''}
+        defaultValue=""
+        placeholder={maquina?.temAnydesk ? 'Já cadastrado (preencha só para trocar)' : ''}
         erro={envio.campos.anydeskId}
         ajuda="Só o ID. Nunca guarde a senha de acesso remoto."
       />
+      {maquina?.temAnydesk && (
+        <label className="flex min-h-9 items-center gap-2">
+          <input type="checkbox" name="removerAnydesk" />
+          Remover o ID do AnyDesk desta máquina
+        </label>
+      )}
+      <Selecao
+        rotulo="Modo de acesso padrão"
+        name="modoAcessoPadrao"
+        defaultValue={maquina?.modoAcessoPadrao ?? 'com_confirmacao'}
+      >
+        {MODOS_ACESSO.map((m) => (
+          <option key={m} value={m}>
+            {ROTULO_MODO_ACESSO[m]}
+          </option>
+        ))}
+      </Selecao>
       {completo && (
         <div className="grid gap-4 sm:grid-cols-2">
           <Campo

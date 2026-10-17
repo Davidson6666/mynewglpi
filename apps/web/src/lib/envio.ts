@@ -5,8 +5,8 @@ import { ErroDaApi } from './api';
  * Mutation that refreshes the given queries on success and exposes the API's per-field
  * errors (`campos`) for forms.
  */
-export function useEnvio<T>(
-  fn: (corpo: T) => Promise<unknown>,
+export function useEnvio<T, R = unknown>(
+  fn: (corpo: T) => Promise<R>,
   atualizar: QueryKey[],
   aoConcluir?: () => void,
 ) {

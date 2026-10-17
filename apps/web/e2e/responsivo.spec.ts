@@ -37,7 +37,7 @@ test('admin screens, menu and dialogs', async ({ page }) => {
   await semRolagemHorizontal(page);
   await page.getByRole('button', { name: 'Fechar' }).click();
 
-  await page.locator('summary').click();
+  await page.locator('summary').filter({ hasText: 'Usuário Teste' }).click();
   await expect(page.getByRole('button', { name: 'Sair' })).toBeVisible();
   await semRolagemHorizontal(page);
   await page.keyboard.press('Escape');
@@ -62,7 +62,7 @@ test('gestor invitations screen', async ({ page }) => {
 
 test('dark mode follows the menu choice and survives a reload', async ({ page }) => {
   await entrarComo(page, 'cliente');
-  await page.locator('summary').click();
+  await page.locator('summary').filter({ hasText: 'Usuário Teste' }).click();
   await page.getByLabel('Escuro').check();
   await expect(page.locator('meta[name="color-scheme"]')).toHaveAttribute('content', 'dark');
   await expect(page.locator('html')).toHaveCSS('background-color', 'rgb(17, 17, 17)');

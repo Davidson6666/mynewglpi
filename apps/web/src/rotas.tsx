@@ -14,7 +14,10 @@ import { Importar } from './paginas/importar';
 import { Maquina } from './paginas/maquina';
 import { Convites } from './paginas/convites';
 import { Entrar } from './paginas/entrar';
-import { Fila, MeusChamados, Painel, SemAcesso } from './paginas/placeholders';
+import { Chamado } from './paginas/chamado';
+import { Expediente } from './paginas/expediente';
+import { Fila } from './paginas/fila';
+import { MeusChamados, Painel, SemAcesso } from './paginas/placeholders';
 import { RecuperarSenha } from './paginas/recuperar-senha';
 import { RedefinirSenha } from './paginas/redefinir-senha';
 import { UsuarioDetalhe } from './paginas/usuario-detalhe';
@@ -151,6 +154,22 @@ export const roteador = createBrowserRouter([
         element: (
           <ExigePermissao permissoes={['gerenciar_carteira']}>
             <Carteira />
+          </ExigePermissao>
+        ),
+      },
+      {
+        path: '/chamados/:id',
+        element: (
+          <ExigePermissao permissoes={['atender_chamados']}>
+            <Chamado />
+          </ExigePermissao>
+        ),
+      },
+      {
+        path: '/configuracoes/expediente',
+        element: (
+          <ExigePermissao permissoes={['gerenciar_expediente']}>
+            <Expediente />
           </ExigePermissao>
         ),
       },
