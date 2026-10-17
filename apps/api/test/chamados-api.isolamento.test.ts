@@ -125,14 +125,17 @@ describe('customer API (criterion 18)', () => {
       // Stage 4: only the customer manager sees tickets opened by others.
       gestorCliente: true,
     });
-    const r = await get(app, `/api/chamados/${chA.id}`, cookies);
+    // Step 7: customers read tickets through the portal API; /api/chamados is the team's.
+    expect((await get(app, `/api/chamados/${chA.id}`, cookies)).statusCode).toBe(403);
+    expect((await get(app, '/api/chamados', cookies)).statusCode).toBe(403);
+    const r = await get(app, `/api/portal/chamados/${chA.id}`, cookies);
     expect(r.statusCode).toBe(200);
     expect(r.body).not.toContain('Senha do roteador');
     expect(r.json().comentarios).toHaveLength(1);
     expect(r.json().comentarios[0]).not.toHaveProperty('interno');
-    for (const campo of ['eventos', 'sessoes', 'visitas', 'pausas', 'responsavel', 'maquina']) {
+    for (const campo of ['eventos', 'sessoes', 'visitas', 'pausas', 'responsavel', 'status']) {
       expect(r.json()).not.toHaveProperty(campo);
     }
-    expect((await get(app, `/api/chamados/${chB.id}`, cookies)).statusCode).toBe(404);
+    expect((await get(app, `/api/portal/chamados/${chB.id}`, cookies)).statusCode).toBe(404);
   });
 });

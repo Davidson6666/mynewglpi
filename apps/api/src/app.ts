@@ -8,6 +8,7 @@ import { LIMITES_ANEXO } from '@glpi/shared';
 import type { Armazenamento } from './anexos/armazenamento.js';
 import { rotasAnexos } from './anexos/rotas.js';
 import { rotasAuth } from './auth/rotas.js';
+import { rotasPortal } from './portal/rotas.js';
 import { registrarAutorizacao } from './autorizacao.js';
 import { rotasBusca } from './cadastros/busca.js';
 import { rotasCarteira } from './cadastros/carteira.js';
@@ -115,6 +116,7 @@ export async function construirApp(
   rotasImportacao(app);
   rotasChamados(app);
   rotasAnexos(app);
+  rotasPortal(app);
   rotasConfiguracao(app);
   return app;
 }

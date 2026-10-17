@@ -11,6 +11,7 @@
 //    manager, the team, accounts of other customers and accounts shared with other customers;
 //  - every denial answers the same 404.
 import {
+  LIMITE_CONVITES_POR_DIA,
   LIMITE_CONVITES_POR_HORA,
   MSG_CONVITE_COLEGA,
   convidarColegaSchema,
@@ -172,18 +173,27 @@ export function rotasEquipeCliente(appBase: FastifyInstance): void {
         }
 
         const [recentes] = await tx
-          .select({ n: sql<number>`count(*)::int` })
+          .select({
+            hora: sql<number>`count(*) filter (where ${convites.criadoEm} > now() - interval '1 hour')::int`,
+            dia: sql<number>`count(*)::int`,
+          })
           .from(convites)
           .where(
             and(
               eq(convites.criadoPorId, u.id),
-              sql`${convites.criadoEm} > now() - interval '1 hour'`,
+              sql`${convites.criadoEm} > now() - interval '24 hours'`,
             ),
           );
-        if ((recentes?.n ?? 0) >= LIMITE_CONVITES_POR_HORA) {
+        if ((recentes?.hora ?? 0) >= LIMITE_CONVITES_POR_HORA) {
           throw new ErroHttp(
             429,
             'Você enviou muitos convites na última hora. Aguarde um pouco e tente de novo.',
+          );
+        }
+        if ((recentes?.dia ?? 0) >= LIMITE_CONVITES_POR_DIA) {
+          throw new ErroHttp(
+            429,
+            'Você chegou ao limite de convites de hoje. Tente de novo amanhã ou fale com a loja.',
           );
         }
 

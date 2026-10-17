@@ -67,6 +67,8 @@ export const MSG_CONVITE_COLEGA =
 
 /** Convites per customer manager per hour (blocks using the portal to send e-mail spam). */
 export const LIMITE_CONVITES_POR_HORA = 20;
+/** And per rolling 24 hours, so the hourly limit cannot become bulk e-mail over a day. */
+export const LIMITE_CONVITES_POR_DIA = 50;
 
 /** Store admin marks or unmarks a customer user as manager of a customer. */
 export const gestorDoClienteSchema = z.object({ clienteId: z.uuid(), eGestor: z.boolean() });

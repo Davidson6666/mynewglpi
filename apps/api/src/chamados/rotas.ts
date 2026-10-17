@@ -115,6 +115,8 @@ export function rotasChamados(appBase: FastifyInstance): void {
     { config: exigir('ver_chamados'), schema: { querystring: listarChamadosSchema } },
     async (req) => {
       const u = usuarioObrigatorio(req);
+      // Customers use /api/portal/* (docs/etapa-4.md, step 7): this queue is the team's.
+      if (u.tipo !== 'equipe') throw new ErroHttp(403, MENSAGENS.semPermissao);
       const { filtro, encerrados, clienteId, maquinaId } = req.query;
       const f: SQL[] = [];
       if (!encerrados) f.push(notInArray(chamados.status, ['resolvido', 'fechado']));
@@ -220,7 +222,9 @@ export function rotasChamados(appBase: FastifyInstance): void {
     { config: exigir('ver_chamados'), schema: { params: idParamSchema } },
     async (req) => {
       const u = usuarioObrigatorio(req);
-      const equipe = u.tipo === 'equipe';
+      // Customers use /api/portal/chamados/:id, which translates statuses and hides the team.
+      if (u.tipo !== 'equipe') throw new ErroHttp(403, MENSAGENS.semPermissao);
+      const equipe = true;
       const r = await req.comoUsuario(async (tx) => {
         const [c] = await tx
           .select({

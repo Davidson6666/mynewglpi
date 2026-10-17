@@ -249,6 +249,62 @@ describe('invite for a unit the manager does not have', () => {
   });
 });
 
+describe('daily invitation ceiling', () => {
+  it('refuses the 51st invitation in 24 hours even when the hourly limit is free', async () => {
+    const c = await cenario();
+    const { perfis } = await import('../src/db/schema.js');
+    const [perfilCliente] = await owner.db
+      .select()
+      .from(perfis)
+      .where(eq(perfis.codigo, 'cliente'));
+    // 50 invitations sent between 2 and 20 hours ago: the hourly window is empty.
+    await owner.db.insert(convites).values(
+      Array.from({ length: 50 }, (_, i) => ({
+        email: `antigo${i}@teste.local`,
+        clienteId: c.a.id,
+        perfilId: perfilCliente!.id,
+        criadoPorId: c.gestor.usuario.id,
+        tokenHash: `antigo-${i}`,
+        criadoEm: new Date(Date.now() - (2 + (i % 18)) * 3_600_000),
+        expiraEm: new Date(Date.now() + 3_600_000),
+        unidadeIds: [c.a.unidadeId],
+      })),
+    );
+    const r = await convidar(c.gestor.cookies, {
+      email: 'mais-um@teste.local',
+      clienteId: c.a.id,
+      unidadeIds: [c.a.unidadeId],
+    });
+    expect(r.statusCode).toBe(429);
+    expect(r.json().mensagem).toContain('hoje');
+    expect(await totalConvites()).toBe(50);
+    // Invitations older than 24 hours do not count.
+    await owner.db
+      .update(convites)
+      .set({ criadoEm: new Date(Date.now() - 25 * 3_600_000) })
+      .where(eq(convites.criadoPorId, c.gestor.usuario.id));
+    expect(
+      (
+        await convidar(c.gestor.cookies, {
+          email: 'mais-um@teste.local',
+          clienteId: c.a.id,
+          unidadeIds: [c.a.unidadeId],
+        })
+      ).statusCode,
+    ).toBe(202);
+  });
+
+  it('the ceiling is per manager, not shared', async () => {
+    const c = await cenario();
+    const r = await convidar(c.gestorB.cookies, {
+      email: 'b@teste.local',
+      clienteId: c.b.id,
+      unidadeIds: [c.b.unidadeId],
+    });
+    expect(r.statusCode).toBe(202);
+  });
+});
+
 describe('deactivate (criterion 14 and its limits)', () => {
   async function estaAtivo(id: string) {
     const [u] = await owner.db.select().from(usuarios).where(eq(usuarios.id, id));
