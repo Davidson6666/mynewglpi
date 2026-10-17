@@ -15,14 +15,26 @@ const SEM_ENV = fileURLToPath(new URL('./nao-existe.env', import.meta.url));
 let servidor: Server;
 let porta = 0;
 let resposta: { status: number; corpo: unknown } = { status: 200, corpo: { ok: true, result: [] } };
+let webhook = '';
 
 beforeAll(async () => {
   servidor = createServer((req, res) => {
     // The fake server echoes the request path in errors, like a careless API might.
     res.writeHead(resposta.status, { 'content-type': 'application/json' });
-    res.end(
-      JSON.stringify(resposta.status === 200 ? resposta.corpo : { description: `bad ${req.url}` }),
-    );
+    if (resposta.status !== 200) {
+      res.end(JSON.stringify({ description: `bad ${req.url}` }));
+    } else if (req.url?.endsWith('/getMe')) {
+      res.end(
+        JSON.stringify({
+          ok: true,
+          result: { username: 'chamados_loja_teste_bot', first_name: 'Chamados Loja Teste' },
+        }),
+      );
+    } else if (req.url?.endsWith('/getWebhookInfo')) {
+      res.end(JSON.stringify({ ok: true, result: { url: webhook } }));
+    } else {
+      res.end(JSON.stringify(resposta.corpo));
+    }
   });
   await new Promise<void>((r) => servidor.listen(0, '127.0.0.1', () => r()));
   porta = (servidor.address() as AddressInfo).port;
@@ -40,6 +52,8 @@ function rodar(env: Record<string, string>): Promise<{ codigo: number | null; sa
     p.on('close', (codigo) => resolve({ codigo, saida }));
   });
 }
+
+const local = () => ({ TELEGRAM_BOT_TOKEN: TOKEN, TELEGRAM_API_URL: `http://127.0.0.1:${porta}` });
 
 const naoVaza = (saida: string) => {
   expect(saida).not.toContain(TOKEN);
@@ -62,10 +76,7 @@ describe('telegram-chat-id.mjs', () => {
 
   it('invalid token', async () => {
     resposta = { status: 401, corpo: null };
-    const r = await rodar({
-      TELEGRAM_BOT_TOKEN: TOKEN,
-      TELEGRAM_API_URL: `http://127.0.0.1:${porta}`,
-    });
+    const r = await rodar(local());
     expect(r.codigo).toBe(3);
     expect(r.saida).toContain('recusou o token');
     naoVaza(r.saida);
@@ -73,22 +84,38 @@ describe('telegram-chat-id.mjs', () => {
 
   it('other API error', async () => {
     resposta = { status: 500, corpo: null };
-    const r = await rodar({
-      TELEGRAM_BOT_TOKEN: TOKEN,
-      TELEGRAM_API_URL: `http://127.0.0.1:${porta}`,
-    });
+    const r = await rodar(local());
     expect(r.codigo).toBe(4);
     naoVaza(r.saida);
   });
 
-  it('no chat yet', async () => {
+  it('conflict (a webhook blocks getUpdates)', async () => {
+    resposta = { status: 409, corpo: null };
+    const r = await rodar(local());
+    expect(r.codigo).toBe(5);
+    expect(r.saida).toContain('webhook ativo');
+    naoVaza(r.saida);
+  });
+
+  it('no chat yet: shows which bot the token belongs to', async () => {
     resposta = { status: 200, corpo: { ok: true, result: [] } };
-    const r = await rodar({
-      TELEGRAM_BOT_TOKEN: TOKEN,
-      TELEGRAM_API_URL: `http://127.0.0.1:${porta}`,
-    });
+    webhook = '';
+    const r = await rodar(local());
     expect(r.codigo).toBe(0);
+    expect(r.saida).toContain('Token do bot: @chamados_loja_teste_bot (Chamados Loja Teste)');
     expect(r.saida).toContain('Nenhum chat encontrado');
+    expect(r.saida).not.toContain('webhook ativo');
+    naoVaza(r.saida);
+  });
+
+  it('no chat with an active webhook: warns without printing the webhook URL', async () => {
+    resposta = { status: 200, corpo: { ok: true, result: [] } };
+    webhook = 'https://exemplo.invalid/segredo-do-webhook';
+    const r = await rodar(local());
+    expect(r.saida).toContain('webhook ativo');
+    expect(r.saida).not.toContain('segredo-do-webhook');
+    webhook = '';
+    naoVaza(r.saida);
   });
 
   it('lists only chat id and name, even if a message contains the token', async () => {
@@ -112,10 +139,7 @@ describe('telegram-chat-id.mjs', () => {
         ],
       },
     };
-    const r = await rodar({
-      TELEGRAM_BOT_TOKEN: TOKEN,
-      TELEGRAM_API_URL: `http://127.0.0.1:${porta}`,
-    });
+    const r = await rodar(local());
     expect(r.codigo).toBe(0);
     expect(r.saida).toContain('-1009876543210  chamados (supergroup)');
     expect(r.saida.match(/-1009876543210/g)).toHaveLength(1);
