@@ -212,6 +212,8 @@ export interface ChamadoDetalhe {
     modoAcessoPadrao: import('@glpi/shared').ModoAcesso;
   } | null;
   solicitanteNome: string | null;
+  /** Other phone or extension the customer gave for the reply (portal, step 8). */
+  contatoRetorno?: string | null;
   titulo: string;
   descricao: string;
   urgenciaDeclarada: U;

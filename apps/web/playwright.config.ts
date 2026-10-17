@@ -33,6 +33,10 @@ export default defineConfig({
         API_PORT: String(API_PORTA),
         APP_URL: URL_APP,
         LIMITE_PUBLICO_POR_MIN: '1000',
+        // Uploads on, with the fake scanner (the real one is not available in the test run).
+        ANEXOS_ENVIO_ATIVO: 'true',
+        ANEXOS_SCANNER: 'falso',
+        S3_BUCKET: process.env.TEST_S3_BUCKET ?? '',
       },
     },
     {

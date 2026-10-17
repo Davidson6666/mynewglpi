@@ -6,10 +6,13 @@ import { entrarComo, semRolagemHorizontal } from './apoio';
 // Screenshots for criterion 24 of docs/etapa-4.md (360 px and 390 px, no horizontal scroll).
 // Only on demand, so normal runs stay fast and do not rewrite files:
 //   CAPTURAS=1 pnpm --filter @glpi/web exec playwright test portal-capturas --project=desktop
-// The data is the fictitious e2e seed (e2e/seed-portal.ts).
+// The data is the fictitious e2e seed (e2e/seed-portal.ts). Each capture waits for real content.
 test.skip(!process.env.CAPTURAS, 'run with CAPTURAS=1');
 
 const PASTA = fileURLToPath(new URL('../../../docs/capturas/etapa-4-passo-7/', import.meta.url));
+const PASTA_PASSO_8 = fileURLToPath(
+  new URL('../../../docs/capturas/etapa-4-passo-8/', import.meta.url),
+);
 const LARGURAS = [360, 390] as const;
 
 test('portal screens at 360 and 390 px', async ({ page }) => {
@@ -42,5 +45,51 @@ test('portal screens at 360 and 390 px', async ({ page }) => {
       await expect(page.getByText('Situação', { exact: true })).toBeVisible();
       await tirar(nome);
     }
+  }
+});
+
+test('step 8 screens at 360 and 390 px', async ({ page }) => {
+  mkdirSync(PASTA_PASSO_8, { recursive: true });
+  await entrarComo(page, 'cliente');
+
+  for (const largura of LARGURAS) {
+    await page.setViewportSize({ width: largura, height: 800 });
+    const tirar = async (nome: string) => {
+      await semRolagemHorizontal(page);
+      await page.screenshot({ path: `${PASTA_PASSO_8}${nome}-${largura}.png`, fullPage: true });
+    };
+
+    await page.goto('/meus-chamados');
+    await expect(page.getByRole('heading', { name: 'Meus chamados', level: 1 })).toBeVisible();
+    await expect(page.getByText('Precisa da sua ação').first()).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Abrir chamado' })).toBeVisible();
+    await tirar('1-inicio-botao-fixo');
+
+    await page.goto('/meus-chamados/novo');
+    await expect(page.getByRole('heading', { name: 'Abrir chamado', level: 1 })).toBeVisible();
+    await expect(page.getByLabel('Máquina (opcional)')).not.toHaveValue('');
+    await tirar('2-formulario-vazio');
+
+    await page.getByRole('radio', { name: /Alto/ }).check();
+    await page.getByLabel('Título curto').fill('Sem internet no financeiro');
+    await page
+      .getByLabel('Descrição')
+      .fill('Desde a manhã a rede do financeiro não conecta. Já reiniciei o roteador.');
+    await expect(page.getByText('Rascunho salvo neste aparelho')).toBeVisible();
+    await tirar('3-formulario-preenchido');
+
+    await page.getByRole('button', { name: 'Enviar chamado' }).click();
+    await expect(
+      page.getByRole('heading', { name: 'Recebemos o seu chamado', level: 1 }),
+    ).toBeVisible();
+    await expect(page.getByText('Primeiro atendimento em até 4 horas')).toBeVisible();
+    await tirar('4-confirmacao');
+
+    await page.goto('/meus-chamados/busca?q=Impressora');
+    await expect(
+      page.getByRole('heading', { name: 'Resultados da busca', level: 1 }),
+    ).toBeVisible();
+    await expect(page.getByRole('link', { name: /Impressora da recepção/ })).toBeVisible();
+    await tirar('5-busca');
   }
 });

@@ -4,9 +4,25 @@ import { ArrowLeft } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Link, useParams } from 'react-router';
 import { StatusPortal } from '@/components/portal/chamado-portal';
+import { Button } from '@/components/ui/button';
 import { Carregando, ErroAoCarregar } from '@/components/ui/estados';
 import { api, mensagemDeErro } from '@/lib/api';
+import { formatarTamanho, TEXTO_SITUACAO_ANEXO } from '@/lib/anexos-portal';
 import { cn } from '@/lib/utils';
+import { useState } from 'react';
+
+// What the customer sees of an attachment: name, size and the situation in words. The API
+// never sends the block reason to the customer.
+interface AnexoPortal {
+  id: string;
+  nome: string;
+  tamanho: number;
+  situacao: keyof typeof TEXTO_SITUACAO_ANEXO;
+}
+
+interface ListaAnexosPortal {
+  anexos: AnexoPortal[];
+}
 
 const classeVoltar =
   'inline-flex min-h-11 items-center gap-2 rounded-control px-2 font-medium no-underline hover:bg-surface sm:min-h-9';
@@ -17,6 +33,84 @@ function Voltar() {
       <ArrowLeft className="size-4" aria-hidden />
       Voltar
     </Link>
+  );
+}
+
+/** Attachments of the ticket. Hidden when there are none; only approved files can be downloaded. */
+function SecaoAnexos({ chamadoId }: { chamadoId: string }) {
+  const q = useQuery({
+    queryKey: ['portal', 'anexos', chamadoId],
+    queryFn: () => api<ListaAnexosPortal>(`/api/chamados/${chamadoId}/anexos`),
+  });
+  const [baixando, setBaixando] = useState<string | null>(null);
+  const [erroBaixar, setErroBaixar] = useState<string | null>(null);
+
+  if (q.isPending) return <Carregando />;
+  if (q.isError) {
+    return (
+      <section aria-labelledby="portal-anexos" className="mb-6">
+        <h2 id="portal-anexos" className="mb-2 text-lg font-semibold">
+          Anexos
+        </h2>
+        <ErroAoCarregar mensagem={mensagemDeErro(q.error)} tentarDeNovo={() => void q.refetch()} />
+      </section>
+    );
+  }
+  if (q.data.anexos.length === 0) return null;
+
+  const baixar = async (anexo: AnexoPortal) => {
+    setBaixando(anexo.id);
+    setErroBaixar(null);
+    try {
+      const { url } = await api<{ url: string }>(`/api/anexos/${anexo.id}/link`, {
+        metodo: 'POST',
+      });
+      window.location.assign(url);
+    } catch (e) {
+      setErroBaixar(mensagemDeErro(e));
+      setBaixando(null);
+    }
+  };
+
+  return (
+    <section aria-labelledby="portal-anexos" className="mb-6">
+      <h2 id="portal-anexos" className="mb-2 text-lg font-semibold">
+        Anexos
+      </h2>
+      {erroBaixar && (
+        <p role="alert" className="mb-2 text-sm text-destructive">
+          {erroBaixar}
+        </p>
+      )}
+      <ul className="divide-y divide-border rounded-card border border-border">
+        {q.data.anexos.map((a) => (
+          <li
+            key={a.id}
+            className="flex min-w-0 flex-col gap-2 px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4"
+          >
+            <div className="min-w-0">
+              <p className="font-medium break-all">{a.nome}</p>
+              <p className="text-sm text-muted-foreground">
+                {formatarTamanho(a.tamanho)} · {TEXTO_SITUACAO_ANEXO[a.situacao]}
+              </p>
+            </div>
+            {a.situacao === 'disponivel' && (
+              <Button
+                type="button"
+                variante="secundario"
+                className="w-full shrink-0 sm:w-auto"
+                aria-label={`Baixar ${a.nome}`}
+                carregando={baixando === a.id}
+                disabled={baixando !== null}
+                onClick={() => void baixar(a)}
+              >
+                Baixar
+              </Button>
+            )}
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 
@@ -105,6 +199,8 @@ export function PortalChamado() {
           <p className="break-words whitespace-pre-line">{c.resumoSolucao}</p>
         </section>
       )}
+
+      <SecaoAnexos chamadoId={c.id} />
 
       <section aria-labelledby="portal-andamento" className="mb-6">
         <h2 id="portal-andamento" className="mb-2 text-lg font-semibold">

@@ -6,7 +6,7 @@ import { Alerta } from '@/components/ui/alerta';
 import { Button } from '@/components/ui/button';
 import { Campo } from '@/components/ui/campo';
 import { api, ErroDaApi, mensagemDeErro } from '@/lib/api';
-import { CHAVE_SESSAO } from '@/lib/sessao';
+import { CHAVE_SESSAO, saida } from '@/lib/sessao';
 
 type Etapa =
   | { tipo: 'senha' }
@@ -18,6 +18,10 @@ export function Entrar() {
   const queryClient = useQueryClient();
   const navegar = useNavigate();
   const [params] = useSearchParams();
+  // The login screen is showing: a logout, if there was one, is over.
+  useEffect(() => {
+    saida.emAndamento = false;
+  }, []);
 
   const concluir = (r: ResultadoLogin) => {
     if (r.etapa === 'concluido') {

@@ -8,10 +8,14 @@
 //   pnpm --filter @glpi/api exec tsx --conditions=development <this file> <credenciais.json>
 import { readFileSync } from 'node:fs';
 import { chamadoComentarios, unidades, usuarios } from '../../api/src/db/schema.js';
+import { armazenamentoTeste } from '../../api/test/helpers/armazenamento.js';
 import { criarChamado, criarUsuario, encerrarConexoes, owner } from '../../api/test/helpers/db.js';
 
 const caminho = process.argv[2];
 if (!caminho) throw new Error('Usage: seed-portal.ts <credenciais.json>');
+
+// Attachments of the e2e run go to the test bucket (playwright.config.ts sets S3_BUCKET to it).
+await armazenamentoTeste().garantirBucket();
 
 interface Credenciais {
   clienteId: string;

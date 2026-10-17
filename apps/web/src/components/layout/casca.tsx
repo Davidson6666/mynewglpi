@@ -3,8 +3,10 @@ import { useQueryClient } from '@tanstack/react-query';
 import { ChevronDown, Clock, LogOut, Mail } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, NavLink, useNavigate } from 'react-router';
+import { BuscaPortal } from '@/components/portal/busca-portal';
 import { api } from '@/lib/api';
-import { CAMINHO_VISAO, CHAVE_SESSAO, tem } from '@/lib/sessao';
+import { encerrarRascunho } from '@/lib/rascunho';
+import { CAMINHO_VISAO, CHAVE_SESSAO, saida, tem } from '@/lib/sessao';
 import { aplicarTema, lerTema, ouvirTemaDeOutrasAbas, type Tema } from '@/lib/tema';
 import { cn } from '@/lib/utils';
 import { BuscaGlobal } from './busca-global';
@@ -13,7 +15,8 @@ import { SinoNotificacoes } from './notificacoes';
 
 /** Authenticated shell: top bar with logo, global search, view switch and user menu. */
 export function Casca({ usuario, children }: { usuario: SessaoUsuario; children: ReactNode }) {
-  // Customers get no team tools: the search lists team-only screens and the bell is the team's.
+  // Customers get no team tools: their search covers only their own tickets and machines, and
+  // the bell is the team's. The team keeps the global search exactly as it was.
   const equipe = usuario.tipo === 'equipe';
   return (
     <div className="flex min-h-dvh flex-col">
@@ -22,7 +25,7 @@ export function Casca({ usuario, children }: { usuario: SessaoUsuario; children:
           <Link to="/" className="h-9 shrink-0 no-underline" aria-label="Início">
             <Logo className="h-full" />
           </Link>
-          {equipe && <BuscaGlobal />}
+          {equipe ? <BuscaGlobal /> : <BuscaPortal />}
           <div className="ml-auto flex items-center gap-1">
             {equipe && <SinoNotificacoes />}
             <MenuUsuario usuario={usuario} />
@@ -124,6 +127,10 @@ function MenuUsuario({ usuario }: { usuario: SessaoUsuario }) {
   }, []);
 
   const sair = async () => {
+    // The customer's unsent ticket draft stays on this device only while logged in: delete it
+    // before the logout call, so the next person on this device never sees it.
+    encerrarRascunho(usuario.id);
+    saida.emAndamento = true;
     setSaindo(true);
     try {
       await api('/api/auth/logout', { metodo: 'POST', corpo: {} });

@@ -117,7 +117,11 @@ export function AreaTexto({ rotulo, erro, ajuda, id, className, ...props }: Area
         rows={3}
         className={cn(classeInput, 'py-2')}
         aria-invalid={erro ? true : undefined}
-        aria-describedby={ajuda ? `${idCampo}-ajuda` : undefined}
+        aria-describedby={
+          [ajuda ? `${idCampo}-ajuda` : null, erro ? `${idCampo}-erro` : null]
+            .filter(Boolean)
+            .join(' ') || undefined
+        }
         {...props}
       />
       {ajuda && (
@@ -125,7 +129,11 @@ export function AreaTexto({ rotulo, erro, ajuda, id, className, ...props }: Area
           {ajuda}
         </p>
       )}
-      {erro && <p className="text-xs text-destructive">{erro}</p>}
+      {erro && (
+        <p id={`${idCampo}-erro`} className="text-xs text-destructive">
+          {erro}
+        </p>
+      )}
     </div>
   );
 }

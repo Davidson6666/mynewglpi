@@ -1,0 +1,274 @@
+import { expect, test, type Page } from '@playwright/test';
+import { BASE, montarPdf } from '../../api/test/helpers/pdf.js';
+import { credenciais, entrarComo, semRolagemHorizontal } from './apoio';
+
+// Customer opens a ticket (step 8). Runs in the "celular" and "desktop" projects.
+// The seeded customer ('cliente') has exactly one machine (RECEPCAO-01) and one unit, so the
+// machine is preselected. Uploads go to the test bucket with the fake scanner (playwright.config.ts).
+
+// 1x1 PNG, fictitious. Sharp re-encodes it on the API side.
+const PNG = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==',
+  'base64',
+);
+const PDF = montarPdf(BASE);
+
+const CHAVE_RASCUNHO = 'rascunho-chamado:';
+
+async function chavesRascunho(page: Page): Promise<string[]> {
+  return page.evaluate(
+    (prefixo) => Object.keys(localStorage).filter((c) => c.startsWith(prefixo)),
+    CHAVE_RASCUNHO,
+  );
+}
+
+async function abrirFormulario(page: Page): Promise<void> {
+  await page.goto('/meus-chamados/novo');
+  await expect(page.getByRole('heading', { level: 1, name: 'Abrir chamado' })).toBeVisible();
+  // Wait for the form data (the preselected machine) before typing.
+  await expect(page.getByLabel('Máquina (opcional)')).not.toHaveValue('');
+}
+
+async function enviarChamado(page: Page, titulo: string, urgencia: RegExp): Promise<void> {
+  await page.getByRole('radio', { name: urgencia }).check();
+  await page.getByLabel('Título curto').fill(titulo);
+  await page.getByLabel('Descrição').fill('Descrição de teste para a equipe analisar.');
+  await page.getByRole('button', { name: 'Enviar chamado' }).click();
+  await expect(
+    page.getByRole('heading', { level: 1, name: 'Recebemos o seu chamado' }),
+  ).toBeVisible();
+}
+
+test('abre o chamado: máquina preselecionada, confirmação e chamado criado', async ({ page }) => {
+  await entrarComo(page, 'cliente');
+  await page.getByRole('link', { name: 'Abrir chamado' }).click();
+  await expect(page).toHaveURL('/meus-chamados/novo');
+  await expect(page.getByLabel('Máquina (opcional)')).toHaveValue(credenciais().maquinaId);
+
+  await enviarChamado(page, 'Sem impressão no financeiro', /Alto/);
+  await expect(page.getByText(/^HOSP-EX-\d+$/)).toBeVisible();
+  await expect(page.getByText('Primeiro atendimento em até 4 horas')).toBeVisible();
+  await semRolagemHorizontal(page);
+
+  await page.getByRole('link', { name: 'Ver o chamado' }).click();
+  await expect(
+    page.getByRole('heading', { level: 1, name: /Sem impressão no financeiro/ }),
+  ).toBeVisible();
+});
+
+test('formulário vazio: erros em português e foco no primeiro campo inválido', async ({ page }) => {
+  await entrarComo(page, 'cliente');
+  await abrirFormulario(page);
+  await page.getByRole('button', { name: 'Enviar chamado' }).click();
+
+  await expect(page.getByText('Escolha a urgência.')).toBeVisible();
+  await expect(page.getByText('Escreva um título curto.')).toBeVisible();
+  await expect(
+    page.getByText('Conte o que está acontecendo, com pelo menos 10 letras.'),
+  ).toBeVisible();
+  await expect(page.getByRole('radio', { name: /Crítico/ })).toBeFocused();
+  await expect(page.getByLabel('Título curto')).toHaveAttribute('aria-invalid', 'true');
+  await semRolagemHorizontal(page);
+});
+
+test('rascunho: volta após recarregar, some ao enviar, ao sair e após 24 h', async ({ page }) => {
+  await entrarComo(page, 'cliente');
+  await abrirFormulario(page);
+  await page.getByLabel('Título curto').fill('Rascunho de teste');
+  await page.getByLabel('Descrição').fill('Texto que ainda não foi enviado.');
+  await expect(page.getByText('Rascunho salvo neste aparelho')).toBeVisible();
+  await expect.poll(() => chavesRascunho(page)).toHaveLength(1);
+
+  await page.reload();
+  await expect(page.getByLabel('Título curto')).toHaveValue('Rascunho de teste');
+  await expect(page.getByLabel('Descrição')).toHaveValue('Texto que ainda não foi enviado.');
+
+  // Sent successfully: the draft is gone.
+  await page.getByRole('radio', { name: /Baixo/ }).check();
+  await page.getByRole('button', { name: 'Enviar chamado' }).click();
+  await expect(
+    page.getByRole('heading', { level: 1, name: 'Recebemos o seu chamado' }),
+  ).toBeVisible();
+  await expect.poll(() => chavesRascunho(page)).toHaveLength(0);
+
+  // Logout through the user menu: the draft goes too.
+  await abrirFormulario(page);
+  await page.getByLabel('Título curto').fill('Antes de sair');
+  await expect.poll(() => chavesRascunho(page)).toHaveLength(1);
+  await page.locator('details').first().locator('summary').click();
+  await page.getByRole('button', { name: 'Sair' }).click();
+  await expect(page).toHaveURL(/\/entrar/);
+  await expect.poll(() => chavesRascunho(page)).toHaveLength(0);
+
+  // A draft of 24 h or more is not restored and is deleted.
+  await entrarComo(page, 'cliente');
+  await abrirFormulario(page);
+  await page.getByLabel('Título curto').fill('Rascunho antigo');
+  await expect.poll(() => chavesRascunho(page)).toHaveLength(1);
+  // Leave the form first: a page unload would save the draft again with a fresh date.
+  await page.goto('/meus-chamados');
+  await expect(page.getByRole('heading', { level: 1, name: 'Meus chamados' })).toBeVisible();
+  await page.evaluate((prefixo) => {
+    for (const chave of Object.keys(localStorage)) {
+      if (!chave.startsWith(prefixo)) continue;
+      const guardado = JSON.parse(localStorage.getItem(chave) ?? '{}') as { iniciadoEm: number };
+      guardado.iniciadoEm = Date.now() - 25 * 3_600_000;
+      localStorage.setItem(chave, JSON.stringify(guardado));
+    }
+  }, CHAVE_RASCUNHO);
+  await page.goto('/meus-chamados/novo');
+  await expect(page.getByRole('heading', { level: 1, name: 'Abrir chamado' })).toBeVisible();
+  await expect(page.getByLabel('Título curto')).toHaveValue('');
+  await expect.poll(() => chavesRascunho(page)).toHaveLength(0);
+});
+
+test('sair logo depois de digitar não deixa o rascunho para trás (salvamento pendente cancelado)', async ({
+  page,
+}) => {
+  await entrarComo(page, 'cliente');
+  await abrirFormulario(page);
+  // Frozen browser clock: the 500 ms save is still waiting when the user logs out. Time only
+  // moves when the test says so, so the outcome does not depend on how fast the machine is.
+  await page.clock.install();
+  await page.getByLabel('Título curto').fill('Texto digitado um instante antes de sair');
+  expect(await chavesRascunho(page)).toHaveLength(0);
+  await page.locator('details').first().locator('summary').click();
+  await page.getByRole('button', { name: 'Sair' }).click();
+  await expect(page).toHaveURL(/\/entrar/);
+  // Now let the waiting timer fire: it must not write anything.
+  await page.clock.runFor(5_000);
+  expect(await chavesRascunho(page)).toHaveLength(0);
+});
+
+test('anexos: foto e PDF ficam em verificação no chamado', async ({ page }) => {
+  await entrarComo(page, 'cliente');
+  await abrirFormulario(page);
+  await page.getByRole('radio', { name: /Normal/ }).check();
+  await page.getByLabel('Título curto').fill('Anexos de teste no sistema');
+  await page.getByLabel('Descrição').fill('Envio de foto e PDF para a equipe analisar.');
+  await page.getByLabel('Anexos (opcional)').setInputFiles([
+    { name: 'foto-tela.png', mimeType: 'image/png', buffer: PNG },
+    { name: 'manual.pdf', mimeType: 'application/pdf', buffer: PDF },
+  ]);
+  await page.getByRole('button', { name: 'Enviar chamado' }).click();
+  await expect(
+    page.getByRole('heading', { level: 1, name: 'Recebemos o seu chamado' }),
+  ).toBeVisible();
+  await expect(page.getByRole('alert')).toHaveCount(0);
+
+  await page.getByRole('link', { name: 'Ver o chamado' }).click();
+  const anexos = page.getByRole('region', { name: 'Anexos' });
+  await expect(anexos).toContainText('foto-tela.png');
+  await expect(anexos).toContainText('manual.pdf');
+  await expect(anexos.getByText('Em verificação')).toHaveCount(2);
+  await semRolagemHorizontal(page);
+});
+
+test('arquivo de tipo não aceito: o chamado é criado e o aviso aparece', async ({ page }) => {
+  await entrarComo(page, 'cliente');
+  await abrirFormulario(page);
+  await page.getByRole('radio', { name: /Normal/ }).check();
+  await page.getByLabel('Título curto').fill('Chamado com arquivo de texto');
+  await page.getByLabel('Descrição').fill('Anexo de texto simples, que não é aceito.');
+  await page.getByLabel('Anexos (opcional)').setInputFiles({
+    name: 'nota.txt',
+    mimeType: 'text/plain',
+    buffer: Buffer.from('Texto simples de teste.'),
+  });
+  await page.getByRole('button', { name: 'Enviar chamado' }).click();
+
+  await expect(
+    page.getByRole('heading', { level: 1, name: 'Recebemos o seu chamado' }),
+  ).toBeVisible();
+  await expect(page.getByText(/^HOSP-EX-\d+$/)).toBeVisible();
+  await expect(page.getByRole('alert')).toContainText(
+    'O chamado foi aberto, mas o arquivo nota.txt não foi enviado: Envie uma imagem (JPEG, PNG ou WEBP) ou um PDF.',
+  );
+});
+
+test('celular: o botão Abrir chamado fica fixo embaixo e não cobre o último chamado', async ({
+  page,
+}, testInfo) => {
+  test.skip(testInfo.project.name !== 'celular', 'fixed bar exists only on phones');
+  await entrarComo(page, 'cliente');
+  await page.goto('/meus-chamados');
+  await expect(page.getByRole('heading', { level: 1, name: 'Meus chamados' })).toBeVisible();
+
+  // Wait for the whole list (the seed has four open tickets in two blocks) before scrolling:
+  // measuring while cards are still arriving made this test depend on the machine's speed.
+  await expect(page.getByRole('link', { name: /Impressora da recepção/ })).toBeVisible();
+  await expect(page.getByRole('link', { name: /Sistema de ponto/ })).toBeVisible();
+  await expect(page.getByRole('link', { name: /Computador sem acesso/ })).toBeVisible();
+
+  const botao = page.getByRole('link', { name: 'Abrir chamado' });
+  await page.evaluate(() =>
+    window.scrollTo({ top: document.documentElement.scrollHeight, behavior: 'instant' }),
+  );
+  const caixa = await botao.boundingBox();
+  const altura = page.viewportSize()?.height ?? 0;
+  expect(caixa).not.toBeNull();
+  if (!caixa) return;
+  expect(caixa.height).toBeGreaterThanOrEqual(48);
+  expect(Math.abs(caixa.y + caixa.height - altura)).toBeLessThanOrEqual(1);
+
+  const ultimo = await page.locator('main li a').last().boundingBox();
+  expect(ultimo).not.toBeNull();
+  if (!ultimo) return;
+  expect(ultimo.y + ultimo.height).toBeLessThanOrEqual(caixa.y);
+});
+
+test('busca do portal: acha pelo título, pede 2 letras e avisa quando não há nada', async ({
+  page,
+}) => {
+  await entrarComo(page, 'cliente');
+  const busca = page.getByRole('searchbox', { name: 'Buscar chamados e máquinas' });
+
+  await busca.fill('Impressora');
+  await busca.press('Enter');
+  await expect(page).toHaveURL(/\/meus-chamados\/busca\?q=Impressora/);
+  await expect(page.getByRole('heading', { level: 1, name: 'Resultados da busca' })).toBeVisible();
+  await expect(
+    page.getByRole('link', { name: /Impressora da recepção não imprime/ }),
+  ).toBeVisible();
+
+  // Machines: name and sector only, never the technical data.
+  await busca.fill('Recepção');
+  await busca.press('Enter');
+  const maquinas = page.getByRole('region', { name: 'Máquinas' });
+  await expect(maquinas).toContainText('RECEPCAO-01');
+  const texto = await page.locator('body').innerText();
+  for (const proibido of [
+    '192.168.10.21',
+    'SN-ABC-001',
+    '123456789',
+    'PAT-0001',
+    'maria.recepcao',
+  ]) {
+    expect(texto, `search shows "${proibido}"`).not.toContain(proibido);
+  }
+
+  await busca.fill('a');
+  await busca.press('Enter');
+  await expect(page.getByText('Escreva ao menos 2 letras.')).toBeVisible();
+
+  await busca.fill('zzqx');
+  await busca.press('Enter');
+  await expect(page.getByText('Nada encontrado para “zzqx”.')).toBeVisible();
+  await semRolagemHorizontal(page);
+});
+
+test('sem rolagem horizontal: início, formulário, confirmação e busca', async ({ page }) => {
+  await entrarComo(page, 'cliente');
+  await expect(page.getByRole('heading', { level: 1, name: 'Meus chamados' })).toBeVisible();
+  await semRolagemHorizontal(page);
+
+  await abrirFormulario(page);
+  await semRolagemHorizontal(page);
+
+  await enviarChamado(page, 'Teste de rolagem na tela de confirmação', /Baixo/);
+  await semRolagemHorizontal(page);
+
+  await page.goto('/meus-chamados/busca?q=Impressora');
+  await expect(page.getByRole('link', { name: /Impressora da recepção/ })).toBeVisible();
+  await semRolagemHorizontal(page);
+});

@@ -31,8 +31,9 @@ async function abrirDetalhe(page: Page, titulo: string): Promise<void> {
   await expect(page.getByRole('heading', { level: 1, name: new RegExp(titulo) })).toBeVisible();
 }
 
+// "Abrir chamado" is allowed here (step 8); confirming and reopening arrive in step 9.
 async function semAcoesDeTeste(page: Page): Promise<void> {
-  for (const nome of ['Confirmar', 'O problema continua', 'Abrir chamado']) {
+  for (const nome of ['Confirmar', 'O problema continua']) {
     await expect(page.getByRole('button', { name: nome })).toHaveCount(0);
   }
 }

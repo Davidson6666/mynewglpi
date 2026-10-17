@@ -5,7 +5,7 @@ import { Casca } from './components/layout/casca';
 import { TelaPublica } from './components/layout/tela-publica';
 import { Carregando, ErroAoCarregar } from './components/ui/estados';
 import { mensagemDeErro } from './lib/api';
-import { CAMINHO_VISAO, tem, useSessao } from './lib/sessao';
+import { CAMINHO_VISAO, saida, tem, useSessao } from './lib/sessao';
 import { Carteira } from './paginas/carteira';
 import { Cliente } from './paginas/cliente';
 import { Clientes } from './paginas/clientes';
@@ -19,8 +19,10 @@ import { Expediente } from './paginas/expediente';
 import { Fila } from './paginas/fila';
 import { Painel, SemAcesso } from './paginas/placeholders';
 import { PortalChamado } from './paginas/portal-chamado';
+import { PortalBusca } from './paginas/portal-busca';
 import { PortalChamados } from './paginas/portal-chamados';
 import { PortalInicio } from './paginas/portal-inicio';
+import { PortalNovoChamado } from './paginas/portal-novo-chamado';
 import { RecuperarSenha } from './paginas/recuperar-senha';
 import { RedefinirSenha } from './paginas/redefinir-senha';
 import { UsuarioDetalhe } from './paginas/usuario-detalhe';
@@ -33,7 +35,10 @@ function Protegida() {
   if (error)
     return <ErroAoCarregar mensagem={mensagemDeErro(error)} tentarDeNovo={() => void refetch()} />;
   if (!data) {
-    const volta = local.pathname === '/' ? '' : `?volta=${encodeURIComponent(local.pathname)}`;
+    const volta =
+      local.pathname === '/' || saida.emAndamento
+        ? ''
+        : `?volta=${encodeURIComponent(local.pathname)}`;
     return <Navigate to={`/entrar${volta}`} replace />;
   }
   return (
@@ -109,6 +114,24 @@ export const roteador = createBrowserRouter([
         element: (
           <ExigeVisao visao="meus_chamados">
             <PortalChamados />
+          </ExigeVisao>
+        ),
+      },
+      {
+        path: '/meus-chamados/novo',
+        element: (
+          <ExigeVisao visao="meus_chamados">
+            <ExigePermissao permissoes={['abrir_chamados']}>
+              <PortalNovoChamado />
+            </ExigePermissao>
+          </ExigeVisao>
+        ),
+      },
+      {
+        path: '/meus-chamados/busca',
+        element: (
+          <ExigeVisao visao="meus_chamados">
+            <PortalBusca />
           </ExigeVisao>
         ),
       },

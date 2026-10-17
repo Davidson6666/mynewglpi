@@ -225,6 +225,7 @@ function Detalhe({ c }: { c: ChamadoDetalhe }) {
         </Dado>
         <Dado rotulo="Responsável">{c.responsavel?.nome ?? 'Sem responsável'}</Dado>
         <Dado rotulo="Quem pediu">{c.solicitanteNome ?? '—'}</Dado>
+        {c.contatoRetorno && <Dado rotulo="Contato para retorno">{c.contatoRetorno}</Dado>}
         <Dado rotulo="Aberto em">{formatarDataHora(c.abertoEm)}</Dado>
         <div className="sm:col-span-3">
           <dt className="text-xs text-muted-foreground">Descrição</dt>
