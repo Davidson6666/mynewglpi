@@ -23,8 +23,10 @@ const urlOwner = process.env.DATABASE_OWNER_URL;
 if (!urlOwner) throw new Error('DATABASE_OWNER_URL is not set');
 const config = carregarConfig();
 
-const email = (process.argv[2] ?? '').trim().toLowerCase();
-const nome = process.argv[3] ?? 'Administrador';
+// pnpm 12 forwards the literal "--" separator to the script; ignore it.
+const argumentos = process.argv.slice(2).filter((a) => a !== '--');
+const email = (argumentos[0] ?? '').trim().toLowerCase();
+const nome = argumentos[1] ?? 'Administrador';
 if (!email.includes('@')) {
   console.error('Usage: pnpm db:seed -- <admin e-mail> "<name>"');
   process.exit(1);
