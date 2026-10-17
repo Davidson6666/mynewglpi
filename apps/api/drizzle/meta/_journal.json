@@ -92,6 +92,13 @@
       "when": 1792237676934,
       "tag": "0012_reabertura",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1792238883133,
+      "tag": "0013_auditar_anexo_negado",
+      "breakpoints": true
     }
   ]
 }

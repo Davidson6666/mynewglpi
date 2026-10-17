@@ -1,11 +1,13 @@
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import { Writable } from 'node:stream';
-import { construirApp, REDACAO_LOG } from '../../src/app.js';
+import { randomUUID } from 'node:crypto';
+import { construirApp, REDACAO_LOG, SERIALIZADORES_LOG } from '../../src/app.js';
 import { carregarConfig, type Config } from '../../src/config.js';
 import { MailerMemoria } from '../../src/email/email.js';
 import { codigoMfaAtual, gerarSegredoMfa } from '../../src/seguranca/mfa.js';
 import { gerarHashSenha } from '../../src/seguranca/senha.js';
 import { cifrar } from '../../src/seguranca/tokens.js';
+import { armazenamentoTeste } from './armazenamento.js';
 import { app as conexaoApp, criarUsuario, type NovoUsuario } from './db.js';
 
 export const SENHA = 'senha-de-teste-forte-123';
@@ -28,7 +30,11 @@ export interface AppTeste {
   logs: string[];
 }
 
-export async function criarAppTeste(): Promise<AppTeste> {
+/** Secret of the test download links. */
+export const SEGREDO_LINK = Buffer.alloc(32, 7);
+
+/** `envioAnexos` is the upload switch (off by default, like production). */
+export async function criarAppTeste(opcoes: { envioAnexos?: boolean } = {}): Promise<AppTeste> {
   const mailer = new MailerMemoria();
   const logs: string[] = [];
   const destino = new Writable({
@@ -39,8 +45,24 @@ export async function criarAppTeste(): Promise<AppTeste> {
   });
   // The API under test connects as glpi_app, like production.
   const app = await construirApp(
-    { config, db: conexaoApp.db, mailer },
-    { logger: { level: 'trace', redact: REDACAO_LOG, stream: destino } },
+    {
+      config,
+      db: conexaoApp.db,
+      mailer,
+      anexos: {
+        armazenamento: armazenamentoTeste(),
+        linkSecret: SEGREDO_LINK,
+        envioAtivo: opcoes.envioAnexos ?? false,
+      },
+    },
+    {
+      logger: {
+        level: 'trace',
+        redact: REDACAO_LOG,
+        serializers: SERIALIZADORES_LOG,
+        stream: destino,
+      },
+    },
   );
   return { app, mailer, logs };
 }
@@ -103,4 +125,36 @@ export async function entrar(
 export async function usuarioLogado(app: FastifyInstance, n: NovoUsuario) {
   const u = await criarUsuarioComSenha(n);
   return { usuario: u, cookies: await entrar(app, u) };
+}
+
+/** POST of one file as multipart/form-data. */
+export function enviarArquivo(
+  app: FastifyInstance,
+  url: string,
+  cookies: Cookies | undefined,
+  nome: string,
+  conteudo: Buffer,
+) {
+  const limite = `----teste${randomUUID()}`;
+  const CRLF = '\r\n';
+  const payload = Buffer.concat([
+    Buffer.from(
+      [
+        `--${limite}`,
+        `Content-Disposition: form-data; name="arquivo"; filename="${nome}"`,
+        'Content-Type: application/octet-stream',
+        '',
+        '',
+      ].join(CRLF),
+    ),
+    conteudo,
+    Buffer.from(`${CRLF}--${limite}--${CRLF}`),
+  ]);
+  return app.inject({
+    method: 'POST',
+    url,
+    payload,
+    cookies: cookies ?? {},
+    headers: { origin: ORIGEM, 'content-type': `multipart/form-data; boundary=${limite}` },
+  });
 }

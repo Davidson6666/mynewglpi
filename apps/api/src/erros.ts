@@ -131,6 +131,19 @@ const POR_MENSAGEM: Record<string, { status: number; mensagem: string }> = {
     status: 400,
     mensagem: 'O cliente e o número do chamado não podem ser alterados.',
   },
+  anexo_grande_demais: { status: 413, mensagem: 'O arquivo passa de 10 MB.' },
+  anexos_por_chamado: {
+    status: 409,
+    mensagem: 'Este chamado já tem 5 arquivos. Esse é o máximo.',
+  },
+  anexos_tamanho_chamado: {
+    status: 413,
+    mensagem: 'Os arquivos deste chamado passariam de 25 MB no total.',
+  },
+  limite_chamados_hora: {
+    status: 429,
+    mensagem: 'Você abriu muitos chamados na última hora. Aguarde um pouco e tente de novo.',
+  },
   setores_com_maquinas_ativas: {
     status: 409,
     mensagem: 'Este setor ainda tem máquinas ativas. Mova ou desative as máquinas antes.',

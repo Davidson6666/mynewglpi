@@ -13,6 +13,7 @@ import { detectarTipo } from '../src/anexos/tipo.js';
 import { verificarAnexosPendentes } from '../src/anexos/verificacao.js';
 import { carregarConfig } from '../src/config.js';
 import { chamadoAnexos } from '../src/db/schema.js';
+import { fotoComGps, MODELO } from './helpers/anexos.js';
 import { armazenamentoTeste } from './helpers/armazenamento.js';
 import {
   comoApp,
@@ -26,24 +27,6 @@ import {
 import { BASE, montarPdf, objStm } from './helpers/pdf.js';
 
 afterAll(encerrarConexoes);
-
-const MODELO = 'Celular Ficticio X';
-
-/** A small JPEG with EXIF: device model and GPS position (fictitious). */
-async function fotoComGps(formato: 'jpeg' | 'png' | 'webp' = 'jpeg'): Promise<Buffer> {
-  return sharp({ create: { width: 64, height: 48, channels: 3, background: '#2a6' } })
-    .withExif({
-      IFD0: { Make: 'Fabricante Ficticio', Model: MODELO, DateTime: '2026:10:01 08:30:00' },
-      IFD3: {
-        GPSLatitudeRef: 'S',
-        GPSLatitude: '24/1 2/1 30/1',
-        GPSLongitudeRef: 'W',
-        GPSLongitude: '52/1 22/1 40/1',
-      },
-    })
-    .toFormat(formato)
-    .toBuffer();
-}
 
 describe('type by content (criterion 7)', () => {
   it('detects the four accepted formats', async () => {

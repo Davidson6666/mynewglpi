@@ -1,8 +1,12 @@
 import cookie from '@fastify/cookie';
+import multipart from '@fastify/multipart';
 import helmet from '@fastify/helmet';
 import rateLimit from '@fastify/rate-limit';
 import Fastify, { type FastifyInstance, type FastifyServerOptions } from 'fastify';
 import { serializerCompiler, validatorCompiler } from 'fastify-type-provider-zod';
+import { LIMITES_ANEXO } from '@glpi/shared';
+import type { Armazenamento } from './anexos/armazenamento.js';
+import { rotasAnexos } from './anexos/rotas.js';
 import { rotasAuth } from './auth/rotas.js';
 import { registrarAutorizacao } from './autorizacao.js';
 import { rotasBusca } from './cadastros/busca.js';
@@ -18,10 +22,20 @@ import type { Mailer } from './email/email.js';
 import { ErroHttp, registrarTratamentoDeErros } from './erros.js';
 import { rotasUsuarios } from './usuarios/rotas.js';
 
+/** Attachment storage (stage 4). Absent when storage is not configured. */
+export interface DependenciasAnexos {
+  armazenamento: Armazenamento;
+  /** Signs the 5-minute download links (32 bytes). */
+  linkSecret: Buffer;
+  /** Upload switch (ANEXOS_ENVIO_ATIVO). Off until a real scanner exists. */
+  envioAtivo: boolean;
+}
+
 export interface Dependencias {
   config: Config;
   db: Db;
   mailer: Mailer;
+  anexos?: DependenciasAnexos;
 }
 
 declare module 'fastify' {
@@ -37,6 +51,24 @@ export const REDACAO_LOG = [
   'res.headers["set-cookie"]',
 ];
 
+/**
+ * Request logging without the download-link token (a bearer-like value in the URL path):
+ * `/api/anexos/baixar/<token>` is logged as `/api/anexos/baixar/[link]`.
+ */
+export function urlSemLink(url: string | undefined): string | undefined {
+  return url?.replace(/(\/api\/anexos\/baixar\/)[^/?#]+/, '$1[link]');
+}
+export const SERIALIZADORES_LOG = {
+  req(req: { method?: string; url?: string; host?: string; remoteAddress?: string }) {
+    return {
+      method: req.method,
+      url: urlSemLink(req.url),
+      host: req.host,
+      remoteAddress: req.remoteAddress,
+    };
+  },
+};
+
 export async function construirApp(
   deps: Dependencias,
   opcoes: { logger?: FastifyServerOptions['logger']; trustProxy?: boolean } = {},
@@ -45,6 +77,8 @@ export async function construirApp(
     logger: opcoes.logger ?? false,
     trustProxy: opcoes.trustProxy ?? false,
     bodyLimit: 64 * 1024,
+    // The download link token travels in the path (about 230 characters).
+    maxParamLength: 600,
   });
   app.decorate('deps', deps);
   app.setValidatorCompiler(validatorCompiler);
@@ -52,6 +86,10 @@ export async function construirApp(
 
   await app.register(helmet);
   await app.register(cookie);
+  // One file per request, at most 10 MB (docs/etapa-4.md); extra fields are ignored.
+  await app.register(multipart, {
+    limits: { fileSize: LIMITES_ANEXO.bytesPorArquivo, files: 1, fields: 5 },
+  });
   await app.register(rateLimit, {
     global: true,
     timeWindow: 60_000,
@@ -74,6 +112,7 @@ export async function construirApp(
   rotasBusca(app);
   rotasImportacao(app);
   rotasChamados(app);
+  rotasAnexos(app);
   rotasConfiguracao(app);
   return app;
 }

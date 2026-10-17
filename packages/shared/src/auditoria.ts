@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { PERFIS, PERMISSOES } from './permissoes.js';
+import { MOTIVOS_RECUSA_ANEXO } from './portal.js';
 
 export const ACOES_AUDITORIA = [
   'login_sucesso',
@@ -57,6 +58,7 @@ export const ACOES_AUDITORIA = [
   'solicitacao_lgpd_atualizada',
   'consentimento_whatsapp_dado',
   'consentimento_whatsapp_retirado',
+  'anexo_recusado',
 ] as const;
 export type AcaoAuditoria = (typeof ACOES_AUDITORIA)[number];
 
@@ -66,6 +68,7 @@ export const MOTIVOS_AUDITORIA = [
   'mfa_invalido',
   'bloqueio_email',
   'bloqueio_ip',
+  ...MOTIVOS_RECUSA_ANEXO,
 ] as const;
 
 const valorAuditado = z.union([
@@ -87,7 +90,7 @@ const alteracaoSchema = z.union([
 
 /** Sensitive reads recorded in the audit (docs/etapa-3.md): field name only, never the value. */
 export const CAMPOS_SENSIVEIS = ['anydesk_id', 'historico_maquina', 'sessoes_remotas'] as const;
-export const RECURSOS_AUDITADOS = ['clientes', 'maquinas', 'chamados'] as const;
+export const RECURSOS_AUDITADOS = ['clientes', 'maquinas', 'chamados', 'chamado_anexos'] as const;
 
 export const TIPOS_IMPORTACAO = ['clientes', 'unidades', 'setores', 'maquinas'] as const;
 export type TipoImportacao = (typeof TIPOS_IMPORTACAO)[number];

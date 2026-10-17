@@ -81,3 +81,22 @@ export function statusParaCliente(
       return 'Encerrado';
   }
 }
+
+/**
+ * Why an upload was refused. Recorded in the audit (`anexo_recusado`, key `motivo`) and
+ * mapped to pt-BR messages in the API. Mirrors MotivoRecusa in apps/api/src/anexos/preparar.ts
+ * (a test keeps them in sync).
+ */
+export const MOTIVOS_RECUSA_ANEXO = [
+  'anexo_grande_demais',
+  'anexo_vazio',
+  'tipo_nao_permitido',
+  'imagem_invalida',
+  'pdf_criptografado',
+  'pdf_javascript',
+  'pdf_acao_automatica',
+  'pdf_arquivo_embutido',
+  'pdf_formulario',
+  'pdf_nao_inspecionavel',
+  'pdf_metadados',
+] as const;

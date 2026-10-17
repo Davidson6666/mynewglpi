@@ -1,5 +1,6 @@
 import { apagarTentativasAntigas } from './auth/limite.js';
-import { construirApp, REDACAO_LOG } from './app.js';
+import { montarAnexos, scannerDaConfig } from './anexos/montar.js';
+import { construirApp, REDACAO_LOG, SERIALIZADORES_LOG } from './app.js';
 import { carregarConfig } from './config.js';
 import { criarDb } from './db/cliente.js';
 import { criarMailerSmtp } from './email/email.js';
@@ -15,10 +16,17 @@ const mailer = criarMailerSmtp({
   from: config.SMTP_FROM,
 });
 
+const anexos = montarAnexos(config);
+const scanner = scannerDaConfig(config);
+
 const app = await construirApp(
-  { config, db, mailer },
+  { config, db, mailer, anexos },
   {
-    logger: { level: config.NODE_ENV === 'production' ? 'info' : 'debug', redact: REDACAO_LOG },
+    logger: {
+      level: config.NODE_ENV === 'production' ? 'info' : 'debug',
+      redact: REDACAO_LOG,
+      serializers: SERIALIZADORES_LOG,
+    },
     trustProxy: process.env.TRUST_PROXY === 'true',
   },
 );
@@ -44,6 +52,8 @@ if (config.DATABASE_SISTEMA_URL) {
       telegram: criarTelegram(config),
       appUrl: config.APP_URL,
       maxTentativas: config.NOTIFICACAO_MAX_TENTATIVAS,
+      // Verification runs only with storage and a scanner; without them files stay pending.
+      anexos: anexos && scanner ? { armazenamento: anexos.armazenamento, scanner } : undefined,
     },
     sistema.pool,
     (err) => {
@@ -60,6 +70,7 @@ if (config.DATABASE_SISTEMA_URL) {
 } else {
   app.log.warn('DATABASE_SISTEMA_URL not set: scheduled jobs disabled');
 }
+if (!anexos?.envioAtivo) app.log.info('attachment upload is off (ANEXOS_ENVIO_ATIVO)');
 
 // Render and other hosts need 0.0.0.0; local development stays on loopback.
 await app.listen({ port: config.API_PORT, host: process.env.API_HOST ?? '127.0.0.1' });
