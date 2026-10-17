@@ -2,6 +2,25 @@
 
 Leia o `CLAUDE.md`, o `docs/etapa-1.md`, o `docs/etapa-2.md`, o `docs/etapa-3.md` e o `docs/glossario.md` antes de começar. As etapas 1 a 3 estão concluídas. Alterações nelas exigem registro no documento da etapa correspondente.
 
+## Situação atual: prevalece sobre o texto da especificação abaixo
+
+O texto da especificação (de "Objetivo" até "Quando parar") é o que o David colou em 2026-10-16, mantido como foi. Onde ele diverge da tabela abaixo, vale a tabela. As decisões completas estão em "Decisões (registradas durante a etapa)".
+
+| Tema | O que a especificação diz | O que vale agora |
+|---|---|---|
+| Download de anexo | "Link temporário com validade de 5 minutos" | O link de 5 minutos é só um pedido assinado, ligado ao usuário e à sessão de login. O download passa pela API, que confere a sessão, o cliente, a unidade e o chamado a cada pedido, e que o arquivo está `aprovado`. Não há link assinado do S3 e o pacote `@aws-sdk/s3-request-presigner` não é instalado. Link vencido, link copiado para outra sessão ou outra pessoa e acesso negado respondem o mesmo "não encontrado" (critério 11). |
+| Reabertura ("O problema continua") | "Volta para `em_atendimento` com o mesmo técnico se estiver dentro de 7 dias do fechamento" | Chamado `resolvido` (ainda não fechado): volta para `em_atendimento` com o mesmo técnico, sem prazo. Chamado `fechado` há menos de 7 dias corridos: volta para `aberto` com o mesmo técnico (exceção explícita no gatilho). Depois de 7 dias: chamado novo vinculado ao anterior. `fechado` para `em_atendimento` segue proibido (critério 3 da etapa 3). Vale para os critérios 16 e 17. |
+| Aviso de pedido de LGPD | "Aviso para o admin" | Gestor da loja (perfil `gestor`) e admins ativos. Nunca técnicos nem o gestor do cliente (critério 20). |
+| Visibilidade dentro do cliente | "Proposta, a confirmar" | Aprovada. Usuário comum vê só os chamados que abriu; gestor do cliente vê os das unidades liberadas; chamado sem unidade só para quem o abriu. |
+| Limites | "Propostos, a confirmar" | Aprovados: 10 MB por arquivo, 25 MB e 5 arquivos por chamado, 20 chamados por hora por usuário (conferidos no banco). |
+| Aceite de WhatsApp | Coluna `consentimento_whatsapp_em` | Duas colunas: `consentimento_whatsapp_em` (data do aceite, nunca apagada) e `consentimento_whatsapp_retirado_em` (data da retirada). |
+| Permissões novas | `gerenciar_equipe_cliente` | Também `atender_solicitacoes_lgpd` (só gestor e admin). `gerenciar_equipe_cliente` vem só do vínculo de gestor do cliente. |
+| Scanner e envio de anexos | "Só fica pronta com o scanner falso" | Começa só com o scanner falso. O envio de anexos fica **desligado** (`ANEXOS_ENVIO_ATIVO=false`) em todos os ambientes, inclusive produção, até existir o scanner real. A rota existe e responde 503 enquanto isso. |
+| Armazenamento no desenvolvimento | "MinIO no Docker" | SeaweedFS 4.48 (Apache-2.0), fixado no `docker-compose.yml`, porta presa a `127.0.0.1`. Credenciais só no `.env`. |
+| PDF | (verificação de metadados) | Sem `pdf-lib` (sem manutenção desde 2022). Verificação de estrutura própria, que recusa PDF criptografado, com JavaScript, ação automática, arquivo embutido, formulário ou conteúdo que não dê para inspecionar. |
+| Arquivos de teste de bloqueio | "Arquivos de teste de aprovação e bloqueio" | O arquivo EICAR é montado em tempo de execução nos testes; nenhum arquivo versionado contém a assinatura. |
+| Dependências | Lista de dependências aprovadas | Instaladas: `@fastify/multipart` 10.1.2, `@aws-sdk/client-s3` 3.1146.0 e `sharp` 0.35.5. Não instaladas: `@aws-sdk/s3-request-presigner` e `pdf-lib`. |
+
 ## Objetivo
 
 Permitir que o cliente acesse o portal com a própria conta, abra chamados, acompanhe o andamento, envie anexos, confirme ou reabra a solução e veja as próprias máquinas, sempre limitado aos dados da sua empresa e das unidades que a equipe liberou. Ao final, um cliente faz tudo o que precisa sem ligar para a loja, e nenhum dado de outro cliente, nem de outra unidade não liberada, aparece em nenhuma tela, API ou arquivo.
@@ -233,19 +252,19 @@ Todos precisam passar por teste automatizado, exceto os itens marcados como manu
 
 ## Pendências
 
-- **Scanner de malware:** escolher a ferramenta (por exemplo, ClamAV rodando no próprio servidor) e onde ela roda. Sem essa decisão, a etapa só fica pronta com o scanner falso.
-- **Armazenamento de anexos:** confirmar o provedor do serviço compatível com S3 e a região em São Paulo, conforme o `CLAUDE.md`. No desenvolvimento, usar MinIO no Docker.
+- **Scanner de malware (aberta):** escolher a ferramenta real (por exemplo, ClamAV rodando no próprio servidor) e onde ela roda. Decidido em 2026-10-16: a etapa fecha com o scanner falso e o envio de anexos desligado em todos os ambientes até o scanner real existir.
+- **Armazenamento de anexos em produção (aberta):** confirmar o provedor do serviço compatível com S3 e a região em São Paulo, conforme o `CLAUDE.md`. No desenvolvimento, SeaweedFS 4.48 (decidido em 2026-10-17; o MinIO foi descartado).
 - **Provedor de e-mail real:** em desenvolvimento, Mailpit. A escolha do provedor para produção depende de onde os e-mails ficam armazenados.
 - **Abertura de chamado por e-mail:** precisa de um provedor com recebimento de e-mail e de uma decisão sobre como responder aos remetentes. Não bloqueia a etapa.
 - **Notificações push:** dependem de chaves próprias e de uma decisão sobre instalar o portal e pedir permissão de notificação. Fica para a etapa 6, a não ser que o David decida antes.
-- **Visibilidade de chamados dentro do cliente:** confirmar a proposta de que usuário comum vê só os próprios chamados.
-- **Limites de anexo e de envio:** confirmar 10 MB por arquivo, 25 MB por chamado, 5 arquivos e 20 chamados por hora.
-- **Resposta de LGPD:** confirmar o prazo que a loja se compromete a atender uma solicitação de cópia ou exclusão, e quem recebe o aviso.
+- **Visibilidade de chamados dentro do cliente (resolvida em 2026-10-16):** proposta aprovada.
+- **Limites de anexo e de envio (resolvida em 2026-10-16):** 10 MB por arquivo, 25 MB por chamado, 5 arquivos e 20 chamados por hora, aprovados.
+- **Resposta de LGPD (parcialmente resolvida):** prazo de 15 dias corridos e destinatários (gestor da loja e admins) definidos em 2026-10-16. **Aberta:** confirmar com advogado ou contador o prazo para exclusão antes de entrar em contrato (valor provisório).
 
 ## Quando parar
 
 Pare e pergunte ao David se encontrar:
-- Dúvida sobre quem vê os chamados dentro de um cliente.
+- (Resolvido em 2026-10-16: quem vê os chamados dentro de um cliente.)
 - Escolha de scanner, armazenamento, provedor de e-mail ou push.
 - Qualquer dado de cliente real em ambiente de teste, ou qualquer envio real de e-mail ou WhatsApp.
 - Necessidade de alterar tabelas de histórico já criadas.
@@ -262,7 +281,7 @@ Pare e pergunte ao David se encontrar:
 - **Aviso de solicitação de LGPD:** vai para o **gestor da loja (perfil `gestor`) e para os admins**. Nunca para técnicos nem para o gestor do cliente. O gestor responde pela empresa perante os clientes; o admin executa a exportação ou a exclusão.
 - **Prazo de LGPD:** 15 dias corridos, configurável. Para a cópia, é o prazo da LGPD para a declaração completa. Para a exclusão, a lei não fixa prazo: o mesmo valor fica como **provisório**, a confirmar com advogado ou contador antes de entrar em contrato.
 - **Aceite de WhatsApp:** a data do aceite nunca é apagada. A retirada fica em coluna separada (`consentimento_whatsapp_retirado_em`), para provar quando o cliente aceitou e quando retirou. A auditoria também registra as duas ações.
-- **Dependências aprovadas,** com versão fixa e `pnpm audit` limpo: `@fastify/multipart`, `@aws-sdk/client-s3`, `@aws-sdk/s3-request-presigner` e `sharp`. Verificação de tipo e PWA escritos sem pacote novo.
+- **Dependências aprovadas,** com versão fixa e `pnpm audit` limpo: `@fastify/multipart`, `@aws-sdk/client-s3`, `@aws-sdk/s3-request-presigner` e `sharp`. (Depois, em 2026-10-16/17, o `@aws-sdk/s3-request-presigner` foi descartado, ver achados: não é instalado.) Verificação de tipo e PWA escritos sem pacote novo.
 - **`pdf-lib`:** aprovação condicionada à manutenção do projeto (ver achados).
 - **Imagem do MinIO:** conferir publicação e licença antes de fixar; se indisponível, usar outro servidor compatível com S3 sem mudar o código (ver achados).
 
@@ -285,3 +304,13 @@ Pare e pergunte ao David se encontrar:
 - **Arquivo de teste de vírus:** o scanner falso bloqueia a assinatura de teste EICAR (padrão do setor, inofensiva). Ela é montada em tempo de execução nos testes, para nenhum arquivo versionado conter a assinatura (o antivírus local colocaria o arquivo em quarentena).
 - **Verificação depois da limpeza:** o scanner analisa o arquivo já sem metadados, que é exatamente o que será baixado.
 - **Envio de anexos desligado:** `ANEXOS_ENVIO_ATIVO=false` é o padrão. A configuração recusa ligar o envio sem scanner, e recusa o scanner falso em produção.
+
+### 2026-10-17: passo 5 (rotas de anexos)
+- **Rotas:** `POST /api/chamados/:id/anexos` (um arquivo por pedido), `GET /api/chamados/:id/anexos`, `POST /api/anexos/:id/link` e `GET /api/anexos/baixar/:token`.
+- **Link:** assinado com HMAC (`ANEXOS_LINK_SECRET`), vale 5 minutos e carrega o anexo, o usuário e a sessão de login. A sessão do pedido de download precisa ser a mesma. Cada pedido de download confere de novo, no banco (RLS), o cliente, a unidade e o chamado, e que o arquivo está `aprovado`.
+- **Erro sem vazamento:** anexo inexistente, de outro cliente, de unidade não liberada, de chamado de colega, pendente, bloqueado, com link vencido, adulterado ou de outra sessão: sempre o mesmo 404. Tentativa em anexo que existe é auditada como `acesso_negado` (`recurso: chamado_anexos`). Sem login: 401.
+- **Auditoria nova:** `anexo_recusado` (com o código do motivo, nunca o conteúdo), `anexo_enviado`, `anexo_baixado`.
+- **Cliente x equipe:** o cliente vê só "verificando", "disponível" ou "indisponível". O motivo do bloqueio só aparece para a equipe.
+- **Logs:** o token do link aparece como `[link]` nos logs de requisição.
+- **Compose:** as chaves do S3 são lidas do ambiente do contêiner (`$$` no compose), então não aparecem no comando do contêiner. Todas as portas publicadas estão em `127.0.0.1` (teste automático).
+- **Envio desligado:** o passo 5 não liga o envio. `ANEXOS_ENVIO_ATIVO=false` em `.env` e `.env.example`.
