@@ -34,6 +34,7 @@ The first admin opens the printed link, sets a password, then signs in and enrol
 ```sh
 pnpm test                # unit + integration (API against the glpi_test database)
 pnpm test:isolamento     # MANDATORY customer isolation tests (database and API)
+pnpm test:rapido          # day-to-day run: everything except the slow all-routes customer test; the full `pnpm test` runs before every commit
 pnpm --filter @glpi/web test:e2e   # browser tests (Playwright); needs `pnpm db:up`
 pnpm lint && pnpm typecheck
 pnpm audit               # dependency vulnerabilities, before closing each stage

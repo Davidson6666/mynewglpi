@@ -29,6 +29,10 @@ const ROTAS_ABERTAS_AO_CLIENTE = [
   'GET /api/portal/inicio',
   'GET /api/portal/chamados',
   'GET /api/portal/chamados/:id',
+  // Step 8: opening a ticket and the portal's own search (reviewed: portal-abrir*.test.ts).
+  'POST /api/portal/chamados',
+  'GET /api/portal/formulario-chamado',
+  'GET /api/portal/busca',
   'GET /api/chamados/:id/anexos',
   'POST /api/chamados/:id/anexos',
   'POST /api/anexos/:id/link',

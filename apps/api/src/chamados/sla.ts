@@ -6,7 +6,7 @@ import {
   type Pausa,
   type Urgencia,
 } from '@glpi/shared';
-import { and, desc, eq, gte, isNull, or } from 'drizzle-orm';
+import { and, desc, eq, gte, isNull, or, sql } from 'drizzle-orm';
 import type { Db, Tx } from '../db/cliente.js';
 import {
   chamadoEventos,
@@ -135,4 +135,75 @@ export async function recalcularPrazos(tx: Tx, chamadoId: string): Promise<void>
       prazoResolucao: prazoDeResolucao(e.base, e.politica, e.cal, e.pausas),
     })
     .where(eq(chamados.id, chamadoId));
+}
+
+// ---------- Readers for customer users ----------
+// Customers cannot read the SLA policy, business hours or holidays (team-only RLS). The portal
+// computes deadlines through three narrow SECURITY DEFINER functions (migration 0015) that
+// return only what a deadline needs; the policy one answers only for customers the caller
+// may see. Same result shapes as politicaPara() and carregarCalendario().
+
+export async function politicaParaPortal(
+  tx: Tx,
+  clienteId: string,
+  urgencia: Urgencia,
+): Promise<Politica> {
+  const r = await tx.execute<{
+    id: string;
+    cliente_id: string | null;
+    urgencia: Urgencia;
+    prazo_resposta_min: number;
+    prazo_resolucao_min: number;
+    resolucao_contagem: 'corrido' | 'expediente';
+    alerta_percentual: number;
+    escalar_sem_responsavel_min: number | null;
+  }>(sql`select * from app_politica_sla(${clienteId}::uuid, ${urgencia}::urgencia)`);
+  const l =
+    r.rows.find((x) => x.cliente_id === clienteId) ?? r.rows.find((x) => x.cliente_id === null);
+  if (!l) throw new Error(`no SLA policy for ${urgencia}`);
+  return {
+    id: l.id,
+    clienteId: l.cliente_id,
+    urgencia: l.urgencia,
+    prazoRespostaMin: l.prazo_resposta_min,
+    prazoResolucaoMin: l.prazo_resolucao_min,
+    resolucaoContagem: l.resolucao_contagem,
+    alertaPercentual: l.alerta_percentual,
+    escalarSemResponsavelMin: l.escalar_sem_responsavel_min,
+  };
+}
+
+export async function carregarCalendarioPortal(tx: Tx): Promise<Calendario> {
+  const hs = await tx.execute<{
+    dia_semana: number;
+    inicio: string;
+    fim: string;
+    pausa_inicio: string | null;
+    pausa_fim: string | null;
+  }>(
+    sql`select dia_semana, inicio::text, fim::text, pausa_inicio::text, pausa_fim::text from app_horarios_expediente()`,
+  );
+  const fs = await tx.execute<{
+    data: string;
+    tipo: 'fechado' | 'horario_reduzido';
+    horario_inicio: string | null;
+    horario_fim: string | null;
+  }>(
+    sql`select data::text, tipo::text, horario_inicio::text, horario_fim::text from app_feriados()`,
+  );
+  return {
+    horarios: hs.rows.map((h) => ({
+      diaSemana: h.dia_semana,
+      inicio: hhmm(h.inicio) ?? '00:00',
+      fim: hhmm(h.fim) ?? '00:00',
+      pausaInicio: hhmm(h.pausa_inicio),
+      pausaFim: hhmm(h.pausa_fim),
+    })),
+    feriados: fs.rows.map((f) => ({
+      data: f.data,
+      tipo: f.tipo,
+      horarioInicio: hhmm(f.horario_inicio),
+      horarioFim: hhmm(f.horario_fim),
+    })),
+  };
 }

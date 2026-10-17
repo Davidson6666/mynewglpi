@@ -8,32 +8,50 @@
 // Read-only on purpose: confirming and reopening arrive in step 9.
 import {
   EVENTOS_VISIVEIS_CLIENTE,
+  LIMITES_ANEXO,
   ROTULO_URGENCIA,
+  abrirChamadoPortalSchema,
+  buscaPortalSchema,
   ehStatus,
   formatarDataHoraCliente,
   idParamSchema,
   numeroExibido,
+  prazoDaUrgencia,
   precisaDeAcao,
   primeiroNome,
   statusParaCliente,
   type ChamadoPortalDetalhe,
+  type BuscaPortal,
   type ChamadoPortalResumo,
   type EventoPortal,
+  type FormularioChamadoPortal,
   type InicioPortal,
+  type NovoChamadoPortalResposta,
 } from '@glpi/shared';
-import { and, asc, desc, eq, inArray, ne, or, type SQL } from 'drizzle-orm';
+import { and, asc, desc, eq, ilike, inArray, ne, or, type SQL } from 'drizzle-orm';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import { naoEncontrado } from '../acesso.js';
+import { registrarAuditoria } from '../auditoria.js';
 import { exigirCliente, usuarioObrigatorio } from '../autorizacao.js';
+import { contem } from '../cadastros/comum.js';
+import {
+  carregarCalendarioPortal,
+  politicaParaPortal,
+  prazoDePrimeiroAtendimento,
+  prazoDeResolucao,
+} from '../chamados/sla.js';
+import { notificar } from '../chamados/notificacoes.js';
 import type { Tx } from '../db/cliente.js';
 import {
+  categorias,
   chamadoComentarios,
   chamadoEventos,
   chamados,
   clientes,
   maquinas,
+  setores,
   unidades,
   usuarioCliente,
   usuarios,
@@ -269,6 +287,209 @@ export function rotasPortal(appBase: FastifyInstance): void {
       // user) or unknown: the same 404; existing ones are audited as acesso_negado.
       if (!r) return naoEncontrado(req, 'chamados', req.params.id);
       return r;
+    },
+  );
+
+  // ---------- Search (the portal's own; the top-bar search is the team's) ----------
+  // Only the user's own tickets (by number or title) and the machines of the units released
+  // to them (by name or sector). It never reads comments, AnyDesk IDs, IPs, serials or
+  // sessions, and a ticket of another customer is simply not there, like one that does not exist.
+  app.get(
+    '/api/portal/busca',
+    { config: ver, schema: { querystring: buscaPortalSchema } },
+    async (req): Promise<BuscaPortal> => {
+      const u = soCliente(req);
+      const q = req.query.q;
+      const padrao = contem(q);
+      const numero = /^(?:(.+)-)?(\d{1,9})$/.exec(q.trim());
+      const porNumero = numero
+        ? and(
+            eq(chamados.numero, Number(numero[2])),
+            numero[1] ? eq(clientes.codigoCliente, numero[1].toUpperCase()) : undefined,
+          )
+        : undefined;
+      return req.comoUsuario(async (tx) => {
+        const linhas = await consulta(tx, [
+          await escopo(tx, u.id),
+          or(ilike(chamados.titulo, padrao), porNumero),
+        ])
+          .orderBy(desc(chamados.abertoEm))
+          .limit(10);
+        const achadas = await tx
+          .select({
+            id: maquinas.id,
+            nome: maquinas.nome,
+            unidade: unidades.nome,
+            setor: setores.nome,
+          })
+          .from(maquinas)
+          .innerJoin(unidades, eq(unidades.id, maquinas.unidadeId))
+          .leftJoin(setores, eq(setores.id, maquinas.setorId))
+          .where(
+            and(
+              eq(maquinas.ativo, true),
+              or(ilike(maquinas.nome, padrao), ilike(setores.nome, padrao)),
+            ),
+          )
+          .orderBy(asc(maquinas.nome))
+          .limit(10);
+        return { chamados: await resumos(tx, linhas), maquinas: achadas };
+      });
+    },
+  );
+
+  // ---------- Data for the "Abrir chamado" form ----------
+  app.get(
+    '/api/portal/formulario-chamado',
+    { config: ver },
+    async (req): Promise<FormularioChamadoPortal> => {
+      const u = soCliente(req);
+      return req.comoUsuario(async (tx) => {
+        // All under RLS: only released units, the machines of those units, global categories.
+        const unids = await tx
+          .select({ id: unidades.id, nome: unidades.nome })
+          .from(unidades)
+          .where(eq(unidades.ativo, true))
+          .orderBy(asc(unidades.nome));
+        const maqs = await tx
+          .select({
+            id: maquinas.id,
+            nome: maquinas.nome,
+            setor: setores.nome,
+            unidadeId: maquinas.unidadeId,
+          })
+          .from(maquinas)
+          .leftJoin(setores, eq(setores.id, maquinas.setorId))
+          .where(eq(maquinas.ativo, true))
+          .orderBy(asc(maquinas.nome));
+        const cats = await tx
+          .select({ id: categorias.id, nome: categorias.nome })
+          .from(categorias)
+          .orderBy(asc(categorias.nome));
+        return {
+          unidades: unids,
+          maquinas: maqs,
+          categorias: cats,
+          conta: { nome: u.nome, email: u.email },
+          anexos: {
+            ativo: app.deps.anexos?.envioAtivo === true,
+            arquivos: LIMITES_ANEXO.arquivosPorChamado,
+            bytesPorArquivo: LIMITES_ANEXO.bytesPorArquivo,
+            bytesTotal: LIMITES_ANEXO.bytesPorChamado,
+          },
+        };
+      });
+    },
+  );
+
+  // ---------- Open a ticket ----------
+  // Every field is validated here (the form only helps). The database repeats the rules that
+  // protect it: own user as requester, released unit, visible machine of that unit, no
+  // internal field, text limits, and at most 20 tickets per user per hour.
+  app.post(
+    '/api/portal/chamados',
+    { config: ver, schema: { body: abrirChamadoPortalSchema } },
+    async (req, reply) => {
+      const u = soCliente(req);
+      if (!u.permissoes.includes('abrir_chamados')) {
+        throw new ErroHttp(403, MENSAGENS.semPermissao);
+      }
+      const b = req.body;
+      const novo = await req.comoUsuario(async (tx) => {
+        // The unit: a machine implies its unit; otherwise the one chosen, or the only one.
+        let unidadeId = b.unidadeId ?? null;
+        let setorId: string | null = null;
+        if (b.maquinaId) {
+          const [m] = await tx
+            .select({ unidadeId: maquinas.unidadeId, setorId: maquinas.setorId })
+            .from(maquinas)
+            .where(and(eq(maquinas.id, b.maquinaId), eq(maquinas.ativo, true)));
+          // Not visible (other unit not released, other customer) or unknown: same message.
+          if (!m || (unidadeId && unidadeId !== m.unidadeId)) {
+            throw new ErroHttp(400, 'Escolha uma máquina da lista.', {
+              campos: { maquinaId: 'Escolha uma máquina da lista.' },
+            });
+          }
+          unidadeId = m.unidadeId;
+          setorId = m.setorId;
+        }
+        const liberadas = await tx
+          .select({ id: unidades.id, clienteId: unidades.clienteId })
+          .from(unidades)
+          .where(eq(unidades.ativo, true));
+        if (!liberadas.length) {
+          throw new ErroHttp(403, 'Seu acesso ainda não tem unidades liberadas. Fale com a loja.');
+        }
+        if (!unidadeId && liberadas.length === 1) unidadeId = liberadas[0]?.id ?? null;
+        const unidade = liberadas.find((x) => x.id === unidadeId);
+        if (!unidade) {
+          throw new ErroHttp(400, 'Escolha uma unidade da lista.', {
+            campos: { unidadeId: 'Escolha uma unidade da lista.' },
+          });
+        }
+        if (b.categoriaId) {
+          const [c] = await tx
+            .select({ id: categorias.id })
+            .from(categorias)
+            .where(eq(categorias.id, b.categoriaId));
+          if (!c) {
+            throw new ErroHttp(400, 'Escolha uma categoria da lista.', {
+              campos: { categoriaId: 'Escolha uma categoria da lista.' },
+            });
+          }
+        }
+
+        const abertoEm = new Date();
+        const politica = await politicaParaPortal(tx, unidade.clienteId, b.urgencia);
+        const cal = await carregarCalendarioPortal(tx);
+        const [c] = await tx
+          .insert(chamados)
+          .values({
+            clienteId: unidade.clienteId,
+            unidadeId: unidade.id,
+            setorId,
+            maquinaId: b.maquinaId ?? null,
+            solicitanteId: u.id,
+            solicitanteNome: u.nome,
+            titulo: b.titulo,
+            descricao: b.descricao,
+            urgenciaDeclarada: b.urgencia,
+            categoriaId: b.categoriaId ?? null,
+            contatoRetorno: b.contatoRetorno ?? null,
+            abertoEm,
+            prazoPrimeiroAtendimento: prazoDePrimeiroAtendimento(abertoEm, politica),
+            prazoResolucao: prazoDeResolucao(abertoEm, politica, cal, []),
+          })
+          .returning();
+        if (!c) throw new Error('chamado not created');
+        await registrarAuditoria(tx, {
+          acao: 'chamado_aberto',
+          usuarioId: u.id,
+          entidade: 'chamados',
+          entidadeId: c.id,
+          clienteId: c.clienteId,
+          ip: req.ip,
+          detalhes: { chamado_id: c.id },
+        });
+        // The team group gets number, customer, urgency, title and link; never the description.
+        await notificar(tx, {
+          tipo: b.urgencia === 'critica' ? 'chamado_critico' : 'chamado_novo',
+          chamadoId: c.id,
+          clienteId: c.clienteId,
+        });
+        const [cli] = await tx
+          .select({ codigo: clientes.codigoCliente })
+          .from(clientes)
+          .where(eq(clientes.id, c.clienteId));
+        return { c, codigo: cli?.codigo ?? '' };
+      });
+      const resposta: NovoChamadoPortalResposta = {
+        id: novo.c.id,
+        numero: numeroExibido(novo.codigo, novo.c.numero),
+        urgencia: ROTULO_URGENCIA[novo.c.urgenciaDeclarada],
+        prazoPrimeiroAtendimento: prazoDaUrgencia(novo.c.urgenciaDeclarada),
+      };
+      return reply.status(201).send(resposta);
     },
   );
 }

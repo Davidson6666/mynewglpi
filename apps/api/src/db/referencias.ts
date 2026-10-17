@@ -3,6 +3,7 @@ import {
   HORARIOS_PADRAO,
   PERFIS,
   PERMISSOES,
+  CATEGORIAS_PADRAO,
   SLA_PADRAO,
   URGENCIAS,
   feriadosNacionais,
@@ -10,6 +11,7 @@ import {
 import { and, eq, gte, isNull, lte, notInArray, sql } from 'drizzle-orm';
 import type { Db } from './cliente.js';
 import {
+  categorias,
   feriados,
   horariosExpediente,
   perfilPermissoes,
@@ -62,6 +64,18 @@ export async function sincronizarReferencias(db: Db): Promise<void> {
     }
   });
   await sincronizarExpediente(db);
+  await sincronizarCategorias(db);
+}
+
+/** Global ticket categories of the portal form. Inserts only what is missing. */
+export async function sincronizarCategorias(db: Db): Promise<void> {
+  for (const nome of CATEGORIAS_PADRAO) {
+    const [existe] = await db
+      .select({ id: categorias.id })
+      .from(categorias)
+      .where(and(isNull(categorias.clienteId), eq(categorias.nome, nome)));
+    if (!existe) await db.insert(categorias).values({ nome });
+  }
 }
 
 /** Years of national holidays loaded ahead. */

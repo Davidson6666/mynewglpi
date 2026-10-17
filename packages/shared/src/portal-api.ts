@@ -2,7 +2,15 @@
 // deliberately small and already translated: the customer never receives an internal status
 // name, a technician's full name, an internal comment, a confirmed urgency, a deadline of the
 // SLA, an AnyDesk ID or anything about remote sessions.
-import { STATUS_CHAMADO, type StatusChamado } from './chamados.js';
+import { z } from 'zod';
+import {
+  ROTULO_URGENCIA,
+  STATUS_CHAMADO,
+  URGENCIAS,
+  type StatusChamado,
+  type Urgencia,
+} from './chamados.js';
+import { PRAZO_PRIMEIRO_ATENDIMENTO_TEXTO } from './portal.js';
 
 export interface ChamadoPortalResumo {
   id: string;
@@ -82,4 +90,137 @@ export function ehStatus(v: unknown): v is StatusChamado {
 /** Highlighted on the customer's screen: the team waits for the customer. */
 export function precisaDeAcao(status: StatusChamado): boolean {
   return status === 'aguardando_cliente' || status === 'resolvido';
+}
+
+// ---------- Opening a ticket (step 8) ----------
+
+/** Global categories offered on the form (docs/etapa-4.md). Seeded by the reference sync. */
+export const CATEGORIAS_PADRAO = [
+  'Internet',
+  'Impressora',
+  'Computador lento',
+  'Sistema',
+  'E-mail',
+  'Outros',
+] as const;
+
+/** Customer-side limits (the database repeats them). */
+export const LIMITES_CHAMADO_PORTAL = { titulo: 80, descricao: 5000, contato: 60 } as const;
+const LIMITE_DESCRICAO = LIMITES_CHAMADO_PORTAL.descricao;
+
+/** The four urgency levels with the example each one shows on the form (docs/etapa-4.md). */
+export const URGENCIAS_PORTAL: readonly {
+  valor: Urgencia;
+  rotulo: string;
+  exemplo: string;
+  prazo: string;
+}[] = [
+  {
+    valor: 'critica',
+    rotulo: ROTULO_URGENCIA.critica,
+    exemplo:
+      'A operação parou, por exemplo a rede ou o servidor está fora do ar e ninguém consegue trabalhar.',
+    prazo: PRAZO_PRIMEIRO_ATENDIMENTO_TEXTO.critica,
+  },
+  {
+    valor: 'alta',
+    rotulo: ROTULO_URGENCIA.alta,
+    exemplo: 'Um setor parado ou com problema grave e sem alternativa.',
+    prazo: PRAZO_PRIMEIRO_ATENDIMENTO_TEXTO.alta,
+  },
+  {
+    valor: 'media',
+    rotulo: ROTULO_URGENCIA.media,
+    exemplo: 'Rotina do dia a dia, como lentidão, impressora ou configuração.',
+    prazo: PRAZO_PRIMEIRO_ATENDIMENTO_TEXTO.media,
+  },
+  {
+    valor: 'baixa',
+    rotulo: ROTULO_URGENCIA.baixa,
+    exemplo: 'Sem urgência, como instalação de programa, dúvida ou ajuste simples.',
+    prazo: PRAZO_PRIMEIRO_ATENDIMENTO_TEXTO.baixa,
+  },
+];
+
+const textoLimpo = (min: number, max: number, vazio: string, longo: string) =>
+  z.string({ error: vazio }).trim().min(min, { error: vazio }).max(max, { error: longo });
+
+const opcionalUuid = z.preprocess((v) => (v === '' ? null : v), z.uuid().nullish());
+
+/**
+ * Body of POST /api/portal/chamados. Strict: unknown keys (status, responsavelId,
+ * urgenciaConfirmada, clienteId, solicitanteId...) are refused, never ignored. The API
+ * validates every field; the form only helps.
+ */
+export const abrirChamadoPortalSchema = z
+  .object({
+    maquinaId: opcionalUuid,
+    unidadeId: opcionalUuid,
+    urgencia: z.enum(URGENCIAS, { error: 'Escolha a urgência.' }),
+    titulo: textoLimpo(
+      3,
+      LIMITES_CHAMADO_PORTAL.titulo,
+      'Escreva um título curto.',
+      `O título pode ter até ${LIMITES_CHAMADO_PORTAL.titulo} caracteres.`,
+    ),
+    categoriaId: opcionalUuid,
+    descricao: textoLimpo(
+      10,
+      LIMITE_DESCRICAO,
+      'Conte o que está acontecendo, com pelo menos 10 letras.',
+      `A descrição pode ter até ${LIMITE_DESCRICAO} caracteres.`,
+    ),
+    contatoRetorno: z.preprocess(
+      (v) => (typeof v === 'string' && v.trim() === '' ? null : v),
+      z
+        .string()
+        .trim()
+        .max(LIMITES_CHAMADO_PORTAL.contato, {
+          error: `O contato pode ter até ${LIMITES_CHAMADO_PORTAL.contato} caracteres.`,
+        })
+        .regex(/^[\p{L}\p{N}\s().,+\-/:]+$/u, { error: 'Use só letras, números e ( ) + - . , / :' })
+        .nullish(),
+    ),
+  })
+  .strict();
+export type AbrirChamadoPortalInput = z.input<typeof abrirChamadoPortalSchema>;
+
+export interface FormularioChamadoPortal {
+  /** Units released to the user. */
+  unidades: { id: string; nome: string }[];
+  /** Machines the user may pick (name and sector only: no technical data). */
+  maquinas: { id: string; nome: string; setor: string | null; unidadeId: string }[];
+  categorias: { id: string; nome: string }[];
+  /** Account data used to prefill "Contato para retorno". */
+  conta: { nome: string; email: string };
+  /** False while upload is off (no scanner yet): the form says so instead of offering it. */
+  anexos: { ativo: boolean; arquivos: number; bytesPorArquivo: number; bytesTotal: number };
+}
+
+export interface NovoChamadoPortalResposta {
+  id: string;
+  numero: string;
+  urgencia: string;
+  /** First-response time promised for the chosen urgency (store website words). */
+  prazoPrimeiroAtendimento: string;
+}
+
+export function prazoDaUrgencia(u: Urgencia): string {
+  return PRAZO_PRIMEIRO_ATENDIMENTO_TEXTO[u];
+}
+
+// ---------- Portal search ----------
+
+export const buscaPortalSchema = z.object({
+  q: z
+    .string()
+    .trim()
+    .min(2, { error: 'Escreva ao menos 2 letras.' })
+    .max(80, { error: 'A busca pode ter até 80 caracteres.' }),
+});
+
+export interface BuscaPortal {
+  chamados: ChamadoPortalResumo[];
+  /** Name, unit and sector only: no technical data. */
+  maquinas: { id: string; nome: string; unidade: string; setor: string | null }[];
 }

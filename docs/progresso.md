@@ -66,3 +66,17 @@
 - Tests: 39 shared, 215 API (48 isolation), 50 browser. `pnpm audit` clean. Criterion 26 checked: no token anywhere versioned, in history or logs.
 
 **Waiting for David:** `TELEGRAM_CHAT_ID` and approval of the first real message to the test group. Full list in `docs/etapa-3.md` ("Pendências").
+
+## 2026-10-17 — Stage 4 (customer portal, attachments, privacy): in progress, steps 1 to 8 of 14
+
+**Done**
+- Glossary, permissions and RLS for customer users; customer manager link (`gerenciar_equipe_cliente`, only designated by the admin); attachments and LGPD request tables with database limits; WhatsApp consent with separate withdrawal date.
+- Attachment pipeline: type by content, image metadata removal, in-house PDF structure check (no `pdf-lib`), S3 storage (SeaweedFS in development), fake scanner, verification job, download only through the API with a 5-minute link bound to the user and the session. **Upload stays OFF until a real scanner exists.**
+- Customer manager: invite and deactivate colleagues (profile always `cliente`, same answer whether or not the e-mail exists, 20 invitations per hour and 50 per day).
+- Portal API and screens: home, list, detail, own search, open a ticket (validation in the API, 20 per hour in the database, first-response time in the confirmation, draft kept on the device for at most 24 h from the first save).
+- Security closure: customer users are denied by default on every route; team routes answer them like an unknown route. A test walks every registered route.
+- Tests: 41 shared, 17 web unit, 424 API (isolation included), 81 browser (+5 on-demand/phone-only skipped). `pnpm audit` clean.
+
+**Next:** step 9 (comments, confirm, "the problem continues"), step 10 (my machines, unit and contacts, WhatsApp consent), step 11 (e-mail and portal notices, the portal bell), step 12 (emergency page, PWA), step 13 (LGPD requests, "Acessos"), step 14 (full suite and documentation).
+
+**Waiting for David:** the "Aguardando atendimento" wording, slow-connection test of the draft (criterion 25), real scanner and storage provider. Full list in `docs/etapa-4.md` ("Pendências").

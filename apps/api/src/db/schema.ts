@@ -546,6 +546,8 @@ export const chamados = pgTable(
     resumoSolucao: text('resumo_solucao'),
     reaberturas: integer('reaberturas').notNull().default(0),
     chamadoOrigemId: uuid('chamado_origem_id'),
+    // Where to reach the requester (phone or extension), asked on the portal form (stage 4).
+    contatoRetorno: text('contato_retorno'),
   },
   (t) => [
     unique('chamados_id_cliente_unico').on(t.id, t.clienteId),
@@ -575,6 +577,10 @@ export const chamados = pgTable(
       columns: [t.chamadoOrigemId, t.clienteId],
       foreignColumns: [t.id, t.clienteId],
     }),
+    check(
+      'chamados_contato_retorno',
+      sql`${t.contatoRetorno} is null or length(${t.contatoRetorno}) between 1 and 60`,
+    ),
     check('chamados_setor_exige_unidade', sql`${t.setorId} is null or ${t.unidadeId} is not null`),
     index('chamados_status_idx').on(t.status),
     index('chamados_responsavel_idx').on(t.responsavelId),

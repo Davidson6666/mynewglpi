@@ -140,6 +140,8 @@ const POR_MENSAGEM: Record<string, { status: number; mensagem: string }> = {
     status: 413,
     mensagem: 'Os arquivos deste chamado passariam de 25 MB no total.',
   },
+  chamado_cliente_campos: { status: 400, mensagem: 'Confira os campos do chamado.' },
+  chamado_cliente_maquina: { status: 400, mensagem: 'Escolha uma máquina da lista.' },
   limite_chamados_hora: {
     status: 429,
     mensagem: 'Você abriu muitos chamados na última hora. Aguarde um pouco e tente de novo.',
