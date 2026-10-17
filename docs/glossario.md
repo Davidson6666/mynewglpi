@@ -26,7 +26,7 @@ Convenções gerais, presentes em todas as tabelas:
 
 ## Usuários e acesso
 
-**usuarios**: `id`, `nome`, `email`, `senha_hash`, `tipo`, `ativo`, `mfa_ativo`, `mfa_segredo`, `ultimo_login_em`, `criado_em`. `email` é único e guardado em minúsculas. `mfa_segredo` é criptografado (AES-256-GCM, chave em variável de ambiente).
+**usuarios**: `id`, `nome`, `email`, `senha_hash`, `tipo`, `ativo`, `mfa_ativo`, `mfa_segredo`, `ultimo_login_em`, `criado_em`, `consentimento_whatsapp_em`, `consentimento_whatsapp_retirado_em`. `email` é único e guardado em minúsculas. `mfa_segredo` é criptografado (AES-256-GCM, chave em variável de ambiente). As colunas de consentimento existem só para contas de cliente (etapa 4): `consentimento_whatsapp_em` é a data do último aceite e nunca é apagada; `consentimento_whatsapp_retirado_em` é preenchida quando o aceite é retirado (nula enquanto o aceite vale). Um novo aceite atualiza a data do aceite e limpa a retirada; o histórico completo fica na auditoria. Nenhuma mensagem de WhatsApp é enviada na etapa 4.
 
 **perfis**: `id`, `codigo`, `nome`. `codigo` é a chave estável usada no código; `nome` é o texto exibido.
 
@@ -40,11 +40,11 @@ Convenções gerais, presentes em todas as tabelas:
 
 **usuario_carteira**: `usuario_id`, `cliente_id`.
 
-**usuario_cliente**: `usuario_id`, `cliente_id`, `e_gestor_do_cliente`.
+**usuario_cliente**: `usuario_id`, `cliente_id`, `e_gestor_do_cliente`. `e_gestor_do_cliente = true` dá a permissão `gerenciar_equipe_cliente`, válida só para esse cliente (etapa 4). Não é perfil: só a equipe da loja marca ou desmarca.
 
 **usuario_cliente_unidades**: `usuario_id`, `cliente_id`, `unidade_id`. Vínculo explícito de unidades permitidas. Populado a partir da etapa 2.
 
-**convites**: `id`, `email`, `cliente_id`, `perfil_id`, `criado_por_id`, `token_hash`, `criado_em`, `expira_em`, `usado_em`. `cliente_id` nulo para convites da equipe.
+**convites**: `id`, `email`, `cliente_id`, `perfil_id`, `criado_por_id`, `token_hash`, `criado_em`, `expira_em`, `usado_em`, `unidade_ids`. `cliente_id` nulo para convites da equipe. `unidade_ids` (lista de UUIDs, etapa 4): unidades liberadas ao convidado, copiadas para `usuario_cliente_unidades` quando o convite é aceito. Convite feito pelo gestor do cliente só pode usar o perfil `cliente` e unidades liberadas ao próprio gestor.
 
 **sessoes_login**: `id`, `usuario_id`, `token_hash`, `dispositivo`, `ip`, `criada_em`, `ultima_atividade_em`, `expira_em`, `revogada_em`. `dispositivo` é o hash do identificador do dispositivo (cookie próprio), usado para detectar dispositivo novo.
 
@@ -70,7 +70,7 @@ Convenções gerais, presentes em todas as tabelas:
 
 **chamado_comentarios**: `id`, `chamado_id`, `cliente_id`, `autor_id`, `texto`, `interno`, `criado_em`. Sem edição. Comentário interno nunca é visível para usuário de cliente (RLS).
 
-**chamado_anexos**: `id`, `chamado_id`, `arquivo_storage_key`, `tipo_mime`, `tamanho`, `verificado_em`, `metadados_removidos_em`. (Etapa 4.)
+**chamado_anexos**: `id`, `chamado_id`, `cliente_id`, `enviado_por_id`, `nome_original`, `arquivo_storage_key`, `tipo_mime`, `tamanho`, `status_verificacao`, `motivo_bloqueio`, `metadados_removidos_em`, `verificado_em`, `criado_em`. (Etapa 4.) `arquivo_storage_key` é um UUID gerado pelo sistema, nunca o nome original. `nome_original` só aparece na interface. `tipo_mime` vem do conteúdo do arquivo, não da extensão. Nasce `pendente`; só a rotina de verificação muda para `aprovado` ou `bloqueado` (a aplicação não altera nem apaga anexos). `motivo_bloqueio` só é preenchido quando bloqueado e nunca é mostrado ao cliente. Limites por chamado (quantidade e tamanho total) garantidos pelo banco.
 
 **sessoes_remotas** (histórico): `id`, `chamado_id`, `maquina_id`, `tecnico_id`, `cliente_id`, `modo`, `pessoa_aceitou_nome`, `iniciada_em`, `encerrada_em`, `resultado`, `confirmada_pelo_agente`. Somente inserção, com uma única exceção garantida por gatilho: o encerramento, que muda `resultado` de `tentativa` para o valor final e preenche `encerrada_em` uma vez. `confirmada_pelo_agente` é sempre falso até a etapa 5. Invisível para usuários de cliente.
 
@@ -98,6 +98,10 @@ Convenções gerais, presentes em todas as tabelas:
 
 **artigo_versoes** (histórico): `id`, `artigo_id`, `conteudo`, `autor_id`, `criada_em`.
 
+## Privacidade (LGPD)
+
+**solicitacoes_lgpd**: `id`, `cliente_id`, `usuario_id`, `tipo`, `status`, `criada_em`, `concluida_em`, `observacoes_internas`. (Etapa 4.) Criada pelo usuário de cliente, sobre os próprios dados. A aplicação não apaga linhas; só a equipe com `atender_solicitacoes_lgpd` altera `status`, `concluida_em` e `observacoes_internas`, e cada alteração vai para a auditoria. `observacoes_internas` nunca aparece para o cliente. O prazo de resposta é calculado a partir de `criada_em` (configurável, 15 dias corridos).
+
 ## Equipamentos
 
 **equipamentos_emprestimo**: `id`, `cliente_id`, `chamado_id`, `recebido_por`, `entregue_por`, `entrada_em`, `saida_em`.
@@ -112,8 +116,8 @@ Valores aceitos pelas colunas de tipo enumerado. Devem virar enums no código e 
 
 - `usuarios.tipo`: `equipe`, `cliente`
 - `perfis.codigo`: `admin`, `gestor`, `tecnico`, `tecnico_amplo`, `cliente`
-- `permissoes.codigo`: `ver_chamados`, `atender_chamados`, `abrir_chamados`, `ver_clientes_carteira`, `ver_todos_clientes`, `ver_maquinas`, `conectar_remoto`, `ver_sessoes_remotas`, `ver_sessoes_remotas_todas`, `ver_relatorios`, `gerenciar_usuarios`, `convidar_usuarios`, `gerenciar_configuracoes`, `ver_auditoria`, `cadastrar_clientes`, `editar_maquinas`, `cadastrar_maquinas`, `importar_cadastros`, `gerenciar_carteira`, `gerenciar_expediente`, `atribuir_chamados`
-- `auditoria.acao`: `login_sucesso`, `login_falha`, `login_bloqueado`, `logout`, `mfa_ativado`, `convite_criado`, `convite_aceito`, `usuario_desativado`, `usuario_reativado`, `perfis_alterados`, `permissoes_alteradas`, `acesso_redefinido`, `senha_redefinida`, `cliente_criado`, `cliente_alterado`, `cliente_desativado`, `cliente_reativado`, `unidade_criada`, `unidade_alterada`, `unidade_desativada`, `unidade_reativada`, `setor_criado`, `setor_alterado`, `setor_desativado`, `setor_reativado`, `maquina_criada`, `maquina_alterada`, `maquina_desativada`, `maquina_reativada`, `contrato_criado`, `contrato_alterado`, `contrato_desativado`, `contrato_reativado`, `carteira_alterada`, `unidades_usuario_alteradas`, `importacao_realizada`, `dado_sensivel_visualizado`, `acesso_negado`, `feriado_criado`, `feriado_removido`, `expediente_alterado`, `politica_sla_alterada`
+- `permissoes.codigo`: `ver_chamados`, `atender_chamados`, `abrir_chamados`, `ver_clientes_carteira`, `ver_todos_clientes`, `ver_maquinas`, `conectar_remoto`, `ver_sessoes_remotas`, `ver_sessoes_remotas_todas`, `ver_relatorios`, `gerenciar_usuarios`, `convidar_usuarios`, `gerenciar_configuracoes`, `ver_auditoria`, `cadastrar_clientes`, `editar_maquinas`, `cadastrar_maquinas`, `importar_cadastros`, `gerenciar_carteira`, `gerenciar_expediente`, `atribuir_chamados`, `gerenciar_equipe_cliente` (só pelo vínculo de gestor do cliente, nunca por perfil ou concessão individual), `atender_solicitacoes_lgpd`
+- `auditoria.acao`: `login_sucesso`, `login_falha`, `login_bloqueado`, `logout`, `mfa_ativado`, `convite_criado`, `convite_aceito`, `usuario_desativado`, `usuario_reativado`, `perfis_alterados`, `permissoes_alteradas`, `acesso_redefinido`, `senha_redefinida`, `cliente_criado`, `cliente_alterado`, `cliente_desativado`, `cliente_reativado`, `unidade_criada`, `unidade_alterada`, `unidade_desativada`, `unidade_reativada`, `setor_criado`, `setor_alterado`, `setor_desativado`, `setor_reativado`, `maquina_criada`, `maquina_alterada`, `maquina_desativada`, `maquina_reativada`, `contrato_criado`, `contrato_alterado`, `contrato_desativado`, `contrato_reativado`, `carteira_alterada`, `unidades_usuario_alteradas`, `importacao_realizada`, `dado_sensivel_visualizado`, `acesso_negado`, `feriado_criado`, `feriado_removido`, `expediente_alterado`, `politica_sla_alterada`, `chamado_aberto`, `chamado_comentado`, `chamado_confirmado`, `chamado_reaberto`, `anexo_enviado`, `anexo_baixado`, `solicitacao_lgpd_criada`, `solicitacao_lgpd_atualizada`, `consentimento_whatsapp_dado`, `consentimento_whatsapp_retirado`
 - `auditoria.detalhes` (chaves permitidas): `motivo`, `perfis_antes`, `perfis_depois`, `permissoes_antes`, `permissoes_depois`, `dispositivo_novo`, `alteracoes` (lista de `{campo, antes, depois}`; para `anydesk_id` e `observacoes_internas` só `{campo, alterado: true}`), `importacao` (`{tipo, arquivo, linhas_importadas, linhas_com_erro}`), `campo` (dado sensível lido: `anydesk_id`, `historico_maquina` ou `sessoes_remotas`), `maquina_id`, `chamado_id`, `recurso` e `recurso_id` (acesso negado)
 - `maquinas.status_agente`: `sem_agente` (demais valores na etapa 5)
 - `eventos_maquina.tipo`: `maquina_criada`, `maquina_desativada`, `maquina_reativada`, `troca_usuario`, `troca_anydesk`, `troca_sistema`, `troca_ip`, `troca_hardware`, `instalacao_agente`, `revogacao_agente` (os quatro últimos usados a partir da etapa 5)
@@ -127,7 +131,11 @@ Valores aceitos pelas colunas de tipo enumerado. Devem virar enums no código e 
 - `sessoes_remotas.resultado`: `tentativa`, `concluida`, `cancelada`, `nao_conectou`
 - `artigos.visibilidade`: `interno`, `publico`
 - `notificacoes.canal`: `painel`, `telegram`, `email`, `push`, `whatsapp`
-- `notificacoes.tipo`: `chamado_novo`, `chamado_critico`, `sla_alerta`, `sla_estourado`, `escalonamento`, `comentario`, `atribuido`, `envio_falhou`
+- `notificacoes.tipo`: `chamado_novo`, `chamado_critico`, `sla_alerta`, `sla_estourado`, `escalonamento`, `comentario`, `atribuido`, `envio_falhou`, `status_alterado`, `reaberto`, `solicitacao_lgpd`
 - `notificacoes.status`: `pendente`, `enviada`, `falhou`
 - `politicas_sla.resolucao_contagem`: `corrido`, `expediente`
 - `feriados.tipo`: `fechado`, `horario_reduzido`
+- `chamado_anexos.status_verificacao`: `pendente`, `aprovado`, `bloqueado`
+- `chamado_anexos.tipo_mime`: `image/jpeg`, `image/png`, `image/webp`, `application/pdf`
+- `solicitacoes_lgpd.tipo`: `copia`, `exclusao`
+- `solicitacoes_lgpd.status`: `aberta`, `em_andamento`, `concluida`

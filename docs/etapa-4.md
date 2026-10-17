@@ -251,3 +251,22 @@ Pare e pergunte ao David se encontrar:
 - Necessidade de alterar tabelas de histórico já criadas.
 - Mudança nos limites de anexo ou de envio.
 - Qualquer decisão sobre retenção, exclusão de dados ou aceite de WhatsApp.
+
+## Decisões (registradas durante a etapa)
+
+### 2026-10-16: respostas do David
+- **Visibilidade dentro do cliente:** aprovada a proposta. Usuário comum vê só os chamados que abriu; o gestor do cliente vê todos os chamados das unidades liberadas a ele.
+- **Limites:** aprovados 10 MB por arquivo, 25 MB por chamado, 5 arquivos por chamado e 20 chamados por hora por usuário.
+- **Scanner:** começar só com o scanner falso. Enquanto o scanner real não existir, o envio de anexos fica **desligado por configuração em todos os ambientes, inclusive produção**, para o sistema não aceitar arquivos que nunca seriam liberados. O scanner falso nunca é aceito em produção.
+- **Armazenamento:** servidor compatível com S3 no Docker para o desenvolvimento; provedor de produção (região de São Paulo) decidido depois. A aplicação fala só a API S3.
+- **Aviso de solicitação de LGPD:** vai para o **gestor e para os admins**. O gestor responde pela empresa perante os clientes; o admin executa a exportação ou a exclusão.
+- **Prazo de LGPD:** 15 dias corridos, configurável. Para a cópia, é o prazo da LGPD para a declaração completa. Para a exclusão, a lei não fixa prazo: o mesmo valor fica como **provisório**, a confirmar com advogado ou contador antes de entrar em contrato.
+- **Aceite de WhatsApp:** a data do aceite nunca é apagada. A retirada fica em coluna separada (`consentimento_whatsapp_retirado_em`), para provar quando o cliente aceitou e quando retirou. A auditoria também registra as duas ações.
+- **Dependências aprovadas,** com versão fixa e `pnpm audit` limpo: `@fastify/multipart`, `@aws-sdk/client-s3`, `@aws-sdk/s3-request-presigner` e `sharp`. Verificação de tipo e PWA escritos sem pacote novo.
+- **`pdf-lib`:** aprovação condicionada à manutenção do projeto (ver achados).
+- **Imagem do MinIO:** conferir publicação e licença antes de fixar; se indisponível, usar outro servidor compatível com S3 sem mudar o código (ver achados).
+
+### 2026-10-16: achados durante a implementação
+- **`pdf-lib` sem manutenção:** a última versão (1.17.1) é de novembro de 2021 e o pacote não recebe publicação desde 2022. Não será instalado. Os PDFs passam por uma verificação de estrutura escrita no projeto: são recusados, com o motivo registrado, PDFs criptografados, com JavaScript, ações automáticas, arquivos embutidos, formulários ou conteúdo que não dê para inspecionar.
+- **MinIO:** o projeto parou de publicar a imagem comunitária em outubro de 2025, entrou em modo de manutenção em dezembro de 2025, teve o repositório arquivado em abril de 2026 e as imagens `minio/minio` saíram do Docker Hub em setembro de 2026. As versões antigas que restam estão congeladas, sem correções de segurança. A licença continua AGPLv3. Será usado outro servidor compatível com S3 no desenvolvimento.
+- **Link de download:** para que um link copiado não funcione para outra pessoa (critério 11), o download passa pela API, que confere a sessão a cada pedido, em vez de entregar um link assinado do S3, que funcionaria para qualquer um durante a validade. Com isso, `@aws-sdk/s3-request-presigner` não é necessário e não será instalado.
