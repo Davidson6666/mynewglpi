@@ -362,3 +362,59 @@ export interface WhatsappPortal {
   retiradoEm: string | null;
   ativo: boolean;
 }
+
+// ---------- Step 11: notices to the customer (portal bell and e-mail) ----------
+
+/** The only two facts that notify a customer: a status change and a public team reply. */
+export const TIPOS_AVISO_PORTAL = ['status_alterado', 'comentario'] as const;
+export type TipoAvisoPortal = (typeof TIPOS_AVISO_PORTAL)[number];
+
+/**
+ * One plain sentence per NEW status. Used by the bell and by the e-mail. It never carries
+ * anything typed by anyone (no title, description, comment, technician or attachment name).
+ */
+export const TEXTO_AVISO_STATUS: Record<StatusChamado, string> = {
+  aberto: 'O seu chamado foi recebido',
+  em_atendimento: 'O seu chamado está sendo atendido',
+  aguardando_cliente: 'Precisamos de uma resposta sua',
+  aguardando_peca: 'O seu chamado está aguardando peça',
+  visita_agendada: 'Foi marcada uma visita para o seu chamado',
+  resolvido: 'O seu chamado foi resolvido. Confirme se está funcionando',
+  fechado: 'O seu chamado foi encerrado',
+};
+
+export const TEXTO_AVISO_RESPOSTA = 'A equipe respondeu ao seu chamado';
+
+/** `detalhe` is the new status code of a `status_alterado` notice; anything else is generic. */
+export function textoAvisoPortal(tipo: TipoAvisoPortal, detalhe: string | null): string {
+  if (tipo === 'comentario') return TEXTO_AVISO_RESPOSTA;
+  const status = STATUS_CHAMADO.find((s) => s === detalhe);
+  return status ? TEXTO_AVISO_STATUS[status] : 'O seu chamado teve uma atualização';
+}
+
+export interface AvisoPortal {
+  id: string;
+  tipo: TipoAvisoPortal;
+  texto: string;
+  chamadoId: string;
+  /** Customer code + sequence, e.g. HOSP-EX-12. */
+  numero: string;
+  criadoEm: string;
+  lido: boolean;
+}
+
+export interface AvisosPortal {
+  /** Unread notices about tickets this user can still see (same set as the list). */
+  naoLidos: number;
+  avisos: AvisoPortal[];
+}
+
+/**
+ * Which e-mail notices the person wants. The bell cannot be turned off, and the access and
+ * security e-mails (invitation, password recovery, new device) are not here: they cannot be
+ * turned off at all.
+ */
+export const preferenciasAvisoSchema = z
+  .object({ emailStatus: z.boolean(), emailResposta: z.boolean() })
+  .strict();
+export type PreferenciasAvisoPortal = z.infer<typeof preferenciasAvisoSchema>;

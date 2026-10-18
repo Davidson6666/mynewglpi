@@ -127,6 +127,13 @@
       "when": 1792322665150,
       "tag": "0017_visibilidade_continuacao",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1792331142315,
+      "tag": "0018_avisos_ao_cliente",
+      "breakpoints": true
     }
   ]
 }

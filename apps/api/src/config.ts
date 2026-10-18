@@ -39,6 +39,10 @@ const schema = z.object({
   TELEGRAM_ENVIO_ATIVO: z.enum(['true', 'false']).default('false'),
   TELEGRAM_API_URL: z.url().default('https://api.telegram.org'),
   NOTIFICACAO_MAX_TENTATIVAS: minutos.default(5),
+  // Stage 4, step 11: e-mail notices to customers (status change, team reply). 'false' (default):
+  // the job records them as simulated and sends nothing. Invitation, password recovery and
+  // new-device e-mails are not affected by this switch. No real provider without David's approval.
+  AVISOS_EMAIL_ATIVO: z.enum(['true', 'false']).default('false'),
   // Stage 4: attachments. Upload stays OFF until a real malware scanner exists, in every
   // environment (David, 2026-10-16). The fake scanner is a test double, never in production.
   ANEXOS_ENVIO_ATIVO: z.enum(['true', 'false']).default('false'),

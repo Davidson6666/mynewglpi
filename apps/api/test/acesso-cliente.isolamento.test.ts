@@ -44,6 +44,12 @@ const ROTAS_ABERTAS_AO_CLIENTE = [
   'GET /api/portal/whatsapp',
   'POST /api/portal/whatsapp/aceitar',
   'POST /api/portal/whatsapp/retirar',
+  // Step 11: the portal bell and the e-mail preferences (reviewed: portal-avisos*.test.ts).
+  'GET /api/portal/avisos',
+  'POST /api/portal/avisos/lidas',
+  'POST /api/portal/avisos/:id/lida',
+  'GET /api/portal/preferencias-aviso',
+  'PUT /api/portal/preferencias-aviso',
   'GET /api/chamados/:id/anexos',
   'POST /api/chamados/:id/anexos',
   'POST /api/anexos/:id/link',

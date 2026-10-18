@@ -65,6 +65,35 @@ export function emailNovoDispositivo(para: string, dispositivo: string, quando: 
   };
 }
 
+/**
+ * Notice to a customer user about a ticket (step 11). It carries ONLY the ticket number, one
+ * fixed sentence and a link to the login page: never the title, description, comments,
+ * attachments or the technician. The link holds no token and no session: whoever opens it logs
+ * in first, and the portal then applies its normal authorization.
+ */
+export function emailAvisoChamado(
+  para: string,
+  aviso: { numero: string; frase: string; link: string },
+): Mensagem {
+  return {
+    para,
+    assunto: `Chamado ${aviso.numero}: novidade`,
+    texto:
+      `${aviso.frase}.
+
+Chamado: ${aviso.numero}
+
+` +
+      `Para ver os detalhes, entre no portal (será pedido o seu login):
+${aviso.link}
+
+` +
+      `Você escolhe quais avisos recebe por e-mail na tela "Minha empresa", em "Avisos". ` +
+      `Se você não esperava este e-mail, pode ignorá-lo.` +
+      ASSINATURA,
+  };
+}
+
 /** Rough, privacy-friendly device label from the User-Agent (browser + OS only). */
 export function descreverDispositivo(userAgent: string | undefined): string {
   const ua = userAgent ?? '';

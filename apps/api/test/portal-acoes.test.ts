@@ -670,7 +670,9 @@ describe('Telegram in step 9: comments and reopenings are noise; a NEW ticket is
     await post(t.app, `/api/portal/chamados/${d.id}/reabrir`, nova, x.dono.cookies);
     await nadaNoTelegram();
     const canais = new Set((await owner.db.select().from(notificacoes)).map((n) => n.canal));
-    expect([...canais]).toEqual(['painel']);
+    // The test data is moved between statuses by the system, which legitimately tells the customer
+    // (panel and e-mail, step 11). What matters here: nothing for the team group, nothing else.
+    expect([...canais].sort()).toEqual(['email', 'painel']);
   });
 
   it('a new ticket opened by "O problema continua" is announced as a critical one when it is critical', async () => {

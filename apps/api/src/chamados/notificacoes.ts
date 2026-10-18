@@ -1,12 +1,21 @@
-import { ROTULO_URGENCIA, numeroExibido, type TipoNotificacao, type Urgencia } from '@glpi/shared';
+import {
+  ROTULO_URGENCIA,
+  numeroExibido,
+  textoAvisoPortal,
+  type TipoNotificacao,
+  type Urgencia,
+} from '@glpi/shared';
 import { and, eq, inArray, isNull, lte, or } from 'drizzle-orm';
 import type { Db, Tx } from '../db/cliente.js';
+import type { Mailer } from '../email/email.js';
+import { emailAvisoChamado } from '../email/modelos.js';
 import {
   chamados,
   clientes,
   notificacaoEnvios,
   notificacoes,
   perfis,
+  preferenciasAviso,
   usuarioPerfis,
   usuarios,
 } from '../db/schema.js';
@@ -210,6 +219,123 @@ export async function enviarPendentes(
         enviadaEm: sucesso ? opcoes.agora : null,
         proximaTentativaEm:
           sucesso || definitiva ? null : proximaTentativa(opcoes.agora, tentativa),
+      })
+      .where(eq(notificacoes.id, n.id));
+  }
+}
+
+/**
+ * Sends the due customer e-mail notices (step 11). The database wrote them (trigger
+ * `chamado_avisar_cliente`); here, right before sending, the person's state is checked again:
+ * deactivated or having turned that notice off since then means 'cancelada', never sent.
+ * With `ativo` false (AVISOS_EMAIL_ATIVO) nothing leaves the server: the attempt is recorded
+ * as 'simulado'. Failures are recorded by code and retried, like Telegram. The text has only the
+ * ticket number, a fixed sentence and a login link (see emailAvisoChamado).
+ */
+export async function enviarEmailsPendentes(
+  db: Db,
+  mailer: Mailer,
+  opcoes: { appUrl: string; maxTentativas: number; agora: Date; ativo: boolean },
+): Promise<void> {
+  const pendentes = await db
+    .select()
+    .from(notificacoes)
+    .where(
+      and(
+        eq(notificacoes.canal, 'email'),
+        eq(notificacoes.status, 'pendente'),
+        or(
+          isNull(notificacoes.proximaTentativaEm),
+          lte(notificacoes.proximaTentativaEm, opcoes.agora),
+        ),
+      ),
+    )
+    .limit(100);
+
+  for (const n of pendentes) {
+    const tentativa = n.tentativas + 1;
+    const [u] = n.destinatarioId
+      ? await db
+          .select({ email: usuarios.email, ativo: usuarios.ativo, tipo: usuarios.tipo })
+          .from(usuarios)
+          .where(eq(usuarios.id, n.destinatarioId))
+      : [];
+    const [pref] = n.destinatarioId
+      ? await db
+          .select({
+            status: preferenciasAviso.emailStatus,
+            resposta: preferenciasAviso.emailResposta,
+          })
+          .from(preferenciasAviso)
+          .where(eq(preferenciasAviso.usuarioId, n.destinatarioId))
+      : [];
+    const [c] = n.referenciaId
+      ? await db
+          .select({
+            id: chamados.id,
+            numero: chamados.numero,
+            codigoCliente: clientes.codigoCliente,
+          })
+          .from(chamados)
+          .innerJoin(clientes, eq(clientes.id, chamados.clienteId))
+          .where(eq(chamados.id, n.referenciaId))
+      : [];
+
+    let estado: 'enviada' | 'cancelada' | 'tentar_de_novo' = 'enviada';
+    let erro: string | null = null;
+    const querEmail = n.tipo === 'comentario' ? (pref?.resposta ?? true) : (pref?.status ?? true);
+    if (!u || !u.ativo || u.tipo !== 'cliente' || !c) {
+      estado = 'cancelada';
+      erro = 'destinatario_ou_chamado_indisponivel';
+    } else if (!querEmail) {
+      estado = 'cancelada';
+      erro = 'preferencia_desligada';
+    } else if (!opcoes.ativo) {
+      erro = 'simulado';
+    } else if (n.tipo !== 'status_alterado' && n.tipo !== 'comentario') {
+      estado = 'cancelada';
+      erro = 'tipo_sem_modelo';
+    } else {
+      try {
+        await mailer.enviar(
+          emailAvisoChamado(u.email, {
+            numero: numeroExibido(c.codigoCliente, c.numero),
+            frase: textoAvisoPortal(n.tipo, n.detalhe),
+            link: `${opcoes.appUrl}/entrar?volta=${encodeURIComponent(`/meus-chamados/${c.id}`)}`,
+          }),
+        );
+      } catch {
+        // Only a code: SMTP errors can carry the address.
+        estado = 'tentar_de_novo';
+        erro = 'falha_smtp';
+      }
+    }
+
+    await db.insert(notificacaoEnvios).values({
+      notificacaoId: n.id,
+      tentativa,
+      sucesso: estado === 'enviada',
+      erro,
+      ocorridoEm: opcoes.agora,
+    });
+    const definitiva = estado === 'tentar_de_novo' && tentativa >= opcoes.maxTentativas;
+    await db
+      .update(notificacoes)
+      .set({
+        tentativas: tentativa,
+        status:
+          estado === 'enviada'
+            ? 'enviada'
+            : estado === 'cancelada'
+              ? 'cancelada'
+              : definitiva
+                ? 'falhou'
+                : 'pendente',
+        enviadaEm: estado === 'enviada' ? opcoes.agora : null,
+        proximaTentativaEm:
+          estado === 'tentar_de_novo' && !definitiva
+            ? proximaTentativa(opcoes.agora, tentativa)
+            : null,
       })
       .where(eq(notificacoes.id, n.id));
   }

@@ -3,7 +3,8 @@ import { and, eq, gte, inArray, notInArray, sql } from 'drizzle-orm';
 import type pg from 'pg';
 import type { Db } from '../db/cliente.js';
 import { chamadoEventos, chamados } from '../db/schema.js';
-import { enviarPendentes, gestores, notificar } from './notificacoes.js';
+import type { Mailer } from '../email/email.js';
+import { enviarEmailsPendentes, enviarPendentes, gestores, notificar } from './notificacoes.js';
 import { estadoSla, prazoDePrimeiroAtendimento, prazoDeResolucao } from './sla.js';
 import type { Telegram } from './telegram.js';
 import { verificarAnexosPendentes, type DependenciasVerificacao } from '../anexos/verificacao.js';
@@ -18,6 +19,10 @@ export interface DependenciasTarefas {
   telegram: Telegram;
   appUrl: string;
   maxTentativas: number;
+  /** Customer e-mail notices (step 11). Absent: they stay pending. */
+  mailer?: Mailer;
+  /** AVISOS_EMAIL_ATIVO: false records the notices as simulated and sends nothing. */
+  avisosEmailAtivo?: boolean;
   /** Attachment verification (stage 4). Absent while attachment upload is off. */
   anexos?: Omit<DependenciasVerificacao, 'db'>;
 }
@@ -191,6 +196,15 @@ export async function executarTarefas(d: DependenciasTarefas, agora = new Date()
     maxTentativas: d.maxTentativas,
     agora,
   });
+
+  if (d.mailer) {
+    await enviarEmailsPendentes(db, d.mailer, {
+      appUrl: d.appUrl,
+      maxTentativas: d.maxTentativas,
+      agora,
+      ativo: d.avisosEmailAtivo ?? false,
+    });
+  }
 
   if (d.anexos) await verificarAnexosPendentes({ db, ...d.anexos });
 }

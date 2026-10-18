@@ -870,12 +870,28 @@ export const notificacoes = pgTable(
     criadaEm: agora('criada_em'),
     enviadaEm: ts('enviada_em'),
     lidaEm: ts('lida_em'),
+    // Step 11: for a customer 'status_alterado' notice, the new status code (translated by the
+    // portal). Never free text.
+    detalhe: text('detalhe'),
   },
   (t) => [
     index('notificacoes_destinatario_idx').on(t.destinatarioId, t.lidaEm),
     index('notificacoes_fila_idx').on(t.status, t.proximaTentativaEm),
   ],
 );
+
+/**
+ * Step 11: which e-mail notices a customer user wants. No row means everything on. Access and
+ * security e-mails (invitation, password recovery, new device) never consult this table.
+ */
+export const preferenciasAviso = pgTable('preferencias_aviso', {
+  usuarioId: uuid('usuario_id')
+    .primaryKey()
+    .references(() => usuarios.id),
+  emailStatus: boolean('email_status').notNull().default(true),
+  emailResposta: boolean('email_resposta').notNull().default(true),
+  atualizadoEm: agora('atualizado_em'),
+});
 
 /** One row per delivery attempt (insert only). `erro` holds a code, never URL or token. */
 export const notificacaoEnvios = pgTable('notificacao_envios', {

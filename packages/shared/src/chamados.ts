@@ -129,7 +129,9 @@ export const TIPOS_NOTIFICACAO = [
   'solicitacao_lgpd',
 ] as const;
 export type TipoNotificacao = (typeof TIPOS_NOTIFICACAO)[number];
-export const STATUS_NOTIFICACAO = ['pendente', 'enviada', 'falhou'] as const;
+// 'cancelada': a customer e-mail that was not sent because the person turned it off (or was
+// deactivated) before delivery. Stage 4, step 11.
+export const STATUS_NOTIFICACAO = ['pendente', 'enviada', 'falhou', 'cancelada'] as const;
 
 export const CONTAGENS_SLA = ['corrido', 'expediente'] as const;
 export type ContagemSla = (typeof CONTAGENS_SLA)[number];
