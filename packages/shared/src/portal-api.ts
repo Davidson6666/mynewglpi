@@ -297,3 +297,68 @@ export function textoPrazoConfirmacao(minutosRestantes: number): string {
     ? 'Falta 1 dia útil para confirmar.'
     : `Faltam ${dias} dias úteis para confirmar.`;
 }
+
+// ---------- Step 10: my machines, my company and contacts, WhatsApp consent ----------
+
+/** What the customer sees about a machine: never IP, serial, patrimony, current user or AnyDesk. */
+export interface MaquinaPortalResumo {
+  id: string;
+  nome: string;
+  setor: string | null;
+  unidade: string;
+  /** "Não informado" until the agent exists (stage 5). */
+  status: string;
+  /** Date of the latest ticket on this machine that the user may see; null when none. */
+  ultimoChamadoEm: string | null;
+}
+
+export interface MaquinaPortalDetalhe extends MaquinaPortalResumo {
+  /** Tickets of this machine that the user may see (own tickets; the manager sees all). */
+  chamados: ChamadoPortalResumo[];
+}
+
+/** Customer words for the agent status. Only "Não informado" exists until stage 5. */
+export function statusMaquinaParaCliente(statusAgente: string): string {
+  if (statusAgente === 'online') return 'Online';
+  if (statusAgente === 'offline') return 'Offline';
+  return 'Não informado';
+}
+
+export interface PessoaPortal {
+  nome: string;
+  perfil: 'Gestor do cliente' | 'Usuário';
+  /** Only for the customer manager; common users see name and profile. */
+  email: string | null;
+  voce: boolean;
+}
+
+export interface UnidadePortal {
+  id: string;
+  nome: string;
+  endereco: string | null;
+  responsavelLocal: string | null;
+  setores: string[];
+}
+
+export interface EmpresaPortal {
+  nome: string;
+  nomeFantasia: string | null;
+  endereco: string | null;
+  unidades: UnidadePortal[];
+  pessoas: PessoaPortal[];
+  /** True for the customer manager: the "Minha equipe" screen is available. */
+  podeGerirEquipe: boolean;
+}
+
+export interface EmpresasPortal {
+  empresas: EmpresaPortal[];
+}
+
+/** WhatsApp consent (only stored in stage 4; no message is ever sent). */
+export interface WhatsappPortal {
+  /** Date of the last consent; never erased. */
+  aceitoEm: string | null;
+  /** Date the consent was withdrawn; null while it holds. */
+  retiradoEm: string | null;
+  ativo: boolean;
+}

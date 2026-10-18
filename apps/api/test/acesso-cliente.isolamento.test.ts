@@ -37,6 +37,13 @@ const ROTAS_ABERTAS_AO_CLIENTE = [
   'POST /api/portal/chamados/:id/comentarios',
   'POST /api/portal/chamados/:id/confirmar',
   'POST /api/portal/chamados/:id/reabrir',
+  // Step 10: my machines, my company and contacts, WhatsApp consent (reviewed: portal-empresa*.test.ts).
+  'GET /api/portal/maquinas',
+  'GET /api/portal/maquinas/:id',
+  'GET /api/portal/empresa',
+  'GET /api/portal/whatsapp',
+  'POST /api/portal/whatsapp/aceitar',
+  'POST /api/portal/whatsapp/retirar',
   'GET /api/chamados/:id/anexos',
   'POST /api/chamados/:id/anexos',
   'POST /api/anexos/:id/link',
