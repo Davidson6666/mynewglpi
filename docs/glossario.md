@@ -90,7 +90,9 @@ Convenções gerais, presentes em todas as tabelas:
 
 **feriados**: `id`, `data`, `descricao`, `tipo`, `horario_inicio`, `horario_fim`. Os horários só são preenchidos para `horario_reduzido`.
 
-**notificacoes**: `id`, `destinatario_id`, `cliente_id`, `canal`, `tipo`, `referencia_id`, `status`, `tentativas`, `proxima_tentativa_em`, `criada_em`, `enviada_em`, `lida_em`. Fila: `destinatario_id` nulo para o grupo do Telegram. O conteúdo enviado é montado na hora do envio (número, cliente, urgência, título e link), nunca guardado com a descrição.
+**notificacoes**: `id`, `destinatario_id`, `cliente_id`, `canal`, `tipo`, `referencia_id`, `status`, `tentativas`, `proxima_tentativa_em`, `criada_em`, `enviada_em`, `lida_em`, `detalhe`. Fila: `destinatario_id` nulo para o grupo do Telegram. O conteúdo enviado é montado na hora do envio (número, cliente, urgência, título e link), nunca guardado com a descrição. **Avisos ao cliente (etapa 4, passo 11):** um gatilho do banco em `chamado_eventos` grava, para o solicitante (e os solicitantes originais do encadeamento), um aviso `painel` (o sino do portal) e, se a preferência permitir, um aviso `email` pendente. `detalhe` guarda só o código do novo status (`status_alterado`); o texto em português é montado na hora. O aplicativo só pode atualizar `lida_em` (permissão por coluna). Só dois fatos geram aviso ao cliente: mudança de status feita pela equipe ou pelo sistema, e resposta pública da equipe.
+
+**preferencias_aviso** (etapa 4, passo 11): `usuario_id` (chave), `email_status`, `email_resposta`, `atualizado_em`. Quais avisos por e-mail o usuário de cliente quer (mudança de status; resposta da equipe). Sem linha, tudo ligado. Cada usuário lê e altera só a própria linha (RLS). O sino não tem interruptor. E-mails de convite, de recuperação de senha e de novo dispositivo **não consultam** esta tabela e não podem ser desligados.
 
 **notificacao_envios** (histórico): `id`, `notificacao_id`, `tentativa`, `sucesso`, `erro`, `ocorrido_em`. Uma linha por tentativa. `erro` guarda só um código (nunca URL, token ou resposta completa).
 
@@ -134,7 +136,7 @@ Valores aceitos pelas colunas de tipo enumerado. Devem virar enums no código e 
 - `artigos.visibilidade`: `interno`, `publico`
 - `notificacoes.canal`: `painel`, `telegram`, `email`, `push`, `whatsapp`
 - `notificacoes.tipo`: `chamado_novo`, `chamado_critico`, `sla_alerta`, `sla_estourado`, `escalonamento`, `comentario`, `atribuido`, `envio_falhou`, `status_alterado`, `reaberto`, `solicitacao_lgpd`
-- `notificacoes.status`: `pendente`, `enviada`, `falhou`
+- `notificacoes.status`: `pendente`, `enviada`, `falhou`, `cancelada` (aviso de e-mail que não saiu porque a pessoa desligou o aviso ou foi desativada antes do envio)
 - `politicas_sla.resolucao_contagem`: `corrido`, `expediente`
 - `feriados.tipo`: `fechado`, `horario_reduzido`
 - `chamado_anexos.status_verificacao`: `pendente`, `aprovado`, `bloqueado`

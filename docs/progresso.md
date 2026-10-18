@@ -67,7 +67,7 @@
 
 **Waiting for David:** `TELEGRAM_CHAT_ID` and approval of the first real message to the test group. Full list in `docs/etapa-3.md` ("Pendências").
 
-## 2026-10-18 — Stage 4 (customer portal, attachments, privacy): in progress, steps 1 to 10 of 14
+## 2026-10-18 — Stage 4 (customer portal, attachments, privacy): in progress, steps 1 to 11 of 14
 
 **Done**
 - Glossary, permissions and RLS for customer users; customer manager link (`gerenciar_equipe_cliente`, only designated by the admin); attachments and LGPD request tables with database limits; WhatsApp consent with separate withdrawal date.
@@ -77,9 +77,10 @@
 - Customer actions on a ticket: comment (60 per hour, counted by the database), confirm the solution, and "O problema continua" with its three paths (same ticket with the same technician, or a new linked ticket after 7 days). Business days left to confirm come from the SLA calendar. Nothing of this reaches Telegram.
 - Security closure: customer users are denied by default on every route; team routes answer them like an unknown route. A test walks every registered route (24 routes are open to customers).
 - Step 10: "Minhas máquinas" (name, sector, unit, status "Não informado", latest ticket; never IP, serial, asset tag, current user or AnyDesk ID; an unreleased machine answers like an unknown one), "Minha empresa" (units, sectors, people; e-mail only for the customer manager), the WhatsApp consent (accept stores the date, withdrawal fills a separate date without erasing it, both audited, no message ever sent) and the "Minha equipe" screen (it did not exist before: step 6 had only the API).
+- Step 11: notices to the customer. A database trigger writes them (only two facts: a status change by the team or the system, and a public team reply; recipients are the requester and the original requesters of a continuation chain, never colleagues or the customer manager). Portal bell with unread counter that never leaks between customers; e-mail with only the ticket number, one fixed sentence and a login link (never title, description, comments, attachments or technician); two e-mail switches per person (invitation, password recovery and new-device e-mails cannot be switched off and are unchanged); `AVISOS_EMAIL_ATIVO=false` by default, Mailpit in development.
 - David's step 9 answers: a customer reply to a ticket waiting for them shows a computed "Cliente respondeu" marker for the team and changes nothing in status, pause or SLA; a new ticket opened after 7 days is visible to the original requester too (migration 0017) and fires Telegram like any new ticket (critical included), never with the description.
-- Tests: 45 shared, 17 web unit, 519 API (isolation included), 111 browser (+11 on-demand or phone-only skipped). `pnpm audit` clean.
+- Tests: 45 shared, 17 web unit, 562 API (isolation included), 123 browser (+13 on-demand or phone-only skipped). `pnpm audit` clean.
 
-**Next:** step 11 (e-mail and portal notices, the portal bell), step 12 (emergency page, PWA), step 13 (LGPD requests, "Acessos"), step 14 (full suite and documentation).
+**Next:** step 12 (emergency page, PWA), step 13 (LGPD requests, "Acessos"), step 14 (full suite and documentation).
 
-**Waiting for David:** whether the store closes on 12/10, 02/11, 15/11 or 20/11 (the initial load does not have them; closing days are registered on screen), whether a new WhatsApp consent after a withdrawal may start over with the full history kept in the audit (current behaviour) or needs its own table, a real-phone test of the draft on a bad connection (criterion 25; only the emulated one exists), the real scanner and the storage provider. Full list in `docs/etapa-4.md` ("Pendências").
+**Waiting for David / the store:** whether the store closes on 12/10, 02/11, 15/11 or 20/11 (ask the owner or manager; without an answer by the end of stage 4 the store keeps opening, the current behaviour), the real-phone test of the draft on a bad connection (script and record table in `docs/etapa-4.md`; stage 4 does not close without the record), a unique send key against duplicated tickets when the server answer is lost, whether an account-deactivation e-mail should exist, the real scanner and the storage provider, and approval of any real e-mail provider. Full list in `docs/etapa-4.md` ("Pendências").
