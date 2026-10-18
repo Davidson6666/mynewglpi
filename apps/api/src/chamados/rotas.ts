@@ -382,6 +382,9 @@ export function rotasChamados(appBase: FastifyInstance): void {
         ...base,
         maquina: c.chamado.maquinaId ? c.maquina : null,
         solicitanteNome: c.chamado.solicitanteNome,
+        // The other phone or extension the customer typed on the portal form (step 8): the team needs it
+        // to call back. Customers never get this route (it is closed to them).
+        contatoRetorno: c.chamado.contatoRetorno,
         responsavel: c.chamado.responsavelId
           ? { id: c.chamado.responsavelId, nome: c.responsavel }
           : null,

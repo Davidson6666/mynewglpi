@@ -24,7 +24,7 @@ test('o contato para retorno digitado pelo cliente aparece na tela do chamado da
   await paginaCliente.getByRole('radio', { name: /Médio|Normal/ }).check();
   await paginaCliente.getByLabel('Título curto').fill(titulo);
   await paginaCliente.getByLabel('Descrição').fill('Preciso que liguem para este número.');
-  await paginaCliente.getByLabel('Contato para retorno').fill(contato);
+  await paginaCliente.getByLabel('Outro telefone ou ramal').fill(contato);
   await paginaCliente.getByRole('button', { name: 'Enviar chamado' }).click();
   await expect(
     paginaCliente.getByRole('heading', { level: 1, name: 'Recebemos o seu chamado' }),
@@ -44,11 +44,11 @@ test('o contato para retorno digitado pelo cliente aparece na tela do chamado da
   await expect(
     paginaEquipe.getByRole('heading', { name: new RegExp(titulo.replace(/[[\]]/g, '\\$&')) }),
   ).toBeVisible();
-  const linha = paginaEquipe
-    .locator('div, li, dl > *')
-    .filter({ hasText: 'Contato para retorno' })
-    .last();
-  await expect(linha).toContainText(contato);
-  await expect(paginaEquipe.getByText('Contato para retorno')).toBeVisible();
+  // The field is a term/description pair: the label, and right after it the number typed.
+  const rotulo = paginaEquipe.getByText('Contato para retorno', { exact: true });
+  await expect(rotulo).toBeVisible();
+  await expect(paginaEquipe.locator('dt:has-text("Contato para retorno") + dd')).toHaveText(
+    contato,
+  );
   await ctxEquipe.close();
 });
