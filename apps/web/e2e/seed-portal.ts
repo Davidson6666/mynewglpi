@@ -638,6 +638,27 @@ for (const projeto of ['celular', 'desktop']) {
     { nome: `PC-409-${projeto}` },
   );
 
+  // Criterion 19 in the browser: a person who already opened 20 tickets in the last hour (rows
+  // inserted by the owner, which the customer trigger does not count against; the trigger counts the
+  // rows, so the 21st attempt of this person is refused).
+  const empresaLimite = await criarCliente(`Empresa Limite 20 ${projeto} (fictícia)`);
+  const baseLimite = { id: empresaLimite.id, unidadeId: empresaLimite.unidadeId };
+  const limite20 = await pessoa(
+    'Lia Limite Vinte',
+    `limite-20-${projeto}@e2e.local`,
+    false,
+    empresaLimite.id,
+    [{ clienteId: empresaLimite.id, unidadeId: empresaLimite.unidadeId }],
+  );
+  for (let n = 1; n <= 20; n++) {
+    await criarChamado(baseLimite, {
+      solicitanteId: limite20.id,
+      titulo: `Chamado ${n} da última hora [${projeto}]`,
+      descricao: 'Chamado criado para chegar ao limite de 20 por hora.',
+      urgenciaDeclarada: 'baixa',
+    });
+  }
+
   dadosPasso13[projeto] = {
     empresa: empresa.razaoSocial,
     gestor: { nome: 'Helena Ribeiro Matos', email: gestor13.email },
@@ -649,6 +670,7 @@ for (const projeto of ['celular', 'desktop']) {
     outraEmpresa: outra.razaoSocial,
     tituloChamadoCopia,
     abertura409: { nome: 'Ana Abre Chamado', email: abertura409.email },
+    limite20: { nome: 'Lia Limite Vinte', email: limite20.email },
   };
 }
 

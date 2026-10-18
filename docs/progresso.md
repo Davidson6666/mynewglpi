@@ -67,7 +67,7 @@
 
 **Waiting for David:** `TELEGRAM_CHAT_ID` and approval of the first real message to the test group. Full list in `docs/etapa-3.md` ("Pendências").
 
-## 2026-10-18 — Stage 4 (customer portal, attachments, privacy): COMPLETED WITH A CAVEAT (all 14 steps done; not closed)
+## 2026-10-18 — Stage 4 (customer portal, attachments, privacy): COMPLETED WITH A CAVEAT (all 14 steps done; not closed; approved by David as such after the final review)
 
 **Done**
 - Glossary, permissions and RLS for customer users; customer manager link (`gerenciar_equipe_cliente`, only designated by the admin); attachments and LGPD request tables with database limits; WhatsApp consent with separate withdrawal date.
@@ -87,3 +87,10 @@
 **Next:** step 14 (full suite and documentation).
 
 **Waiting for David / the store (to close stage 4):** the real-phone test of the draft on a bad connection (script and record table in `docs/etapa-4.md`; the stage does not close without the record), whether the store closes on 12/10, 02/11, 15/11 or 20/11 (ask the owner or manager; without an answer by the end of stage 4 the store keeps opening), the real phone and WhatsApp numbers of the store (`CONTATO_TELEFONE`, `CONTATO_WHATSAPP`), confirmation of the one `/api` answer the service worker keeps (the public emergency data), approval of any real e-mail provider. Stage 4 may close with attachment upload OFF as its final state (written in the document). Security headers of the front: step 14 and the production hosting. Full list in `docs/etapa-4.md` ("Pendências").
+
+## 2026-10-18 — After the final review of stage 4
+
+- Criteria 8 and 19 (attachment size and the 20-tickets-an-hour message) now have browser tests (`limites-na-tela.spec.ts`, 10 runs, 3 mutations caught). Only criteria 24 and 25 stay open, because they need a real phone.
+- Six rows of "Situação atual" were drawn at random and the cited tests were opened and read against the claim (all held); the script check only proves files and names exist.
+- `docs/go-live.md` is the go-live checklist (real-phone test, security headers on the real server, real scanner, real numbers, region, e-mail provider, Telegram, retention, holidays).
+- Stage 5 (Go agent): `docs/etapa-5.md` holds the decisions (service account, code signing, enrollment, collected data, AnyDesk ID, offline queue, self-update, Go version and dependencies, order). **No agent code until David approves it.** Measured on this Windows machine: almost every inventory source works without administrator rights; BitLocker does not; the AnyDesk ID is readable with `--get-id` as a normal user.

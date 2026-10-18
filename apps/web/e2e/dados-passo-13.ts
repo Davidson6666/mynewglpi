@@ -39,4 +39,6 @@ export interface DadosPasso13 {
   tituloChamadoCopia: string;
   /** Customer of its own company, used only by the 'Abrir chamado' conflict test (step 13). */
   abertura409: PessoaPasso13;
+  /** Customer that already opened 20 tickets in the last hour (test of the hourly limit, criterion 19). */
+  limite20: PessoaPasso13;
 }
