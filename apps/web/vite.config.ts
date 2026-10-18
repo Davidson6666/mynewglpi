@@ -5,6 +5,11 @@ import { readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { defineConfig, type Plugin } from 'vite';
+import {
+  CABECALHOS_DE_SEGURANCA,
+  gerarArquivoHeaders,
+  gerarConfiguracaoNginx,
+} from './seguranca/cabecalhos';
 
 /**
  * Fills in the service worker after the build (no package): the list of the static files of THIS
@@ -32,7 +37,14 @@ function servicoDeCache(): Plugin {
       varrer(saida);
       const urls = arquivos
         .map((a) => '/' + relative(saida, a).split(sep).join('/'))
-        .filter((u) => u !== '/sw.js' && u !== '/index.html' && !u.endsWith('.map'))
+        .filter(
+          (u) =>
+            u !== '/sw.js' &&
+            u !== '/index.html' &&
+            u !== '/_headers' &&
+            u !== '/cabecalhos.conf' &&
+            !u.endsWith('.map'),
+        )
         .sort();
       const hash = createHash('sha256');
       for (const u of ['/index.html', ...urls]) {
@@ -54,8 +66,32 @@ function servicoDeCache(): Plugin {
   };
 }
 
+/**
+ * Writes the security headers of the front next to the build ( and an nginx snippet),
+ * from the single source in seguranca/cabecalhos.ts. They are not static files of the app: the
+ * service worker never lists them.
+ */
+function cabecalhosDeSeguranca(): Plugin {
+  let saida = '';
+  return {
+    name: 'cybertec-security-headers',
+    apply: 'build',
+    configResolved(c) {
+      saida = join(c.root, c.build.outDir);
+    },
+    closeBundle() {
+      writeFileSync(join(saida, '_headers'), gerarArquivoHeaders());
+      writeFileSync(join(saida, 'cabecalhos.conf'), gerarConfiguracaoNginx());
+    },
+  };
+}
+
 export default defineConfig({
-  plugins: [react(), tailwindcss(), servicoDeCache()],
+  plugins: [react(), tailwindcss(), servicoDeCache(), cabecalhosDeSeguranca()],
+  build: {
+    // Nothing is inlined as a data: URI (a small font would be), so the policy needs no data: exception for fonts.
+    assetsInlineLimit: 0,
+  },
   resolve: {
     alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) },
     conditions: ['development'],
@@ -66,4 +102,7 @@ export default defineConfig({
     // Same origin for the browser: session cookies stay SameSite=Strict and first-party.
     proxy: { '/api': process.env.API_PROXY ?? 'http://127.0.0.1:3000' },
   },
+  // The production build is served with the SAME security headers the host must send, so the
+  // browser tests (e2e/cabecalhos.spec.ts, the pwa project) run under the real policy.
+  preview: { headers: { ...CABECALHOS_DE_SEGURANCA } },
 });

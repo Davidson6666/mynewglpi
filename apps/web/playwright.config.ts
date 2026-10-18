@@ -14,7 +14,8 @@ export const URL_APP = `http://localhost:${WEB_PORTA}`;
 const API_PORTA_PWA = 3101;
 const WEB_PORTA_PWA = 4174;
 export const URL_APP_PWA = `http://localhost:${WEB_PORTA_PWA}`;
-const PWA = /pwa\.spec\.ts/;
+// Specs that need the production build and the API instance with attachment upload OFF (the real default).
+const PWA = /(pwa|anexos-desligados|cabecalhos)\.spec\.ts/;
 // The production build and its API only start when the `pwa` project can run (all projects, or
 // `--project=pwa`): a run of the other projects does not need to build the app first.
 const projetosPedidos = process.argv.flatMap((a, i, v) =>
@@ -38,8 +39,10 @@ const PWA_SERVIDORES: Extract<PlaywrightTestConfig['webServer'], unknown[]> = [
       API_PORT: String(API_PORTA_PWA),
       APP_URL: URL_APP_PWA,
       LIMITE_PUBLICO_POR_MIN: '1000',
-      ANEXOS_ENVIO_ATIVO: 'true',
-      ANEXOS_SCANNER: 'falso',
+      // Attachment upload OFF, like production: the "envio indisponível" notice is tested on this
+      // instance (e2e/anexos-desligados.spec.ts). The other instance has it on.
+      ANEXOS_ENVIO_ATIVO: 'false',
+      ANEXOS_SCANNER: 'nenhum',
       S3_BUCKET: process.env.TEST_S3_BUCKET ?? '',
       CONTATO_TELEFONE: '(11) 4000-1234',
       CONTATO_WHATSAPP: '5511999998888',

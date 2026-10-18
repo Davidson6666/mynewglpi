@@ -148,6 +148,13 @@
       "when": 1792348843235,
       "tag": "0020_lgpd_e_acessos",
       "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1792356546831,
+      "tag": "0021_auditoria_so_pela_funcao",
+      "breakpoints": true
     }
   ]
 }

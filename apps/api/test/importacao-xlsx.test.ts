@@ -64,10 +64,10 @@ async function gestor(): Promise<Cookies> {
 
 describe('XLSX import', () => {
   it('imports an Excel file; a numeric CNPJ keeps its leading zero', async () => {
-    // 04.252.011/0001-10 typed as a number in Excel loses the leading zero.
+    // 01.234.567/0001-95 (a made-up number) typed as a number in Excel loses the leading zero.
     const arquivo = xlsx([
       ['Código do cliente', 'Razão social', 'CNPJ'],
-      ['CLIN-01', 'Clínica Exemplo', 4252011000110],
+      ['CLIN-01', 'Clínica Exemplo', 1234567000195],
       ['', 'Sem código', ''],
     ]);
     const cookies = await gestor();
@@ -86,7 +86,7 @@ describe('XLSX import', () => {
     );
     expect(r.json()).toEqual({ importadas: 1, comErro: 1 });
     const [c] = await owner.db.select().from(clientes).where(eq(clientes.codigoCliente, 'CLIN-01'));
-    expect(c?.cnpj).toBe('04252011000110');
+    expect(c?.cnpj).toBe('01234567000195');
   });
 
   it('refuses a zip bomb before decompressing it', async () => {

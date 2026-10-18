@@ -355,3 +355,73 @@ describe('who may open it', () => {
     expect(itens.map((i) => i.usuario)).toEqual(['Ursula Primeira A']);
   });
 });
+
+describe('the audit table is closed to customers (David, 2026-10-18)', () => {
+  it('no customer user can read a single row, not even the customer manager of the same customer, IP included', async () => {
+    const x = await cenario();
+    // Every kind the OLD policy used to let the manager read, for the manager's own customer.
+    await registrar(
+      (
+        [
+          'login_sucesso',
+          'chamado_aberto',
+          'chamado_comentado',
+          'chamado_confirmado',
+          'chamado_reaberto',
+          'anexo_baixado',
+        ] as const
+      ).map((acao) => ({ quem: x.u1, acao, cliente: x.a.id, ip: IP_A })),
+    );
+    for (const [nome, quem] of [
+      ['manager of the same customer', x.gestorA],
+      ['common user of the same customer', x.u1],
+      ['manager of another customer', x.gestorB],
+    ] as const) {
+      const id = quem.usuario.id;
+      expect(await comoApp(id, (tx) => tx.select().from(auditoria)), nome).toEqual([]);
+      expect(
+        (await comoApp(id, (tx) => tx.execute(sql`select ip from auditoria`))).rows,
+        nome,
+      ).toEqual([]);
+      const contagem = await comoApp(id, (tx) =>
+        tx.execute(sql`select count(*)::int as n from auditoria`),
+      );
+      expect((contagem.rows[0] as { n: number }).n, nome).toBe(0);
+    }
+  });
+
+  it('the panel keeps working without that policy: it goes through the function, which holds no IP', async () => {
+    const x = await cenario();
+    await registrar([{ quem: x.u1, acao: 'chamado_aberto', cliente: x.a.id, ip: IP_A }]);
+    const { itens, corpo } = await painel(x.gestorA);
+    expect(itens.map((i) => `${i.usuario}: ${i.texto}`)).toEqual([
+      'Ursula Primeira A: Abriu um chamado',
+    ]);
+    expect(corpo).not.toContain(IP_A);
+  });
+
+  it('the policies of the table are exactly the two of the store team: a new one (for example brought back by a future migration) fails here and needs a review', async () => {
+    const r = await owner.db.execute(
+      sql`select policyname, cmd, coalesce(qual, '') as qual, coalesce(with_check, '') as with_check
+          from pg_policies where tablename = 'auditoria' order by policyname`,
+    );
+    const linhas = r.rows as {
+      policyname: string;
+      cmd: string;
+      qual: string;
+      with_check: string;
+    }[];
+    expect(linhas.map((l) => `${l.policyname}:${l.cmd}`)).toEqual([
+      'auditoria_inserir:INSERT',
+      'auditoria_ler:SELECT',
+    ]);
+    // The only read policy belongs to whoever may audit (team permission), with no customer branch.
+    const leitura = linhas.find((l) => l.policyname === 'auditoria_ler')!;
+    expect(leitura.qual).toContain('ver_auditoria');
+    expect(leitura.qual).not.toMatch(/app_eh_cliente|app_clientes_gestor|app_usuario_do_cliente/);
+    // And no policy mentions the customer manager anywhere.
+    expect(JSON.stringify(linhas)).not.toMatch(
+      /app_clientes_gestor|app_usuario_do_cliente|gestor_ler/,
+    );
+  });
+});

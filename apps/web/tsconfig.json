@@ -10,7 +10,9 @@
     "declaration": false,
     "customConditions": ["development"],
     "types": ["vite/client"],
-    "paths": { "@/*": ["./src/*"] }
+    "paths": {
+      "@/*": ["./src/*"]
+    }
   },
-  "include": ["src", "vite.config.ts", "e2e", "playwright.config.ts"]
+  "include": ["src", "vite.config.ts", "e2e", "playwright.config.ts", "seguranca"]
 }

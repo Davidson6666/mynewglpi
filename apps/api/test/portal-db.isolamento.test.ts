@@ -611,9 +611,21 @@ describe('customer manager (gerenciar_equipe_cliente, criteria 13 and 14)', () =
       { acao: 'dado_sensivel_visualizado', usuarioId: tec.id, clienteId: a.id },
       { acao: 'solicitacao_lgpd_criada', usuarioId: comum.id, clienteId: a.id },
     ]);
-    const vistos = await comoApp(gestor.id, (tx) => tx.select().from(auditoria));
-    expect(vistos.map((v) => v.acao).sort()).toEqual(['chamado_aberto', 'login_sucesso']);
+    // Step 14: the manager no longer reads the audit table at all (that would expose the IP).
+    // What the panel may show comes only from portal_acessos(), which the manager alone can call.
+    expect(await comoApp(gestor.id, (tx) => tx.select().from(auditoria))).toEqual([]);
+    const { sql } = await import('drizzle-orm');
+    const painel = await comoApp(gestor.id, (tx) =>
+      tx.execute(sql`select acao from portal_acessos(200)`),
+    );
+    expect((painel.rows as { acao: string }[]).map((v) => v.acao).sort()).toEqual([
+      'chamado_aberto',
+      'login_sucesso',
+    ]);
     expect(await comoApp(comum.id, (tx) => tx.select().from(auditoria))).toEqual([]);
+    expect(
+      (await comoApp(comum.id, (tx) => tx.execute(sql`select acao from portal_acessos(200)`))).rows,
+    ).toEqual([]);
   });
 });
 

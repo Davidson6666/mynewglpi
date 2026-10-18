@@ -4,13 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="color-scheme" content="light dark" />
-    <script>
-      // Applies the stored color scheme before first paint (avoids a flash). Nothing else here.
-      try {
-        document.querySelector('meta[name="color-scheme"]').content =
-          localStorage.getItem('color-scheme') ?? 'light dark';
-      } catch (e) {}
-    </script>
+    <script src="/tema-inicial.js"></script>
     <meta name="referrer" content="no-referrer" />
     <link rel="icon" type="image/png" href="/logo-cybertec.png" />
     <link rel="apple-touch-icon" href="/icons/icon-192.png" />
