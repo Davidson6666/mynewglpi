@@ -84,6 +84,34 @@ async function evento(
 const ORDEM_URGENCIA = sql`case coalesce(${chamados.urgenciaConfirmada}, ${chamados.urgenciaDeclarada})
   when 'critica' then 0 when 'alta' then 1 when 'media' then 2 else 3 end`;
 
+/**
+ * "Cliente respondeu" (David, 2026-10-18). When the customer answers a ticket that waits for
+ * them, the status does NOT change by itself: that would let the customer control the SLA
+ * clock. The team sees this marker instead, and the pause ends only when someone from the
+ * team acts. Nothing is stored on the ticket: it is true while the latest public comment of a
+ * customer user is newer than the latest action of the team on the ticket (a public reply, a
+ * status change, taking the ticket or assigning it; an internal note does not count).
+ */
+export const CLIENTE_RESPONDEU = sql<boolean>`exists (
+  select 1
+  from chamado_comentarios cc
+  join usuarios uc on uc.id = cc.autor_id
+  where cc.chamado_id = ${chamados.id}
+    and cc.interno = false
+    and uc.tipo = 'cliente'
+    and cc.criado_em > coalesce((
+      select max(e.criado_em)
+      from chamado_eventos e
+      join usuarios ue on ue.id = e.autor_id
+      where e.chamado_id = ${chamados.id}
+        and ue.tipo = 'equipe'
+        and (
+          e.tipo in ('status_alterado', 'assumido', 'atribuido')
+          or (e.tipo = 'comentario' and e.dados ->> 'interno' = 'false')
+        )
+    ), 'epoch'::timestamptz)
+)`;
+
 export function rotasChamados(appBase: FastifyInstance): void {
   const app = appBase.withTypeProvider<ZodTypeProvider>();
   const atender = exigir('atender_chamados');
@@ -157,6 +185,7 @@ export function rotasChamados(appBase: FastifyInstance): void {
             prazoPrimeiroAtendimento: chamados.prazoPrimeiroAtendimento,
             prazoResolucao: chamados.prazoResolucao,
             maquina: maquinas.nome,
+            clienteRespondeu: CLIENTE_RESPONDEU,
           })
           .from(chamados)
           .innerJoin(clientes, eq(clientes.id, chamados.clienteId))
@@ -243,6 +272,7 @@ export function rotasChamados(appBase: FastifyInstance): void {
               modoAcessoPadrao: maquinas.modoAcessoPadrao,
             },
             responsavel: usuarios.nome,
+            clienteRespondeu: CLIENTE_RESPONDEU,
           })
           .from(chamados)
           .innerJoin(clientes, eq(clientes.id, chamados.clienteId))
@@ -360,6 +390,7 @@ export function rotasChamados(appBase: FastifyInstance): void {
         prazoResolucao: c.chamado.prazoResolucao,
         prazoConfirmacao: c.chamado.prazoConfirmacao,
         reaberturas: c.chamado.reaberturas,
+        clienteRespondeu: c.clienteRespondeu,
         chamadoOrigemId: c.chamado.chamadoOrigemId,
         comentarios: r.comentarios,
         eventos: r.eventos,
