@@ -1,4 +1,9 @@
-import type { EmpresaPortal, EmpresasPortal, WhatsappPortal } from '@glpi/shared';
+import type {
+  EmpresaPortal,
+  EmpresasPortal,
+  PreferenciasAvisoPortal,
+  WhatsappPortal,
+} from '@glpi/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link } from 'react-router';
@@ -34,6 +39,7 @@ export function PortalEmpresa() {
         <Empresa key={`${e.nome}-${i}`} empresa={e} />
       ))}
       {q.data && <BlocoWhatsapp />}
+      <BlocoAvisosEmail />
     </>
   );
 }
@@ -100,6 +106,98 @@ function Empresa({ empresa: e }: { empresa: EmpresaPortal }) {
           ))}
         </ul>
       </section>
+    </section>
+  );
+}
+
+const TEXTO_AVISOS_SEMPRE =
+  'O sino do portal sempre mostra os avisos. Os e-mails de convite, de recuperação de senha e de acesso à conta são sempre enviados, porque são necessários para a sua segurança.';
+const TEXTO_CONTEUDO_EMAIL =
+  'O e-mail traz só o número do chamado e um link para entrar no portal.';
+const CHAVE_PREFERENCIAS_AVISO = ['portal', 'preferencias-aviso'] as const;
+
+/**
+ * Which notice e-mails the customer wants (step 11). Each change is saved at once, with both
+ * values, and reverted if the save fails. The bell and the access e-mails are not here.
+ */
+function BlocoAvisosEmail() {
+  const qc = useQueryClient();
+  const [aviso, setAviso] = useState('');
+  // The values on screen: changed at once (local state, so the box shows the new state in the
+  // same event), and put back if the save fails.
+  const [valores, setValores] = useState<PreferenciasAvisoPortal | null>(null);
+  const q = useQuery({
+    queryKey: CHAVE_PREFERENCIAS_AVISO,
+    queryFn: () => api<PreferenciasAvisoPortal>('/api/portal/preferencias-aviso'),
+  });
+  const atuais = valores ?? q.data;
+  const salvar = useMutation({
+    mutationFn: (novas: PreferenciasAvisoPortal) =>
+      api<PreferenciasAvisoPortal>('/api/portal/preferencias-aviso', {
+        metodo: 'PUT',
+        corpo: novas,
+      }),
+    onSuccess: (dados) => {
+      setValores(dados);
+      qc.setQueryData(CHAVE_PREFERENCIAS_AVISO, dados);
+      setAviso('Preferência salva.');
+    },
+  });
+
+  const mudar = (campo: keyof PreferenciasAvisoPortal, marcado: boolean) => {
+    if (!atuais) return;
+    const anteriores = atuais;
+    const novas = { ...atuais, [campo]: marcado };
+    setValores(novas);
+    setAviso('');
+    salvar.mutate(novas, { onError: () => setValores(anteriores) });
+  };
+
+  return (
+    <section
+      aria-labelledby="portal-avisos-email"
+      className="mb-6 rounded-card border border-border bg-surface p-4"
+    >
+      <h2 id="portal-avisos-email" className="mb-2 text-lg font-semibold">
+        Avisos por e-mail
+      </h2>
+      <p className="mb-2 text-sm break-words">{TEXTO_AVISOS_SEMPRE}</p>
+      <p className="mb-4 text-sm break-words">{TEXTO_CONTEUDO_EMAIL}</p>
+      {q.isPending && <Carregando />}
+      {q.isError && (
+        <ErroAoCarregar mensagem={mensagemDeErro(q.error)} tentarDeNovo={() => void q.refetch()} />
+      )}
+      {atuais && (
+        <fieldset className="flex flex-col gap-1">
+          <legend className="sr-only">Quais avisos por e-mail receber</legend>
+          <label className="flex min-h-11 cursor-pointer items-center gap-3">
+            <input
+              type="checkbox"
+              className="size-5 shrink-0"
+              checked={atuais.emailStatus}
+              onChange={(e) => mudar('emailStatus', e.target.checked)}
+            />
+            <span className="break-words">Quando o status do meu chamado mudar</span>
+          </label>
+          <label className="flex min-h-11 cursor-pointer items-center gap-3">
+            <input
+              type="checkbox"
+              className="size-5 shrink-0"
+              checked={atuais.emailResposta}
+              onChange={(e) => mudar('emailResposta', e.target.checked)}
+            />
+            <span className="break-words">Quando a equipe responder o meu chamado</span>
+          </label>
+        </fieldset>
+      )}
+      {salvar.isError && (
+        <Alerta tipo="erro" className="mt-4">
+          Não foi possível salvar a preferência. Tente de novo.
+        </Alerta>
+      )}
+      <p role="status" className="mt-4 min-h-5 text-sm font-medium">
+        {aviso}
+      </p>
     </section>
   );
 }

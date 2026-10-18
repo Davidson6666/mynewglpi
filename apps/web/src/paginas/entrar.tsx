@@ -1,12 +1,14 @@
 import type { ResultadoLogin } from '@glpi/shared';
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState, type FormEvent } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router';
+import { Link, Navigate, useNavigate, useSearchParams } from 'react-router';
 import { Alerta } from '@/components/ui/alerta';
 import { Button } from '@/components/ui/button';
 import { Campo } from '@/components/ui/campo';
+import { Carregando } from '@/components/ui/estados';
 import { api, ErroDaApi, mensagemDeErro } from '@/lib/api';
-import { CHAVE_SESSAO, saida } from '@/lib/sessao';
+import { CHAVE_SESSAO, saida, useSessao } from '@/lib/sessao';
+import { caminhoInternoSeguro } from '@/lib/volta';
 
 type Etapa =
   | { tipo: 'senha' }
@@ -18,17 +20,28 @@ export function Entrar() {
   const queryClient = useQueryClient();
   const navegar = useNavigate();
   const [params] = useSearchParams();
+  const volta = params.get('volta');
+  const sessao = useSessao();
   // The login screen is showing: a logout, if there was one, is over.
   useEffect(() => {
     saida.emAndamento = false;
   }, []);
 
+  // The e-mail link opens this screen with "volta". Someone who is already signed in goes
+  // straight there. Not during a logout: the old session is still cached until it ends, and
+  // redirecting then would undo the logout.
+  if (volta !== null) {
+    if (sessao.isPending) return <Carregando />;
+    if (sessao.data && !saida.emAndamento) {
+      return <Navigate to={caminhoInternoSeguro(volta)} replace />;
+    }
+  }
+
   const concluir = (r: ResultadoLogin) => {
     if (r.etapa === 'concluido') {
       queryClient.setQueryData(CHAVE_SESSAO, r.usuario);
-      const volta = params.get('volta');
       // Only same-app paths, never an external URL.
-      navegar(volta?.startsWith('/') && !volta.startsWith('//') ? volta : '/', { replace: true });
+      navegar(caminhoInternoSeguro(volta), { replace: true });
     } else if (r.etapa === 'mfa') {
       setEtapa({ tipo: 'mfa' });
     } else {

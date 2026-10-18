@@ -4,6 +4,7 @@ import { ChevronDown, Clock, LogOut, Mail } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, NavLink, useNavigate } from 'react-router';
 import { BuscaPortal } from '@/components/portal/busca-portal';
+import { SinoPortal } from '@/components/portal/sino-portal';
 import { api } from '@/lib/api';
 import { encerrarRascunho } from '@/lib/rascunho';
 import { CAMINHO_VISAO, CHAVE_SESSAO, saida, tem } from '@/lib/sessao';
@@ -27,7 +28,7 @@ export function Casca({ usuario, children }: { usuario: SessaoUsuario; children:
           </Link>
           {equipe ? <BuscaGlobal /> : <BuscaPortal />}
           <div className="ml-auto flex items-center gap-1">
-            {equipe && <SinoNotificacoes />}
+            {equipe ? <SinoNotificacoes /> : <SinoPortal />}
             <MenuUsuario usuario={usuario} />
           </div>
         </div>

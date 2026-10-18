@@ -7,7 +7,8 @@
 // Run from apps/api so tsx resolves the workspace packages with the development condition:
 //   pnpm --filter @glpi/api exec tsx --conditions=development <this file> <credenciais.json>
 import { readFileSync, writeFileSync } from 'node:fs';
-import { chamadoComentarios, unidades, usuarios } from '../../api/src/db/schema.js';
+import { numeroExibido } from '@glpi/shared';
+import { chamadoComentarios, chamadoEventos, unidades, usuarios } from '../../api/src/db/schema.js';
 import { armazenamentoTeste } from '../../api/test/helpers/armazenamento.js';
 import {
   criarChamado,
@@ -19,6 +20,7 @@ import {
   owner,
 } from '../../api/test/helpers/db.js';
 import type { DadosPasso10 } from './dados-passo-10.js';
+import type { DadosPasso11 } from './dados-passo-11.js';
 import { criarUsuarioComSenha } from '../../api/test/helpers/app.js';
 
 const caminho = process.argv[2];
@@ -347,8 +349,130 @@ for (const projeto of ['celular', 'desktop']) {
   };
 }
 
+// ---------- Step 11: notices to the customer (bell and e-mail) ----------
+// Per project name (celular, desktop): company A has three unread notices and company B, another
+// customer, has one. Notices are made the way the system makes them: the status moves through the
+// owner connection, and the database writes the notices (trigger chamado_avisar_cliente). A public
+// team reply is a row in chamado_comentarios plus a 'comentario' event; an internal note is the
+// same with interno = true, and it must add no notice.
+async function comentarPasso11(
+  chamado: { id: string; clienteId: string },
+  autorId: string,
+  texto: string,
+  interno: boolean,
+): Promise<void> {
+  const [novo] = await owner.db
+    .insert(chamadoComentarios)
+    .values({ chamadoId: chamado.id, clienteId: chamado.clienteId, autorId, texto, interno })
+    .returning({ id: chamadoComentarios.id });
+  if (!novo) throw new Error('comment not created');
+  await owner.db.insert(chamadoEventos).values({
+    chamadoId: chamado.id,
+    clienteId: chamado.clienteId,
+    tipo: 'comentario',
+    autorId,
+    dados: { comentario_id: novo.id, interno },
+  });
+}
+
+const dadosPasso11: Record<string, DadosPasso11> = {};
+for (const projeto of ['celular', 'desktop']) {
+  const empresaA = await criarCliente(`Empresa Passo 11 A ${projeto} (fictícia)`);
+  const empresaB = await criarCliente(`Empresa Passo 11 B ${projeto} (fictícia)`);
+  const userA = await criarUsuario({
+    perfis: ['cliente'],
+    email: `avisos-a-${projeto}@e2e.local`,
+    clientes: [empresaA.id],
+    unidades: [{ clienteId: empresaA.id, unidadeId: empresaA.unidadeId }],
+    senhaHash: cliente.senhaHash,
+  });
+  const userB = await criarUsuario({
+    perfis: ['cliente'],
+    email: `avisos-b-${projeto}@e2e.local`,
+    clientes: [empresaB.id],
+    unidades: [{ clienteId: empresaB.id, unidadeId: empresaB.unidadeId }],
+    senhaHash: cliente.senhaHash,
+  });
+  const tecnico11 = await criarUsuario({
+    perfis: ['tecnico'],
+    email: `tecnico-avisos-${projeto}@e2e.local`,
+    senhaHash: cliente.senhaHash,
+  });
+  await owner.pool.query(`update usuarios set nome = 'Lucas Martins' where id = $1`, [
+    tecnico11.id,
+  ]);
+
+  const tituloStatus = `Impressora do financeiro [${projeto}]`;
+  const tituloComentario = `Teclado da recepção [${projeto}]`;
+  const chamadoStatus = await criarChamado(
+    { id: empresaA.id, unidadeId: empresaA.unidadeId },
+    {
+      solicitanteId: userA.id,
+      titulo: tituloStatus,
+      descricao: 'Chamado do passo 11: avisos com mudança de status.',
+      urgenciaDeclarada: 'alta',
+      responsavelId: tecnico11.id,
+    },
+  );
+  const chamadoComentario = await criarChamado(
+    { id: empresaA.id, unidadeId: empresaA.unidadeId },
+    {
+      solicitanteId: userA.id,
+      titulo: tituloComentario,
+      descricao: 'Chamado do passo 11: aviso de resposta da equipe.',
+      urgenciaDeclarada: 'media',
+      responsavelId: tecnico11.id,
+    },
+  );
+  const chamadoB = await criarChamado(
+    { id: empresaB.id, unidadeId: empresaB.unidadeId },
+    {
+      solicitanteId: userB.id,
+      titulo: `Computador do caixa [${projeto}]`,
+      descricao: 'Chamado do passo 11 da outra empresa.',
+      urgenciaDeclarada: 'baixa',
+      responsavelId: tecnico11.id,
+    },
+  );
+
+  // Notices for company A: em atendimento and aguardando peça (2), plus the public reply (1).
+  // The internal note in between adds none.
+  await owner.pool.query(`update chamados set status = 'em_atendimento' where id = $1`, [
+    chamadoStatus.id,
+  ]);
+  await comentarPasso11(chamadoStatus, tecnico11.id, 'Nota interna do passo 11.', true);
+  await owner.pool.query(`update chamados set status = 'aguardando_peca' where id = $1`, [
+    chamadoStatus.id,
+  ]);
+  await comentarPasso11(
+    chamadoComentario,
+    tecnico11.id,
+    'Recebemos o seu chamado e vamos responder em breve.',
+    false,
+  );
+  // One notice for company B.
+  await owner.pool.query(`update chamados set status = 'em_atendimento' where id = $1`, [
+    chamadoB.id,
+  ]);
+
+  dadosPasso11[projeto] = {
+    empresaA: empresaA.razaoSocial,
+    emailA: userA.email,
+    empresaB: empresaB.razaoSocial,
+    emailB: userB.email,
+    chamadoStatusId: chamadoStatus.id,
+    chamadoComentarioId: chamadoComentario.id,
+    chamadoBId: chamadoB.id,
+    numerosA: {
+      status: numeroExibido(empresaA.codigoCliente, chamadoStatus.numero),
+      comentario: numeroExibido(empresaA.codigoCliente, chamadoComentario.numero),
+    },
+    titulosA: { status: tituloStatus, comentario: tituloComentario },
+  };
+}
+
 // The step 9 customer's e-mail and ticket ids, for the specs and for the screenshots. The step
-// 10 data goes next to them.
+// 10 and 11 data go next to them.
 writeFileSync(
   caminho,
   JSON.stringify(
@@ -356,6 +480,7 @@ writeFileSync(
       ...c,
       portalAcoes: { email: usuarioAcoes.email, chamados: ids },
       portalEmpresa: dadosPasso10,
+      portalAvisos: dadosPasso11,
     },
     null,
     2,

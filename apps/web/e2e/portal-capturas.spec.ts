@@ -4,6 +4,7 @@ import { expect, test } from '@playwright/test';
 import {
   chamadosPasso9,
   dadosPasso10,
+  dadosPasso11,
   emailPasso9,
   emailsPasso10,
   entrarComEmail,
@@ -27,6 +28,9 @@ const PASTA_PASSO_9 = fileURLToPath(
 );
 const PASTA_PASSO_10 = fileURLToPath(
   new URL('../../../docs/capturas/etapa-4-passo-10/', import.meta.url),
+);
+const PASTA_PASSO_11 = fileURLToPath(
+  new URL('../../../docs/capturas/etapa-4-passo-11/', import.meta.url),
 );
 const LARGURAS = [360, 390] as const;
 
@@ -189,6 +193,34 @@ test('step 10 screens at 360 and 390 px', async ({ page }) => {
     await expect(page.getByRole('heading', { name: 'Minha equipe', level: 1 })).toBeVisible();
     await semRolagemHorizontal(page);
     await page.screenshot({ path: `${PASTA_PASSO_10}minha-equipe-${largura}.png`, fullPage: true });
+  }
+});
+
+test('step 11 screens at 360 and 390 px', async ({ page }) => {
+  mkdirSync(PASTA_PASSO_11, { recursive: true });
+  // Desktop data of company A (seed-portal.ts): three unread notices, no notice is read here.
+  const dados = dadosPasso11('desktop');
+  await entrarComEmail(page, dados.emailA);
+
+  for (const largura of LARGURAS) {
+    await page.setViewportSize({ width: largura, height: 800 });
+    await page.goto('/meus-chamados');
+    const sino = page.getByRole('button', { name: 'Avisos, 3 não lidos' });
+    await expect(sino).toBeVisible();
+    await sino.click();
+    const painel = page.getByRole('region', { name: 'Avisos', exact: true });
+    await expect(painel.getByText('Novo', { exact: true })).toHaveCount(3);
+    await semRolagemHorizontal(page);
+    await page.screenshot({ path: `${PASTA_PASSO_11}sino-aberto-${largura}.png` });
+
+    await page.goto('/minha-empresa');
+    const bloco = page.getByRole('region', { name: 'Avisos por e-mail' });
+    await expect(
+      bloco.getByRole('checkbox', { name: 'Quando a equipe responder o meu chamado' }),
+    ).toBeVisible();
+    await bloco.scrollIntoViewIfNeeded();
+    await semRolagemHorizontal(page);
+    await bloco.screenshot({ path: `${PASTA_PASSO_11}avisos-por-email-${largura}.png` });
   }
 });
 
