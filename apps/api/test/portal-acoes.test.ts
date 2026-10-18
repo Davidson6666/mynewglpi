@@ -303,7 +303,21 @@ describe('"O problema continua" (the three paths, through the API)', () => {
     expect(dNovo.origem).toMatchObject({ id: antigo.id });
     expect(dAntigo.continuacoes).toEqual([{ id, numero }]);
     expect(dAntigo.acoes.reabrir).toBe('novo');
-    await nadaNoTelegram(); // even a new ticket from a reopening stays out of the group
+    // A new ticket is a new problem: the group is told, like for any ticket (exactly once, for
+    // the NEW ticket, never for the old one), with the allowed content only.
+    const fila = (await owner.db.select().from(notificacoes)).filter((n) => n.canal === 'telegram');
+    expect(fila.map((n) => [n.tipo, n.referenciaId])).toEqual([['chamado_novo', id]]);
+    const telegram = new TelegramFalso();
+    await executarTarefas(
+      { db: sistema.db, telegram, appUrl: 'http://localhost:5173', maxTentativas: 5 },
+      new Date(),
+    );
+    expect(telegram.mensagens).toHaveLength(1);
+    expect(telegram.mensagens[0]).toContain('Chamado novo');
+    expect(telegram.mensagens[0]).toContain('Hospital A');
+    expect(telegram.mensagens[0]).toContain(novoChamado.titulo);
+    expect(telegram.mensagens[0]).toContain(id);
+    expect(telegram.mensagens[0]).not.toContain(corpo.descricao);
   });
 
   it('the 7 days are the same in the API and in the database (one minute either side)', async () => {
@@ -641,31 +655,69 @@ describe('business days left to confirm, from the SLA calendar (server side)', (
   });
 });
 
-describe('no step 9 action reaches Telegram', () => {
-  it('comment, confirm, reopen (same ticket and new ticket): the group gets nothing', async () => {
+describe('Telegram in step 9: comments and reopenings are noise; a NEW ticket is not', () => {
+  const nova = { descricao: 'Voltou a falhar de novo.' };
+
+  it('comment, confirm and reopening of an existing ticket: the group gets nothing', async () => {
     const x = await cenario();
     const a = await chamado(x, 'em_atendimento');
     await post(t.app, `/api/portal/chamados/${a.id}/comentarios`, { texto: 'Olá' }, x.dono.cookies);
     const b = await chamado(x, 'resolvido');
     await post(t.app, `/api/portal/chamados/${b.id}/confirmar`, {}, x.dono.cookies);
     const c = await chamado(x, 'resolvido');
-    await post(
-      t.app,
-      `/api/portal/chamados/${c.id}/reabrir`,
-      { descricao: 'Voltou a falhar de novo.' },
-      x.dono.cookies,
-    );
-    const d = await chamado(x, 'fechado', { fechadoHa: 9 * DIA });
-    const novo = await post(
-      t.app,
-      `/api/portal/chamados/${d.id}/reabrir`,
-      { descricao: 'Voltou a falhar de novo.' },
-      x.dono.cookies,
-    );
-    expect(novo.json().novo).toBe(true);
+    await post(t.app, `/api/portal/chamados/${c.id}/reabrir`, nova, x.dono.cookies);
+    const d = await chamado(x, 'fechado', { fechadoHa: 2 * DIA });
+    await post(t.app, `/api/portal/chamados/${d.id}/reabrir`, nova, x.dono.cookies);
     await nadaNoTelegram();
-    // Only the panel was used.
     const canais = new Set((await owner.db.select().from(notificacoes)).map((n) => n.canal));
     expect([...canais]).toEqual(['painel']);
+  });
+
+  it('a new ticket opened by "O problema continua" is announced as a critical one when it is critical', async () => {
+    const x = await cenario();
+    const antigo = await criarChamado(x.c, {
+      solicitanteId: x.dono.usuario.id,
+      responsavelId: x.tec.usuario.id,
+      titulo: 'Servidor fora do ar',
+      urgenciaDeclarada: 'critica',
+    });
+    await owner.db
+      .update(chamados)
+      .set({ status: 'em_atendimento' })
+      .where(eq(chamados.id, antigo.id));
+    await owner.db
+      .update(chamados)
+      .set({
+        status: 'resolvido',
+        resumoSolucao: 'ok',
+        resolvidoEm: new Date(),
+        prazoConfirmacao: new Date(Date.now() + DIA),
+      })
+      .where(eq(chamados.id, antigo.id));
+    await owner.db
+      .update(chamados)
+      .set({ status: 'fechado', fechadoEm: new Date(Date.now() - 9 * DIA) })
+      .where(eq(chamados.id, antigo.id));
+    const segredo = 'DESCRICAO-SECRETA-DA-REABERTURA';
+    const r = await post(
+      t.app,
+      `/api/portal/chamados/${antigo.id}/reabrir`,
+      { descricao: `Caiu de novo. ${segredo}` },
+      x.dono.cookies,
+    );
+    expect(r.json().novo).toBe(true);
+    const fila = (await owner.db.select().from(notificacoes)).filter((n) => n.canal === 'telegram');
+    expect(fila.map((n) => n.tipo)).toEqual(['chamado_critico']);
+    const telegram = new TelegramFalso();
+    await executarTarefas(
+      { db: sistema.db, telegram, appUrl: 'http://localhost:5173', maxTentativas: 5 },
+      new Date(),
+    );
+    expect(telegram.mensagens).toHaveLength(1);
+    expect(telegram.mensagens[0]).toContain('Chamado crítico');
+    expect(telegram.mensagens[0]).toContain('Crítico');
+    expect(telegram.mensagens[0]).toContain('Servidor fora do ar');
+    expect(telegram.mensagens[0]).not.toContain(segredo);
+    expect(telegram.mensagens.join('\n')).not.toContain('Caiu de novo');
   });
 });

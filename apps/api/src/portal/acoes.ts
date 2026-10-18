@@ -12,7 +12,9 @@
 //  - comments: plain text, always public, never edited or deleted, 60 per hour per user (the
 //    database counts), not on a closed ticket. Escaping is done on display;
 //  - notices go to the team PANEL (the assignee, or the store managers when there is none).
-//    Nothing here ever reaches Telegram: those types are not in the group list.
+//    Comments and reopenings of an existing ticket never reach Telegram (those types are not
+//    in the group list); only the NEW ticket of a reopening after 7 days is announced to the
+//    group, like any new ticket.
 import {
   DIAS_REABERTURA,
   comentarioPortalSchema,
@@ -278,7 +280,16 @@ export function rotasPortalAcoes(appBase: FastifyInstance): void {
             autorId: u.id,
             dados: { novo_chamado_id: novo.id, motivo: descricao },
           });
-          // A notice in the team panel, never Telegram (decided by David for step 9).
+          // A new ticket is a new problem: the team group is told like for any ticket (a
+          // critical one is announced as critical), with the allowed content only (number,
+          // customer, urgency, title and link; never the description). David, 2026-10-18.
+          await notificar(tx, {
+            tipo: novo.urgenciaDeclarada === 'critica' ? 'chamado_critico' : 'chamado_novo',
+            chamadoId: novo.id,
+            clienteId: novo.clienteId,
+          });
+          // Comments and reopenings of an existing ticket stay out of Telegram; the previous
+          // assignee still gets a notice in the panel.
           await avisarEquipe(tx, { ...novo, responsavelId: c.responsavelId }, 'reaberto');
           await registrarAuditoria(tx, {
             acao: 'chamado_reaberto',

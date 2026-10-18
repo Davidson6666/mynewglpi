@@ -34,7 +34,7 @@ import {
   type InicioPortal,
   type NovoChamadoPortalResposta,
 } from '@glpi/shared';
-import { and, asc, desc, eq, ilike, inArray, ne, or, type SQL } from 'drizzle-orm';
+import { and, asc, desc, eq, ilike, inArray, ne, or, sql, type SQL } from 'drizzle-orm';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
@@ -84,9 +84,13 @@ export async function escopo(tx: Tx, usuarioId: string): Promise<SQL | undefined
         and(eq(usuarioCliente.usuarioId, usuarioId), eq(usuarioCliente.eGestorDoCliente, true)),
       )
   ).map((x) => x.id);
+  // The requester of the ticket, the requester of any ticket it continues (a ticket opened by
+  // "O problema continua" after 7 days belongs to whoever clicked, but the original requester
+  // keeps following the problem), and the customer manager. The database applies the same rule.
+  const daCadeia = sql`exists (select 1 from app_solicitantes_da_cadeia(${chamados.chamadoOrigemId}) as s(id) where s.id = ${usuarioId}::uuid)`;
   return gestor.length
-    ? or(eq(chamados.solicitanteId, usuarioId), inArray(chamados.clienteId, gestor))
-    : eq(chamados.solicitanteId, usuarioId);
+    ? or(eq(chamados.solicitanteId, usuarioId), daCadeia, inArray(chamados.clienteId, gestor))
+    : or(eq(chamados.solicitanteId, usuarioId), daCadeia);
 }
 
 // Only these columns are read. Internal ones (confirmed urgency, SLA deadlines, assignee id,
@@ -110,7 +114,7 @@ const COLUNAS = {
   origemId: chamados.chamadoOrigemId,
 };
 
-function consulta(tx: Tx, onde: (SQL | undefined)[]) {
+export function consulta(tx: Tx, onde: (SQL | undefined)[]) {
   return tx
     .select(COLUNAS)
     .from(chamados)
@@ -157,7 +161,7 @@ function resumo(l: Linha, visita: Date | undefined): ChamadoPortalResumo {
   };
 }
 
-async function resumos(tx: Tx, linhas: Linha[]): Promise<ChamadoPortalResumo[]> {
+export async function resumos(tx: Tx, linhas: Linha[]): Promise<ChamadoPortalResumo[]> {
   const visita = await visitasMarcadas(
     tx,
     linhas.filter((l) => l.status === 'visita_agendada').map((l) => l.id),
