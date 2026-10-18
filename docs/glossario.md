@@ -104,7 +104,7 @@ Convenções gerais, presentes em todas as tabelas:
 
 ## Privacidade (LGPD)
 
-**solicitacoes_lgpd**: `id`, `cliente_id`, `usuario_id`, `tipo`, `status`, `criada_em`, `concluida_em`, `observacoes_internas`. (Etapa 4.) Criada pelo usuário de cliente, sobre os próprios dados. A aplicação não apaga linhas; só a equipe com `atender_solicitacoes_lgpd` altera `status`, `concluida_em` e `observacoes_internas`, e cada alteração vai para a auditoria. `observacoes_internas` nunca aparece para o cliente. O prazo de resposta é calculado a partir de `criada_em` (configurável, 15 dias corridos).
+**solicitacoes_lgpd**: `id`, `cliente_id`, `usuario_id`, `tipo`, `status`, `criada_em`, `concluida_em`, `observacoes_internas`, `motivo_recusa`, `copia_conteudo`, `copia_gerada_em`, `copia_expira_em`. (Etapa 4, passos 2 e 13.) Criada pelo usuário de cliente, sobre os próprios dados; só a própria pessoa vê os seus pedidos (nem o gestor do cliente vê os de colegas). Estados: `aberta` ("Recebido"), `em_andamento` ("Em análise"), `concluida` ("Concluído") e `recusada` ("Recusado", com `motivo_recusa`, que a pessoa lê; só vale quando há obrigação de retenção). `concluida_em` marca o fim, concluído ou recusado. Um pedido aberto (`aberta` ou `em_andamento`) por pessoa e tipo. A aplicação não apaga linhas e só altera `status`, `observacoes_internas`, `motivo_recusa` e `concluida_em` (a equipe com `atender_solicitacoes_lgpd`); "concluída" só se alcança pelas funções do banco `lgpd_gerar_copia` e `lgpd_executar_exclusao`, e cada alteração vai para a auditoria. `copia_conteudo` guarda a cópia dos dados pessoais da pessoa (só escrita pela função), disponível até `copia_expira_em` (7 dias depois de `copia_gerada_em`) e apagada pela rotina depois disso; as datas ficam como registro. `observacoes_internas` nunca aparece para o cliente. O prazo de resposta é calculado a partir de `criada_em` (15 dias corridos, **provisório**).
 
 ## Equipamentos
 
@@ -142,4 +142,4 @@ Valores aceitos pelas colunas de tipo enumerado. Devem virar enums no código e 
 - `chamado_anexos.status_verificacao`: `pendente`, `aprovado`, `bloqueado`
 - `chamado_anexos.tipo_mime`: `image/jpeg`, `image/png`, `image/webp`, `application/pdf`
 - `solicitacoes_lgpd.tipo`: `copia`, `exclusao`
-- `solicitacoes_lgpd.status`: `aberta`, `em_andamento`, `concluida`
+- `solicitacoes_lgpd.status`: `aberta`, `em_andamento`, `concluida`, `recusada`
