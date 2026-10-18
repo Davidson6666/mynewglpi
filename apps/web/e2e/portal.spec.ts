@@ -31,7 +31,8 @@ async function abrirDetalhe(page: Page, titulo: string): Promise<void> {
   await expect(page.getByRole('heading', { level: 1, name: new RegExp(titulo) })).toBeVisible();
 }
 
-// "Abrir chamado" is allowed here (step 8); confirming and reopening arrive in step 9.
+// Pages without the step 9 actions: home and list, and detail pages of tickets that are not
+// resolved or closed. "Abrir chamado" is allowed here (step 8).
 async function semAcoesDeTeste(page: Page): Promise<void> {
   for (const nome of ['Confirmar', 'O problema continua']) {
     await expect(page.getByRole('button', { name: nome })).toHaveCount(0);
@@ -117,8 +118,10 @@ test('resolved ticket shows the solution and the confirmation deadline as inform
   for (const proibido of [...SEM_ACESSO_EQUIPE, ...NOMES_INTERNOS]) {
     expect(texto, `page shows "${proibido}"`).not.toContain(proibido);
   }
-  // Confirming and reopening arrive in step 9: no buttons for them yet.
-  await semAcoesDeTeste(page);
+  // Resolved: the customer can confirm, or say that the problem continues (step 9).
+  await expect(page.getByRole('button', { name: 'Confirmar', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'O problema continua' })).toBeVisible();
+  await semRolagemHorizontal(page);
 });
 
 test('waiting-for-customer ticket is highlighted with text, not only color', async ({ page }) => {

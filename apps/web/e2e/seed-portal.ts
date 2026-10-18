@@ -6,10 +6,17 @@
 //
 // Run from apps/api so tsx resolves the workspace packages with the development condition:
 //   pnpm --filter @glpi/api exec tsx --conditions=development <this file> <credenciais.json>
-import { readFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { chamadoComentarios, unidades, usuarios } from '../../api/src/db/schema.js';
 import { armazenamentoTeste } from '../../api/test/helpers/armazenamento.js';
-import { criarChamado, criarUsuario, encerrarConexoes, owner } from '../../api/test/helpers/db.js';
+import {
+  criarChamado,
+  criarCliente,
+  criarMaquina,
+  criarUsuario,
+  encerrarConexoes,
+  owner,
+} from '../../api/test/helpers/db.js';
 
 const caminho = process.argv[2];
 if (!caminho) throw new Error('Usage: seed-portal.ts <credenciais.json>');
@@ -129,5 +136,111 @@ await criarUsuario({
   unidades: [{ clienteId: c.clienteId, unidadeId: unidade.id }],
   senhaHash: cliente.senhaHash,
 });
+
+// ---------- Step 9: comments, confirmation and "O problema continua" ----------
+// Its own customer, unit, machine and tickets. There is one set per project name (celular,
+// desktop), so each spec uses only the tickets of its own project and never depends on the
+// order in which the other project changed a ticket. Each ticket is written to the credentials
+// file, which the specs read by id.
+const clinica = await criarCliente('Clínica Passo 9 (fictícia)');
+await owner.pool.query(`update clientes set codigo_cliente = 'CLIN-P9' where id = $1`, [
+  clinica.id,
+]);
+const maquinaClinica = await criarMaquina(clinica, { nome: 'SALA-P9-01' });
+const usuarioAcoes = await criarUsuario({
+  perfis: ['cliente'],
+  email: 'acoes@e2e.local',
+  clientes: [clinica.id],
+  unidades: [{ clienteId: clinica.id, unidadeId: clinica.unidadeId }],
+  senhaHash: cliente.senhaHash,
+});
+
+const doClinica = { id: clinica.id, unidadeId: clinica.unidadeId };
+const daClinica = {
+  maquinaId: maquinaClinica.id,
+  solicitanteId: usuarioAcoes.id,
+  // Carlos Eduardo Silva, the same technician of the seed above.
+  responsavelId: tecnico.id,
+};
+
+/** A new ticket of the step 9 customer, born `aberto` as the database requires. */
+async function novoChamadoPasso9(titulo: string, urgencia: 'alta' | 'media' | 'baixa') {
+  return criarChamado(doClinica, {
+    ...daClinica,
+    titulo,
+    descricao: 'Chamado de teste do passo 9: comentários, confirmação e reabertura.',
+    urgenciaDeclarada: urgencia,
+  });
+}
+
+/** aberto -> em_atendimento -> resolvido, with a 3-business-day window to confirm. */
+async function resolverPasso9(id: string): Promise<void> {
+  await owner.pool.query(`update chamados set status = 'em_atendimento' where id = $1`, [id]);
+  await owner.pool.query(
+    `update chamados set status = 'resolvido', resolvido_em = now(),
+       prazo_confirmacao = $2, resumo_solucao = $3 where id = $1`,
+    [
+      id,
+      new Date(Date.now() + 3 * dia),
+      'Reinstalamos o driver da impressora e testamos a impressão.',
+    ],
+  );
+}
+
+/** resolvido -> fechado, with the closing date `diasAtras` in the past. */
+async function fecharPasso9(id: string, diasAtras: number): Promise<void> {
+  await owner.pool.query(`update chamados set status = 'fechado', fechado_em = $2 where id = $1`, [
+    id,
+    new Date(Date.now() - diasAtras * dia),
+  ]);
+}
+
+const ids: Record<string, Record<string, string>> = {};
+for (const projeto of ['celular', 'desktop']) {
+  const titulo = (nome: string) => `${nome} [${projeto}]`;
+
+  // (a) em atendimento: comments.
+  const comentar = await novoChamadoPasso9(titulo('Comentários'), 'media');
+  await owner.pool.query(`update chamados set status = 'em_atendimento' where id = $1`, [
+    comentar.id,
+  ]);
+
+  // (b) resolved: confirm the solution.
+  const confirmar = await novoChamadoPasso9(titulo('Confirmar'), 'baixa');
+  await resolverPasso9(confirmar.id);
+
+  // (c) resolved: "O problema continua" (same technician, back to em_atendimento).
+  const reabrirResolvido = await novoChamadoPasso9(titulo('Reabrir resolvido'), 'alta');
+  await resolverPasso9(reabrirResolvido.id);
+
+  // (d) resolved: the days-left sentence and the dialog layout.
+  const prazo = await novoChamadoPasso9(titulo('Prazo'), 'media');
+  await resolverPasso9(prazo.id);
+
+  // (e) closed 10 days ago: "O problema continua" creates a new linked ticket.
+  const fechadoAntigo = await novoChamadoPasso9(titulo('Reabrir fechado antigo'), 'media');
+  await resolverPasso9(fechadoAntigo.id);
+  await fecharPasso9(fechadoAntigo.id, 10);
+
+  // (f) closed 2 days ago: "O problema continua" reopens the same ticket.
+  const fechadoRecente = await novoChamadoPasso9(titulo('Reabrir fechado recente'), 'baixa');
+  await resolverPasso9(fechadoRecente.id);
+  await fecharPasso9(fechadoRecente.id, 2);
+
+  ids[projeto] = {
+    comentar: comentar.id,
+    confirmar: confirmar.id,
+    reabrirResolvido: reabrirResolvido.id,
+    prazo: prazo.id,
+    fechadoAntigo: fechadoAntigo.id,
+    fechadoRecente: fechadoRecente.id,
+  };
+}
+
+// The step 9 customer's e-mail and ticket ids, for the specs and for the screenshots.
+writeFileSync(
+  caminho,
+  JSON.stringify({ ...c, portalAcoes: { email: usuarioAcoes.email, chamados: ids } }, null, 2),
+);
 
 await encerrarConexoes();

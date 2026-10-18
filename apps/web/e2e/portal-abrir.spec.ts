@@ -272,3 +272,59 @@ test('sem rolagem horizontal: início, formulário, confirmação e busca', asyn
   await expect(page.getByRole('link', { name: /Impressora da recepção/ })).toBeVisible();
   await semRolagemHorizontal(page);
 });
+
+// Emulated version of criterion 25 (the draft survives a bad connection). Chromium DevTools
+// network emulation: offline for the failed send, then a slow connection (800 ms latency,
+// about 50 KB/s) for the retry, then back to normal. The draft is kept on this device.
+test('criterion 25, emulated: bad connection keeps the typed text and the retry sends it', async ({
+  page,
+}) => {
+  test.setTimeout(180_000);
+  const MSG_FALHA = 'Não foi possível enviar. Verifique sua conexão e tente de novo.';
+  const TITULO = 'Conexão ruim no financeiro';
+  const DESCRICAO = 'Teste de envio com conexão instável.';
+
+  await entrarComo(page, 'cliente');
+  await abrirFormulario(page);
+  await page.getByRole('radio', { name: /Alto/ }).check();
+  await page.getByLabel('Título curto').fill(TITULO);
+  await page.getByLabel('Descrição').fill(DESCRICAO);
+  await expect.poll(() => chavesRascunho(page)).toHaveLength(1);
+
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('Network.enable');
+  await cdp.send('Network.emulateNetworkConditions', {
+    offline: true,
+    latency: 0,
+    downloadThroughput: -1,
+    uploadThroughput: -1,
+  });
+
+  await page.getByRole('button', { name: 'Enviar chamado' }).click();
+  await expect(page.getByText(MSG_FALHA)).toBeVisible({ timeout: 30_000 });
+  // Nothing typed is lost, and the draft is still on the device.
+  await expect(page.getByLabel('Título curto')).toHaveValue(TITULO);
+  await expect(page.getByLabel('Descrição')).toHaveValue(DESCRICAO);
+  await expect(page.getByRole('radio', { name: /Alto/ })).toBeChecked();
+  expect(await chavesRascunho(page)).toHaveLength(1);
+
+  // Back online, on a slow connection.
+  await cdp.send('Network.emulateNetworkConditions', {
+    offline: false,
+    latency: 800,
+    downloadThroughput: 50 * 1024,
+    uploadThroughput: 50 * 1024,
+  });
+  await page.getByRole('button', { name: 'Enviar chamado' }).click();
+  await expect(
+    page.getByRole('heading', { level: 1, name: 'Recebemos o seu chamado' }),
+  ).toBeVisible({ timeout: 90_000 });
+  await expect.poll(() => chavesRascunho(page), { timeout: 30_000 }).toHaveLength(0);
+
+  await cdp.send('Network.emulateNetworkConditions', {
+    offline: false,
+    latency: 0,
+    downloadThroughput: -1,
+    uploadThroughput: -1,
+  });
+});

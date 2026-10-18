@@ -1,7 +1,13 @@
 import { mkdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { expect, test } from '@playwright/test';
-import { entrarComo, semRolagemHorizontal } from './apoio';
+import {
+  chamadosPasso9,
+  emailPasso9,
+  entrarComEmail,
+  entrarComo,
+  semRolagemHorizontal,
+} from './apoio';
 
 // Screenshots for criterion 24 of docs/etapa-4.md (360 px and 390 px, no horizontal scroll).
 // Only on demand, so normal runs stay fast and do not rewrite files:
@@ -12,6 +18,9 @@ test.skip(!process.env.CAPTURAS, 'run with CAPTURAS=1');
 const PASTA = fileURLToPath(new URL('../../../docs/capturas/etapa-4-passo-7/', import.meta.url));
 const PASTA_PASSO_8 = fileURLToPath(
   new URL('../../../docs/capturas/etapa-4-passo-8/', import.meta.url),
+);
+const PASTA_PASSO_9 = fileURLToPath(
+  new URL('../../../docs/capturas/etapa-4-passo-9/', import.meta.url),
 );
 const LARGURAS = [360, 390] as const;
 
@@ -91,5 +100,49 @@ test('step 8 screens at 360 and 390 px', async ({ page }) => {
     ).toBeVisible();
     await expect(page.getByRole('link', { name: /Impressora da recepção/ })).toBeVisible();
     await tirar('5-busca');
+  }
+});
+
+test('step 9 screens at 360 and 390 px', async ({ page }) => {
+  mkdirSync(PASTA_PASSO_9, { recursive: true });
+  // Desktop tickets of the step 9 customer (seed-portal.ts). Each capture waits for real content.
+  const ids = chamadosPasso9('desktop');
+  await entrarComEmail(page, emailPasso9());
+
+  for (const largura of LARGURAS) {
+    await page.setViewportSize({ width: largura, height: 800 });
+    const tirar = async (nome: string, inteira = true) => {
+      await semRolagemHorizontal(page);
+      await page.screenshot({
+        path: `${PASTA_PASSO_9}${nome}-${largura}.png`,
+        fullPage: inteira,
+      });
+    };
+
+    // Em atendimento, with the comment form.
+    await page.goto(`/meus-chamados/${ids.comentar}`);
+    await expect(page.getByRole('heading', { level: 1 })).toContainText('Comentários');
+    await expect(page.getByLabel('Escreva uma mensagem')).toBeVisible();
+    await tirar('1-em-atendimento-com-conversa');
+
+    // Resolved: buttons and the days-left sentence.
+    await page.goto(`/meus-chamados/${ids.prazo}`);
+    await expect(page.getByRole('heading', { level: 1 })).toContainText('Prazo');
+    await expect(page.getByRole('button', { name: 'Confirmar', exact: true })).toBeVisible();
+    await expect(page.getByText(/dias? úteis? para confirmar|menos de 1 dia útil/)).toBeVisible();
+    await tirar('2-resolvido-botoes-e-prazo');
+
+    // The "O problema continua" dialog (viewport only).
+    await page.getByRole('button', { name: 'O problema continua' }).click();
+    await expect(page.getByRole('dialog')).toBeVisible();
+    await tirar('3-dialogo-o-problema-continua', false);
+    await page.getByRole('button', { name: 'Cancelar' }).click();
+    await expect(page.getByRole('dialog')).toBeHidden();
+
+    // Closed more than 7 days ago: the new-ticket explanation is in the dialog, not captured here.
+    await page.goto(`/meus-chamados/${ids.fechadoAntigo}`);
+    await expect(page.getByRole('heading', { level: 1 })).toContainText('Reabrir fechado antigo');
+    await expect(page.getByText('Encerrado', { exact: true }).first()).toBeVisible();
+    await tirar('4-encerrado-ha-mais-de-7-dias');
   }
 });

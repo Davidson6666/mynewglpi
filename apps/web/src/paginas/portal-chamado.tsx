@@ -2,14 +2,21 @@ import { formatarDataHoraCliente, type ChamadoPortalDetalhe } from '@glpi/shared
 import { useQuery } from '@tanstack/react-query';
 import { ArrowLeft } from 'lucide-react';
 import type { ReactNode } from 'react';
+import { useState } from 'react';
 import { Link, useParams } from 'react-router';
+import {
+  BlocoConfirmar,
+  BlocoEncerrado,
+  DialogoReabrir,
+  FormularioMensagem,
+} from '@/components/portal/acoes-chamado';
 import { StatusPortal } from '@/components/portal/chamado-portal';
+import { Alerta } from '@/components/ui/alerta';
 import { Button } from '@/components/ui/button';
 import { Carregando, ErroAoCarregar } from '@/components/ui/estados';
 import { api, mensagemDeErro } from '@/lib/api';
 import { formatarTamanho, TEXTO_SITUACAO_ANEXO } from '@/lib/anexos-portal';
 import { cn } from '@/lib/utils';
-import { useState } from 'react';
 
 // What the customer sees of an attachment: name, size and the situation in words. The API
 // never sends the block reason to the customer.
@@ -26,6 +33,9 @@ interface ListaAnexosPortal {
 
 const classeVoltar =
   'inline-flex min-h-11 items-center gap-2 rounded-control px-2 font-medium no-underline hover:bg-surface sm:min-h-9';
+
+const classeLigacao =
+  'inline-flex min-h-11 items-center font-medium underline underline-offset-4 break-all';
 
 function Voltar() {
   return (
@@ -123,14 +133,20 @@ function Dado({ rotulo, children }: { rotulo: string; children: ReactNode }) {
   );
 }
 
-/** Ticket detail. Read-only: confirming, reopening, commenting and attachments come later. */
+/** Ticket detail. The component is keyed by the ticket id, so state never leaks between tickets. */
 export function PortalChamado() {
   const { id = '' } = useParams();
+  return <DetalheChamado key={id} chamadoId={id} />;
+}
+
+function DetalheChamado({ chamadoId }: { chamadoId: string }) {
   const q = useQuery({
-    queryKey: ['portal', 'chamado', id],
-    queryFn: () => api<ChamadoPortalDetalhe>(`/api/portal/chamados/${id}`),
-    enabled: id !== '',
+    queryKey: ['portal', 'chamado', chamadoId],
+    queryFn: () => api<ChamadoPortalDetalhe>(`/api/portal/chamados/${chamadoId}`),
+    enabled: chamadoId !== '',
   });
+  const [confirmado, setConfirmado] = useState(false);
+  const [dialogoAberto, setDialogoAberto] = useState(false);
 
   if (q.isPending) {
     return (
@@ -153,6 +169,7 @@ export function PortalChamado() {
   const prazo = c.prazoConfirmacaoEm
     ? formatarDataHoraCliente(new Date(c.prazoConfirmacaoEm))
     : null;
+  const reabrir = c.acoes.reabrir;
 
   return (
     <article className="min-w-0">
@@ -164,6 +181,25 @@ export function PortalChamado() {
         {c.titulo}
       </h1>
 
+      {(c.origem || c.continuacoes.length > 0) && (
+        <ul className="mb-4 flex flex-col">
+          {c.origem && (
+            <li>
+              <Link to={`/meus-chamados/${c.origem.id}`} className={classeLigacao}>
+                Continuação do chamado {c.origem.numero}
+              </Link>
+            </li>
+          )}
+          {c.continuacoes.map((ligado) => (
+            <li key={ligado.id}>
+              <Link to={`/meus-chamados/${ligado.id}`} className={classeLigacao}>
+                Continuado no chamado {ligado.numero}
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
+
       <div
         className={cn(
           'mb-6 rounded-card border p-4',
@@ -173,8 +209,15 @@ export function PortalChamado() {
         <p className="mb-1 text-sm text-muted-foreground">Situação</p>
         <StatusPortal texto={c.statusTexto} precisaDeAcao={c.precisaDeAcao} destaque />
         {c.precisaDeAcao && <p className="mt-2 text-sm font-medium">Precisamos da sua ação.</p>}
+        {c.prazoConfirmacaoTexto && <p className="mt-2 text-sm">{c.prazoConfirmacaoTexto}</p>}
         {prazo && <p className="mt-2 text-sm">Confirme até {prazo}</p>}
       </div>
+
+      {confirmado && (
+        <Alerta tipo="sucesso" className="mb-6">
+          Obrigado! O chamado foi encerrado.
+        </Alerta>
+      )}
 
       <dl className="mb-6 grid gap-x-6 gap-y-3 sm:grid-cols-2">
         <Dado rotulo="Urgência">{c.urgencia}</Dado>
@@ -198,6 +241,27 @@ export function PortalChamado() {
           </h2>
           <p className="break-words whitespace-pre-line">{c.resumoSolucao}</p>
         </section>
+      )}
+
+      {c.acoes.confirmar && (
+        <BlocoConfirmar
+          chamadoId={c.id}
+          aoAbrirReabrir={() => setDialogoAberto(true)}
+          aoConfirmado={() => setConfirmado(true)}
+        />
+      )}
+
+      {c.encerrado && reabrir !== null && (
+        <BlocoEncerrado aoAbrirReabrir={() => setDialogoAberto(true)} />
+      )}
+
+      {reabrir !== null && (
+        <DialogoReabrir
+          chamadoId={c.id}
+          reabrir={reabrir}
+          aberto={dialogoAberto}
+          aoFechar={() => setDialogoAberto(false)}
+        />
       )}
 
       <SecaoAnexos chamadoId={c.id} />
@@ -250,6 +314,16 @@ export function PortalChamado() {
           </ul>
         ) : (
           <p className="text-muted-foreground">Ainda não há mensagens.</p>
+        )}
+
+        {c.acoes.comentar ? (
+          <FormularioMensagem chamadoId={c.id} />
+        ) : (
+          <p className="mt-4 rounded-card border border-border px-4 py-3 text-sm break-words">
+            {reabrir !== null
+              ? 'Este chamado está encerrado. Para falar sobre ele, use "O problema continua".'
+              : 'Este chamado está encerrado.'}
+          </p>
         )}
       </section>
     </article>
