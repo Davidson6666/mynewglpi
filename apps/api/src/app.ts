@@ -8,6 +8,7 @@ import { LIMITES_ANEXO } from '@glpi/shared';
 import type { Armazenamento } from './anexos/armazenamento.js';
 import { rotasAnexos } from './anexos/rotas.js';
 import { rotasAuth } from './auth/rotas.js';
+import { rotasPortalAcoes } from './portal/acoes.js';
 import { rotasPortal } from './portal/rotas.js';
 import { registrarAutorizacao } from './autorizacao.js';
 import { rotasBusca } from './cadastros/busca.js';
@@ -38,6 +39,8 @@ export interface Dependencias {
   db: Db;
   mailer: Mailer;
   anexos?: DependenciasAnexos;
+  /** Clock for the customer portal (tests set a fixed time). Defaults to the real time. */
+  agora?: () => Date;
 }
 
 declare module 'fastify' {
@@ -117,6 +120,7 @@ export async function construirApp(
   rotasChamados(app);
   rotasAnexos(app);
   rotasPortal(app);
+  rotasPortalAcoes(app);
   rotasConfiguracao(app);
   return app;
 }

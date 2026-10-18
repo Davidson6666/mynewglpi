@@ -430,6 +430,16 @@ describe('nothing internal reaches the customer (mandatory)', () => {
       'criadoEm',
       'emAndamento',
       'vazio',
+      // Step 9 (reviewed): what the customer may do, the confirmation time left (computed by the
+      // server) and the links between a ticket and its continuation.
+      'diasUteisRestantes',
+      'prazoConfirmacaoTexto',
+      'acoes',
+      'comentar',
+      'confirmar',
+      'reabrir',
+      'origem',
+      'continuacoes',
     ]);
     expect([...chaves].filter((k) => !permitidas.has(k))).toEqual([]);
   });

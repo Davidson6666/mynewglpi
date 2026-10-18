@@ -10,6 +10,7 @@ import {
   type StatusChamado,
   type Urgencia,
 } from './chamados.js';
+import { MINUTOS_POR_DIA_UTIL } from './calendario.js';
 import { PRAZO_PRIMEIRO_ATENDIMENTO_TEXTO } from './portal.js';
 
 export interface ChamadoPortalResumo {
@@ -45,12 +46,37 @@ export interface ComentarioPortal {
   criadoEm: string;
 }
 
+/**
+ * What the customer can do on a ticket right now, decided by the server (the screen only draws
+ * the buttons). `reabrir`: "mesmo" = the same ticket goes back to work; "novo" = more than 7
+ * days after closing, so a new ticket linked to this one is created.
+ */
+export interface AcoesChamadoPortal {
+  comentar: boolean;
+  confirmar: boolean;
+  reabrir: 'mesmo' | 'novo' | null;
+}
+
+export interface ChamadoLigadoPortal {
+  id: string;
+  numero: string;
+}
+
 export interface ChamadoPortalDetalhe extends ChamadoPortalResumo {
   descricao: string;
   /** Only once resolved or closed. */
   resumoSolucao: string | null;
   /** When the confirmation window ends (only while resolved). */
   prazoConfirmacaoEm: string | null;
+  /** Business days left to confirm (same calendar as the SLA); only while resolved. */
+  diasUteisRestantes: number | null;
+  /** Ready-to-show sentence about the confirmation time left; only while resolved. */
+  prazoConfirmacaoTexto: string | null;
+  acoes: AcoesChamadoPortal;
+  /** The ticket this one continues (reopened after 7 days), when the user may see it. */
+  origem: ChamadoLigadoPortal | null;
+  /** Tickets opened to continue this one, when the user may see them. */
+  continuacoes: ChamadoLigadoPortal[];
   linhaDoTempo: EventoPortal[];
   comentarios: ComentarioPortal[];
 }
@@ -223,4 +249,51 @@ export interface BuscaPortal {
   chamados: ChamadoPortalResumo[];
   /** Name, unit and sector only: no technical data. */
   maquinas: { id: string; nome: string; unidade: string; setor: string | null }[];
+}
+
+// ---------- Comments, confirmation and reopening (step 9) ----------
+
+export const LIMITES_COMENTARIO_PORTAL = { texto: 2000, descricaoReabertura: 1500 } as const;
+
+/** A customer comment: plain text, always public, no editing. */
+export const comentarioPortalSchema = z
+  .object({
+    texto: z
+      .string({ error: 'Escreva a mensagem.' })
+      .trim()
+      .min(1, { error: 'Escreva a mensagem.' })
+      .max(LIMITES_COMENTARIO_PORTAL.texto, {
+        error: `A mensagem pode ter até ${LIMITES_COMENTARIO_PORTAL.texto} caracteres.`,
+      }),
+  })
+  .strict();
+
+/** "O problema continua": a short description of what is still happening is required. */
+export const reabrirPortalSchema = z
+  .object({
+    descricao: z
+      .string({ error: 'Conte o que continua acontecendo.' })
+      .trim()
+      .min(10, { error: 'Conte o que continua acontecendo, com pelo menos 10 letras.' })
+      .max(LIMITES_COMENTARIO_PORTAL.descricaoReabertura, {
+        error: `A descrição pode ter até ${LIMITES_COMENTARIO_PORTAL.descricaoReabertura} caracteres.`,
+      }),
+  })
+  .strict();
+
+export interface ReaberturaPortalResposta {
+  /** The ticket to open next: the same one, or the new one created after 7 days. */
+  id: string;
+  numero: string;
+  novo: boolean;
+}
+
+/** Sentence about the confirmation time left, from the business minutes left. */
+export function textoPrazoConfirmacao(minutosRestantes: number): string {
+  if (minutosRestantes <= 0) return 'O prazo para confirmar termina agora.';
+  if (minutosRestantes < MINUTOS_POR_DIA_UTIL) return 'Falta menos de 1 dia útil para confirmar.';
+  const dias = Math.ceil(minutosRestantes / MINUTOS_POR_DIA_UTIL);
+  return dias === 1
+    ? 'Falta 1 dia útil para confirmar.'
+    : `Faltam ${dias} dias úteis para confirmar.`;
 }

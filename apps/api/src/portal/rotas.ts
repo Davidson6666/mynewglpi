@@ -7,21 +7,27 @@
 // Nothing here selects an internal column: the response is built field by field.
 // Read-only on purpose: confirming and reopening arrive in step 9.
 import {
+  DIAS_REABERTURA,
   EVENTOS_VISIVEIS_CLIENTE,
   LIMITES_ANEXO,
+  MINUTOS_POR_DIA_UTIL,
   ROTULO_URGENCIA,
   abrirChamadoPortalSchema,
   buscaPortalSchema,
   ehStatus,
   formatarDataHoraCliente,
   idParamSchema,
+  minutosDeExpedienteEntre,
   numeroExibido,
   prazoDaUrgencia,
   precisaDeAcao,
   primeiroNome,
   statusParaCliente,
+  textoPrazoConfirmacao,
   type ChamadoPortalDetalhe,
+  type AcoesChamadoPortal,
   type BuscaPortal,
+  type ChamadoLigadoPortal,
   type ChamadoPortalResumo,
   type EventoPortal,
   type FormularioChamadoPortal,
@@ -62,14 +68,14 @@ import { ErroHttp, MENSAGENS } from '../erros.js';
 const listarSchema = z.object({ encerrados: z.stringbool().default(false) });
 
 /** The portal is for customer users. The team has its own screens and API. */
-function soCliente(req: FastifyRequest) {
+export function soCliente(req: FastifyRequest) {
   const u = usuarioObrigatorio(req);
   if (u.tipo !== 'cliente') throw new ErroHttp(403, MENSAGENS.semPermissao);
   return u;
 }
 
 /** Application-level scope: tickets the user opened, plus every ticket of customers they manage. */
-async function escopo(tx: Tx, usuarioId: string): Promise<SQL | undefined> {
+export async function escopo(tx: Tx, usuarioId: string): Promise<SQL | undefined> {
   const gestor = (
     await tx
       .select({ id: usuarioCliente.clienteId })
@@ -99,6 +105,9 @@ const COLUNAS = {
   abertoEm: chamados.abertoEm,
   resumoSolucao: chamados.resumoSolucao,
   prazoConfirmacao: chamados.prazoConfirmacao,
+  fechadoEm: chamados.fechadoEm,
+  unidadeId: chamados.unidadeId,
+  origemId: chamados.chamadoOrigemId,
 };
 
 function consulta(tx: Tx, onde: (SQL | undefined)[]) {
@@ -178,6 +187,27 @@ function textoDoEvento(tipo: string, dados: unknown): string | null {
     default:
       return null;
   }
+}
+
+/**
+ * What the customer may do right now (the screen only draws the buttons).
+ * Reopening: a resolved ticket goes back to work; a closed one does too within 7 calendar
+ * days (the database enforces the same limit); after that a new linked ticket is created,
+ * which needs a unit (the new ticket must belong to a unit released to the user).
+ */
+export function acoesDoChamado(
+  l: { status: string; fechadoEm: Date | null; unidadeId: string | null },
+  agora: Date,
+): AcoesChamadoPortal {
+  let reabrir: AcoesChamadoPortal['reabrir'] = null;
+  if (l.status === 'resolvido') reabrir = 'mesmo';
+  else if (l.status === 'fechado') {
+    const dentro =
+      l.fechadoEm !== null &&
+      agora.getTime() - l.fechadoEm.getTime() < DIAS_REABERTURA * 86_400_000;
+    reabrir = dentro ? 'mesmo' : l.unidadeId ? 'novo' : null;
+  }
+  return { comentar: l.status !== 'fechado', confirmar: l.status === 'resolvido', reabrir };
 }
 
 export function rotasPortal(appBase: FastifyInstance): void {
@@ -263,6 +293,27 @@ export function rotasPortal(appBase: FastifyInstance): void {
           .where(and(eq(chamadoComentarios.chamadoId, l.id), eq(chamadoComentarios.interno, false)))
           .orderBy(asc(chamadoComentarios.criadoEm));
 
+        // The deadline sentence uses the SAME calendar as every SLA deadline (business hours,
+        // lunch break, holidays): it is computed here and the screen only shows it.
+        const agora = req.server.deps.agora?.() ?? new Date();
+        let diasUteis: number | null = null;
+        let textoPrazo: string | null = null;
+        if (l.status === 'resolvido' && l.prazoConfirmacao) {
+          const minutos = minutosDeExpedienteEntre(
+            agora,
+            l.prazoConfirmacao,
+            await carregarCalendarioPortal(tx),
+          );
+          diasUteis = Math.ceil(minutos / MINUTOS_POR_DIA_UTIL);
+          textoPrazo = textoPrazoConfirmacao(minutos);
+        }
+        const ligado = async (onde: SQL): Promise<ChamadoLigadoPortal[]> =>
+          (await consulta(tx, [await escopo(tx, u.id), onde]).orderBy(asc(chamados.abertoEm))).map(
+            (x) => ({ id: x.id, numero: numeroExibido(x.codigoCliente, x.numero) }),
+          );
+        const origem = l.origemId ? ((await ligado(eq(chamados.id, l.origemId)))[0] ?? null) : null;
+        const continuacoes = await ligado(eq(chamados.chamadoOrigemId, l.id));
+
         const concluido = l.status === 'resolvido' || l.status === 'fechado';
         const detalhe: ChamadoPortalDetalhe = {
           ...base,
@@ -272,6 +323,11 @@ export function rotasPortal(appBase: FastifyInstance): void {
             l.status === 'resolvido' && l.prazoConfirmacao
               ? l.prazoConfirmacao.toISOString()
               : null,
+          diasUteisRestantes: diasUteis,
+          prazoConfirmacaoTexto: textoPrazo,
+          acoes: acoesDoChamado(l, agora),
+          origem,
+          continuacoes,
           linhaDoTempo,
           comentarios: cs.map((c) => ({
             id: c.id,

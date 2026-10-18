@@ -113,6 +113,13 @@
       "when": 1792245427115,
       "tag": "0015_portal_abrir_chamado",
       "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1792248526913,
+      "tag": "0016_portal_acoes",
+      "breakpoints": true
     }
   ]
 }

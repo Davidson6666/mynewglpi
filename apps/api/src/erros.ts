@@ -142,6 +142,15 @@ const POR_MENSAGEM: Record<string, { status: number; mensagem: string }> = {
   },
   chamado_cliente_campos: { status: 400, mensagem: 'Confira os campos do chamado.' },
   chamado_cliente_maquina: { status: 400, mensagem: 'Escolha uma máquina da lista.' },
+  limite_comentarios_hora: {
+    status: 429,
+    mensagem: 'Você enviou muitas mensagens na última hora. Aguarde um pouco e tente de novo.',
+  },
+  comentario_chamado_fechado: {
+    status: 409,
+    mensagem: 'Este chamado está encerrado. Use "O problema continua" ou abra um novo chamado.',
+  },
+  comentario_invalido: { status: 400, mensagem: 'Escreva a mensagem (até 2.000 caracteres).' },
   limite_chamados_hora: {
     status: 429,
     mensagem: 'Você abriu muitos chamados na última hora. Aguarde um pouco e tente de novo.',

@@ -150,6 +150,34 @@ export function somarExpediente(
   throw new Error('business calendar has no working time');
 }
 
+/** One business day is 8 hours of working time (docs/etapa-3.md). */
+export const MINUTOS_POR_DIA_UTIL = 8 * 60;
+
+/**
+ * Minutes of business time between two instants, with the same working hours, lunch break
+ * and holidays used for every deadline. Zero when `fim` is not after `inicio`.
+ */
+export function minutosDeExpedienteEntre(inicio: Date, fim: Date, cal: Calendario): number {
+  if (fim.getTime() <= inicio.getTime()) return 0;
+  let totalMs = 0;
+  let data = dataLocal(inicio);
+  const ultimo = dataLocal(fim);
+  for (let i = 0; i < LIMITE_DIAS && data <= ultimo; i++) {
+    for (const [a, b] of faixasDoDia(data, cal)) {
+      const de = Math.max(a, inicio.getTime());
+      const ate = Math.min(b, fim.getTime());
+      if (ate > de) totalMs += ate - de;
+    }
+    data = proximoDia(data);
+  }
+  return totalMs / MINUTO;
+}
+
+/** Business days left until `prazo`, counting a started day as a day (rounded up). */
+export function diasUteisRestantes(agora: Date, prazo: Date, cal: Calendario): number {
+  return Math.ceil(minutosDeExpedienteEntre(agora, prazo, cal) / MINUTOS_POR_DIA_UTIL);
+}
+
 /** Deadline after `minutos` of calendar time, skipping pauses (null while paused). */
 export function somarCorrido(inicio: Date, minutos: number, pausas: Pausa[] = []): Date | null {
   let restante = minutos * MINUTO;

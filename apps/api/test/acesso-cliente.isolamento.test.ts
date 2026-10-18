@@ -33,6 +33,10 @@ const ROTAS_ABERTAS_AO_CLIENTE = [
   'POST /api/portal/chamados',
   'GET /api/portal/formulario-chamado',
   'GET /api/portal/busca',
+  // Step 9: comment, confirm and "O problema continua" (reviewed: portal-acoes*.test.ts).
+  'POST /api/portal/chamados/:id/comentarios',
+  'POST /api/portal/chamados/:id/confirmar',
+  'POST /api/portal/chamados/:id/reabrir',
   'GET /api/chamados/:id/anexos',
   'POST /api/chamados/:id/anexos',
   'POST /api/anexos/:id/link',
