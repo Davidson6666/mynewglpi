@@ -3,6 +3,7 @@ import { fileURLToPath } from 'node:url';
 import { expect, test } from '@playwright/test';
 import {
   chamadosPasso9,
+  credenciais,
   dadosPasso10,
   dadosPasso11,
   emailPasso9,
@@ -247,4 +248,51 @@ test('step 10 team queue at 1280 px', async ({ page }) => {
     path: `${PASTA_PASSO_10}fila-cliente-respondeu-1280.png`,
     fullPage: true,
   });
+});
+
+const PASTA_PASSO_12 = fileURLToPath(
+  new URL('../../../docs/capturas/etapa-4-passo-12/', import.meta.url),
+);
+
+// Step 12: the public emergency page (no login) and the install banner over the portal home.
+// Only the step 12 captures run with `-g "step 12"`, so the older PNGs are not rewritten.
+test('step 12 screens at 360 and 390 px', async ({ page }) => {
+  mkdirSync(PASTA_PASSO_12, { recursive: true });
+  const c = credenciais();
+
+  for (const largura of LARGURAS) {
+    await page.setViewportSize({ width: largura, height: 800 });
+    await page.goto('/emergencia');
+    await expect(page.getByRole('link', { name: 'Chamar no WhatsApp' })).toBeVisible();
+    await expect(page.getByRole('listitem').filter({ hasText: 'Segunda-feira:' })).toBeVisible();
+    await semRolagemHorizontal(page);
+    await page.screenshot({
+      path: `${PASTA_PASSO_12}pagina-de-emergencia-${largura}.png`,
+      fullPage: true,
+    });
+  }
+
+  for (const largura of LARGURAS) {
+    await page.setViewportSize({ width: largura, height: 800 });
+    // The offer comes on the login screen (the listener is ready), then the person logs in.
+    await page.goto('/entrar');
+    await expect(page.getByLabel('E-mail')).toBeVisible();
+    await page.evaluate(() =>
+      window.dispatchEvent(
+        Object.assign(new Event('beforeinstallprompt'), {
+          prompt: async () => {},
+          userChoice: Promise.resolve({ outcome: 'dismissed' }),
+        }),
+      ),
+    );
+    await page.getByLabel('E-mail').fill(c.usuarios.cliente.email);
+    await page.getByLabel('Senha', { exact: true }).fill(c.senha);
+    await page.getByRole('button', { name: 'Entrar' }).click();
+    await expect(page.getByRole('heading', { name: 'Meus chamados', level: 1 })).toBeVisible();
+    await expect(page.getByText('Precisa da sua ação').first()).toBeVisible();
+    await expect(page.getByText('Instale o portal no seu aparelho')).toBeVisible();
+    await semRolagemHorizontal(page);
+    // The viewport only: the fixed bar and the banner stay where a phone user sees them.
+    await page.screenshot({ path: `${PASTA_PASSO_12}banner-de-instalacao-${largura}.png` });
+  }
 });

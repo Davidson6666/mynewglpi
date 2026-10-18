@@ -14,6 +14,7 @@ import { Importar } from './paginas/importar';
 import { Maquina } from './paginas/maquina';
 import { Convites } from './paginas/convites';
 import { Entrar } from './paginas/entrar';
+import { Emergencia } from './paginas/emergencia';
 import { Chamado } from './paginas/chamado';
 import { Expediente } from './paginas/expediente';
 import { Fila } from './paginas/fila';
@@ -83,6 +84,7 @@ export const roteador = createBrowserRouter([
       { path: '/recuperar-senha', element: <RecuperarSenha /> },
       { path: '/redefinir-senha', element: <RedefinirSenha /> },
       { path: '/convite', element: <Convite /> },
+      { path: '/emergencia', element: <Emergencia /> },
     ],
   },
   {

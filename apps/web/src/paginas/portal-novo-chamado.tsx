@@ -17,10 +17,14 @@ import { api, ErroDaApi, mensagemDeErro } from '@/lib/api';
 import { enviarAnexoChamado, formatarTamanho } from '@/lib/anexos-portal';
 import {
   apagarRascunho,
+  armazemDoAparelho,
   CAMPOS_VAZIOS,
+  chaveAoAlterar,
   EVENTO_SAIDA_RASCUNHO,
-  lerRascunho,
+  gerarChaveEnvio,
+  lerRascunhoGuardado,
   salvarRascunho,
+  temRascunhoVivo,
   type CamposRascunho,
 } from '@/lib/rascunho';
 import { useSessao } from '@/lib/sessao';
@@ -120,12 +124,20 @@ function estadoInicial(
   };
 }
 
-/** Only what the form shows, trimmed; the schema is the one the API uses. */
-function montarCorpo(c: CamposRascunho, mostrarUnidade: boolean): AbrirChamadoPortalInput {
+/**
+ * Only what the form shows, trimmed; the schema is the one the API uses. The send key goes with
+ * it, so the API answers a retry of this same send with the ticket it already created.
+ */
+function montarCorpo(
+  c: CamposRascunho,
+  mostrarUnidade: boolean,
+  chaveEnvio: string,
+): AbrirChamadoPortalInput {
   const corpo: AbrirChamadoPortalInput = {
     urgencia: c.urgencia as Urgencia,
     titulo: c.titulo.trim(),
     descricao: c.descricao.trim(),
+    chaveEnvio,
   };
   if (c.maquinaId) corpo.maquinaId = c.maquinaId;
   if (mostrarUnidade && c.unidadeId) corpo.unidadeId = c.unidadeId;
@@ -145,11 +157,18 @@ function FormularioChamado({
   const usuarioId = sessao?.id ?? '';
   const qc = useQueryClient();
 
-  // Restored once, when the form opens (a draft older than 24 h is deleted by lerRascunho).
+  // Restored once, when the form opens (a draft older than 24 h is deleted by the read).
+  const [restaurado] = useState(() => (usuarioId ? lerRascunhoGuardado(usuarioId) : null));
   const [campos, setCampos] = useState<CamposRascunho>(() =>
-    estadoInicial(f, usuarioId ? lerRascunho(usuarioId) : null),
+    estadoInicial(f, restaurado?.campos ?? null),
   );
   const camposRef = useRef(campos);
+  // The send key of this form: created at the first change, kept for every retry, dropped when
+  // the ticket is sent. A restored draft brings back the key it was saved with.
+  const chaveRef = useRef<string | null>(restaurado?.chaveEnvio ?? null);
+  // The key the saved draft holds (null until a save works). If the draft runs out while the form
+  // stays open, the next send gets a new key, as after a restart.
+  const chaveNoRascunho = useRef<string | null>(restaurado?.chaveEnvio ?? null);
   const [arquivos, setArquivos] = useState<File[]>([]);
   const [erros, setErros] = useState<Partial<Record<CampoFormulario, string>>>({});
   const [erroGeral, setErroGeral] = useState<string | null>(null);
@@ -164,7 +183,20 @@ function FormularioChamado({
   const gravar = () => {
     clearTimeout(temporizador.current);
     if (encerrado.current || !alterou.current || !usuarioId) return;
-    setRascunhoSalvo(salvarRascunho(usuarioId, camposRef.current));
+    // The draft ran out (24 h after its first save) while the form stayed open: a new envio.
+    if (chaveNoRascunho.current && !temRascunhoVivo(usuarioId)) {
+      chaveRef.current = gerarChaveEnvio();
+      chaveNoRascunho.current = null;
+    }
+    const salvou = salvarRascunho(
+      usuarioId,
+      camposRef.current,
+      Date.now(),
+      armazemDoAparelho(),
+      chaveRef.current ?? undefined,
+    );
+    if (salvou && chaveRef.current) chaveNoRascunho.current = chaveRef.current;
+    setRascunhoSalvo(salvou);
   };
 
   // Stop any pending save when the form leaves the screen (also on logout).
@@ -193,6 +225,8 @@ function FormularioChamado({
 
   const alterar = (parcial: Partial<CamposRascunho>) => {
     alterou.current = true;
+    // First change of any field: this form's send key is created (and kept until it is sent).
+    chaveRef.current = chaveAoAlterar(chaveRef.current);
     const novo = { ...camposRef.current, ...parcial };
     camposRef.current = novo;
     setCampos(novo);
@@ -225,7 +259,9 @@ function FormularioChamado({
     e.preventDefault();
     if (enviando) return;
 
-    const corpo = montarCorpo(campos, mostrarUnidade);
+    // A form restored without a key (saved before step 12) gets one here.
+    chaveRef.current = chaveAoAlterar(chaveRef.current);
+    const corpo = montarCorpo(campos, mostrarUnidade, chaveRef.current);
     const errosNovos: Partial<Record<CampoFormulario, string>> = {};
     const valida = abrirChamadoPortalSchema.safeParse(corpo);
     if (!valida.success) {
@@ -249,9 +285,11 @@ function FormularioChamado({
       const resposta = await api<NovoChamadoPortalResposta>('/api/portal/chamados', {
         corpo,
       });
-      // The ticket exists: the draft goes, and no more saves from this form.
+      // The ticket exists: the draft and the send key go, and no more saves from this form.
       encerrado.current = true;
       clearTimeout(temporizador.current);
+      chaveRef.current = null;
+      chaveNoRascunho.current = null;
       if (usuarioId) apagarRascunho(usuarioId);
       void qc.invalidateQueries({ queryKey: ['portal'] });
 
@@ -266,6 +304,24 @@ function FormularioChamado({
       }
       aoConcluir({ resposta, falhas });
     } catch (err) {
+      // 409: this key was used with other content. The key is used up: the next send gets a new
+      // one, and the draft stores it at once so a reload does not bring the old one back.
+      // A failed send (network, 5xx) keeps the same key on purpose: the retry reuses it.
+      if (err instanceof ErroDaApi && err.status === 409) {
+        chaveRef.current = gerarChaveEnvio();
+        if (
+          usuarioId &&
+          salvarRascunho(
+            usuarioId,
+            camposRef.current,
+            Date.now(),
+            armazemDoAparelho(),
+            chaveRef.current,
+          )
+        ) {
+          chaveNoRascunho.current = chaveRef.current;
+        }
+      }
       const conexao = err instanceof ErroDaApi && err.status === 0;
       const campoDaApi: Partial<Record<CampoFormulario, string>> = {};
       let geral: string | null = null;

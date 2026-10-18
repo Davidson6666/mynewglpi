@@ -328,3 +328,101 @@ test('criterion 25, emulated: bad connection keeps the typed text and the retry 
     uploadThroughput: -1,
   });
 });
+
+// Step 12: every send of one form carries the same send key (chaveEnvio). The API answers a retry
+// of a send it already processed with the same ticket, so a lost answer never makes two tickets.
+const MSG_FALHA_ENVIO = 'Não foi possível enviar. Verifique sua conexão e tente de novo.';
+const RE_CHAVE_ENVIO = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+
+/** Fills the form of a customer with a title that only this test uses. */
+async function preencherChamado(page: Page, titulo: string): Promise<void> {
+  await page.getByRole('radio', { name: /Normal/ }).check();
+  await page.getByLabel('Título curto').fill(titulo);
+  await page.getByLabel('Descrição').fill('Envio de teste com chave de envio.');
+}
+
+/** Titles of the customer's open tickets, counted on the server (no UI timing involved). */
+async function vezesNoPortal(page: Page, titulo: string): Promise<number> {
+  const texto = await page.evaluate(async () => {
+    const r = await fetch('/api/portal/inicio', { credentials: 'same-origin' });
+    return r.text();
+  });
+  return texto.split(titulo).length - 1;
+}
+
+test('envio com a conexão caindo: o reenvio manda a mesma chave de envio nas duas vezes', async ({
+  page,
+}) => {
+  const titulo = `Reenvio com a mesma chave ${Date.now()}`;
+  const corpos: { chaveEnvio?: string; titulo?: string }[] = [];
+  page.on('request', (pedido) => {
+    if (pedido.method() === 'POST' && new URL(pedido.url()).pathname === '/api/portal/chamados') {
+      corpos.push(pedido.postDataJSON() as { chaveEnvio?: string; titulo?: string });
+    }
+  });
+
+  await entrarComo(page, 'cliente');
+  await abrirFormulario(page);
+  await preencherChamado(page, titulo);
+
+  // The first send never reaches the server: the browser sees a network failure.
+  let primeiro = true;
+  await page.route('**/api/portal/chamados', async (rota) => {
+    if (primeiro && rota.request().method() === 'POST') {
+      primeiro = false;
+      await rota.abort('internetdisconnected');
+      return;
+    }
+    await rota.continue();
+  });
+  await page.getByRole('button', { name: 'Enviar chamado' }).click();
+  await expect(page.getByText(MSG_FALHA_ENVIO)).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByLabel('Título curto')).toHaveValue(titulo);
+
+  await page.getByRole('button', { name: 'Enviar chamado' }).click();
+  await expect(
+    page.getByRole('heading', { level: 1, name: 'Recebemos o seu chamado' }),
+  ).toBeVisible();
+  await page.unroute('**/api/portal/chamados');
+
+  expect(corpos).toHaveLength(2);
+  const [a, b] = corpos;
+  expect(a?.titulo).toBe(titulo);
+  expect(a?.chaveEnvio).toMatch(RE_CHAVE_ENVIO);
+  expect(b?.chaveEnvio).toBe(a?.chaveEnvio);
+  expect(await vezesNoPortal(page, titulo)).toBe(1);
+});
+
+test('resposta perdida: o reenvio mostra o chamado criado e não cria um segundo', async ({
+  page,
+}) => {
+  const titulo = `Resposta perdida ${Date.now()}`;
+  await entrarComo(page, 'cliente');
+  await abrirFormulario(page);
+  await preencherChamado(page, titulo);
+
+  // The first send reaches the server (the ticket is created) but the browser never gets the
+  // answer: the route is fetched, then aborted.
+  let primeiro = true;
+  await page.route('**/api/portal/chamados', async (rota) => {
+    if (primeiro && rota.request().method() === 'POST') {
+      primeiro = false;
+      await rota.fetch();
+      await rota.abort('connectionreset');
+      return;
+    }
+    await rota.continue();
+  });
+  await page.getByRole('button', { name: 'Enviar chamado' }).click();
+  await expect(page.getByText(MSG_FALHA_ENVIO)).toBeVisible({ timeout: 30_000 });
+
+  // Back to the normal network, then the same send again.
+  await page.unroute('**/api/portal/chamados');
+  await page.getByRole('button', { name: 'Enviar chamado' }).click();
+  await expect(
+    page.getByRole('heading', { level: 1, name: 'Recebemos o seu chamado' }),
+  ).toBeVisible();
+  await expect(page.getByText(/^HOSP-EX-\d+$/)).toBeVisible();
+
+  expect(await vezesNoPortal(page, titulo)).toBe(1);
+});

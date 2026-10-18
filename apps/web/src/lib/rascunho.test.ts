@@ -2,11 +2,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   apagarRascunho,
   CAMPOS_VAZIOS,
+  chaveAoAlterar,
   chaveRascunho,
   encerrarRascunho,
   EVENTO_SAIDA_RASCUNHO,
+  gerarChaveEnvio,
   lerRascunho,
+  lerRascunhoGuardado,
   salvarRascunho,
+  temRascunhoVivo,
   VALIDADE_RASCUNHO_MS,
   type ArmazemRascunho,
   type CamposRascunho,
@@ -221,5 +225,105 @@ describe('rascunho do chamado', () => {
     expect(salvarRascunho(ANA, preenchido, INICIO, null)).toBe(false);
     expect(lerRascunho(ANA, INICIO, null)).toBeNull();
     expect(() => apagarRascunho(ANA, null)).not.toThrow();
+  });
+});
+
+describe('chave de envio do chamado (passo 12)', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(INICIO);
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('é criada uma vez, na primeira alteração, e depois sempre reaproveitada', () => {
+    const primeira = chaveAoAlterar(null);
+    expect(primeira).toMatch(
+      /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/,
+    );
+    // Every later change (and every retry) keeps the same key.
+    expect(chaveAoAlterar(primeira)).toBe(primeira);
+    expect(chaveAoAlterar(primeira)).toBe(primeira);
+    expect(chaveAoAlterar(null)).not.toBe(primeira);
+  });
+
+  it('sobrevive a recarregar enquanto o rascunho vive, junto com os campos', () => {
+    const { armazem } = armazemFalso();
+    const chave = gerarChaveEnvio();
+    salvarRascunho(ANA, preenchido, INICIO, armazem, chave);
+    salvarRascunho(ANA, { ...preenchido, titulo: 'outro' }, INICIO + 5 * HORA, armazem, chave);
+    const restaurado = lerRascunhoGuardado(ANA, INICIO + 6 * HORA, armazem);
+    expect(restaurado?.chaveEnvio).toBe(chave);
+    expect(restaurado?.campos.titulo).toBe('outro');
+  });
+
+  it('um salvamento que não informa a chave não a apaga', () => {
+    const { armazem } = armazemFalso();
+    const chave = gerarChaveEnvio();
+    salvarRascunho(ANA, preenchido, INICIO, armazem, chave);
+    salvarRascunho(ANA, { ...preenchido, descricao: 'mais texto' }, INICIO + HORA, armazem);
+    expect(lerRascunhoGuardado(ANA, INICIO + HORA, armazem)?.chaveEnvio).toBe(chave);
+  });
+
+  it('expirado o rascunho, a chave some e o próximo envio usa outra', () => {
+    const { armazem } = armazemFalso();
+    const chave = gerarChaveEnvio();
+    salvarRascunho(ANA, preenchido, INICIO, armazem, chave);
+    expect(temRascunhoVivo(ANA, INICIO + VALIDADE_RASCUNHO_MS, armazem)).toBe(false);
+    expect(lerRascunhoGuardado(ANA, INICIO + VALIDADE_RASCUNHO_MS, armazem)).toBeNull();
+    salvarRascunho(ANA, preenchido, INICIO + VALIDADE_RASCUNHO_MS, armazem, gerarChaveEnvio());
+    expect(lerRascunhoGuardado(ANA, INICIO + VALIDADE_RASCUNHO_MS, armazem)?.chaveEnvio).not.toBe(
+      chave,
+    );
+  });
+
+  it('enviado ou saído (rascunho apagado), a chave não volta', () => {
+    const { armazem } = armazemFalso();
+    const chave = gerarChaveEnvio();
+    salvarRascunho(ANA, preenchido, INICIO, armazem, chave);
+    apagarRascunho(ANA, armazem);
+    expect(lerRascunhoGuardado(ANA, INICIO, armazem)).toBeNull();
+    salvarRascunho(ANA, preenchido, INICIO, armazem);
+    expect(lerRascunhoGuardado(ANA, INICIO, armazem)?.chaveEnvio).toBeNull();
+  });
+
+  it('a chave pertence ao usuário do rascunho', () => {
+    const { armazem } = armazemFalso();
+    salvarRascunho(ANA, preenchido, INICIO, armazem, gerarChaveEnvio());
+    expect(lerRascunhoGuardado(BRUNO, INICIO, armazem)).toBeNull();
+    salvarRascunho(BRUNO, preenchido, INICIO, armazem);
+    expect(lerRascunhoGuardado(BRUNO, INICIO, armazem)?.chaveEnvio).toBeNull();
+  });
+
+  it('rascunho com chave que não é uuid é descartado, como os outros formatos ruins', () => {
+    const { armazem, dados } = armazemFalso();
+    dados.set(
+      chaveRascunho(ANA),
+      JSON.stringify({ iniciadoEm: INICIO, campos: preenchido, chaveEnvio: 'nao-e-uuid' }),
+    );
+    expect(lerRascunhoGuardado(ANA, INICIO, armazem)).toBeNull();
+    expect(dados.has(chaveRascunho(ANA))).toBe(false);
+  });
+
+  it('sem armazenamento, a chave fica só na memória do formulário (o módulo não falha)', () => {
+    const chave = gerarChaveEnvio();
+    expect(salvarRascunho(ANA, preenchido, INICIO, null, chave)).toBe(false);
+    expect(lerRascunhoGuardado(ANA, INICIO, null)).toBeNull();
+    expect(chaveAoAlterar(chave)).toBe(chave);
+  });
+
+  it('gerarChaveEnvio devolve um uuid quando randomUUID não existe (contexto sem https)', () => {
+    const cripto = globalThis.crypto;
+    const original = Object.getOwnPropertyDescriptor(cripto, 'randomUUID');
+    Object.defineProperty(cripto, 'randomUUID', { value: undefined, configurable: true });
+    try {
+      expect(gerarChaveEnvio()).toMatch(
+        /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/,
+      );
+    } finally {
+      if (original) Object.defineProperty(cripto, 'randomUUID', original);
+      else delete (cripto as { randomUUID?: unknown }).randomUUID;
+    }
   });
 });

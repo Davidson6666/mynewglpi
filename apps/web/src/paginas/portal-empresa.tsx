@@ -39,7 +39,7 @@ export function PortalEmpresa() {
         <Empresa key={`${e.nome}-${i}`} empresa={e} />
       ))}
       {q.data && <BlocoWhatsapp />}
-      <BlocoAvisosEmail />
+      <BlocoAvisosEmail gestor={q.data?.empresas.some((e) => e.podeGerirEquipe) ?? false} />
     </>
   );
 }
@@ -120,7 +120,11 @@ const CHAVE_PREFERENCIAS_AVISO = ['portal', 'preferencias-aviso'] as const;
  * Which notice e-mails the customer wants (step 11). Each change is saved at once, with both
  * values, and reverted if the save fails. The bell and the access e-mails are not here.
  */
-function BlocoAvisosEmail() {
+/** Only the customer manager sees the team switch (it has no effect for anyone else). */
+const TEXTO_AVISOS_EQUIPE =
+  'Receba também os avisos dos chamados dos seus colegas, nas unidades que você gerencia.';
+
+function BlocoAvisosEmail({ gestor }: { gestor: boolean }) {
   const qc = useQueryClient();
   const [aviso, setAviso] = useState('');
   // The values on screen: changed at once (local state, so the box shows the new state in the
@@ -188,6 +192,26 @@ function BlocoAvisosEmail() {
             />
             <span className="break-words">Quando a equipe responder o meu chamado</span>
           </label>
+          {gestor && (
+            <label className="flex min-h-11 cursor-pointer items-center gap-3">
+              <input
+                type="checkbox"
+                className="size-5 shrink-0"
+                checked={atuais.avisosEquipe}
+                aria-describedby="portal-avisos-equipe-ajuda"
+                onChange={(e) => mudar('avisosEquipe', e.target.checked)}
+              />
+              <span className="break-words">Avisos dos chamados da minha equipe</span>
+            </label>
+          )}
+          {gestor && (
+            <p
+              id="portal-avisos-equipe-ajuda"
+              className="pl-8 text-sm break-words text-muted-foreground"
+            >
+              {TEXTO_AVISOS_EQUIPE}
+            </p>
+          )}
         </fieldset>
       )}
       {salvar.isError && (

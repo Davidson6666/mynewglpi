@@ -8,7 +8,13 @@ import {
   type TestInfo,
 } from '@playwright/test';
 import { TEXTO_AVISO_RESPOSTA, TEXTO_AVISO_STATUS } from '@glpi/shared';
-import { credenciais, dadosPasso11, entrarComEmail, semRolagemHorizontal } from './apoio';
+import {
+  credenciais,
+  dadosPasso11,
+  emailsPasso10,
+  entrarComEmail,
+  semRolagemHorizontal,
+} from './apoio';
 
 // Step 11 of the customer portal: the bell and the e-mail preferences. Data comes from
 // seed-portal.ts (two companies per project name, 'celular' and 'desktop'): company A has three
@@ -201,4 +207,64 @@ test('sino aberto cabe na tela de 360 px sem rolagem horizontal', async ({ page 
   expect(caixa.x).toBeGreaterThanOrEqual(0);
   expect(caixa.x + caixa.width).toBeLessThanOrEqual(360);
   await semRolagemHorizontal(page);
+});
+
+// Step 12: the third switch, for the customer manager only (the team's tickets of the units he
+// manages). It is off at first and is sent with the two e-mail switches in one PUT.
+const NOME_AVISOS_EQUIPE = 'Avisos dos chamados da minha equipe';
+
+test('preferência da equipe: o comum não vê; o gestor liga, salva e o recarregar mantém', async ({
+  page,
+}, testInfo) => {
+  const emails = emailsPasso10(projeto(testInfo));
+  await entrarComEmail(page, emails.comum);
+  await page.goto('/minha-empresa');
+  const blocoComum = page.getByRole('region', { name: 'Avisos por e-mail' });
+  await expect(
+    blocoComum.getByRole('checkbox', { name: 'Quando a equipe responder o meu chamado' }),
+  ).toBeVisible();
+  await expect(blocoComum.getByRole('checkbox', { name: NOME_AVISOS_EQUIPE })).toHaveCount(0);
+  await expect(blocoComum).not.toContainText('colegas');
+
+  await page.context().clearCookies();
+  await entrarComEmail(page, emails.gestor);
+  await page.goto('/minha-empresa');
+  const bloco = page.getByRole('region', { name: 'Avisos por e-mail' });
+  const interruptor = bloco.getByRole('checkbox', { name: NOME_AVISOS_EQUIPE });
+  await expect(interruptor).toBeVisible();
+  await expect(interruptor).not.toBeChecked();
+  await expect(bloco).toContainText(
+    'Receba também os avisos dos chamados dos seus colegas, nas unidades que você gerencia.',
+  );
+
+  const envio = page.waitForRequest(
+    (r) => r.method() === 'PUT' && new URL(r.url()).pathname === '/api/portal/preferencias-aviso',
+  );
+  await interruptor.check();
+  expect((await envio).postDataJSON()).toEqual({
+    emailStatus: true,
+    emailResposta: true,
+    avisosEquipe: true,
+  });
+  await expect(bloco.getByRole('status')).toHaveText('Preferência salva.');
+
+  await page.reload();
+  await expect(bloco.getByRole('checkbox', { name: NOME_AVISOS_EQUIPE })).toBeChecked();
+  await expect(
+    bloco.getByRole('checkbox', { name: 'Quando o status do meu chamado mudar' }),
+  ).toBeChecked();
+  await semRolagemHorizontal(page);
+});
+
+test('sino: abrir o sino busca os avisos de novo', async ({ page }, testInfo) => {
+  const d = dadosPasso11(projeto(testInfo));
+  await entrarComEmail(page, d.emailA);
+  const sino = page.getByRole('button', { name: /^Avisos/ });
+  await expect(sino).toBeVisible();
+  const busca = page.waitForRequest(
+    (r) => r.method() === 'GET' && new URL(r.url()).pathname === '/api/portal/avisos',
+  );
+  await sino.click();
+  await busca;
+  await expect(page.getByRole('region', { name: 'Avisos', exact: true })).toBeVisible();
 });

@@ -117,6 +117,9 @@ function FormSenha({ aoConcluir }: { aoConcluir: (r: ResultadoLogin) => void }) 
         <Link to="/recuperar-senha" className="self-center">
           Esqueci a senha
         </Link>
+        <Link to="/emergencia" className="inline-flex min-h-11 items-center self-center">
+          Sem internet? Contato de emergência
+        </Link>
       </form>
     </>
   );

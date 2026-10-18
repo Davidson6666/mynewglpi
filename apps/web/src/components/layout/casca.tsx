@@ -3,9 +3,11 @@ import { useQueryClient } from '@tanstack/react-query';
 import { ChevronDown, Clock, LogOut, Mail } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, NavLink, useNavigate } from 'react-router';
+import { BannerInstalacao } from '@/components/portal/banner-instalacao';
 import { BuscaPortal } from '@/components/portal/busca-portal';
 import { SinoPortal } from '@/components/portal/sino-portal';
 import { api } from '@/lib/api';
+import { limparCachesAoSair } from '@/lib/pwa';
 import { encerrarRascunho } from '@/lib/rascunho';
 import { CAMINHO_VISAO, CHAVE_SESSAO, saida, tem } from '@/lib/sessao';
 import { aplicarTema, lerTema, ouvirTemaDeOutrasAbas, type Tema } from '@/lib/tema';
@@ -35,6 +37,15 @@ export function Casca({ usuario, children }: { usuario: SessaoUsuario; children:
         <Navegacao usuario={usuario} />
       </header>
       <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-6">{children}</main>
+      <footer className="mx-auto w-full max-w-6xl px-4 pb-6 text-center text-sm">
+        <Link
+          to="/emergencia"
+          className="inline-flex min-h-11 items-center justify-center text-muted-foreground underline-offset-2 hover:underline sm:min-h-9"
+        >
+          Sem internet? Contato de emergência
+        </Link>
+      </footer>
+      <BannerInstalacao />
     </div>
   );
 }
@@ -169,6 +180,9 @@ function MenuUsuario({ usuario }: { usuario: SessaoUsuario }) {
     // The customer's unsent ticket draft stays on this device only while logged in: delete it
     // before the logout call, so the next person on this device never sees it.
     encerrarRascunho(usuario.id);
+    // Nothing of this account may stay in a cache of this device (the worker keeps none; this is
+    // the second lock). Never blocks the logout.
+    void limparCachesAoSair();
     saida.emAndamento = true;
     setSaindo(true);
     try {
