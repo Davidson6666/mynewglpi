@@ -31,6 +31,11 @@ export default tseslint.config(
     },
   },
   {
+    // The first-paint theme script (a classic script that runs in the page).
+    files: ['apps/web/public/tema-inicial.js'],
+    languageOptions: { sourceType: 'script', globals: { ...globals.browser } },
+  },
+  {
     files: ['apps/web/**/*.{ts,tsx}'],
     languageOptions: { globals: { ...globals.browser } },
     plugins: { 'react-hooks': reactHooks },

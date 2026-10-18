@@ -137,13 +137,11 @@ test.describe('the policy is enforced, not only present', () => {
       f.src = '/entrar';
       document.body.appendChild(f);
       await new Promise((resolve) => setTimeout(resolve, 800));
-      let texto = 'unknown';
       try {
-        texto = f.contentDocument?.body?.innerText ?? 'no document';
+        return f.contentDocument?.body?.innerText ?? 'no document';
       } catch {
-        texto = 'blocked';
+        return 'blocked';
       }
-      return texto;
     });
     // A refused frame has no readable app inside (empty, blocked or an error page).
     expect(estado).not.toMatch(/Entrar|E-mail|Senha/);
