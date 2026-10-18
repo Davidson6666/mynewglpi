@@ -35,7 +35,7 @@ export const SEGREDO_LINK = Buffer.alloc(32, 7);
 
 /** `envioAnexos` is the upload switch (off by default, like production). */
 export async function criarAppTeste(
-  opcoes: { envioAnexos?: boolean; agora?: () => Date } = {},
+  opcoes: { envioAnexos?: boolean; agora?: () => Date; config?: Partial<Config> } = {},
 ): Promise<AppTeste> {
   const mailer = new MailerMemoria();
   const logs: string[] = [];
@@ -48,7 +48,7 @@ export async function criarAppTeste(
   // The API under test connects as glpi_app, like production.
   const app = await construirApp(
     {
-      config,
+      config: { ...config, ...opcoes.config },
       db: conexaoApp.db,
       mailer,
       agora: opcoes.agora,

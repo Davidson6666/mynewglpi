@@ -5,6 +5,9 @@ const segredo32 = z
   .string()
   .refine((v) => Buffer.from(v, 'base64url').length === 32, 'must be 32 bytes in base64url');
 
+/** An empty variable in `.env` means "not set". */
+const vazioVira = (v: unknown) => (v === '' ? undefined : v);
+
 const schema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   DATABASE_URL: z.url(),
@@ -43,6 +46,22 @@ const schema = z.object({
   // the job records them as simulated and sends nothing. Invitation, password recovery and
   // new-device e-mails are not affected by this switch. No real provider without David's approval.
   AVISOS_EMAIL_ATIVO: z.enum(['true', 'false']).default('false'),
+  // Step 12: how to reach the store, shown on the public emergency page. Empty = not set yet.
+  CONTATO_TELEFONE: z.preprocess(
+    vazioVira,
+    z
+      .string()
+      .regex(/^[0-9 ()+.-]{8,20}$/)
+      .optional(),
+  ),
+  // Country + area code + number, digits only (the page builds the chat link from the number).
+  CONTATO_WHATSAPP: z.preprocess(
+    vazioVira,
+    z
+      .string()
+      .regex(/^[0-9]{10,15}$/)
+      .optional(),
+  ),
   // Stage 4: attachments. Upload stays OFF until a real malware scanner exists, in every
   // environment (David, 2026-10-16). The fake scanner is a test double, never in production.
   ANEXOS_ENVIO_ATIVO: z.enum(['true', 'false']).default('false'),

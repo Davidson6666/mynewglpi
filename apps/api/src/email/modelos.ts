@@ -94,6 +94,23 @@ ${aviso.link}
   };
 }
 
+/**
+ * Sent to a person whose access was removed (David, 2026-10-18). It says only that the account
+ * was deactivated by whoever administers access: not who, and nothing about any ticket. It is an
+ * access and security e-mail, so no preference can turn it off.
+ */
+export function emailContaDesativada(para: string): Mensagem {
+  return {
+    para,
+    assunto: 'Sua conta foi desativada',
+    texto:
+      'O seu acesso ao sistema de chamados da Cybertec foi desativado por quem administra o acesso.\n\n' +
+      'A partir de agora você não consegue mais entrar. ' +
+      'Se você não esperava isso, fale com a Cybertec.' +
+      ASSINATURA,
+  };
+}
+
 /** Rough, privacy-friendly device label from the User-Agent (browser + OS only). */
 export function descreverDispositivo(userAgent: string | undefined): string {
   const ua = userAgent ?? '';

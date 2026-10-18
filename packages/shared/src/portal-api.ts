@@ -196,6 +196,10 @@ export const abrirChamadoPortalSchema = z
       'Conte o que está acontecendo, com pelo menos 10 letras.',
       `A descrição pode ter até ${LIMITE_DESCRICAO} caracteres.`,
     ),
+    // One key per attempt, generated when the person starts filling the form (step 12). Sending
+    // again with the same key returns the ticket already created; the same key with other content
+    // is refused.
+    chaveEnvio: z.uuid({ error: 'Recarregue a página e tente de novo.' }).optional(),
     contatoRetorno: z.preprocess(
       (v) => (typeof v === 'string' && v.trim() === '' ? null : v),
       z
@@ -411,10 +415,43 @@ export interface AvisosPortal {
 
 /**
  * Which e-mail notices the person wants. The bell cannot be turned off, and the access and
- * security e-mails (invitation, password recovery, new device) are not here: they cannot be
- * turned off at all.
+ * security e-mails (invitation, password recovery, new device, account deactivated) are not here:
+ * they cannot be turned off at all. `avisosEquipe` (off by default) only has an effect for the
+ * customer manager: also hear about colleagues' tickets of the units they manage.
  */
 export const preferenciasAvisoSchema = z
-  .object({ emailStatus: z.boolean(), emailResposta: z.boolean() })
+  .object({ emailStatus: z.boolean(), emailResposta: z.boolean(), avisosEquipe: z.boolean() })
   .strict();
 export type PreferenciasAvisoPortal = z.infer<typeof preferenciasAvisoSchema>;
+
+// ---------- Step 12: public emergency page (no login) ----------
+
+/** Opening hours of one weekday (0 = Sunday), as the store configured them. */
+export interface HorarioAtendimentoPublico {
+  diaSemana: number;
+  inicio: string;
+  fim: string;
+  pausaInicio: string | null;
+  pausaFim: string | null;
+}
+
+/**
+ * Everything the emergency page shows. It holds no customer, ticket, machine or user data: only
+ * how to reach the store, when it is open and the next days it is closed.
+ */
+export interface EmergenciaPublica {
+  /** Phone as it should be read (digits, spaces, parentheses); null if not configured yet. */
+  telefone: string | null;
+  /** WhatsApp number with country and area code, digits only; null if not configured yet. */
+  whatsapp: string | null;
+  horarios: HorarioAtendimentoPublico[];
+  /** The next closed holidays, ISO dates. */
+  feriados: { data: string; descricao: string }[];
+  /** When the server built this answer (shown when the page is read from the offline cache). */
+  geradoEm: string;
+}
+
+/** The WhatsApp link: the number and NOTHING else (no text, no data). */
+export function linkWhatsappLoja(numero: string): string {
+  return `https://wa.me/${numero}`;
+}

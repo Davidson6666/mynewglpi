@@ -145,7 +145,7 @@ describe('they never depend on the notice preferences', () => {
     };
     varrer(join(raiz, 'auth'));
     varrer(join(raiz, 'usuarios'));
-    arquivos.push(join(raiz, 'email', 'email.ts'));
+    arquivos.push(join(raiz, 'email', 'email.ts'), join(raiz, 'email', 'avisar-acesso.ts'));
     expect(arquivos.length).toBeGreaterThan(3);
     for (const a of arquivos) {
       const texto = readFileSync(a, 'utf8');

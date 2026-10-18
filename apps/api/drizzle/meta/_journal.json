@@ -134,6 +134,13 @@
       "when": 1792331142315,
       "tag": "0018_avisos_ao_cliente",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1792345301763,
+      "tag": "0019_chave_envio_e_emergencia",
+      "breakpoints": true
     }
   ]
 }

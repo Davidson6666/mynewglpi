@@ -123,11 +123,12 @@ export function rotasPortalAvisos(appBase: FastifyInstance): void {
           .select({
             emailStatus: preferenciasAviso.emailStatus,
             emailResposta: preferenciasAviso.emailResposta,
+            avisosEquipe: preferenciasAviso.avisosEquipe,
           })
           .from(preferenciasAviso)
           .where(eq(preferenciasAviso.usuarioId, u.id));
-        // No row means everything on.
-        return p ?? { emailStatus: true, emailResposta: true };
+        // No row: the two e-mail switches on, the customer manager's team notices off.
+        return p ?? { emailStatus: true, emailResposta: true, avisosEquipe: false };
       });
     },
   );

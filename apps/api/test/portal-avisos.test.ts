@@ -322,11 +322,25 @@ describe('e-mail preferences', () => {
 
   it('start with everything on, and a choice is kept', async () => {
     const x = await cenario();
-    expect((await prefs(x.dono)).json()).toEqual({ emailStatus: true, emailResposta: true });
-    const r = await salvar(x.dono, { emailStatus: false, emailResposta: true });
+    expect((await prefs(x.dono)).json()).toEqual({
+      emailStatus: true,
+      emailResposta: true,
+      avisosEquipe: false,
+    });
+    const r = await salvar(x.dono, {
+      emailStatus: false,
+      emailResposta: true,
+      avisosEquipe: false,
+    });
     expect(r.statusCode).toBe(200);
-    expect((await prefs(x.dono)).json()).toEqual({ emailStatus: false, emailResposta: true });
-    expect(await salvar(x.dono, { emailStatus: false, emailResposta: false })).toMatchObject({
+    expect((await prefs(x.dono)).json()).toEqual({
+      emailStatus: false,
+      emailResposta: true,
+      avisosEquipe: false,
+    });
+    expect(
+      await salvar(x.dono, { emailStatus: false, emailResposta: false, avisosEquipe: false }),
+    ).toMatchObject({
       statusCode: 200,
     });
     expect(
@@ -336,16 +350,22 @@ describe('e-mail preferences', () => {
     ).toHaveLength(1);
   });
 
-  it('only the two e-mail switches exist: no way to turn off the bell or access e-mails', async () => {
+  it('only the two e-mail switches and the manager switch exist: no way to turn off the bell or the access e-mails', async () => {
     const x = await cenario();
     for (const corpo of [
-      { emailStatus: true, emailResposta: true, painel: false },
-      { emailStatus: true, emailResposta: true, convite: false },
-      { emailStatus: true, emailResposta: true, recuperacaoSenha: false },
-      { emailStatus: true, emailResposta: true, desativacao: false },
-      { emailStatus: true, emailResposta: true, usuarioId: x.colega.usuario.id },
-      { emailStatus: 'nao', emailResposta: true },
-      { emailStatus: true },
+      { emailStatus: true, emailResposta: true, avisosEquipe: false, painel: false },
+      { emailStatus: true, emailResposta: true, avisosEquipe: false, convite: false },
+      { emailStatus: true, emailResposta: true, avisosEquipe: false, recuperacaoSenha: false },
+      { emailStatus: true, emailResposta: true, avisosEquipe: false, desativacao: false },
+      { emailStatus: true, emailResposta: true, avisosEquipe: false, contaDesativada: false },
+      {
+        emailStatus: true,
+        emailResposta: true,
+        avisosEquipe: false,
+        usuarioId: x.colega.usuario.id,
+      },
+      { emailStatus: 'nao', emailResposta: true, avisosEquipe: false },
+      { emailStatus: true, emailResposta: true },
     ]) {
       expect((await salvar(x.dono, corpo)).statusCode, JSON.stringify(corpo)).toBe(400);
     }
@@ -353,7 +373,7 @@ describe('e-mail preferences', () => {
 
   it('with the status switch off no status e-mail is queued, but the bell still tells', async () => {
     const x = await cenario();
-    await salvar(x.dono, { emailStatus: false, emailResposta: true });
+    await salvar(x.dono, { emailStatus: false, emailResposta: true, avisosEquipe: false });
     await equipe.assumir(x);
     expect(await avisosDe(x.dono.usuario.id, 'email')).toEqual([]);
     expect(await avisosDe(x.dono.usuario.id, 'painel')).toHaveLength(1);
@@ -363,7 +383,7 @@ describe('e-mail preferences', () => {
 
   it('with the reply switch off no reply e-mail is queued', async () => {
     const x = await cenario();
-    await salvar(x.dono, { emailStatus: true, emailResposta: false });
+    await salvar(x.dono, { emailStatus: true, emailResposta: false, avisosEquipe: false });
     await equipe.comentar(x, 'Olá', false);
     expect(await avisosDe(x.dono.usuario.id, 'email')).toEqual([]);
     expect(await avisosDe(x.dono.usuario.id, 'painel')).toHaveLength(1);
@@ -372,7 +392,7 @@ describe('e-mail preferences', () => {
   it('turning a switch off AFTER the notice was queued stops it before sending ("cancelada")', async () => {
     const x = await cenario();
     await equipe.assumir(x);
-    await salvar(x.dono, { emailStatus: false, emailResposta: true });
+    await salvar(x.dono, { emailStatus: false, emailResposta: true, avisosEquipe: false });
     const mailer = new MailerMemoria();
     await rodarJob(mailer);
     expect(mailer.enviadas).toEqual([]);
@@ -399,7 +419,7 @@ describe('e-mail preferences', () => {
     const x = await cenario();
     for (const [metodo, corpo] of [
       ['GET', undefined],
-      ['PUT', { emailStatus: true, emailResposta: true }],
+      ['PUT', { emailStatus: true, emailResposta: true, avisosEquipe: false }],
     ] as const) {
       const comEquipe = await t.app.inject({
         method: metodo,

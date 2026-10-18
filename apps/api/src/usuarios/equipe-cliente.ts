@@ -33,6 +33,7 @@ import {
   usuarioClienteUnidades,
   usuarios,
 } from '../db/schema.js';
+import { avisarContaDesativada } from '../email/avisar-acesso.js';
 import { emailConvite, emailConviteJaTemConta } from '../email/modelos.js';
 import { ErroHttp, MENSAGENS } from '../erros.js';
 import { gerarToken, hashToken } from '../seguranca/tokens.js';
@@ -261,6 +262,11 @@ export function rotasEquipeCliente(appBase: FastifyInstance): void {
       });
       // Unknown, other customer, store team, another manager, shared account: same 404.
       if (!ok) return naoEncontrado(req, 'usuarios', req.params.id);
+      // The function above proved this person was a colleague of the manager; now tell them.
+      const [pessoa] = await req.comoUsuario((tx) =>
+        tx.select({ email: usuarios.email }).from(usuarios).where(eq(usuarios.id, req.params.id)),
+      );
+      if (pessoa) await avisarContaDesativada(req, pessoa.email);
       return reply.status(204).send();
     },
   );

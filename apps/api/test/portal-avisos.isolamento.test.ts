@@ -249,15 +249,17 @@ describe('row level security and grants (no API in the way)', () => {
         cookies: quem.cookies,
         headers: { origin: ORIGEM },
       });
-    await salvar(x.donoA, { emailStatus: false, emailResposta: false });
-    await salvar(x.donoB, { emailStatus: true, emailResposta: true });
+    await salvar(x.donoA, { emailStatus: false, emailResposta: false, avisosEquipe: false });
+    await salvar(x.donoB, { emailStatus: true, emailResposta: true, avisosEquipe: false });
     expect((await get(t.app, '/api/portal/preferencias-aviso', x.donoA.cookies)).json()).toEqual({
       emailStatus: false,
       emailResposta: false,
+      avisosEquipe: false,
     });
     expect((await get(t.app, '/api/portal/preferencias-aviso', x.donoB.cookies)).json()).toEqual({
       emailStatus: true,
       emailResposta: true,
+      avisosEquipe: false,
     });
   });
 });

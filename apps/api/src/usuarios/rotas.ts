@@ -31,6 +31,7 @@ import {
   usuarios,
 } from '../db/schema.js';
 import { emailConvite } from '../email/modelos.js';
+import { avisarContaDesativada } from '../email/avisar-acesso.js';
 import { ErroHttp, MENSAGENS } from '../erros.js';
 import { gerarHashSenha } from '../seguranca/senha.js';
 import { gerarToken, hashToken } from '../seguranca/tokens.js';
@@ -276,8 +277,11 @@ export function rotasUsuarios(appBase: FastifyInstance): void {
     const atual = usuarioObrigatorio(req);
     if (id === atual.id)
       throw new ErroHttp(400, 'Você não pode desativar ou reativar o próprio acesso.');
+    let avisar: string | null = null;
     await req.comoUsuario(async (tx) => {
       const u = await buscarUsuarioVisivel(tx, id);
+      // Only when the account really goes from active to inactive.
+      if (!ativo && u.ativo) avisar = u.email;
       if (
         !ativo &&
         (await perfisDoUsuario(tx, u.id)).includes('admin') &&
@@ -299,6 +303,7 @@ export function rotasUsuarios(appBase: FastifyInstance): void {
         ip: req.ip,
       });
     });
+    if (avisar) await avisarContaDesativada(req, avisar);
   }
 
   app.post(

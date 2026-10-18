@@ -63,7 +63,11 @@ import {
   usuarios,
   visitas,
 } from '../db/schema.js';
-import { ErroHttp, MENSAGENS } from '../erros.js';
+import { ErroHttp, MENSAGENS, erroPg } from '../erros.js';
+
+/** Same send key, different content (step 12). */
+const MENSAGEM_CHAVE_REUSADA =
+  'Este envio já foi usado com outro conteúdo. Recarregue a página e tente de novo.';
 
 const listarSchema = z.object({ encerrados: z.stringbool().default(false) });
 
@@ -455,94 +459,43 @@ export function rotasPortal(appBase: FastifyInstance): void {
         throw new ErroHttp(403, MENSAGENS.semPermissao);
       }
       const b = req.body;
-      const novo = await req.comoUsuario(async (tx) => {
-        // The unit: a machine implies its unit; otherwise the one chosen, or the only one.
-        let unidadeId = b.unidadeId ?? null;
-        let setorId: string | null = null;
-        if (b.maquinaId) {
-          const [m] = await tx
-            .select({ unidadeId: maquinas.unidadeId, setorId: maquinas.setorId })
-            .from(maquinas)
-            .where(and(eq(maquinas.id, b.maquinaId), eq(maquinas.ativo, true)));
-          // Not visible (other unit not released, other customer) or unknown: same message.
-          if (!m || (unidadeId && unidadeId !== m.unidadeId)) {
-            throw new ErroHttp(400, 'Escolha uma máquina da lista.', {
-              campos: { maquinaId: 'Escolha uma máquina da lista.' },
-            });
-          }
-          unidadeId = m.unidadeId;
-          setorId = m.setorId;
-        }
-        const liberadas = await tx
-          .select({ id: unidades.id, clienteId: unidades.clienteId })
-          .from(unidades)
-          .where(eq(unidades.ativo, true));
-        if (!liberadas.length) {
-          throw new ErroHttp(403, 'Seu acesso ainda não tem unidades liberadas. Fale com a loja.');
-        }
-        if (!unidadeId && liberadas.length === 1) unidadeId = liberadas[0]?.id ?? null;
-        const unidade = liberadas.find((x) => x.id === unidadeId);
-        if (!unidade) {
-          throw new ErroHttp(400, 'Escolha uma unidade da lista.', {
-            campos: { unidadeId: 'Escolha uma unidade da lista.' },
-          });
-        }
-        if (b.categoriaId) {
-          const [c] = await tx
-            .select({ id: categorias.id })
-            .from(categorias)
-            .where(eq(categorias.id, b.categoriaId));
-          if (!c) {
-            throw new ErroHttp(400, 'Escolha uma categoria da lista.', {
-              campos: { categoriaId: 'Escolha uma categoria da lista.' },
-            });
-          }
-        }
+      const chave = b.chaveEnvio ?? null;
 
-        const abertoEm = new Date();
-        const politica = await politicaParaPortal(tx, unidade.clienteId, b.urgencia);
-        const cal = await carregarCalendarioPortal(tx);
-        const [c] = await tx
-          .insert(chamados)
-          .values({
-            clienteId: unidade.clienteId,
-            unidadeId: unidade.id,
-            setorId,
-            maquinaId: b.maquinaId ?? null,
-            solicitanteId: u.id,
-            solicitanteNome: u.nome,
-            titulo: b.titulo,
-            descricao: b.descricao,
-            urgenciaDeclarada: b.urgencia,
-            categoriaId: b.categoriaId ?? null,
-            contatoRetorno: b.contatoRetorno ?? null,
-            abertoEm,
-            prazoPrimeiroAtendimento: prazoDePrimeiroAtendimento(abertoEm, politica),
-            prazoResolucao: prazoDeResolucao(abertoEm, politica, cal, []),
-          })
-          .returning();
-        if (!c) throw new Error('chamado not created');
-        await registrarAuditoria(tx, {
-          acao: 'chamado_aberto',
-          usuarioId: u.id,
-          entidade: 'chamados',
-          entidadeId: c.id,
-          clienteId: c.clienteId,
-          ip: req.ip,
-          detalhes: { chamado_id: c.id },
-        });
-        // The team group gets number, customer, urgency, title and link; never the description.
-        await notificar(tx, {
-          tipo: b.urgencia === 'critica' ? 'chamado_critico' : 'chamado_novo',
-          chamadoId: c.id,
-          clienteId: c.clienteId,
-        });
-        const [cli] = await tx
-          .select({ codigo: clientes.codigoCliente })
-          .from(clientes)
-          .where(eq(clientes.id, c.clienteId));
-        return { c, codigo: cli?.codigo ?? '' };
-      });
+      // Send key (step 12): the same key from the same user is the same attempt. The ticket made
+      // by the first attempt is returned again (same answer, nothing created, nothing announced);
+      // the same key with other content is refused so one send is never reused for another text.
+      const jaCriado = async (tx: Tx) => {
+        if (!chave) return null;
+        const [l] = await tx
+          .select({ c: chamados, codigo: clientes.codigoCliente })
+          .from(chamados)
+          .innerJoin(clientes, eq(clientes.id, chamados.clienteId))
+          .where(and(eq(chamados.solicitanteId, u.id), eq(chamados.chaveEnvio, chave)));
+        if (!l) return null;
+        const igual =
+          l.c.titulo === b.titulo &&
+          l.c.descricao === b.descricao &&
+          l.c.urgenciaDeclarada === b.urgencia &&
+          (l.c.categoriaId ?? null) === (b.categoriaId ?? null) &&
+          (l.c.contatoRetorno ?? null) === (b.contatoRetorno ?? null) &&
+          (l.c.maquinaId ?? null) === (b.maquinaId ?? null) &&
+          (!b.unidadeId || l.c.unidadeId === b.unidadeId);
+        if (!igual) throw new ErroHttp(409, MENSAGEM_CHAVE_REUSADA);
+        return { c: l.c, codigo: l.codigo };
+      };
+
+      let novo: { c: typeof chamados.$inferSelect; codigo: string };
+      try {
+        novo = await abrirNovo();
+      } catch (err) {
+        // Two sends with the same key at the same time: the database let only one in (unique
+        // index); the other one answers with the ticket that won.
+        const pg = erroPg(err);
+        if (!chave || pg?.constraint !== 'chamados_chave_envio_unica') throw err;
+        const existente = await req.comoUsuario(jaCriado);
+        if (!existente) throw err;
+        novo = existente;
+      }
       const resposta: NovoChamadoPortalResposta = {
         id: novo.c.id,
         numero: numeroExibido(novo.codigo, novo.c.numero),
@@ -550,6 +503,103 @@ export function rotasPortal(appBase: FastifyInstance): void {
         prazoPrimeiroAtendimento: prazoDaUrgencia(novo.c.urgenciaDeclarada),
       };
       return reply.status(201).send(resposta);
+
+      function abrirNovo() {
+        return req.comoUsuario(async (tx) => {
+          const repetido = await jaCriado(tx);
+          if (repetido) return repetido;
+          // The unit: a machine implies its unit; otherwise the one chosen, or the only one.
+          let unidadeId = b.unidadeId ?? null;
+          let setorId: string | null = null;
+          if (b.maquinaId) {
+            const [m] = await tx
+              .select({ unidadeId: maquinas.unidadeId, setorId: maquinas.setorId })
+              .from(maquinas)
+              .where(and(eq(maquinas.id, b.maquinaId), eq(maquinas.ativo, true)));
+            // Not visible (other unit not released, other customer) or unknown: same message.
+            if (!m || (unidadeId && unidadeId !== m.unidadeId)) {
+              throw new ErroHttp(400, 'Escolha uma máquina da lista.', {
+                campos: { maquinaId: 'Escolha uma máquina da lista.' },
+              });
+            }
+            unidadeId = m.unidadeId;
+            setorId = m.setorId;
+          }
+          const liberadas = await tx
+            .select({ id: unidades.id, clienteId: unidades.clienteId })
+            .from(unidades)
+            .where(eq(unidades.ativo, true));
+          if (!liberadas.length) {
+            throw new ErroHttp(
+              403,
+              'Seu acesso ainda não tem unidades liberadas. Fale com a loja.',
+            );
+          }
+          if (!unidadeId && liberadas.length === 1) unidadeId = liberadas[0]?.id ?? null;
+          const unidade = liberadas.find((x) => x.id === unidadeId);
+          if (!unidade) {
+            throw new ErroHttp(400, 'Escolha uma unidade da lista.', {
+              campos: { unidadeId: 'Escolha uma unidade da lista.' },
+            });
+          }
+          if (b.categoriaId) {
+            const [c] = await tx
+              .select({ id: categorias.id })
+              .from(categorias)
+              .where(eq(categorias.id, b.categoriaId));
+            if (!c) {
+              throw new ErroHttp(400, 'Escolha uma categoria da lista.', {
+                campos: { categoriaId: 'Escolha uma categoria da lista.' },
+              });
+            }
+          }
+
+          const abertoEm = new Date();
+          const politica = await politicaParaPortal(tx, unidade.clienteId, b.urgencia);
+          const cal = await carregarCalendarioPortal(tx);
+          const [c] = await tx
+            .insert(chamados)
+            .values({
+              clienteId: unidade.clienteId,
+              unidadeId: unidade.id,
+              setorId,
+              maquinaId: b.maquinaId ?? null,
+              solicitanteId: u.id,
+              solicitanteNome: u.nome,
+              titulo: b.titulo,
+              descricao: b.descricao,
+              urgenciaDeclarada: b.urgencia,
+              categoriaId: b.categoriaId ?? null,
+              contatoRetorno: b.contatoRetorno ?? null,
+              chaveEnvio: chave,
+              abertoEm,
+              prazoPrimeiroAtendimento: prazoDePrimeiroAtendimento(abertoEm, politica),
+              prazoResolucao: prazoDeResolucao(abertoEm, politica, cal, []),
+            })
+            .returning();
+          if (!c) throw new Error('chamado not created');
+          await registrarAuditoria(tx, {
+            acao: 'chamado_aberto',
+            usuarioId: u.id,
+            entidade: 'chamados',
+            entidadeId: c.id,
+            clienteId: c.clienteId,
+            ip: req.ip,
+            detalhes: { chamado_id: c.id },
+          });
+          // The team group gets number, customer, urgency, title and link; never the description.
+          await notificar(tx, {
+            tipo: b.urgencia === 'critica' ? 'chamado_critico' : 'chamado_novo',
+            chamadoId: c.id,
+            clienteId: c.clienteId,
+          });
+          const [cli] = await tx
+            .select({ codigo: clientes.codigoCliente })
+            .from(clientes)
+            .where(eq(clientes.id, c.clienteId));
+          return { c, codigo: cli?.codigo ?? '' };
+        });
+      }
     },
   );
 }

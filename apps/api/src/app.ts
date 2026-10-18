@@ -10,6 +10,7 @@ import { rotasAnexos } from './anexos/rotas.js';
 import { rotasAuth } from './auth/rotas.js';
 import { rotasPortalAcoes } from './portal/acoes.js';
 import { rotasPortalAvisos } from './portal/avisos.js';
+import { rotasEmergencia } from './publico/emergencia.js';
 import { rotasPortalEmpresa } from './portal/empresa.js';
 import { rotasPortal } from './portal/rotas.js';
 import { registrarAutorizacao } from './autorizacao.js';
@@ -107,6 +108,15 @@ export async function construirApp(
     errorResponseBuilder: () =>
       new ErroHttp(429, 'Muitas solicitações em pouco tempo. Aguarde um minuto e tente de novo.'),
   });
+  // Nothing under /api may be kept by a browser or proxy cache unless the route says so (only the
+  // public emergency data does): authenticated answers hold customer data, and a shared device
+  // must not keep it after logout.
+  app.addHook('onSend', async (req, reply, payload) => {
+    if (req.url.startsWith('/api/') && !reply.hasHeader('cache-control')) {
+      reply.header('cache-control', 'no-store');
+    }
+    return payload;
+  });
   registrarTratamentoDeErros(app);
   registrarAutorizacao(app);
 
@@ -125,6 +135,7 @@ export async function construirApp(
   rotasPortalAcoes(app);
   rotasPortalEmpresa(app);
   rotasPortalAvisos(app);
+  rotasEmergencia(app);
   rotasConfiguracao(app);
   return app;
 }
