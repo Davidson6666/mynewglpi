@@ -112,7 +112,7 @@ Convenções gerais, presentes em todas as tabelas:
 
 ## Auditoria
 
-**auditoria** (histórico): `id`, `usuario_id`, `acao`, `entidade`, `entidade_id`, `cliente_id`, `ip`, `detalhes`, `ocorrido_em`. `detalhes` (jsonb) aceita só as chaves listadas em "Valores controlados"; nunca senha, token ou dado de cliente.
+**auditoria** (histórico): `id`, `usuario_id`, `acao`, `entidade`, `entidade_id`, `cliente_id`, `ip`, `detalhes`, `ocorrido_em`. `detalhes` (jsonb) aceita só as chaves listadas em "Valores controlados"; nunca senha, token ou dado de cliente. **Leitura (etapa 4, passo 14, decisão do David):** só a equipe com `ver_auditoria` lê esta tabela. **Nenhum usuário de cliente a lê, nem o gestor do cliente** (a política `auditoria_gestor_ler` foi removida pela migração `0021`): a regra "o gestor do cliente não vê IP" vale por construção. Quem precisa de dados de auditoria do próprio cliente (o painel "Acessos") passa pela função `portal_acessos()`, que devolve só data, usuário e ação das espécies permitidas, sem IP, sem ações da equipe e sem pedidos de LGPD. Um teste lista as políticas da tabela para que ela não volte por engano.
 
 ## Valores controlados
 
