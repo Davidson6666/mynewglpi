@@ -49,7 +49,7 @@ function Conteudo({
 }) {
   const tecnico = dados.tecnicos.find((t) => t.id === selecionado);
   return (
-    <div className="grid gap-4 md:grid-cols-[16rem_minmax(0,1fr)]">
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-4 md:grid-cols-[16rem_minmax(0,1fr)]">
       {/* Phones: a select. Larger screens: the list beside the customers. */}
       <Selecao
         rotulo="Técnico"
@@ -136,7 +136,8 @@ function ListaClientes({
         onChange={(e) => setFiltro(e.target.value)}
         className={cn(classeInput, 'mb-3')}
       />
-      <fieldset className="mb-4 flex max-h-[50dvh] flex-col gap-1 overflow-y-auto">
+      {/* min-w-0: a fieldset never shrinks below its widest line otherwise, and a long customer name would widen the whole page on a phone. */}
+      <fieldset className="mb-4 flex max-h-[50dvh] min-w-0 flex-col gap-1 overflow-y-auto">
         <legend className="sr-only">Clientes da carteira</legend>
         {visiveis.map((c) => (
           <label key={c.id} className="flex min-h-9 items-center gap-2">

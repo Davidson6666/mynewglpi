@@ -1,7 +1,9 @@
 import {
   abrirChamadoPortalSchema,
+  formatarDataHoraCliente,
   URGENCIAS_PORTAL,
   type AbrirChamadoPortalInput,
+  type ChamadoPortalResumo,
   type FormularioChamadoPortal,
   type NovoChamadoPortalResposta,
   type Urgencia,
@@ -177,6 +179,17 @@ function FormularioChamado({
   const alterou = useRef(false);
   const encerrado = useRef(false);
   const temporizador = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  // Step 13: a send refused with 409 means this send key already went with other text, so the
+  // first send may have created the ticket. The key stays; the form stays blocked until the
+  // person checks "Meus chamados" and confirms that nothing was registered.
+  const [conflito, setConflito] = useState(false);
+  const recentes = useQuery({
+    queryKey: ['portal', 'chamados', 'recentes-do-envio'],
+    queryFn: () => api<ChamadoPortalResumo[]>('/api/portal/chamados?encerrados=true'),
+    enabled: conflito,
+    staleTime: 0,
+    select: (lista) => lista.slice(0, 3),
+  });
 
   const mostrarUnidade = f.unidades.length > 1 && campos.maquinaId === '';
 
@@ -255,9 +268,31 @@ function FormularioChamado({
     return null;
   };
 
+  /**
+   * The person checked "Meus chamados" and the ticket is not there. Only this action makes a new
+   * send key (the draft stores it at once); the next send is then a new attempt.
+   */
+  const conferiNaoRegistrado = () => {
+    chaveRef.current = gerarChaveEnvio();
+    chaveNoRascunho.current = null;
+    if (
+      usuarioId &&
+      salvarRascunho(
+        usuarioId,
+        camposRef.current,
+        Date.now(),
+        armazemDoAparelho(),
+        chaveRef.current,
+      )
+    ) {
+      chaveNoRascunho.current = chaveRef.current;
+    }
+    setConflito(false);
+  };
+
   const enviar = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    if (enviando) return;
+    if (enviando || conflito) return;
 
     // A form restored without a key (saved before step 12) gets one here.
     chaveRef.current = chaveAoAlterar(chaveRef.current);
@@ -304,24 +339,26 @@ function FormularioChamado({
       }
       aoConcluir({ resposta, falhas });
     } catch (err) {
-      // 409: this key was used with other content. The key is used up: the next send gets a new
-      // one, and the draft stores it at once so a reload does not bring the old one back.
-      // A failed send (network, 5xx) keeps the same key on purpose: the retry reuses it.
+      // 409: this key already went with other text, so the first send may have created the
+      // ticket. The key is KEPT (never rotated here): only "Conferi: o chamado não foi
+      // registrado" makes a new one. The draft holds the same key, and the form is blocked.
       if (err instanceof ErroDaApi && err.status === 409) {
-        chaveRef.current = gerarChaveEnvio();
-        if (
-          usuarioId &&
-          salvarRascunho(
+        if (usuarioId) {
+          const salvou = salvarRascunho(
             usuarioId,
             camposRef.current,
             Date.now(),
             armazemDoAparelho(),
-            chaveRef.current,
-          )
-        ) {
-          chaveNoRascunho.current = chaveRef.current;
+            chaveRef.current ?? undefined,
+          );
+          if (salvou && chaveRef.current) chaveNoRascunho.current = chaveRef.current;
         }
+        setErros({});
+        setErroGeral(null);
+        setConflito(true);
+        return;
       }
+      // A failed send (network, 5xx) keeps the same key on purpose: the retry reuses it.
       const conexao = err instanceof ErroDaApi && err.status === 0;
       const campoDaApi: Partial<Record<CampoFormulario, string>> = {};
       let geral: string | null = null;
@@ -359,6 +396,15 @@ function FormularioChamado({
         <p role="status" className="text-sm text-muted-foreground">
           Rascunho salvo neste aparelho
         </p>
+      )}
+
+      {conflito && (
+        <AvisoEnvioAnterior
+          recentes={recentes.data}
+          carregando={recentes.isPending}
+          falhou={recentes.isError}
+          aoConferir={conferiNaoRegistrado}
+        />
       )}
 
       {erroGeral && (
@@ -564,11 +610,88 @@ function FormularioChamado({
       </section>
 
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-        <Button type="submit" carregando={enviando} className="w-full sm:w-auto">
+        <Button
+          type="submit"
+          carregando={enviando}
+          disabled={conflito}
+          aria-describedby={conflito ? 'chamado-envio-bloqueado' : undefined}
+          className="w-full sm:w-auto"
+        >
           {enviando ? 'Enviando…' : 'Enviar chamado'}
         </Button>
+        {conflito && (
+          <p id="chamado-envio-bloqueado" className="text-sm break-words text-muted-foreground">
+            Enviar agora pode criar um chamado repetido. Confira em Meus chamados antes.
+          </p>
+        )}
       </div>
     </form>
+  );
+}
+
+/**
+ * Warning after a 409 on the send: the text the person sees, a way to check "Meus chamados" (the
+ * draft is kept there), the three most recent tickets, and the only action that frees the form.
+ */
+function AvisoEnvioAnterior({
+  recentes,
+  carregando,
+  falhou,
+  aoConferir,
+}: {
+  recentes: ChamadoPortalResumo[] | undefined;
+  carregando: boolean;
+  falhou: boolean;
+  aoConferir: () => void;
+}) {
+  const titulo = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    titulo.current?.focus();
+  }, []);
+
+  return (
+    <Alerta tipo="aviso">
+      <p ref={titulo} tabIndex={-1} className="font-medium break-words outline-none">
+        Seu envio anterior pode já ter sido registrado. Confira Meus chamados antes de enviar de
+        novo.
+      </p>
+      <Link
+        to="/meus-chamados/todos"
+        className="mt-2 inline-flex min-h-11 items-center font-medium underline sm:min-h-9"
+      >
+        Ver Meus chamados
+      </Link>
+      <div className="mt-2">
+        <p className="text-sm font-medium">Seus chamados mais recentes:</p>
+        {carregando && (
+          <p role="status" className="text-sm">
+            Carregando…
+          </p>
+        )}
+        {falhou && <p className="text-sm">Não foi possível carregar a lista. Use o link acima.</p>}
+        {recentes && recentes.length === 0 && (
+          <p className="text-sm">Nenhum chamado seu aparece.</p>
+        )}
+        {recentes && recentes.length > 0 && (
+          <ul className="mt-1 flex flex-col gap-1.5 text-sm">
+            {recentes.map((c) => (
+              <li key={c.id} className="min-w-0 break-words">
+                <span className="font-mono text-xs">{c.numero}</span> · {c.titulo} · Aberto em{' '}
+                {formatarDataHoraCliente(new Date(c.abertoEm))}
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+      <Button
+        type="button"
+        variante="secundario"
+        className="mt-3 w-full bg-background sm:w-auto"
+        onClick={aoConferir}
+      >
+        Conferi: o chamado não foi registrado
+      </Button>
+    </Alerta>
   );
 }
 

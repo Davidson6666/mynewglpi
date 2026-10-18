@@ -36,6 +36,9 @@ function respostaGuardavel(resposta) {
   if (!resposta || resposta.status !== 200 || resposta.type !== 'basic') return false;
   const controle = (resposta.headers.get('cache-control') || '').toLowerCase();
   if (/(^|[ ,])(no-store|private)([ ,]|$)/.test(controle)) return false;
+  // An answer that sets a cookie is tied to a person: never kept. (A browser hides this header
+  // from scripts; the check is for the day it does not.)
+  if (resposta.headers.has('set-cookie')) return false;
   if (resposta.headers.get('vary') === '*') return false;
   return true;
 }
@@ -104,7 +107,8 @@ self.addEventListener('fetch', (evento) => {
   const caminho = url.pathname;
 
   // The one /api answer that may work offline.
-  if (caminho === DADOS_EMERGENCIA) {
+  // Exact path only: any query string (or another spelling) is just another /api request.
+  if (caminho === DADOS_EMERGENCIA && url.search === '') {
     evento.respondWith(
       (async () => {
         const cache = await caches.open(CACHE);

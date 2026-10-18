@@ -4,6 +4,7 @@ import { expect, test } from '@playwright/test';
 import {
   chamadosPasso9,
   credenciais,
+  dadosPasso13,
   dadosPasso10,
   dadosPasso11,
   emailPasso9,
@@ -294,5 +295,80 @@ test('step 12 screens at 360 and 390 px', async ({ page }) => {
     await semRolagemHorizontal(page);
     // The viewport only: the fixed bar and the banner stay where a phone user sees them.
     await page.screenshot({ path: `${PASTA_PASSO_12}banner-de-instalacao-${largura}.png` });
+  }
+});
+
+const PASTA_PASSO_13 = fileURLToPath(
+  new URL('../../../docs/capturas/etapa-4-passo-13/', import.meta.url),
+);
+
+// Step 13: "Meus dados" with one concluded copy (download button) and one request in progress, and
+// the customer manager's "Acessos" panel. The state is made through the screens, like a customer
+// and the team would make it, so the capture does not depend on the other specs.
+test('step 13 screens at 360 and 390 px', async ({ page, browser }, testInfo) => {
+  mkdirSync(PASTA_PASSO_13, { recursive: true });
+  const projeto = testInfo.project.name;
+  const dados = dadosPasso13(projeto);
+
+  await page.setViewportSize({ width: 390, height: 800 });
+  await entrarComEmail(page, dados.copia.email);
+  await page.goto('/meus-dados');
+  await page.getByRole('button', { name: 'Pedir uma cópia dos meus dados' }).click();
+  await expect(page.getByRole('listitem').filter({ hasText: 'Recebido' })).toBeVisible();
+
+  // The team generates the copy (its own context: the person's session stays as it is).
+  const contexto = await browser.newContext({ locale: 'pt-BR' });
+  try {
+    const equipe = await contexto.newPage();
+    await entrarComo(equipe, 'gestor');
+    await equipe.goto('/lgpd');
+    const cartao = equipe
+      .getByRole('listitem')
+      .filter({ hasText: dados.empresa })
+      .filter({ hasText: dados.copia.nome });
+    await cartao.getByRole('button', { name: 'Começar análise' }).click();
+    await cartao.getByRole('button', { name: 'Gerar cópia dos dados' }).click();
+    await equipe
+      .getByRole('dialog', { name: 'Gerar a cópia dos dados?' })
+      .getByRole('button', { name: 'Sim, gerar a cópia' })
+      .click();
+    await expect(cartao).toContainText('Concluído');
+  } finally {
+    await contexto.close();
+  }
+
+  // A request in progress: the exclusion, not yet answered.
+  await page.goto('/meus-dados');
+  await page.getByRole('button', { name: 'Pedir a exclusão dos meus dados' }).click();
+  await page.getByRole('button', { name: 'Sim, pedir a exclusão' }).click();
+  await expect(page.getByRole('link', { name: 'Baixar minha cópia' })).toBeVisible();
+
+  for (const largura of LARGURAS) {
+    await page.setViewportSize({ width: largura, height: 800 });
+    await page.goto('/meus-dados');
+    await expect(page.getByRole('link', { name: 'Baixar minha cópia' })).toBeVisible();
+    await expect(
+      page.getByRole('listitem').filter({ hasText: 'Exclusão dos meus dados' }),
+    ).toBeVisible();
+    await semRolagemHorizontal(page);
+    await page.screenshot({
+      path: `${PASTA_PASSO_13}pedido-de-lgpd-${largura}.png`,
+      fullPage: true,
+    });
+  }
+
+  // The customer manager's panel (the person's session ends first).
+  await page.context().clearCookies();
+  await entrarComEmail(page, dados.gestor.email);
+  for (const largura of LARGURAS) {
+    await page.setViewportSize({ width: largura, height: 800 });
+    await page.goto('/acessos');
+    await expect(page.getByRole('heading', { name: 'Acessos', level: 1 })).toBeVisible();
+    await expect(page.getByText('Abriu um chamado').first()).toBeVisible();
+    await semRolagemHorizontal(page);
+    await page.screenshot({
+      path: `${PASTA_PASSO_13}painel-acessos-${largura}.png`,
+      fullPage: true,
+    });
   }
 });

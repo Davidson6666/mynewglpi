@@ -8,7 +8,13 @@
 //   pnpm --filter @glpi/api exec tsx --conditions=development <this file> <credenciais.json>
 import { readFileSync, writeFileSync } from 'node:fs';
 import { numeroExibido } from '@glpi/shared';
-import { chamadoComentarios, chamadoEventos, unidades, usuarios } from '../../api/src/db/schema.js';
+import {
+  auditoria,
+  chamadoComentarios,
+  chamadoEventos,
+  unidades,
+  usuarios,
+} from '../../api/src/db/schema.js';
 import { armazenamentoTeste } from '../../api/test/helpers/armazenamento.js';
 import {
   criarChamado,
@@ -21,6 +27,14 @@ import {
 } from '../../api/test/helpers/db.js';
 import type { DadosPasso10 } from './dados-passo-10.js';
 import type { DadosPasso11 } from './dados-passo-11.js';
+import {
+  ANYDESK_PASSO_13,
+  IP_PASSO_13,
+  NOTA_INTERNA_PASSO_13,
+  SEGREDO_CHAMADO_COLEGA,
+  SEGREDO_CHAMADO_COPIA,
+  type DadosPasso13,
+} from './dados-passo-13.js';
 import { criarUsuarioComSenha } from '../../api/test/helpers/app.js';
 
 const caminho = process.argv[2];
@@ -471,6 +485,173 @@ for (const projeto of ['celular', 'desktop']) {
   };
 }
 
+// ---------- Step 13: LGPD requests and the "Acessos" panel ----------
+// Per project name (celular, desktop): a company with a customer manager and four people (one per
+// request test, and a plain colleague), plus a user of another company. The requests themselves are
+// NOT seeded: the specs make them through the portal, as a customer does. The audit rows are
+// inserted directly: kinds the "Acessos" panel shows (with the fake IP), and rows it must hide.
+const administrador = todos.find((u) => u.email === c.usuarios.admin?.email);
+const tecnicoEquipe = todos.find((u) => u.email === c.usuarios.tecnico?.email);
+if (!administrador || !tecnicoEquipe) throw new Error('seeded admin/technician not found');
+
+const dadosPasso13: Record<string, DadosPasso13> = {};
+for (const projeto of ['celular', 'desktop']) {
+  const empresa = await criarCliente(`Empresa Passo 13 ${projeto} (fictícia)`);
+  const outra = await criarCliente(`Outra Empresa Passo 13 ${projeto} (fictícia)`);
+  const base = { id: empresa.id, unidadeId: empresa.unidadeId };
+  const matriz = [{ clienteId: empresa.id, unidadeId: empresa.unidadeId }];
+
+  /** A customer of the company with a full name (the portal shows names, the tests check them). */
+  const pessoa = async (
+    nome: string,
+    email: string,
+    gestor = false,
+    clienteId = empresa.id,
+    unidadesDaPessoa = matriz,
+  ) => {
+    const u = await criarUsuario({
+      perfis: ['cliente'],
+      email,
+      clientes: [clienteId],
+      unidades: unidadesDaPessoa,
+      senhaHash: cliente.senhaHash,
+      ...(gestor ? { gestorCliente: true } : {}),
+    });
+    await owner.pool.query(`update usuarios set nome = $2 where id = $1`, [u.id, nome]);
+    return u;
+  };
+
+  const gestor13 = await pessoa('Helena Ribeiro Matos', `gestor-p13-${projeto}@e2e.local`, true);
+  const copia13 = await pessoa('Bruno Cardoso Lima', `copia-p13-${projeto}@e2e.local`);
+  const exclusao13 = await pessoa('Julia Monteiro Prado', `exclusao-p13-${projeto}@e2e.local`);
+  const recusa13 = await pessoa('Tiago Nogueira Reis', `recusa-p13-${projeto}@e2e.local`);
+  const colega13 = await pessoa('Renata Alves Pimenta', `colega-p13-${projeto}@e2e.local`);
+  const outra13 = await pessoa(
+    'Vitor Outro Cliente',
+    `outra-p13-${projeto}@e2e.local`,
+    false,
+    outra.id,
+    [{ clienteId: outra.id, unidadeId: outra.unidadeId }],
+  );
+
+  // The copy person's machine: its AnyDesk id and IP are secrets a copy must never contain.
+  const maquinaCopia = await criarMaquina(base, {
+    nome: `PC-COPIA-P13-${projeto}`,
+    anydeskId: ANYDESK_PASSO_13,
+    ipInterno: '10.13.13.13',
+    usuarioAtual: 'bruno.copia',
+  });
+  const tituloChamadoCopia = `Computador lento [${projeto}] ${SEGREDO_CHAMADO_COPIA}`;
+  const chamadoCopia = await criarChamado(base, {
+    maquinaId: maquinaCopia.id,
+    solicitanteId: copia13.id,
+    titulo: tituloChamadoCopia,
+    descricao: 'Chamado da pessoa que pede a cópia dos dados (passo 13).',
+    urgenciaDeclarada: 'media',
+    contatoRetorno: '(11) 90000-1313',
+  });
+  await criarChamado(base, {
+    solicitanteId: copia13.id,
+    titulo: `Impressora sem tinta [${projeto}] ${SEGREDO_CHAMADO_COPIA}`,
+    descricao: 'Segundo chamado da pessoa da cópia (passo 13).',
+    urgenciaDeclarada: 'baixa',
+  });
+  // The team's internal note is never in a copy; the person's own public comment is.
+  await owner.db.insert(chamadoComentarios).values([
+    {
+      chamadoId: chamadoCopia.id,
+      clienteId: empresa.id,
+      autorId: tecnicoEquipe.id,
+      texto: NOTA_INTERNA_PASSO_13,
+      interno: true,
+    },
+    {
+      chamadoId: chamadoCopia.id,
+      clienteId: empresa.id,
+      autorId: copia13.id,
+      texto: 'Comentário público escrito pela pessoa da cópia.',
+      interno: false,
+    },
+  ]);
+
+  // The colleague's ticket: its secret must stay out of every other person's copy.
+  await criarChamado(base, {
+    solicitanteId: colega13.id,
+    titulo: `Teclado com defeito [${projeto}] ${SEGREDO_CHAMADO_COLEGA}`,
+    descricao: 'Chamado do colega (passo 13).',
+    urgenciaDeclarada: 'baixa',
+  });
+
+  // Audit rows. The manager's people act with the fake IP; the panel shows the sentences only.
+  const agora = Date.now();
+  const linhaAuditoria = (
+    usuarioId: string,
+    acao: typeof auditoria.$inferInsert.acao,
+    clienteId: string,
+    minutosAtras: number,
+    extra: { entidade?: string; entidadeId?: string; ip?: string | null } = {},
+  ) => ({
+    usuarioId,
+    acao,
+    clienteId,
+    entidade: extra.entidade ?? null,
+    entidadeId: extra.entidadeId ?? null,
+    ip: extra.ip === undefined ? IP_PASSO_13 : extra.ip,
+    ocorridoEm: new Date(agora - minutosAtras * 60_000),
+  });
+  await owner.db.insert(auditoria).values([
+    linhaAuditoria(gestor13.id, 'login_sucesso', empresa.id, 50),
+    linhaAuditoria(copia13.id, 'login_sucesso', empresa.id, 40),
+    linhaAuditoria(copia13.id, 'chamado_aberto', empresa.id, 35, {
+      entidade: 'chamados',
+      entidadeId: chamadoCopia.id,
+    }),
+    linhaAuditoria(colega13.id, 'login_sucesso', empresa.id, 30),
+    linhaAuditoria(colega13.id, 'anexo_baixado', empresa.id, 25, { entidade: 'anexos' }),
+    // The colleague asked for a deletion: not shown in the panel (a request, not an access).
+    linhaAuditoria(colega13.id, 'solicitacao_lgpd_criada', empresa.id, 20, {
+      entidade: 'solicitacoes_lgpd',
+    }),
+    // Team action: the admin deactivates a customer of the company. The panel must hide it.
+    linhaAuditoria(administrador.id, 'usuario_desativado', empresa.id, 15, {
+      entidade: 'usuarios',
+      entidadeId: recusa13.id,
+      ip: null,
+    }),
+    // The other company: its user logged in and opened a ticket. Never shown to this company.
+    linhaAuditoria(outra13.id, 'login_sucesso', outra.id, 10),
+    linhaAuditoria(outra13.id, 'chamado_aberto', outra.id, 5, { entidade: 'chamados' }),
+  ]);
+
+  // The 'Abrir chamado' conflict test (portal-abrir.spec.ts): its own company, person and machine
+  // (the form preselects it). The shared customer's twenty-tickets-an-hour limit is not used by it.
+  const empresaAbertura = await criarCliente(`Empresa Abertura 409 ${projeto} (fictícia)`);
+  const abertura409 = await pessoa(
+    'Ana Abre Chamado',
+    `abertura-409-${projeto}@e2e.local`,
+    false,
+    empresaAbertura.id,
+    [{ clienteId: empresaAbertura.id, unidadeId: empresaAbertura.unidadeId }],
+  );
+  await criarMaquina(
+    { id: empresaAbertura.id, unidadeId: empresaAbertura.unidadeId },
+    { nome: `PC-409-${projeto}` },
+  );
+
+  dadosPasso13[projeto] = {
+    empresa: empresa.razaoSocial,
+    gestor: { nome: 'Helena Ribeiro Matos', email: gestor13.email },
+    copia: { nome: 'Bruno Cardoso Lima', email: copia13.email },
+    exclusao: { nome: 'Julia Monteiro Prado', email: exclusao13.email },
+    recusa: { nome: 'Tiago Nogueira Reis', email: recusa13.email },
+    colega: { nome: 'Renata Alves Pimenta', email: colega13.email },
+    outra: { nome: 'Vitor Outro Cliente', email: outra13.email },
+    outraEmpresa: outra.razaoSocial,
+    tituloChamadoCopia,
+    abertura409: { nome: 'Ana Abre Chamado', email: abertura409.email },
+  };
+}
+
 // The step 9 customer's e-mail and ticket ids, for the specs and for the screenshots. The step
 // 10 and 11 data go next to them.
 writeFileSync(
@@ -481,6 +662,7 @@ writeFileSync(
       portalAcoes: { email: usuarioAcoes.email, chamados: ids },
       portalEmpresa: dadosPasso10,
       portalAvisos: dadosPasso11,
+      portalLgpd: dadosPasso13,
     },
     null,
     2,

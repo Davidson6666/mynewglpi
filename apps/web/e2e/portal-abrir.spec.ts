@@ -1,6 +1,12 @@
 import { expect, test, type Page } from '@playwright/test';
 import { BASE, montarPdf } from '../../api/test/helpers/pdf.js';
-import { credenciais, entrarComo, semRolagemHorizontal } from './apoio';
+import {
+  credenciais,
+  dadosPasso13,
+  entrarComEmail,
+  entrarComo,
+  semRolagemHorizontal,
+} from './apoio';
 
 // Customer opens a ticket (step 8). Runs in the "celular" and "desktop" projects.
 // The seeded customer ('cliente') has exactly one machine (RECEPCAO-01) and one unit, so the
@@ -425,4 +431,90 @@ test('resposta perdida: o reenvio mostra o chamado criado e não cria um segundo
   await expect(page.getByText(/^HOSP-EX-\d+$/)).toBeVisible();
 
   expect(await vezesNoPortal(page, titulo)).toBe(1);
+});
+
+/** The send key saved in this device's draft of the form (null when there is no draft). */
+async function chaveEnvioDoRascunho(page: Page): Promise<string | undefined> {
+  return page.evaluate((prefixo) => {
+    const chave = Object.keys(localStorage).find((c) => c.startsWith(prefixo));
+    if (!chave) return undefined;
+    const guardado = JSON.parse(localStorage.getItem(chave) ?? '{}') as { chaveEnvio?: string };
+    return guardado.chaveEnvio;
+  }, CHAVE_RASCUNHO);
+}
+
+// Step 13 (correction of step 12): a 409 means the send key already went with other text, so the
+// first send may have created the ticket. The key is kept, the form is blocked, and only the
+// "Conferi" button makes a new key. Rotating it on a 409 would let the person create two tickets.
+test('resposta perdida e texto editado: o 409 mantém a chave, bloqueia o envio e só "Conferi" troca a chave', async ({
+  page,
+}, testInfo) => {
+  const titulo = `Envio com resposta perdida ${Date.now()}`;
+  const corpos: { chaveEnvio?: string; titulo?: string }[] = [];
+  page.on('request', (pedido) => {
+    if (pedido.method() === 'POST' && new URL(pedido.url()).pathname === '/api/portal/chamados') {
+      corpos.push(pedido.postDataJSON() as { chaveEnvio?: string; titulo?: string });
+    }
+  });
+
+  // Its own customer (step 13 seed), so the shared customer's hourly ticket limit is not used up.
+  await entrarComEmail(page, dadosPasso13(testInfo.project.name).abertura409.email);
+  await abrirFormulario(page);
+  await preencherChamado(page, titulo);
+
+  // The first send reaches the server (the ticket is created), but the answer is lost.
+  let primeiro = true;
+  await page.route('**/api/portal/chamados', async (rota) => {
+    if (primeiro && rota.request().method() === 'POST') {
+      primeiro = false;
+      await rota.fetch();
+      await rota.abort('connectionreset');
+      return;
+    }
+    await rota.continue();
+  });
+  await page.getByRole('button', { name: 'Enviar chamado' }).click();
+  await expect(page.getByText(MSG_FALHA_ENVIO)).toBeVisible({ timeout: 30_000 });
+  await page.unroute('**/api/portal/chamados');
+
+  // The person edits the text and sends again: same send key, other content, so the API says 409.
+  await page.getByLabel('Título curto').fill(`${titulo} (editado)`);
+  await page.getByRole('button', { name: 'Enviar chamado' }).click();
+
+  const aviso = page
+    .getByRole('alert')
+    .filter({ hasText: 'Seu envio anterior pode já ter sido registrado.' });
+  await expect(aviso).toBeVisible();
+  await expect(aviso.getByText('Confira Meus chamados antes de enviar de novo.')).toBeVisible();
+  await expect(aviso.getByRole('link', { name: 'Ver Meus chamados' })).toHaveAttribute(
+    'href',
+    '/meus-chamados/todos',
+  );
+  // The three most recent tickets are listed inline: the one the lost answer hid is there.
+  await expect(aviso.getByText(titulo)).toBeVisible();
+
+  const enviar = page.getByRole('button', { name: 'Enviar chamado' });
+  await expect(enviar).toBeDisabled();
+  await expect(page.getByText('Enviar agora pode criar um chamado repetido.')).toBeVisible();
+
+  expect(corpos).toHaveLength(2);
+  expect(corpos[0]?.chaveEnvio).toMatch(RE_CHAVE_ENVIO);
+  expect(corpos[1]?.chaveEnvio).toBe(corpos[0]?.chaveEnvio);
+  // The draft still holds that same key.
+  await expect.poll(() => chaveEnvioDoRascunho(page)).toBe(corpos[0]?.chaveEnvio);
+
+  // Only "Conferi" makes a new key: the alert goes, the button works, the draft has the new key.
+  await page.getByRole('button', { name: 'Conferi: o chamado não foi registrado' }).click();
+  await expect(aviso).toBeHidden();
+  await expect(enviar).toBeEnabled();
+  await expect.poll(() => chaveEnvioDoRascunho(page)).toMatch(RE_CHAVE_ENVIO);
+  expect(await chaveEnvioDoRascunho(page)).not.toBe(corpos[0]?.chaveEnvio);
+
+  await enviar.click();
+  await expect.poll(() => corpos.length).toBe(3);
+  expect(corpos[2]?.chaveEnvio).toMatch(RE_CHAVE_ENVIO);
+  expect(corpos[2]?.chaveEnvio).not.toBe(corpos[0]?.chaveEnvio);
+  await expect(
+    page.getByRole('heading', { level: 1, name: 'Recebemos o seu chamado' }),
+  ).toBeVisible();
 });

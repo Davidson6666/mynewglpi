@@ -19,8 +19,11 @@ import { Chamado } from './paginas/chamado';
 import { Expediente } from './paginas/expediente';
 import { Fila } from './paginas/fila';
 import { Painel, SemAcesso } from './paginas/placeholders';
+import { PortalAcessos } from './paginas/portal-acessos';
 import { PortalChamado } from './paginas/portal-chamado';
 import { PortalBusca } from './paginas/portal-busca';
+import { PortalMeusDados } from './paginas/portal-meus-dados';
+import { LgpdEquipe } from './paginas/lgpd-equipe';
 import { PortalChamados } from './paginas/portal-chamados';
 import { PortalEmpresa } from './paginas/portal-empresa';
 import { PortalEquipe } from './paginas/portal-equipe';
@@ -181,6 +184,32 @@ export const roteador = createBrowserRouter([
               <PortalEquipe />
             </ExigePermissao>
           </ExigeVisao>
+        ),
+      },
+      {
+        path: '/meus-dados',
+        element: (
+          <ExigeVisao visao="meus_chamados">
+            <PortalMeusDados />
+          </ExigeVisao>
+        ),
+      },
+      {
+        path: '/acessos',
+        element: (
+          <ExigeVisao visao="meus_chamados">
+            <ExigePermissao permissoes={['gerenciar_equipe_cliente']}>
+              <PortalAcessos />
+            </ExigePermissao>
+          </ExigeVisao>
+        ),
+      },
+      {
+        path: '/lgpd',
+        element: (
+          <ExigePermissao permissoes={['atender_solicitacoes_lgpd']}>
+            <LgpdEquipe />
+          </ExigePermissao>
         ),
       },
       {

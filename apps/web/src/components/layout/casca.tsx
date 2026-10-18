@@ -67,6 +67,11 @@ function Navegacao({ usuario }: { usuario: SessaoUsuario }) {
     },
     { para: '/carteira', rotulo: 'Carteira', mostrar: tem(usuario, 'gerenciar_carteira') },
     { para: '/importar', rotulo: 'Importar', mostrar: tem(usuario, 'importar_cadastros') },
+    {
+      para: '/lgpd',
+      rotulo: 'Solicitações LGPD',
+      mostrar: tem(usuario, 'atender_solicitacoes_lgpd'),
+    },
   ].filter((s) => s.mostrar);
   if (usuario.visoes.length < 2 && secoes.length === 0) return null;
   return (
@@ -97,15 +102,24 @@ const classeLinkPortal = ({ isActive }: { isActive: boolean }) =>
     isActive ? 'bg-accent text-accent-foreground' : 'text-muted-foreground hover:bg-surface',
   );
 
-/** Customer sections: my tickets, my machines, my company and, for the manager, my team. */
+/**
+ * Customer sections: my tickets, my machines, my company, my data and, for the manager, my team
+ * and the access panel.
+ */
 function NavegacaoPortal({ usuario }: { usuario: SessaoUsuario }) {
   const itens = [
     { para: '/meus-chamados', rotulo: 'Meus chamados', mostrar: true },
     { para: '/minhas-maquinas', rotulo: 'Minhas máquinas', mostrar: true },
     { para: '/minha-empresa', rotulo: 'Minha empresa', mostrar: true },
+    { para: '/meus-dados', rotulo: 'Meus dados', mostrar: true },
     {
       para: '/minha-equipe',
       rotulo: 'Minha equipe',
+      mostrar: tem(usuario, 'gerenciar_equipe_cliente'),
+    },
+    {
+      para: '/acessos',
+      rotulo: 'Acessos',
       mostrar: tem(usuario, 'gerenciar_equipe_cliente'),
     },
   ].filter((i) => i.mostrar);

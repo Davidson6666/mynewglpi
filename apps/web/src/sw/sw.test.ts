@@ -186,6 +186,35 @@ describe('what it NEVER keeps', () => {
     expect(JSON.stringify([...sw.guardados()])).toBe(antes);
   });
 
+  it('the emergency exception is the EXACT path: any other spelling goes straight to the network', async () => {
+    const sw = await instalado();
+    const antes = JSON.stringify([...sw.guardados()]);
+    for (const caminho of [
+      DADOS + '?x=1',
+      DADOS + '/',
+      DADOS + '/qualquer',
+      '/API/publico/emergencia',
+      '/api/publico/emergencia/../portal/chamados',
+    ]) {
+      const r = await sw.disparar('fetch', sw.pedido(caminho));
+      expect(r.interceptou, caminho).toBe(false);
+    }
+    expect(JSON.stringify([...sw.guardados()])).toBe(antes);
+  });
+
+  it('does not store an answer that sets a cookie, even on the emergency path', async () => {
+    const rede: Rede = async (entrada) => {
+      const caminho = typeof entrada === 'string' ? entrada : '';
+      return caminho === DADOS
+        ? basica('{"x":1}', { 'cache-control': 'public', 'set-cookie': 'glpi_sessao=abc' })
+        : basica('ok');
+    };
+    const sw = await instalado({ rede });
+    expect(sw.guardados().get('cybertec-casca-v1')).not.toContain(DADOS);
+    await sw.disparar('fetch', sw.pedido(DADOS));
+    expect(sw.guardados().get('cybertec-casca-v1')).not.toContain(DADOS);
+  });
+
   it('ignores anything that is not a GET, and other origins', async () => {
     const sw = await instalado();
     expect((await sw.disparar('fetch', sw.pedido(DADOS, { method: 'POST' }))).interceptou).toBe(

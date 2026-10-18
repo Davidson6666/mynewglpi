@@ -4,6 +4,7 @@ import { Secret, TOTP } from 'otpauth';
 import type { Perfil } from '@glpi/shared';
 import type { DadosPasso10 } from './dados-passo-10';
 import type { DadosPasso11 } from './dados-passo-11';
+import type { DadosPasso13 } from './dados-passo-13';
 import { ARQUIVO_CREDENCIAIS } from './global-setup';
 
 /** Ticket ids of the step 9 customer (seed-portal.ts), one set per project name. */
@@ -27,6 +28,8 @@ interface Credenciais {
   portalEmpresa?: Record<string, DadosPasso10>;
   /** Written by seed-portal.ts: the step 11 companies A and B, one per project name. */
   portalAvisos?: Record<string, DadosPasso11>;
+  /** Written by seed-portal.ts: the step 13 company, one per project name (LGPD and "Acessos"). */
+  portalLgpd?: Record<string, DadosPasso13>;
 }
 
 export function credenciais(): Credenciais {
@@ -86,6 +89,13 @@ export function emailsPasso10(projeto: string): {
 export function dadosPasso11(projeto: string): DadosPasso11 {
   const dados = credenciais().portalAvisos?.[projeto];
   if (!dados) throw new Error(`no step 11 data for project ${projeto}`);
+  return dados;
+}
+
+/** The step 13 data of one project (celular or desktop). */
+export function dadosPasso13(projeto: string): DadosPasso13 {
+  const dados = credenciais().portalLgpd?.[projeto];
+  if (!dados) throw new Error(`no step 13 data for project ${projeto}`);
   return dados;
 }
 

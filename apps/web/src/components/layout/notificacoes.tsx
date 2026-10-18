@@ -82,7 +82,14 @@ export function SinoNotificacoes() {
           {q.data?.map((n) => (
             <li key={n.id}>
               <Link
-                to={n.chamadoId ? `/chamados/${n.chamadoId}` : '/fila'}
+                // A data request (LGPD) has no ticket: it opens the request list (step 13).
+                to={
+                  n.tipo === 'solicitacao_lgpd'
+                    ? '/lgpd'
+                    : n.chamadoId
+                      ? `/chamados/${n.chamadoId}`
+                      : '/fila'
+                }
                 onClick={() => {
                   if (detalhes.current) detalhes.current.open = false;
                 }}
