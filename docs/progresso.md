@@ -67,7 +67,7 @@
 
 **Waiting for David:** `TELEGRAM_CHAT_ID` and approval of the first real message to the test group. Full list in `docs/etapa-3.md` ("Pendências").
 
-## 2026-10-18 — Stage 4 (customer portal, attachments, privacy): in progress, steps 1 to 9 of 14
+## 2026-10-18 — Stage 4 (customer portal, attachments, privacy): in progress, steps 1 to 10 of 14
 
 **Done**
 - Glossary, permissions and RLS for customer users; customer manager link (`gerenciar_equipe_cliente`, only designated by the admin); attachments and LGPD request tables with database limits; WhatsApp consent with separate withdrawal date.
@@ -75,9 +75,11 @@
 - Customer manager: invite and deactivate colleagues (profile always `cliente`, same answer whether or not the e-mail exists, 20 invitations per hour and 50 per day).
 - Portal API and screens: home, list, detail, own search, open a ticket (validation in the API, 20 per hour in the database, first-response time in the confirmation, draft kept on the device for at most 24 h from the first save).
 - Customer actions on a ticket: comment (60 per hour, counted by the database), confirm the solution, and "O problema continua" with its three paths (same ticket with the same technician, or a new linked ticket after 7 days). Business days left to confirm come from the SLA calendar. Nothing of this reaches Telegram.
-- Security closure: customer users are denied by default on every route; team routes answer them like an unknown route. A test walks every registered route.
-- Tests: 45 shared, 17 web unit, 478 API (isolation included), 103 browser (+7 on-demand or phone-only skipped). `pnpm audit` clean.
+- Security closure: customer users are denied by default on every route; team routes answer them like an unknown route. A test walks every registered route (24 routes are open to customers).
+- Step 10: "Minhas máquinas" (name, sector, unit, status "Não informado", latest ticket; never IP, serial, asset tag, current user or AnyDesk ID; an unreleased machine answers like an unknown one), "Minha empresa" (units, sectors, people; e-mail only for the customer manager), the WhatsApp consent (accept stores the date, withdrawal fills a separate date without erasing it, both audited, no message ever sent) and the "Minha equipe" screen (it did not exist before: step 6 had only the API).
+- David's step 9 answers: a customer reply to a ticket waiting for them shows a computed "Cliente respondeu" marker for the team and changes nothing in status, pause or SLA; a new ticket opened after 7 days is visible to the original requester too (migration 0017) and fires Telegram like any new ticket (critical included), never with the description.
+- Tests: 45 shared, 17 web unit, 519 API (isolation included), 111 browser (+11 on-demand or phone-only skipped). `pnpm audit` clean.
 
-**Next:** step 10 (my machines, unit and contacts, WhatsApp consent), step 11 (e-mail and portal notices, the portal bell), step 12 (emergency page, PWA), step 13 (LGPD requests, "Acessos"), step 14 (full suite and documentation).
+**Next:** step 11 (e-mail and portal notices, the portal bell), step 12 (emergency page, PWA), step 13 (LGPD requests, "Acessos"), step 14 (full suite and documentation).
 
-**Waiting for David:** whether answering a ticket in "waiting for the customer" should resume it by itself, the national holidays of the initial load (12/10, 02/11, 15/11, 20/11 are missing), a real-phone test of the draft on a bad connection (criterion 25; only the emulated one exists), the real scanner and the storage provider. Full list in `docs/etapa-4.md` ("Pendências").
+**Waiting for David:** whether the store closes on 12/10, 02/11, 15/11 or 20/11 (the initial load does not have them; closing days are registered on screen), whether a new WhatsApp consent after a withdrawal may start over with the full history kept in the audit (current behaviour) or needs its own table, a real-phone test of the draft on a bad connection (criterion 25; only the emulated one exists), the real scanner and the storage provider. Full list in `docs/etapa-4.md` ("Pendências").

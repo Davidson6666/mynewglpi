@@ -80,6 +80,8 @@ Convenções gerais, presentes em todas as tabelas:
 
 **pesquisas_satisfacao**: `id`, `chamado_id`, `nota`, `comentario`, `criada_em`. (Etapa 6.)
 
+**Cliente respondeu** (marcador, não é coluna): calculado, nunca gravado. Vale enquanto o último comentário público de um usuário de cliente for mais novo do que a última ação da equipe no chamado (resposta pública, mudança de status, assumir ou atribuir; nota interna não conta). Aparece só para a equipe (fila e tela do chamado) e não muda status, pausa nem SLA (etapa 4).
+
 ## SLA e notificações
 
 **politicas_sla**: `id`, `cliente_id`, `urgencia`, `prazo_resposta_min`, `prazo_resolucao_min`, `resolucao_contagem`, `alerta_percentual`, `escalar_sem_responsavel_min`. `cliente_id` nulo para a política padrão. Primeiro atendimento sempre em tempo corrido; resolução em `corrido` ou `expediente`. `escalar_sem_responsavel_min` nulo significa escalar ao atingir `alerta_percentual` do primeiro atendimento.
