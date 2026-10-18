@@ -446,10 +446,18 @@ describe('LGPD requests (criterion 20, database level)', () => {
     await comoApp(gestorLoja.id, (tx) =>
       tx
         .update(solicitacoesLgpd)
+        .set({ status: 'em_andamento', observacoesInternas: 'Mantidos chamados (retenção).' })
+        .where(eq(solicitacoesLgpd.id, s.id)),
+    );
+    // Step 13: "concluída" is no longer reachable by a plain update (only by the copy/deletion
+    // functions); a refusal with a reason closes the request the same way for this check.
+    await comoApp(gestorLoja.id, (tx) =>
+      tx
+        .update(solicitacoesLgpd)
         .set({
-          status: 'concluida',
+          status: 'recusada',
           concluidaEm: new Date(),
-          observacoesInternas: 'Mantidos chamados (retenção).',
+          motivoRecusa: 'Os chamados precisam ser mantidos por retenção.',
         })
         .where(eq(solicitacoesLgpd.id, s.id)),
     );

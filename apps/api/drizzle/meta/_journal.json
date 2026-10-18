@@ -141,6 +141,13 @@
       "when": 1792345301763,
       "tag": "0019_chave_envio_e_emergencia",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1792348843235,
+      "tag": "0020_lgpd_e_acessos",
+      "breakpoints": true
     }
   ]
 }

@@ -140,7 +140,10 @@ export function rotasConfiguracao(appBase: FastifyInstance): void {
           tipo: notificacoes.tipo,
           canal: notificacoes.canal,
           status: notificacoes.status,
-          chamadoId: notificacoes.referenciaId,
+          // A notice about an LGPD request points to the request, not to a ticket.
+          chamadoId: sql<
+            string | null
+          >`case when ${notificacoes.tipo} = 'solicitacao_lgpd' then null else ${notificacoes.referenciaId} end`,
           numero: chamados.numero,
           titulo: chamados.titulo,
           criadaEm: notificacoes.criadaEm,

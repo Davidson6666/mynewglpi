@@ -26,7 +26,9 @@ export const LIMITE_CHAMADOS_POR_HORA = 20;
 
 export const TIPOS_SOLICITACAO_LGPD = ['copia', 'exclusao'] as const;
 export type TipoSolicitacaoLgpd = (typeof TIPOS_SOLICITACAO_LGPD)[number];
-export const STATUS_SOLICITACAO_LGPD = ['aberta', 'em_andamento', 'concluida'] as const;
+// aberta = "Recebido", em_andamento = "Em análise", concluida = "Concluído" and recusada = "Recusado"
+// (with a reason the person can read; only used when a retention duty applies). Step 13.
+export const STATUS_SOLICITACAO_LGPD = ['aberta', 'em_andamento', 'concluida', 'recusada'] as const;
 export type StatusSolicitacaoLgpd = (typeof STATUS_SOLICITACAO_LGPD)[number];
 
 /**

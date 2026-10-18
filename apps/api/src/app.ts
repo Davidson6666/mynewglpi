@@ -9,6 +9,7 @@ import type { Armazenamento } from './anexos/armazenamento.js';
 import { rotasAnexos } from './anexos/rotas.js';
 import { rotasAuth } from './auth/rotas.js';
 import { rotasPortalAcoes } from './portal/acoes.js';
+import { rotasLgpd } from './lgpd/rotas.js';
 import { rotasPortalAvisos } from './portal/avisos.js';
 import { rotasEmergencia } from './publico/emergencia.js';
 import { rotasPortalEmpresa } from './portal/empresa.js';
@@ -136,6 +137,7 @@ export async function construirApp(
   rotasPortalEmpresa(app);
   rotasPortalAvisos(app);
   rotasEmergencia(app);
+  rotasLgpd(app);
   rotasConfiguracao(app);
   return app;
 }

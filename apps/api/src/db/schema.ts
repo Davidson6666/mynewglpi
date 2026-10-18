@@ -846,15 +846,34 @@ export const solicitacoesLgpd = pgTable(
     tipo: tipoSolicitacaoLgpd('tipo').notNull(),
     status: statusSolicitacaoLgpd('status').notNull().default('aberta'),
     criadaEm: agora('criada_em'),
+    // When the request ended: concluded OR refused.
     concluidaEm: ts('concluida_em'),
     observacoesInternas: text('observacoes_internas'),
+    // Why a request was refused (a retention duty). The person reads it.
+    motivoRecusa: text('motivo_recusa'),
+    // The copy of the person's own data, made by the team; deleted after 7 days (step 13).
+    copiaConteudo: jsonb('copia_conteudo'),
+    copiaGeradaEm: ts('copia_gerada_em'),
+    copiaExpiraEm: ts('copia_expira_em'),
   },
   (t) => [
     check(
       'solicitacoes_lgpd_conclusao',
-      sql`(${t.status} = 'concluida') = (${t.concluidaEm} is not null)`,
+      sql`(${t.status}::text in ('concluida', 'recusada')) = (${t.concluidaEm} is not null)`,
+    ),
+    check(
+      'solicitacoes_lgpd_recusa',
+      sql`(${t.status}::text = 'recusada') = (${t.motivoRecusa} is not null) and (${t.motivoRecusa} is null or length(${t.motivoRecusa}) between 10 and 500)`,
+    ),
+    check(
+      'solicitacoes_lgpd_copia',
+      sql`(${t.copiaGeradaEm} is null) = (${t.copiaExpiraEm} is null) and (${t.copiaConteudo} is null or (${t.copiaGeradaEm} is not null and ${t.tipo} = 'copia'))`,
     ),
     index('solicitacoes_lgpd_cliente_idx').on(t.clienteId, t.criadaEm),
+    // One open request of each kind per person (blocks spamming the team).
+    uniqueIndex('solicitacoes_lgpd_aberta_unica')
+      .on(t.usuarioId, t.tipo)
+      .where(sql`${t.status} in ('aberta', 'em_andamento')`),
   ],
 );
 

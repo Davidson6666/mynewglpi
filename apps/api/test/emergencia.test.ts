@@ -108,6 +108,51 @@ describe('without login', () => {
   });
 });
 
+describe('the service worker keeps this answer offline, so it must be the same for everyone', () => {
+  const semHora = (corpo: string) => corpo.replace(/"geradoEm":"[^"]+"/, '"geradoEm":""');
+
+  it('is identical for anonymous, customer, team and a request with a made-up cookie, and never sets a cookie', async () => {
+    const a = await criarCliente('Hospital A');
+    const cliente = await usuarioLogado(t.app, {
+      perfis: ['cliente'],
+      clientes: [a.id],
+      unidades: [{ clienteId: a.id, unidadeId: a.unidadeId }],
+    });
+    const equipe = await usuarioLogado(t.app, { perfis: ['tecnico'] });
+    const quem: [string, Record<string, string> | undefined][] = [
+      ['anonymous', undefined],
+      ['customer', cliente.cookies],
+      ['team', equipe.cookies],
+      ['made-up session', { glpi_sessao: 'lixo-qualquer' }],
+      ['made-up device', { glpi_dispositivo: 'lixo-qualquer' }],
+    ];
+    const respostas = [];
+    for (const [nome, cookies] of quem) {
+      const r = await get(t.app, URL, cookies);
+      expect(r.statusCode, nome).toBe(200);
+      expect(r.headers['set-cookie'], nome).toBeUndefined();
+      expect(r.headers['vary'] ?? '', nome).not.toBe('*');
+      expect(r.headers['cache-control'], nome).toBe('public, max-age=60');
+      respostas.push(semHora(r.body));
+    }
+    expect(new Set(respostas).size).toBe(1);
+    // And it names no person: only the closed list of keys, whoever asks.
+    expect(Object.keys(JSON.parse(respostas[0]!)).sort()).toEqual([
+      'feriados',
+      'geradoEm',
+      'horarios',
+      'telefone',
+      'whatsapp',
+    ]);
+  });
+
+  it('answers the exact same way every time (nothing in it depends on the request)', async () => {
+    const corpos = new Set<string>();
+    for (let i = 0; i < 5; i++) corpos.add(semHora((await get(t.app, URL, { x: String(i) })).body));
+    expect(corpos.size).toBe(1);
+  });
+});
+
 describe('no customer, ticket, machine or user data', () => {
   it('shows only the allowed keys, and none of the fictitious data in the database', async () => {
     const a = await criarCliente('Hospital Sigiloso A');

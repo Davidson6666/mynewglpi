@@ -50,6 +50,12 @@ const ROTAS_ABERTAS_AO_CLIENTE = [
   'POST /api/portal/avisos/:id/lida',
   'GET /api/portal/preferencias-aviso',
   'PUT /api/portal/preferencias-aviso',
+  // Step 13: the person's own LGPD requests and the customer manager's panel (reviewed:
+  // lgpd-*.test.ts, acessos*.test.ts).
+  'GET /api/portal/lgpd',
+  'POST /api/portal/lgpd',
+  'GET /api/portal/lgpd/:id/copia',
+  'GET /api/portal/acessos',
   'GET /api/chamados/:id/anexos',
   'POST /api/chamados/:id/anexos',
   'POST /api/anexos/:id/link',

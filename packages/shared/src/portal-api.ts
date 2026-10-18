@@ -11,7 +11,12 @@ import {
   type Urgencia,
 } from './chamados.js';
 import { MINUTOS_POR_DIA_UTIL } from './calendario.js';
-import { PRAZO_PRIMEIRO_ATENDIMENTO_TEXTO } from './portal.js';
+import {
+  PRAZO_PRIMEIRO_ATENDIMENTO_TEXTO,
+  TIPOS_SOLICITACAO_LGPD,
+  type StatusSolicitacaoLgpd,
+  type TipoSolicitacaoLgpd,
+} from './portal.js';
 
 export interface ChamadoPortalResumo {
   id: string;
@@ -454,4 +459,94 @@ export interface EmergenciaPublica {
 /** The WhatsApp link: the number and NOTHING else (no text, no data). */
 export function linkWhatsappLoja(numero: string): string {
   return `https://wa.me/${numero}`;
+}
+
+// ---------- Step 13: LGPD requests and the "Acessos" panel ----------
+
+/** Days the store has to answer a request. PROVISIONAL until a lawyer or accountant confirms. */
+export const PRAZO_LGPD_DIAS = 15;
+/** How long a copy of the data stays available before the file is deleted. */
+export const VALIDADE_COPIA_LGPD_DIAS = 7;
+
+export const TEXTO_STATUS_LGPD: Record<StatusSolicitacaoLgpd, string> = {
+  aberta: 'Recebido',
+  em_andamento: 'Em análise',
+  concluida: 'Concluído',
+  recusada: 'Recusado',
+};
+export const TEXTO_TIPO_LGPD: Record<TipoSolicitacaoLgpd, string> = {
+  copia: 'Cópia dos meus dados',
+  exclusao: 'Exclusão dos meus dados',
+};
+
+/** A customer user asks for a copy or the deletion of THEIR OWN data. Nothing else is accepted. */
+export const criarSolicitacaoLgpdSchema = z
+  .object({ tipo: z.enum(TIPOS_SOLICITACAO_LGPD, { error: 'Escolha o tipo de pedido.' }) })
+  .strict();
+
+export interface SolicitacaoLgpdPortal {
+  id: string;
+  tipo: TipoSolicitacaoLgpd;
+  tipoTexto: string;
+  status: StatusSolicitacaoLgpd;
+  statusTexto: string;
+  criadaEm: string;
+  /** When the request ended (concluded or refused). */
+  encerradaEm: string | null;
+  /** Provisional deadline: 15 calendar days after the request. */
+  prazoEm: string;
+  /** Only for a refused request: the person reads why. */
+  motivoRecusa: string | null;
+  /** Only for a request for a copy that was concluded. */
+  copia: { disponivel: boolean; expiraEm: string; expirou: boolean } | null;
+}
+
+export interface LgpdPortal {
+  prazoDias: number;
+  /** Always true until the lawyer or accountant confirms the deadline. */
+  prazoProvisorio: boolean;
+  validadeCopiaDias: number;
+  solicitacoes: SolicitacaoLgpdPortal[];
+}
+
+/** The team refuses ONLY when a retention duty applies, and says why (the person reads it). */
+export const recusarSolicitacaoLgpdSchema = z
+  .object({
+    motivo: textoLimpo(
+      10,
+      500,
+      'Explique o motivo da recusa, com pelo menos 10 letras.',
+      'O motivo pode ter até 500 caracteres.',
+    ),
+  })
+  .strict();
+
+/** Deleting is never automatic: the team confirms it explicitly. */
+export const executarExclusaoLgpdSchema = z
+  .object({ confirmar: z.literal(true, { error: 'Confirme a exclusão.' }) })
+  .strict();
+
+export interface SolicitacaoLgpdEquipe {
+  id: string;
+  cliente: { id: string; nome: string };
+  pessoa: { nome: string; email: string };
+  tipo: TipoSolicitacaoLgpd;
+  tipoTexto: string;
+  status: StatusSolicitacaoLgpd;
+  statusTexto: string;
+  criadaEm: string;
+  prazoEm: string;
+  /** Open and past the provisional deadline. */
+  atrasada: boolean;
+  encerradaEm: string | null;
+  motivoRecusa: string | null;
+  observacoesInternas: string | null;
+  copia: { disponivel: boolean; expiraEm: string } | null;
+}
+
+export interface AcessoPortal {
+  quando: string;
+  usuario: string;
+  /** Plain sentence ("Abriu um chamado"). */
+  texto: string;
 }

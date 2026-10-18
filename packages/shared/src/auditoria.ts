@@ -59,6 +59,11 @@ export const ACOES_AUDITORIA = [
   'consentimento_whatsapp_dado',
   'consentimento_whatsapp_retirado',
   'anexo_recusado',
+  // Stage 4, step 13 (LGPD requests)
+  'lgpd_copia_gerada',
+  'lgpd_copia_baixada',
+  'lgpd_copia_apagada',
+  'lgpd_exclusao_executada',
 ] as const;
 export type AcaoAuditoria = (typeof ACOES_AUDITORIA)[number];
 

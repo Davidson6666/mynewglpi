@@ -197,6 +197,9 @@ export async function executarTarefas(d: DependenciasTarefas, agora = new Date()
     agora,
   });
 
+  // Copies of personal data made for LGPD requests are deleted after 7 days (step 13).
+  await db.execute(sql`select lgpd_apagar_copias_vencidas()`);
+
   if (d.mailer) {
     await enviarEmailsPendentes(db, d.mailer, {
       appUrl: d.appUrl,
