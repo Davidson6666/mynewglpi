@@ -79,6 +79,7 @@ Messages carry only ticket number, customer, urgency, title and link, never the 
 | `TELEGRAM_CHAT_ID` | ID of the group that receives the messages. |
 | `TELEGRAM_ENVIO_ATIVO` | `false` (default): deliveries are recorded as simulated and nothing leaves the server. `true` only after David approves real sending. |
 | `AVISOS_EMAIL_ATIVO` | `false` (default): customer e-mail notices (status change, team reply) are recorded as simulated and nothing is sent. `true` sends through `SMTP_HOST` (Mailpit in development). Invitation, password recovery and new-device e-mails ignore this switch. A real provider needs David's approval. |
+| `CONTATO_TELEFONE`, `CONTATO_WHATSAPP` | How to reach the store, shown on the public emergency page (`/emergencia`). Empty = the page says "Ainda não informado". WhatsApp: digits only with country and area code; the page builds the chat link from the number and nothing else. Real numbers come from the store. |
 
 To find the group ID: add the bot to the group, send a command there (e.g. `/teste@<bot_username>`), then run
 
