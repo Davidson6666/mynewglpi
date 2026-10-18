@@ -13,10 +13,13 @@ import {
   criarChamado,
   criarCliente,
   criarMaquina,
+  criarSetor,
   criarUsuario,
   encerrarConexoes,
   owner,
 } from '../../api/test/helpers/db.js';
+import type { DadosPasso10 } from './dados-passo-10.js';
+import { criarUsuarioComSenha } from '../../api/test/helpers/app.js';
 
 const caminho = process.argv[2];
 if (!caminho) throw new Error('Usage: seed-portal.ts <credenciais.json>');
@@ -237,10 +240,126 @@ for (const projeto of ['celular', 'desktop']) {
   };
 }
 
-// The step 9 customer's e-mail and ticket ids, for the specs and for the screenshots.
+// ---------- Step 10: my machines, my company, my team and WhatsApp ----------
+// One company per project name (celular, desktop), like step 9. Two units: "Matriz" (released to
+// the customers below) and "Filial Secreta" (released to nobody). Two machines: FIN-01 in the
+// Matriz, with fake secrets that must never reach the customer, and FILIAL-01 in the hidden unit.
+// Users: a manager, a common user, a throwaway user (the team deactivation test uses it, so the
+// other tests keep their users) and a technician with the company in the portfolio.
+const SENHA_PASSO_10 = cliente.senhaHash;
+const dadosPasso10: Record<string, DadosPasso10> = {};
+
+for (const projeto of ['celular', 'desktop']) {
+  const empresa = await criarCliente(`Empresa Passo 10 ${projeto} (fictícia)`);
+  const base = { id: empresa.id, unidadeId: empresa.unidadeId };
+  const [filial] = await owner.db
+    .insert(unidades)
+    .values({ clienteId: empresa.id, nome: 'Filial Secreta' })
+    .returning();
+  if (!filial) throw new Error('hidden unit not created');
+
+  const setorFinanceiro = await criarSetor(base, 'Financeiro');
+  const fin01 = await criarMaquina(base, {
+    nome: 'FIN-01',
+    setorId: setorFinanceiro.id,
+    anydeskId: '555666777',
+    ipInterno: '10.20.30.40',
+    serial: 'SERIAL-SECRETO-QQ1',
+    patrimonio: 'PATRIM-SECRETO-909',
+    usuarioAtual: 'Ana Souza da Silva',
+  });
+  const filial01 = await criarMaquina(
+    { id: empresa.id, unidadeId: filial.id },
+    { nome: 'FILIAL-01' },
+  );
+
+  const matriz = [{ clienteId: empresa.id, unidadeId: empresa.unidadeId }];
+  const gestor = await criarUsuario({
+    perfis: ['cliente'],
+    email: `gestor-p10-${projeto}@e2e.local`,
+    clientes: [empresa.id],
+    gestorCliente: true,
+    unidades: matriz,
+    senhaHash: SENHA_PASSO_10,
+  });
+  const comum = await criarUsuario({
+    perfis: ['cliente'],
+    email: `comum-p10-${projeto}@e2e.local`,
+    clientes: [empresa.id],
+    unidades: matriz,
+    senhaHash: SENHA_PASSO_10,
+  });
+  const descartavel = await criarUsuario({
+    perfis: ['cliente'],
+    email: `descartavel-p10-${projeto}@e2e.local`,
+    clientes: [empresa.id],
+    unidades: matriz,
+    senhaHash: SENHA_PASSO_10,
+  });
+  // Team users always have MFA: the helper creates the secret, the spec signs in with a code.
+  const tecnico10 = await criarUsuarioComSenha({
+    perfis: ['tecnico'],
+    email: `tecnico-p10-${projeto}@e2e.local`,
+    carteira: [empresa.id],
+  });
+  for (const [u, nome] of [
+    [gestor, 'Rafael Gomes'],
+    [comum, 'Marina Ferreira'],
+    [descartavel, 'Paulo Descartável'],
+    [tecnico10, 'Diego Tavares'],
+  ] as const) {
+    await owner.pool.query(`update usuarios set nome = $2 where id = $1`, [u.id, nome]);
+  }
+
+  // Tickets: one of the common user on FIN-01, and one waiting for the customer (the
+  // customer answers it in the browser, then the team's queue shows the badge).
+  const chamadoFin = await criarChamado(base, {
+    maquinaId: fin01.id,
+    solicitanteId: comum.id,
+    titulo: `Impressora do financeiro parada [${projeto}]`,
+    descricao: 'A impressora do financeiro não imprime desde ontem. Chamado do passo 10.',
+    urgenciaDeclarada: 'alta',
+    responsavelId: tecnico10.id,
+  });
+  const respondeu = await criarChamado(base, {
+    maquinaId: fin01.id,
+    solicitanteId: comum.id,
+    titulo: `Cliente respondeu [${projeto}]`,
+    descricao: 'Chamado do passo 10: o cliente responde à equipe.',
+    urgenciaDeclarada: 'media',
+    responsavelId: tecnico10.id,
+  });
+  await owner.pool.query(`update chamados set status = 'aguardando_cliente' where id = $1`, [
+    respondeu.id,
+  ]);
+
+  dadosPasso10[projeto] = {
+    empresa: `Empresa Passo 10 ${projeto} (fictícia)`,
+    gestorEmail: gestor.email,
+    comumEmail: comum.email,
+    descartavelEmail: descartavel.email,
+    tecnicoEmail: tecnico10.email,
+    tecnicoSegredo: tecnico10.segredo ?? '',
+    maquinaId: fin01.id,
+    filialMaquinaId: filial01.id,
+    chamadoId: chamadoFin.id,
+    chamadoRespondeuId: respondeu.id,
+  };
+}
+
+// The step 9 customer's e-mail and ticket ids, for the specs and for the screenshots. The step
+// 10 data goes next to them.
 writeFileSync(
   caminho,
-  JSON.stringify({ ...c, portalAcoes: { email: usuarioAcoes.email, chamados: ids } }, null, 2),
+  JSON.stringify(
+    {
+      ...c,
+      portalAcoes: { email: usuarioAcoes.email, chamados: ids },
+      portalEmpresa: dadosPasso10,
+    },
+    null,
+    2,
+  ),
 );
 
 await encerrarConexoes();

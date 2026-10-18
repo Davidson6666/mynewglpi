@@ -10,6 +10,16 @@ export function formatarDataHora(iso: string | null): string {
   return new Date(iso).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
 }
 
+/** "17/10/2026" in Brasília time, for timestamps shown to the customer. */
+export function formatarDataPortal(iso: string): string {
+  return new Date(iso).toLocaleDateString('pt-BR', {
+    timeZone: 'America/Sao_Paulo',
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+  });
+}
+
 export function formatarData(iso: string | null): string {
   if (!iso) return '—';
   const [a, m, d] = iso.slice(0, 10).split('-');

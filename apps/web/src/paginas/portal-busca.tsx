@@ -1,6 +1,6 @@
 import { buscaPortalSchema, type BuscaPortal } from '@glpi/shared';
 import { useQuery } from '@tanstack/react-query';
-import { useSearchParams } from 'react-router';
+import { Link, useSearchParams } from 'react-router';
 import { CartaoChamado } from '@/components/portal/chamado-portal';
 import { Carregando, ErroAoCarregar } from '@/components/ui/estados';
 import { api, mensagemDeErro } from '@/lib/api';
@@ -77,12 +77,17 @@ function Resultados({ resultado, texto }: { resultado: BuscaPortal; texto: strin
         {resultado.maquinas.length > 0 ? (
           <ul className="divide-y divide-border rounded-card border border-border">
             {resultado.maquinas.map((m) => (
-              <li key={m.id} className="flex min-w-0 flex-col gap-0.5 px-4 py-3">
-                <span className="font-medium break-words">{m.nome}</span>
-                <span className="text-sm break-words text-muted-foreground">
-                  {m.unidade}
-                  {m.setor ? ` · ${m.setor}` : ''}
-                </span>
+              <li key={m.id}>
+                <Link
+                  to={`/minhas-maquinas/${m.id}`}
+                  className="flex min-h-11 min-w-0 flex-col justify-center gap-0.5 px-4 py-3 no-underline hover:bg-surface"
+                >
+                  <span className="font-medium break-words">{m.nome}</span>
+                  <span className="text-sm break-words text-muted-foreground">
+                    {m.unidade}
+                    {m.setor ? ` · ${m.setor}` : ''}
+                  </span>
+                </Link>
               </li>
             ))}
           </ul>

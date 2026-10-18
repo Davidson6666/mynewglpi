@@ -4,7 +4,15 @@ import {
   type StatusChamado,
   type Urgencia as TipoUrgencia,
 } from '@glpi/shared';
-import { AlertTriangle, CheckCircle2, Circle, Lock, Pause, Play } from 'lucide-react';
+import {
+  AlertTriangle,
+  CheckCircle2,
+  Circle,
+  Lock,
+  MessageCircle,
+  Pause,
+  Play,
+} from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { cn } from '@/lib/utils';
 
@@ -43,6 +51,16 @@ export function BadgeStatus({ status, atrasado }: { status: StatusChamado; atras
       )}
       {ROTULO_STATUS[status]}
       {atrasado && ' · atrasado'}
+    </span>
+  );
+}
+
+/** The customer wrote back: the team has to look at the ticket. Icon and text, never color alone. */
+export function BadgeClienteRespondeu() {
+  return (
+    <span className="inline-flex shrink-0 items-center gap-1 rounded-control bg-[var(--status-aguardando-bg)] px-1.5 py-0.5 text-xs font-medium text-[var(--status-aguardando-fg)]">
+      <MessageCircle className="size-3" aria-hidden />
+      Cliente respondeu
     </span>
   );
 }

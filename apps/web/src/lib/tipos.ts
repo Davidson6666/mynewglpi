@@ -196,6 +196,8 @@ export interface ChamadoFila {
   prazoPrimeiroAtendimento: string;
   prazoResolucao: string | null;
   maquina: string | null;
+  /** The customer wrote after the team's last action (API: CLIENTE_RESPONDEU). */
+  clienteRespondeu: boolean;
 }
 
 export interface ChamadoDetalhe {
@@ -228,6 +230,8 @@ export interface ChamadoDetalhe {
   prazoConfirmacao: string | null;
   fechadoEm: string | null;
   resumoSolucao: string | null;
+  /** The customer wrote after the team's last action (API: CLIENTE_RESPONDEU). */
+  clienteRespondeu: boolean;
   reaberturas: number;
   chamadoOrigemId: string | null;
   comentarios: { id: string; texto: string; interno: boolean; autor: string; criadoEm: string }[];

@@ -21,7 +21,11 @@ import { Painel, SemAcesso } from './paginas/placeholders';
 import { PortalChamado } from './paginas/portal-chamado';
 import { PortalBusca } from './paginas/portal-busca';
 import { PortalChamados } from './paginas/portal-chamados';
+import { PortalEmpresa } from './paginas/portal-empresa';
+import { PortalEquipe } from './paginas/portal-equipe';
 import { PortalInicio } from './paginas/portal-inicio';
+import { PortalMaquina } from './paginas/portal-maquina';
+import { PortalMaquinas } from './paginas/portal-maquinas';
 import { PortalNovoChamado } from './paginas/portal-novo-chamado';
 import { RecuperarSenha } from './paginas/recuperar-senha';
 import { RedefinirSenha } from './paginas/redefinir-senha';
@@ -140,6 +144,40 @@ export const roteador = createBrowserRouter([
         element: (
           <ExigeVisao visao="meus_chamados">
             <PortalChamado />
+          </ExigeVisao>
+        ),
+      },
+      {
+        path: '/minhas-maquinas',
+        element: (
+          <ExigeVisao visao="meus_chamados">
+            <PortalMaquinas />
+          </ExigeVisao>
+        ),
+      },
+      {
+        path: '/minhas-maquinas/:id',
+        element: (
+          <ExigeVisao visao="meus_chamados">
+            <PortalMaquina />
+          </ExigeVisao>
+        ),
+      },
+      {
+        path: '/minha-empresa',
+        element: (
+          <ExigeVisao visao="meus_chamados">
+            <PortalEmpresa />
+          </ExigeVisao>
+        ),
+      },
+      {
+        path: '/minha-equipe',
+        element: (
+          <ExigeVisao visao="meus_chamados">
+            <ExigePermissao permissoes={['gerenciar_equipe_cliente']}>
+              <PortalEquipe />
+            </ExigePermissao>
           </ExigeVisao>
         ),
       },

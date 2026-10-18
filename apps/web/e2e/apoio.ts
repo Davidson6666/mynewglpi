@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { expect, type Page } from '@playwright/test';
 import { Secret, TOTP } from 'otpauth';
 import type { Perfil } from '@glpi/shared';
+import type { DadosPasso10 } from './dados-passo-10';
 import { ARQUIVO_CREDENCIAIS } from './global-setup';
 
 /** Ticket ids of the step 9 customer (seed-portal.ts), one set per project name. */
@@ -21,6 +22,8 @@ interface Credenciais {
   maquinaId: string;
   /** Written by seed-portal.ts: the step 9 customer (no MFA) and its tickets. */
   portalAcoes?: { email: string; chamados: Record<string, ChamadosPasso9> };
+  /** Written by seed-portal.ts: the step 10 company, one per project name. */
+  portalEmpresa?: Record<string, DadosPasso10>;
 }
 
 export function credenciais(): Credenciais {
@@ -39,6 +42,41 @@ export function emailPasso9(): string {
   const email = credenciais().portalAcoes?.email;
   if (!email) throw new Error('step 9 customer not seeded');
   return email;
+}
+
+/** The step 10 data of one project ('celular' or 'desktop'). */
+export function dadosPasso10(projeto: string): DadosPasso10 {
+  const dados = credenciais().portalEmpresa?.[projeto];
+  if (!dados) throw new Error(`no step 10 data for project ${projeto}`);
+  return dados;
+}
+
+/** Signs in the step 10 technician (team user: password, then the MFA code). */
+export async function entrarComTecnicoPasso10(page: Page, projeto: string): Promise<void> {
+  const d = dadosPasso10(projeto);
+  await page.goto('/entrar');
+  await page.getByLabel('E-mail').fill(d.tecnicoEmail);
+  await page.getByLabel('Senha', { exact: true }).fill(credenciais().senha);
+  await page.getByRole('button', { name: 'Entrar' }).click();
+  await page.getByLabel('Código').fill(codigoTotp(d.tecnicoSegredo, d.tecnicoEmail));
+  await page.getByRole('button', { name: 'Confirmar código' }).click();
+  await expect(page).not.toHaveURL(/\/entrar/);
+}
+
+/** Customers and the technician of the step 10 company, as e-mail addresses. */
+export function emailsPasso10(projeto: string): {
+  gestor: string;
+  comum: string;
+  descartavel: string;
+  tecnico: string;
+} {
+  const d = dadosPasso10(projeto);
+  return {
+    gestor: d.gestorEmail,
+    comum: d.comumEmail,
+    descartavel: d.descartavelEmail,
+    tecnico: d.tecnicoEmail,
+  };
 }
 
 export function codigoTotp(segredo: string, email: string): string {

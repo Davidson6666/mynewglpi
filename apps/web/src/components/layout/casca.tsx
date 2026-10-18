@@ -46,6 +46,7 @@ const classeLink = ({ isActive }: { isActive: boolean }) =>
 
 /** View switch (who has more than one home view) and the records sections. */
 function Navegacao({ usuario }: { usuario: SessaoUsuario }) {
+  if (usuario.tipo === 'cliente') return <NavegacaoPortal usuario={usuario} />;
   const secoes = [
     {
       para: '/clientes',
@@ -73,6 +74,43 @@ function Navegacao({ usuario }: { usuario: SessaoUsuario }) {
             </ul>
           </nav>
         )}
+      </div>
+    </div>
+  );
+}
+
+const classeLinkPortal = ({ isActive }: { isActive: boolean }) =>
+  cn(
+    'inline-flex min-h-11 items-center rounded-control px-3 font-medium no-underline sm:min-h-9',
+    isActive ? 'bg-accent text-accent-foreground' : 'text-muted-foreground hover:bg-surface',
+  );
+
+/** Customer sections: my tickets, my machines, my company and, for the manager, my team. */
+function NavegacaoPortal({ usuario }: { usuario: SessaoUsuario }) {
+  const itens = [
+    { para: '/meus-chamados', rotulo: 'Meus chamados', mostrar: true },
+    { para: '/minhas-maquinas', rotulo: 'Minhas máquinas', mostrar: true },
+    { para: '/minha-empresa', rotulo: 'Minha empresa', mostrar: true },
+    {
+      para: '/minha-equipe',
+      rotulo: 'Minha equipe',
+      mostrar: tem(usuario, 'gerenciar_equipe_cliente'),
+    },
+  ].filter((i) => i.mostrar);
+  return (
+    <div className="border-t border-border">
+      <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-3 px-4 py-1">
+        <nav aria-label="Portal">
+          <ul className="flex flex-wrap gap-1">
+            {itens.map((i) => (
+              <li key={i.para}>
+                <NavLink to={i.para} className={classeLinkPortal}>
+                  {i.rotulo}
+                </NavLink>
+              </li>
+            ))}
+          </ul>
+        </nav>
       </div>
     </div>
   );

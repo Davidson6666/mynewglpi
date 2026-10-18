@@ -16,6 +16,7 @@ import { ArrowLeft, ExternalLink, MonitorPlay } from 'lucide-react';
 import { useState, type FormEvent, type ReactNode } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import {
+  BadgeClienteRespondeu,
   BadgeStatus,
   Prazo,
   Urgencia,
@@ -106,6 +107,7 @@ function Detalhe({ c }: { c: ChamadoDetalhe }) {
         <h1 className="text-xl font-semibold break-words">{c.titulo}</h1>
         <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1">
           <BadgeStatus status={c.status} atrasado={estaAtrasado(c, agora)} />
+          {c.clienteRespondeu && <BadgeClienteRespondeu />}
           <Urgencia
             urgencia={urgencia}
             declarada={c.urgenciaConfirmada ? c.urgenciaDeclarada : null}
@@ -116,6 +118,12 @@ function Detalhe({ c }: { c: ChamadoDetalhe }) {
           <Prazo c={c} agora={agora} />
         </div>
       </header>
+      {c.clienteRespondeu && c.status === 'aguardando_cliente' && (
+        <p className="-mt-2 text-sm break-words text-muted-foreground">
+          O cliente respondeu e o chamado continua aguardando. O prazo só volta a correr quando
+          alguém da equipe agir.
+        </p>
+      )}
 
       {(assumir.error ?? retomar.error) && (
         <Alerta tipo="erro">{mensagemDeErro(assumir.error ?? retomar.error)}</Alerta>

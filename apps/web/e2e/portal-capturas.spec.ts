@@ -3,9 +3,12 @@ import { fileURLToPath } from 'node:url';
 import { expect, test } from '@playwright/test';
 import {
   chamadosPasso9,
+  dadosPasso10,
   emailPasso9,
+  emailsPasso10,
   entrarComEmail,
   entrarComo,
+  entrarComTecnicoPasso10,
   semRolagemHorizontal,
 } from './apoio';
 
@@ -21,6 +24,9 @@ const PASTA_PASSO_8 = fileURLToPath(
 );
 const PASTA_PASSO_9 = fileURLToPath(
   new URL('../../../docs/capturas/etapa-4-passo-9/', import.meta.url),
+);
+const PASTA_PASSO_10 = fileURLToPath(
+  new URL('../../../docs/capturas/etapa-4-passo-10/', import.meta.url),
 );
 const LARGURAS = [360, 390] as const;
 
@@ -145,4 +151,68 @@ test('step 9 screens at 360 and 390 px', async ({ page }) => {
     await expect(page.getByText('Encerrado', { exact: true }).first()).toBeVisible();
     await tirar('4-encerrado-ha-mais-de-7-dias');
   }
+});
+
+test('step 10 screens at 360 and 390 px', async ({ page }) => {
+  mkdirSync(PASTA_PASSO_10, { recursive: true });
+  // Desktop data of the step 10 company (seed-portal.ts). The common user sees the machines, the
+  // machine page and the company page; the manager sees the team page.
+  const dados = dadosPasso10('desktop');
+  const emails = emailsPasso10('desktop');
+  await entrarComEmail(page, emails.comum);
+
+  for (const largura of LARGURAS) {
+    await page.setViewportSize({ width: largura, height: 800 });
+    const tirar = async (nome: string) => {
+      await semRolagemHorizontal(page);
+      await page.screenshot({ path: `${PASTA_PASSO_10}${nome}-${largura}.png`, fullPage: true });
+    };
+
+    await page.goto('/minhas-maquinas');
+    await expect(page.getByRole('link', { name: /FIN-01/ })).toBeVisible();
+    await tirar('minhas-maquinas');
+
+    await page.goto(`/minhas-maquinas/${dados.maquinaId}`);
+    await expect(page.getByRole('heading', { name: 'Chamados desta máquina' })).toBeVisible();
+    await tirar('ficha-da-maquina');
+
+    await page.goto('/minha-empresa');
+    await expect(page.getByRole('region', { name: 'Avisos por WhatsApp' })).toBeVisible();
+    await tirar('minha-empresa');
+  }
+
+  await page.context().clearCookies();
+  await entrarComEmail(page, emails.gestor);
+  for (const largura of LARGURAS) {
+    await page.setViewportSize({ width: largura, height: 800 });
+    await page.goto('/minha-equipe');
+    await expect(page.getByRole('heading', { name: 'Minha equipe', level: 1 })).toBeVisible();
+    await semRolagemHorizontal(page);
+    await page.screenshot({ path: `${PASTA_PASSO_10}minha-equipe-${largura}.png`, fullPage: true });
+  }
+});
+
+test('step 10 team queue at 1280 px', async ({ page }) => {
+  mkdirSync(PASTA_PASSO_10, { recursive: true });
+  const dados = dadosPasso10('desktop');
+  const emails = emailsPasso10('desktop');
+  const titulo = 'Cliente respondeu [desktop]';
+  await page.setViewportSize({ width: 1280, height: 800 });
+
+  // The customer answers first, so the badge is there to capture.
+  await entrarComEmail(page, emails.comum);
+  await page.goto(`/meus-chamados/${dados.chamadoRespondeuId}`);
+  await page.getByLabel('Escreva uma mensagem').fill('Mensagem de captura do passo 10.');
+  await page.getByRole('button', { name: 'Enviar mensagem' }).click();
+  await expect(page.getByText('Mensagem de captura do passo 10.')).toBeVisible();
+
+  await page.context().clearCookies();
+  await entrarComTecnicoPasso10(page, 'desktop');
+  await page.goto('/fila');
+  const linha = page.getByRole('listitem').filter({ hasText: titulo });
+  await expect(linha.getByText('Cliente respondeu', { exact: true })).toBeVisible();
+  await page.screenshot({
+    path: `${PASTA_PASSO_10}fila-cliente-respondeu-1280.png`,
+    fullPage: true,
+  });
 });

@@ -4,6 +4,7 @@ import { Plus } from 'lucide-react';
 import { useState } from 'react';
 import { Link } from 'react-router';
 import {
+  BadgeClienteRespondeu,
   BadgeStatus,
   Prazo,
   Urgencia,
@@ -102,6 +103,7 @@ export function Fila() {
                       {numeroExibido(c.codigoCliente, c.numero)}
                     </span>
                     <BadgeStatus status={c.status} atrasado={atrasado} />
+                    {c.clienteRespondeu && <BadgeClienteRespondeu />}
                     <Urgencia urgencia={c.urgenciaConfirmada ?? c.urgenciaDeclarada} />
                   </span>
                   <span className="mt-1 block truncate font-medium">{c.titulo}</span>
