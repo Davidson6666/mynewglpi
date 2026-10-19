@@ -60,8 +60,10 @@ test('texto com HTML aparece como texto, sem executar nem criar elementos', asyn
   await page.getByLabel('Escreva uma mensagem').fill(TEXTO);
   await page.getByRole('button', { name: 'Enviar mensagem' }).click();
 
+  // The field empties only after the server answered; before that the typed text is in the page too.
+  await expect(page.getByLabel('Escreva uma mensagem')).toHaveValue('');
   const conversa = page.getByRole('region', { name: 'Conversa' });
-  await expect(conversa).toContainText(TEXTO);
+  await expect(conversa.getByRole('listitem').filter({ hasText: TEXTO })).toBeVisible();
   expect(
     await page.evaluate(() => (window as unknown as Record<string, unknown>).__xss),
   ).toBeUndefined();

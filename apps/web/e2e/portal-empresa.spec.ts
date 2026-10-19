@@ -202,17 +202,28 @@ test('cliente responde no chamado e a fila da equipe mostra "Cliente respondeu"'
   await expect(page.getByRole('heading', { level: 1 })).toContainText(titulo);
   await page.getByLabel('Escreva uma mensagem').fill('Testei de novo e o problema continua.');
   await page.getByRole('button', { name: 'Enviar mensagem' }).click();
+  // The text typed in the field also matches a text search (React mirrors it into the textarea),
+  // so that alone proves nothing. The field empties only after the server answered, and the
+  // message then shows as an item of the conversation. Only then is it safe to leave the page.
+  await expect(page.getByLabel('Escreva uma mensagem')).toHaveValue('');
   await expect(
     page
       .getByRole('region', { name: 'Conversa' })
-      .getByText('Testei de novo e o problema continua.'),
+      .getByRole('listitem')
+      .filter({ hasText: 'Testei de novo e o problema continua.' }),
   ).toBeVisible();
 
   // Team side, same browser: sign in as the technician.
   await page.context().clearCookies();
   await entrarComTecnicoPasso10(page, nome);
   await page.goto('/fila');
+  // A full run keeps several servers busy: wait for the queue itself, with room, before looking at
+  // the badge (one intermittent failure of this test was seen only in a full run, and it passed alone).
+  await expect(page.getByRole('heading', { name: 'Fila de chamados' })).toBeVisible({
+    timeout: 15_000,
+  });
   const linha = page.getByRole('listitem').filter({ hasText: titulo });
+  await expect(linha).toBeVisible({ timeout: 15_000 });
   await expect(linha.getByText('Cliente respondeu', { exact: true })).toBeVisible();
   await expect(linha.getByText('Aguardando cliente', { exact: true })).toBeVisible();
   await semRolagemHorizontal(page);

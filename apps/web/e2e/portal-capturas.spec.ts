@@ -238,7 +238,11 @@ test('step 10 team queue at 1280 px', async ({ page }) => {
   await page.goto(`/meus-chamados/${dados.chamadoRespondeuId}`);
   await page.getByLabel('Escreva uma mensagem').fill('Mensagem de captura do passo 10.');
   await page.getByRole('button', { name: 'Enviar mensagem' }).click();
-  await expect(page.getByText('Mensagem de captura do passo 10.')).toBeVisible();
+  // The field empties only after the server answered (the typed text alone also matches a text search).
+  await expect(page.getByLabel('Escreva uma mensagem')).toHaveValue('');
+  await expect(
+    page.getByRole('listitem').filter({ hasText: 'Mensagem de captura do passo 10.' }),
+  ).toBeVisible();
 
   await page.context().clearCookies();
   await entrarComTecnicoPasso10(page, 'desktop');

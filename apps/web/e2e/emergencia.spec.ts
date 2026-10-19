@@ -118,8 +118,17 @@ test('página de emergência cabe em 360 e 390 px sem rolagem horizontal', async
   for (const largura of [360, 390]) {
     await page.setViewportSize({ width: largura, height: 800 });
     await page.goto('/emergencia');
-    await expect(page.getByRole('link', { name: 'Chamar no WhatsApp' })).toBeVisible();
-    await expect(page.getByRole('listitem').filter({ hasText: 'Sexta-feira:' })).toBeVisible();
+    // The numbers and hours come from /api/publico/emergencia: under the load of a full run the
+    // first answer can pass the default 5 s, so wait for the heading and then give the data 15 s.
+    await expect(
+      page.getByRole('heading', { level: 1, name: 'Contato de emergência' }),
+    ).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByRole('link', { name: 'Chamar no WhatsApp' })).toBeVisible({
+      timeout: 15_000,
+    });
+    await expect(page.getByRole('listitem').filter({ hasText: 'Sexta-feira:' })).toBeVisible({
+      timeout: 15_000,
+    });
     await semRolagemHorizontal(page);
   }
 });
