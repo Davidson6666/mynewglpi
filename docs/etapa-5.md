@@ -1,6 +1,6 @@
 # Etapa 5: Agente de coleta (Go) — documento de decisões
 
-> **ESTADO (2026-10-20): DECISÕES APROVADAS PELO DAVID, com as respostas registradas na seção "Decisões do David" no fim. Passo 1 (servidor e contrato, sem Go) feito e em conferência com o David. Nenhum código do agente em Go foi escrito.** Regra do David, que continua valendo: o agente roda na máquina do cliente com privilégio alto e é o ponto de maior risco do projeto até aqui, então as decisões abaixo são aprovadas **antes** de qualquer linha de código. Cada decisão tem a recomendação, as alternativas, o que já foi verificado e o que ainda precisa de teste em máquina real.
+> **ESTADO (2026-10-20): DECISÕES APROVADAS PELO DAVID, com as respostas registradas na seção "Decisões do David" no fim. Passo 1 (servidor e contrato, sem Go) **aprovado pelo David em 2026-10-20**, com as decisões confirmadas e três cobranças (seção "Passo 1: aprovado"). Nenhum código do agente em Go foi escrito.** Regra do David, que continua valendo: o agente roda na máquina do cliente com privilégio alto e é o ponto de maior risco do projeto até aqui, então as decisões abaixo são aprovadas **antes** de qualquer linha de código. Cada decisão tem a recomendação, as alternativas, o que já foi verificado e o que ainda precisa de teste em máquina real.
 >
 > **Quem faz o quê nesta etapa (regra do David):** o modelo principal escreve o código do agente e faz a revisão de segurança, sem exceção. O modelo leve pode ajudar com testes de formatação, leitura de saídas longas e a documentação de instalação. Nada que toque em conta do serviço, assinatura, token, criptografia da fila, atualização ou leitura do AnyDesk vai para o modelo leve.
 
@@ -206,12 +206,34 @@ Concordo com a forma que o David descreveu. Detalhes propostos:
 
 ## D8. Versão do Go e dependências
 
-- **Versão:** consultei `go.dev/dl` em 2026-10-18: a versão estável mais nova é **go1.27.2**; a linha anterior é **go1.26.9** (as duas recebem correções). **Proposta: go1.27.2**, desde que, no dia em que for fixada, tenha **pelo menos 15 dias de publicado** (a regra de idade mínima das dependências do portal, ver `docs/etapa-4.md`); se não tiver, usar go1.26.9 até completar. A data de publicação **não aparece** na página que consultei: conferir na página da versão antes de fixar.
-- **Como fixar:** `go.mod` com `go 1.27.2` e `toolchain go1.27.2`; compilador instalado do site oficial com **conferência do SHA-256** publicado; compilação com `GOTOOLCHAIN=local`, `GOFLAGS=-mod=readonly`, `-trimpath`, `CGO_ENABLED=0` (binário estático, sem biblioteca C do sistema); `go.sum` versionado; **sem** `replace`; `go mod verify` e **`govulncheck`** (ferramenta oficial do projeto Go) na verificação de cada passo, como o `pnpm audit` do portal.
-- **Dependências, regra:** primeiro a **biblioteca padrão** (criptografia, HTTP, JSON, Ed25519, AES-GCM, SHA-256 já estão nela). Cada dependência de fora precisa de aprovação do David com nome, origem e para que serve, versão **exata**, **pelo menos 15 dias** de publicada, mantida, e `govulncheck` limpo. **Candidatas, a aprovar:** `golang.org/x/sys` (subprojeto oficial do Go: serviço do Windows, registro, serviços, WTS e DPAPI sem precisar de nada de terceiros). Para o WMI (hardware) há duas saídas: uma biblioteca de terceiros para COM/WMI (a avaliar, com a mesma regra) **ou** chamar as APIs do Windows diretamente com `x/sys` (mais código, nenhuma dependência de terceiros). **Recomendação: sem biblioteca de terceiros se a quantidade de código ficar razoável.**
+**Conferência no site oficial, feita em 2026-10-20** (`https://go.dev/dl/?mode=json` e `https://go.dev/doc/devel/release`). A afirmação anterior deste documento ("a mais nova é go1.27.2") **estava desatualizada**: a go1.27.2 saiu em 2026-10-08 e a **go1.27.3 saiu em 2026-10-19**.
+
+| Versão       | Saída      | Estável       | O que as notas de versão dizem                                                              |
+| ------------ | ---------- | ------------- | ------------------------------------------------------------------------------------------- |
+| **go1.27.3** | 2026-10-19 | sim           | "security fixes to the `crypto/x509` package"                                               |
+| go1.27.2     | 2026-10-08 | (substituída) | segurança em `go` command, `crypto/tls`, `html/template`, `net/http`, `net/textproto`, `os` |
+| go1.26.10    | 2026-10-19 | sim           | "security fixes to the `crypto/x509` package"                                               |
+| go1.26.9     | 2026-10-08 | (substituída) | segurança nos mesmos pacotes da 1.27.2                                                      |
+
+**Suporte:** a política oficial é que cada versão maior é suportada até saírem duas versões maiores mais novas; com a 1.27 como a mais nova, a 1.26 e a 1.27 recebem correções de segurança (isto é inferência minha da regra escrita, a página não lista as suportadas). A 1.25 não.
+
+**Recomendação: go1.27.3**, com uma **exceção declarada à regra dos 15 dias** (que vale para bibliotecas de terceiros, não para o compilador): a regra escolheria versões **sem** as correções de segurança de `crypto/tls`, `net/http` e `crypto/x509`, justamente os pacotes com que o agente valida o certificado do servidor e fala HTTPS. O risco de uma versão com um dia de vida (uma regressão) é menor que o de ficar sem essas correções, e a go1.26.10 é a alternativa se a 1.27.3 se mostrar instável. **O David deve confirmar esta exceção.** No dia em que o passo 2 começar, o agente confere de novo o site e usa a versão mais nova da linha 1.27 que existir.
+
+**Checksums (SHA-256) do site oficial, conferidos com o arquivo baixado:** a soma do `go1.27.3.windows-amd64.zip` foi **recalculada sobre o arquivo baixado** (79.010.309 bytes) e é igual à publicada. O compilador **ainda não foi instalado** (só baixado numa pasta de trabalho para a conferência).
+
+| Arquivo (go1.27.3)                                                       | Tamanho (bytes) | SHA-256                                                            |
+| ------------------------------------------------------------------------ | --------------- | ------------------------------------------------------------------ |
+| `go1.27.3.windows-amd64.zip` (**usado no desenvolvimento**; recalculado) | 79010309        | `f26081f438319757f8a1b46d7d0b2c5ec7583d4038e485e0aa725cfde7885fff` |
+| `go1.27.3.windows-amd64.msi`                                             | 66146304        | `89ec8325f667c674fe1b94a5a88e26932aa12323589881927ff54da99d4b7faa` |
+| `go1.27.3.linux-amd64.tar.gz`                                            | 70588678        | `65efbc80fdc1fa2cd2631cad5b481777a68e8725f34e89f50fc6ac714e379b40` |
+| `go1.27.3.darwin-arm64.tar.gz`                                           | 68196737        | `dd3908cf20959d798c1e06ebe5b72213f0505ce01373b40ce3110975a6cd99c2` |
+| `go1.27.3.darwin-amd64.tar.gz`                                           | 71697771        | `b6f8e931e4ab497fcde6da8ae4499a58f9d258e55c8a80824a516eae5950a750` |
+| (alternativa) `go1.26.10.windows-amd64.zip`                              | 75004774        | `7ecd2d7260e82c59bcbd7f1077a07cee2dea607295b858df67195a1e4e09629b` |
+
+- **Como fixar:** `go.mod` com `go 1.27.3` e `toolchain go1.27.3`; compilador instalado do arquivo oficial **com a conferência acima**; compilação com `GOTOOLCHAIN=local`, `GOFLAGS=-mod=readonly`, `-trimpath`, `CGO_ENABLED=0` (binário estático); `go.sum` versionado; **sem** `replace`; `go mod verify` e **`govulncheck`** (ferramenta oficial do projeto Go) na verificação de cada passo, como o `pnpm audit` do portal. O caminho de instalação será registrado no README quando o compilador for instalado.
+- **Dependências, regra:** primeiro a **biblioteca padrão** (criptografia, HTTP, JSON, Ed25519, AES-GCM, SHA-256 já estão nela). Cada dependência de fora precisa de aprovação do David com nome, origem e para que serve, versão **exata**, **pelo menos 15 dias** de publicada, mantida, e `govulncheck` limpo. **`golang.org/x/sys` está aprovado** (subprojeto oficial do Go: serviço do Windows, registro, serviços, WTS e DPAPI), com `go.sum` no repositório. Para o WMI (hardware) há duas saídas: uma biblioteca de terceiros para COM/WMI (a avaliar, com a mesma regra) **ou** chamar as APIs do Windows diretamente com `x/sys` (mais código, nenhuma dependência de terceiros). **Recomendação: sem biblioteca de terceiros se a quantidade de código ficar razoável.**
 - **Não usar:** chamada a PowerShell ou a programas externos para coletar (cada um é um desvio fácil de abusar), exceto o `AnyDesk.exe --get-id` (D5), que é o método oficial.
 - **Onde vive o código:** `apps/agente/` no repositório, módulo Go próprio, com testes (`go test`, `go vet`, `staticcheck`, formatação). O `pnpm` não conhece Go: scripts de raiz chamam os comandos do Go.
-- **Hoje:** Go **não está instalado** na máquina de desenvolvimento. Instalar o compilador (do site oficial, com a conferência do hash) precisa da aprovação do David.
 
 ---
 
@@ -222,12 +244,17 @@ Concordo com a forma que o David descreveu. Detalhes propostos:
 Passos propostos, cada um com portão: testes automatizados, testes de isolamento (os do servidor) e revisão de segurança do modelo principal antes de passar ao seguinte.
 
 1. **Servidor e contrato do agente, sem Go.** (Foco da primeira conferência com o David.) Tabelas novas aprovadas (D3), rotas de registro, batimento e inventário, esquema estrito dos dados (D4), token só como hash, impressão digital e revogação, limites, auditoria e eventos (`instalacao_agente`, `revogacao_agente`, `troca_*`), tela da ficha ("Gerar código", "Revogar", origem do valor, online/offline). Testado com um **cliente de agente falso** nos testes (o padrão do Telegram falso). Testes de isolamento: um token só escreve na própria máquina; nunca lê nada; outro cliente nunca é tocado; código expirado, reaproveitado e adivinhado.
-2. **Esqueleto do agente em Go:** configuração, registro, batimento, armazenamento seguro do token, serviço do Windows com a conta virtual, **sem coletar nada ainda**; teste em máquina real da conta (D1).
+2. **Esqueleto do agente em Go** (mais, do lado do servidor, o **alerta de serial divergente** e a **rotina de retenção do inventário**, abaixo): configuração, registro, batimento, armazenamento seguro do token, serviço do Windows com a conta virtual, **sem coletar nada ainda**; teste em máquina real da conta (D1).
 3. **Coletores do Windows** (D4), um por vez, cada um com teste (saída fixa de exemplo) e teste em máquina real; leitura do AnyDesk (D5) confirmada.
 4. **Fila offline** (D6).
 5. **Instalador e desinstalador** (com a criação do serviço e da pasta de dados com as permissões certas); documentação de instalação para o técnico (o modelo leve ajuda aqui).
 6. **Atualização automática** (D7), só depois do certificado e da revisão do instalador de atualização.
 7. **macOS** e 8. **Linux:** repetir 2 a 5, depois de confirmar o AnyDesk em máquina real de cada um (D5).
+
+**Acrescentado em 2026-10-20, por cobrança do David:**
+
+- **Alerta de serial divergente (passo 2).** O serial digitado nunca é trocado pelo coletado (pode ser o patrimônio ou o número da nota). Quando o serial coletado for **diferente** do digitado, a ficha mostra um alerta para a equipe decidir (aceitar o coletado, manter o digitado). A decisão fica registrada no histórico da máquina. Com teste de API e de navegador.
+- **Rotina de retenção do inventário (passo 2 ou 3, nunca fica sem dono).** Apaga os `inventario_snapshot` mais velhos que o prazo, que fica **configurável** (padrão: 1 ano, marcado como provisório), mantendo sempre o mais recente de cada máquina. Roda como `glpi_sistema` (só com o direito de apagar naquela tabela, e a aplicação continua sem nenhum). Com teste: o que passou do prazo some, o mais recente de cada máquina fica, o que está dentro do prazo fica, e mudar o prazo muda o resultado. Registrada na auditoria (quantidade apagada, nunca o conteúdo). Sem essa rotina, o prazo de 1 ano em `docs/retencao.md` é uma promessa que o sistema não cumpre, e assim está escrito lá até ela existir.
 
 **Portal:** quando o passo 1 estiver pronto, "Minhas máquinas" passa de "Não informado" para "Online" ou "Offline" (função e testes já previstos).
 
@@ -261,6 +288,50 @@ Passos propostos, cada um com portão: testes automatizados, testes de isolament
 5. Uma instalação nova na mesma máquina **substitui** a anterior (a antiga é revogada com o motivo "substituído").
 6. As exceções da regra "o coletado vence" (serial digitado e valor vazio), na D4.
 7. A permissão para gerar código e revogar é `editar_maquinas` (técnico, técnico amplo, gestor e admin), como diz a D3.
+
+## Passo 1: aprovado (2026-10-20)
+
+**Decisões confirmadas pelo David**, com as condições dele e como cada uma está provada:
+
+| Decisão                                                 | Condição do David                                                                           | Prova                                                                                                                                                                                                                                                                            |
+| ------------------------------------------------------- | ------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Online/offline calculado (até 15 min)                   | Não gravar o status; calcular na leitura, sem job para marcar offline                       | `estadoDoAgente()` e `agente.test.ts` ("online turns offline after 15 minutes", derivado e não gravado); não há job                                                                                                                                                              |
+| Tentativas de código por endereço                       | (o motivo é o correto: contar por código deixaria trocar de código e continuar)             | `agente.test.ts` ("five wrong codes block the address..."); mutações "limite removido" e "tentativa não registrada" pegas                                                                                                                                                        |
+| Impressão digital no cabeçalho                          | —                                                                                           | `agente-contrato.md`                                                                                                                                                                                                                                                             |
+| Inventário idêntico não é guardado de novo              | **Testar explicitamente que espaço livre e tempo ligado não criam nova versão**             | `agente.test.ts` ("the same send key is not stored twice, and an identical content is not stored again (only the stable part counts)"): muda `segundosAtivo` e `livreBytes` e confere que continua 1 linha; mutação "conteúdo idêntico guardado de novo" pega                    |
+| Reinstalação substitui a anterior                       | **Revogar a antiga no mesmo instante, evento no histórico, token antigo para de funcionar** | `agente.test.ts` ("a new enrollment on the same machine replaces the old agent, whose token stops working"): o token antigo dá 401 e o evento `revogacao_agente` com motivo `substituido` está na máquina; a revogação e a criação acontecem na mesma função, na mesma transação |
+| Coletado vence o digitado, com as duas exceções         | **Serial digitado nunca trocado, mas a divergência vira alerta para a equipe**              | A exceção está provada (mutação "serial digitado sobrescrito" pega). **O alerta é do passo 2** (ver D9)                                                                                                                                                                          |
+| Permissão `editar_maquinas` para gerar código e revogar | **Testar que o técnico com a permissão consegue e que o cliente não**                       | Técnico com a permissão: gera, cancela e revoga em `agente.test.ts`. Sem a permissão: 403 ("needs the permission to edit machines"). Cliente: 404 nas cinco rotas da equipe e função do banco recusa ("customers never see the agent", "the application role in the database")   |
+| Coleta reduzida                                         | Antivírus, atualizações, boot e fuso voltam para aprovação se forem necessários             | O esquema é estrito: a chave extra é recusada (teste "refuses anything that is not on the approved list")                                                                                                                                                                        |
+
+**Três cobranças do David e onde estão resolvidas:**
+
+1. **Retenção do inventário:** a rotina é compromisso do passo 2 ou 3, com teste e prazo configurável (D9 acima). Não é mais uma pendência sem dono.
+2. **Página de emergência:** registrada como **risco aberto** em `docs/etapa-4.md` (2026-10-20), com o que foi medido, o que **não** foi medido e por onde recomeçar. A medição prova que a API é rápida, não que a página é.
+3. **Contador por tipo de rota:** escrito em `docs/rotas.md` (contrato de rotas), com a regra de como escolher a categoria; o código obriga a escolha (`categoriaDeLimite`, `switch` exaustivo) e `rotas-limite.test.ts` confere que cada rota está em uma categoria, que as rotas do agente são exatamente as esperadas e que os contadores são separados.
+
+## Plano do passo 2 (para o David conferir antes da primeira linha de Go)
+
+**O passo 2 só começa quando estiverem prontos:** (a) a **máquina virtual limpa do Windows**, com snapshot (o David avisa); (b) a **versão do Go conferida** — feita em 2026-10-20 (D8), à espera da confirmação da exceção dos 15 dias. **Nenhuma linha de Go foi escrita.**
+
+**Escopo (Windows apenas; nada de coleta ainda):**
+
+1. `apps/agente/`: módulo Go (`go 1.27.3`), `cmd/agente`, pacotes internos `config`, `servidor` (cliente HTTP do contrato), `segredo` (token cifrado), `servico`. Só biblioteca padrão e `golang.org/x/sys`.
+2. **Configuração:** endereço do servidor (só HTTPS, com validação do certificado pelas raízes do sistema, sem redirecionamento para outro domínio) e pastas. Nada de segredo em arquivo de configuração.
+3. **Registro:** `agente registrar --codigo XXXX-XXXX-XXXX-XXXX` calcula a impressão digital (hash de `MachineGuid` + serial da BIOS, nunca o valor puro), chama `/api/agente/registrar` e guarda o token **cifrado com DPAPI no contexto da conta do serviço**, em pasta só do serviço e dos administradores. Nunca em log.
+4. **Batimento:** a cada 5 minutos, com atraso aleatório e recuo exponencial em 429 e falha de rede. **401 → para e fica em espera** (não tenta se registrar sozinho).
+5. **Serviço do Windows** com a conta virtual `NT SERVICE\CybertecAgente`, sem privilégios extras, reinício em falha, nenhuma porta aberta. Instalar e remover (`agente instalar`, `agente remover`) — o instalador completo é o passo 5.
+6. **Sem coleta.** O inventário só chega no passo 3. O batimento já faz a máquina aparecer **Online** na ficha.
+
+**Testes:**
+
+- Go: `go test`, `go vet`, `staticcheck`, formatação; teste que **varre o código atrás de listas proibidas** (processos, navegador, arquivos do AnyDesk além da chave permitida, `--set-password` e afins), como previsto na D4 e na D5; teste do cliente HTTP contra um servidor de teste que imita o contrato (401, 429, 5xx, corpo malformado); teste de que o token nunca vai para o log.
+- **Máquina virtual (D1):** criar o serviço com a conta virtual, registrar com um código gerado na ficha, ver **Online**, reiniciar a máquina e ver o serviço voltar e continuar online, tentar ler a pasta de dados com um usuário comum (deve falhar), e copiar o token para outra máquina (deve ser revogado como cópia). Cada resultado anotado aqui com data.
+- Servidor (itens acrescentados): alerta de serial divergente e a rotina de retenção, com os testes descritos na D9.
+
+**Revisão de segurança (modelo principal, sem exceção):** antes de fechar o passo, leitura do código de token, DPAPI, serviço e cliente HTTP contra a tabela de ameaças deste documento.
+
+**Fora do passo 2:** coletores (passo 3), fila offline (4), instalador (5), atualização automática (6), macOS e Linux (7 e 8).
 
 ## Perguntas originais (respondidas acima)
 

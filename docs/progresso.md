@@ -118,3 +118,10 @@ David approved `docs/etapa-5.md` with answers (24-hour code, the field list, man
 - **Not done in this step (on purpose):** any Go code; the rule that deletes old inventories (retention, in `docs/go-live.md`); real tests of the service account (they need the virtual machine from David).
 
 **Waiting for David:** the checks listed in "Decisões que tomei no passo 1" in `docs/etapa-5.md`; the clean virtual machine for the next step; the certificate quotes; the Go version check happens at the start of step 2.
+
+## 2026-10-20 — Stage 5, step 1 approved
+
+- David approved step 1 with all the decisions confirmed (details and the proof of each condition in `docs/etapa-5.md`, "Passo 1: aprovado").
+- Three charges, done: (1) the inventory retention routine is now a commitment of step 2 or 3, with a test and a configurable period, written in `docs/etapa-5.md` (D9), `docs/retencao.md` and `docs/go-live.md` (A4); until it exists the one-year period is a promise the system does not keep, and the documents say so. (2) The slow emergency page is registered as an **open risk** with a date in `docs/etapa-4.md` (what was measured, what was not, where to start again). (3) The request counter per kind of route is written in the new `docs/rotas.md`; the code forces the choice (`categoriaDeLimite`, exhaustive `switch`) and `rotas-limite.test.ts` checks it (mutations that merge the counters or move the agent routes to another category are caught).
+- Go version checked on the official site: go1.27.3 (2026-10-19) carries security fixes for `crypto/x509`; go1.27.2 had them for `crypto/tls` and `net/http`. The earlier note saying 1.27.2 was the newest was out of date. Checksums are in `docs/etapa-5.md` (D8); the Windows archive was downloaded into a work folder and its SHA-256 recomputed (equal to the published one). The compiler is not installed. The 15-day age rule would pick versions without those fixes, so the exception is proposed for David to confirm.
+- Step 2 plan written in `docs/etapa-5.md` for David to check before any Go. It waits for the clean Windows virtual machine.
