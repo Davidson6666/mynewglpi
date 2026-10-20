@@ -1,0 +1,125 @@
+# Contrato do agente de coleta (servidor ↔ agente)
+
+> Estado: passo 1 da etapa 5 (2026-10-20). É o contrato que o agente em Go (passo 2 em diante) deve cumprir. A fonte da verdade, em código, é `packages/shared/src/agente.ts` (esquemas) e `apps/api/src/agente/rotas.ts` (rotas). Se este texto e o código divergirem, vale o código, e este texto é corrigido. Decisões e motivos: `docs/etapa-5.md`.
+
+## Princípios
+
+- O agente **só empurra dados**. Nenhuma resposta do servidor contém algo que o agente execute. Não há porta aberta na máquina.
+- O servidor descobre a máquina **pelo token**. O agente não envia (e o servidor recusa) identificador de máquina, de cliente ou de agente.
+- Todo corpo é validado por esquema **estrito**: chave que não está neste contrato é recusada (400).
+- Só HTTPS, validando o certificado do servidor com as raízes do sistema.
+
+## Credencial
+
+| Cabeçalho            | Valor                                  | Quando                 |
+| -------------------- | -------------------------------------- | ---------------------- |
+| `Authorization`      | `Bearer cba_<43 caracteres base64url>` | batimento e inventário |
+| `X-Agente-Impressao` | 64 caracteres hexadecimais minúsculos  | batimento e inventário |
+
+- **Token:** recebido **uma única vez**, no registro. O servidor guarda só o SHA-256. O agente o guarda cifrado (D3).
+- **Impressão digital:** hash que o agente calcula de identificadores estáveis da máquina (no Windows: `MachineGuid` combinado com o número de série da BIOS; **nunca** o valor puro). É guardada no registro. **Token com impressão diferente = cópia de disco**: o servidor recusa (401), **revoga o agente** e avisa a equipe.
+
+## Rotas
+
+### `POST /api/agente/registrar` (sem credencial)
+
+Corpo: `{ "codigo": "ABCD-EFGH-JKMN-PQRS", "impressao": "<64 hex>", "versao": "0.1.0" }` (o código vale com ou sem hífens e em maiúscula ou minúscula).
+
+| Resposta                                                                             | Significado                                                                                     | O agente                                                     |
+| ------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------- | ------------------------------------------------------------ |
+| `201 { token, intervaloBatimentoSegundos: 300, intervaloInventarioSegundos: 86400 }` | Registrado.                                                                                     | Guarda o token cifrado; segue os intervalos.                 |
+| `400 { mensagem }`                                                                   | Código inválido, vencido, usado ou revogado (a mesma resposta para todos), ou corpo malformado. | Mostra a mensagem ao técnico; **não tenta de novo sozinho**. |
+| `429`                                                                                | 5 códigos errados deste endereço em 15 minutos.                                                 | Para; só o técnico tenta de novo, depois de 15 minutos.      |
+
+### `POST /api/agente/batimento` (com credencial)
+
+Corpo: `{ "versao": "0.1.0" }`. Resposta `200 { "ok": true }`. A cada 5 minutos. Não entra na fila offline (um batimento velho não vale nada).
+
+### `POST /api/agente/inventario` (com credencial)
+
+Corpo: `{ "chaveEnvio": "<uuid>", "coletadoEm": "<data e hora ISO com fuso>", "dados": { ... } }`.
+
+- `chaveEnvio`: **uma por tentativa de coleta**, gerada pelo agente e **repetida em qualquer reenvio** do mesmo inventário (o servidor não duplica).
+- `coletadoEm`: não pode estar mais de 5 minutos no futuro nem mais de 8 dias no passado (a fila offline vive 7 dias).
+- Tamanho máximo do corpo: 512 KB (413 ou 400 acima disso).
+- Resposta `200 { "gravado": true }` ou `{ "gravado": false }` (o servidor já tinha esta chave de envio, ou o conteúdo estável é igual ao último guardado: nada novo). Os dois significam "entregue": o agente tira o item da fila.
+- A cada 24 horas, ao iniciar o serviço e quando mudam o usuário atual, o IP ou o ID do AnyDesk.
+
+### Respostas comuns de batimento e inventário
+
+| Código                                       | Significado                                                                                                    | O agente                                                                                                            |
+| -------------------------------------------- | -------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| `401 { mensagem: "Agente não autorizado." }` | Token desconhecido, revogado, máquina desativada, ou cópia de disco. **A mesma resposta para todos os casos.** | **Para de enviar e fica em espera.** Não tenta se registrar sozinho: só um código novo, dado pelo técnico, reativa. |
+| `400`                                        | Corpo fora do contrato.                                                                                        | **Não reenvia o mesmo corpo** (é defeito do agente); registra o código do problema.                                 |
+| `413`                                        | Corpo grande demais.                                                                                           | Idem.                                                                                                               |
+| `429`                                        | Limite por endereço (120 por minuto por padrão).                                                               | Espera (recuo exponencial com atraso aleatório) e tenta de novo.                                                    |
+| `5xx` ou sem rede                            | Falha do lado do servidor ou da rede.                                                                          | Inventário: guarda na fila cifrada e reenvia com a **mesma** `chaveEnvio`. Batimento: descarta e segue.             |
+
+## O inventário (`dados`)
+
+Todos os grupos são obrigatórios; todos os objetos são estritos. Texto vazio vira `null`. Tamanhos máximos entre parênteses.
+
+```json
+{
+  "agente": { "versao": "0.1.0", "segundosAtivo": 120 },
+  "maquina": {
+    "nome": "PC-FINANCEIRO",
+    "fabricante": "Dell Inc.",
+    "modelo": "OptiPlex 7090",
+    "numeroSerie": "ABC123"
+  },
+  "sistema": {
+    "nome": "Windows 11 Pro",
+    "versao": "23H2",
+    "build": "22631.4317",
+    "arquitetura": "x64",
+    "ultimaAtualizacaoEm": "2026-10-10"
+  },
+  "hardware": {
+    "processador": { "modelo": "Intel Core i5-11500", "nucleos": 6 },
+    "memoriaTotalBytes": 17179869184,
+    "discos": [
+      {
+        "nome": "C:",
+        "tipo": "ssd",
+        "tamanhoBytes": 512110190592,
+        "livreBytes": 200000000000,
+        "numeroSerie": "XYZ"
+      }
+    ]
+  },
+  "rede": { "macPrincipal": "AA:BB:CC:DD:EE:01", "ipv4": ["192.168.1.25"] },
+  "software": [{ "nome": "Google Chrome", "versao": "130.0.0.0", "editor": "Google LLC" }],
+  "servicos": [{ "nome": "Spooler", "estado": "rodando" }],
+  "usuario": { "contaAtual": "maria.financeiro" },
+  "anydesk": { "id": "123456789" }
+}
+```
+
+| Campo                                 | Regra                                                                                                      |
+| ------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| `maquina.nome`                        | 1 a 255 caracteres                                                                                         |
+| `fabricante`, `modelo`, `numeroSerie` | até 120, ou `null`                                                                                         |
+| `sistema.nome`                        | 1 a 120; `versao`, `build` até 60; `arquitetura` até 30; `ultimaAtualizacaoEm` data `AAAA-MM-DD` ou `null` |
+| `hardware.processador`                | `modelo` até 160 ou `null`; `nucleos` 1 a 1024 ou `null`                                                   |
+| `hardware.discos`                     | até 64; `tipo` é `ssd`, `hdd` ou `outro`; `nome` 1 a 64; `numeroSerie` até 120 ou `null`                   |
+| `rede.macPrincipal`                   | `AA:BB:CC:DD:EE:FF` (maiúsculas) ou `null`; **só a interface principal**                                   |
+| `rede.ipv4`                           | até 8 endereços IPv4; **o da interface principal primeiro** (vira `ip_interno`)                            |
+| `software`                            | até 3000; `nome` 1 a 255; `versao` até 100; `editor` até 200                                               |
+| `servicos`                            | até 1500; `nome` 1 a 256; `estado` é `rodando` ou `parado`                                                 |
+| `usuario.contaAtual`                  | só o nome de conta da sessão ativa (até 120) ou `null`                                                     |
+| `anydesk.id`                          | **8 a 12 dígitos** ou `null`. Qualquer outro valor é recusado.                                             |
+
+**Nunca enviar** (e o servidor recusa por chave desconhecida): conteúdo ou nome de arquivo, histórico/cookies/senhas de navegador, e-mail, lista de usuários, processos, variáveis de ambiente, redes Wi-Fi, conexões abertas, documentos recentes, qualquer senha, chave ou token (inclusive do AnyDesk), caminho de executável ou linha de comando de serviço.
+
+## O que o servidor faz com o inventário
+
+1. Guarda em `inventario_snapshot` (histórico, só inserção), **se** a parte estável mudou (a comparação ignora `agente.segundosAtivo` e `livreBytes`, e a ordem das listas).
+2. Atualiza a máquina: `usuario_atual`, `sistema_operacional` (`nome versão (build X)`), `ip_interno`, `anydesk_id` (o valor coletado vence o digitado, e o digitado fica no histórico) e `serial` (**só se estiver vazio** e se nenhuma outra máquina do cliente tiver o mesmo). Valor vazio nunca apaga o que existe. Marca os campos em `campos_coletados` (a ficha mostra a origem).
+3. Escreve os eventos `troca_usuario`, `troca_ip`, `troca_sistema`, `troca_anydesk` (já existentes) e `troca_hardware` (fabricante, modelo, série, processador, memória ou discos mudaram), sem autor.
+4. Atualiza o último contato da máquina.
+
+## Quem vê o quê
+
+- **Equipe** (permissão `ver_maquinas`, carteira do cliente): situação, versão, último contato e inventário na aba "Agente" da ficha. Ler o inventário é leitura sensível e fica na auditoria (só a máquina, nunca o conteúdo). O ID do AnyDesk só aparece por "Mostrar ID", também auditado.
+- **Cliente:** apenas "Online", "Offline" ou "Não informado" no portal. Nada do inventário, da versão ou do MAC.

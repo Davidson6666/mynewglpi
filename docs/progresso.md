@@ -3,11 +3,13 @@
 ## 2026-10-16 — Project bootstrap
 
 **Done**
+
 - Created `CLAUDE.md` with the project rules.
 - Created `README.md` with the skills/plugins inventory (CLAUDE.md §1).
 - Checked local tooling: Node 24.20, npm 11.19, pnpm 12.14, git 2.55, Docker 29.7. Go and psql not installed (Go needed only from stage 5; PostgreSQL can run in Docker).
 
 **Decisions**
+
 - Six stages approved by David:
   1. Base: monorepo, auth, profiles/permissions, RLS, isolation tests (per `docs/etapa-1.md`).
   2. Records: clientes, unidades, setores, máquinas, carteira, ficha da máquina with "Conectar".
@@ -20,11 +22,13 @@
 - Drafts created: `docs/retencao.md` (all periods provisional), `docs/design.md` (token proposal), `docs/glossario.md` (terms only).
 
 **Waiting for David**
+
 - Light/negative logo (SVG preferred) for dark mode.
 
 **Design approved (2026-10-16):** charcoal primary actions, brand red (`#AE3335`) for identity only, Inter + JetBrains Mono, 14px tables. See `docs/design.md`.
 
 **Known pending items** (from CLAUDE.md §12)
+
 - Retention periods: waiting for accountant/lawyer confirmation; keep configurable.
 - AnyDesk commercial plan: check before mass integration.
 - Move hosting to a Brazilian region before the first real customer.
@@ -32,6 +36,7 @@
 ## 2026-10-16 — Stage 1 (authentication, profiles and permissions): done
 
 **Done**
+
 - Monorepo (pnpm): `apps/api` (Fastify, Drizzle), `apps/web` (React, Vite, Tailwind), `packages/shared`.
 - Database: auth tables, `clientes`/`unidades` (no UI), RLS policies driven by `app.usuario_id`, `glpi_app` role with insert-only `auditoria`, versioned seed of permissions and profiles.
 - API: login with Argon2id and opaque session cookie, mandatory TOTP for the team, lockout, password recovery, invitations, new-device warning, user management, authorization middleware that fails closed.
@@ -46,6 +51,7 @@
 ## 2026-10-16 — Stage 2 (records and machine record): done, except XLSX
 
 **Done**
+
 - Customers (with `codigo_cliente`), units, sectors, contracts, machines, tags; logical deletion only.
 - Composite keys per customer, per-customer uniqueness, trigram search indexes, RLS on every new table.
 - Database triggers: operational vs management machine fields, machine events, no deactivation of units/sectors with active machines.
@@ -58,6 +64,7 @@
 ## 2026-10-16 — Stage 3 (tickets, SLA, remote sessions, notifications): done, except the first real Telegram send
 
 **Done**
+
 - Tickets with per-customer numbering without gaps, transitions enforced by the database, events and pauses written by triggers, urgency with reason, comments (internal never reach customers), visits, resolution, confirmation, auto-close and reopening.
 - SLA: first response in calendar time; resolution in business hours (lunch break and holidays) with pauses; alerts at 80%, escalation, overdue. Business hours, holidays and default policies editable on screen.
 - Remote sessions only inside an open ticket, single close; AnyDesk ID revealed on demand. Sensitive reads and denied access audited.
@@ -70,6 +77,7 @@
 ## 2026-10-18 — Stage 4 (customer portal, attachments, privacy): COMPLETED WITH A CAVEAT (all 14 steps done; not closed; approved by David as such after the final review)
 
 **Done**
+
 - Glossary, permissions and RLS for customer users; customer manager link (`gerenciar_equipe_cliente`, only designated by the admin); attachments and LGPD request tables with database limits; WhatsApp consent with separate withdrawal date.
 - Attachment pipeline: type by content, image metadata removal, in-house PDF structure check (no `pdf-lib`), S3 storage (SeaweedFS in development), fake scanner, verification job, download only through the API with a 5-minute link bound to the user and the session. **Upload stays OFF until a real scanner exists.**
 - Customer manager: invite and deactivate colleagues (profile always `cliente`, same answer whether or not the e-mail exists, 20 invitations per hour and 50 per day).
@@ -95,3 +103,18 @@
 - `docs/go-live.md` is the go-live checklist (real-phone test, security headers on the real server, real scanner, real numbers, region, e-mail provider, Telegram, retention, holidays).
 - Stage 5 (Go agent): `docs/etapa-5.md` holds the decisions (service account, code signing, enrollment, collected data, AnyDesk ID, offline queue, self-update, Go version and dependencies, order). **No agent code until David approves it.** Measured on this Windows machine: almost every inventory source works without administrator rights; BitLocker does not; the AnyDesk ID is readable with `--get-id` as a normal user.
 - Two intermittent browser failures seen only in full runs were investigated. One had a real cause in the tests: after "Enviar mensagem", three specs checked that the text was visible, but the typed text is mirrored into the textarea, so the check passed 9 ms after the click (trace) and the test left the page while the request was still in flight (the trace shows it aborted); the badge "Cliente respondeu" then did not exist yet. The specs (`portal-empresa`, `portal-capturas`, `portal-acoes`) now wait for the field to empty (the server answered) and for the message as an item of the conversation. The other (`emergencia.spec.ts`, 5 s wait for data from `/api/publico/emergencia` right after navigation) has no proven cause; the wait is now 15 s. The application had no bug in either case. After the fixes, two full browser runs in a row: 189 passed, 18 skipped, 0 failed (commit 7af03ca).
+
+## 2026-10-20 — Stage 5, step 1: server and contract of the collection agent (no Go)
+
+David approved `docs/etapa-5.md` with answers (24-hour code, the field list, manual update first, test machine = a clean virtual machine, certificate to start now, Go version to be checked on the official site). They are written in "Decisões do David" in that document.
+
+- **Correction of my own text:** `docs/etapa-5.md` said the tables `agentes` and `inventario_snapshot` already existed. They did not (only the glossary described them). Migration `0022_agente.sql` creates them, with `codigos_registro`, `tentativas_registro` and the column `maquinas.campos_coletados`.
+- **Database:** the application role has no INSERT/UPDATE/DELETE on the agent tables and cannot read the hashes (column grants). The agent's calls go through functions that find the machine from the token (no function takes a machine id from the agent); the team's go through functions that check team, permission and portfolio again. A token with another machine's fingerprint is revoked on the spot (clone).
+- **API:** `/api/agente/registrar`, `/batimento`, `/inventario` (machine token, never a session; cookies are ignored; strict schema; 512 KB); team routes on the machine record; per-kind rate-limit counters (the agent's allowance is no longer shared with people's browsing from the same address; found by the browser test).
+- **Screen:** "Agente" tab on the machine record (state, version, last contact, generate code shown once, cancel code, revoke, view inventory with an audited read), origin of each value ("Coletado pelo agente" / "Digitado"), explanations in the history. The customer portal shows only Online / Offline.
+- **Tests:** 48 new API tests (functional + isolation) driven by a fake agent, 19 shared unit tests, 3 browser tests (both projects). **25 mutations** of the new rules (clone check, single use, expiry, revoked code, attempt limit, readable hashes, portfolio and permission checks in the team functions, open policies, writable tables, strict schemas, session cookie on agent routes, ...): all caught. One survived at first (a session cookie sent along with the token would put the cookie user as the author of the agent's events); a test was added and it is caught now.
+- **Totals now:** 64 shared, 89 web unit, 733 API (isolation included), 195 browser (+18 skipped on purpose), `pnpm audit` clean, lint and types clean.
+- **Emergency page (David's request):** the delay was measured instead of hidden by a longer wait. Server side, the endpoint answers in 5 ms (median) and 20 ms (worst of 500 in a row); with 50 requests at once the worst was 104 ms. In the browser tests the API answer is 1-14 ms and the page is ready in 280-690 ms (celular and desktop, 360 and 390 px). The test now fails if the API takes more than 2 s or the page more than 5 s, and shows the numbers. **The cause of the one slow moment of this page seen in a full run is still not proven** (the other failure seen then, "Cliente respondeu", had a proven cause in the test); what is proven is that the data of this page is not slow. One more slow moment appeared in a full run: the dev server did not answer `/src/main.tsx` for 30 s once (a login page that never rendered). It did not repeat in the next full run. If it repeats, the browser tests will be moved to a pre-built web app.
+- **Not done in this step (on purpose):** any Go code; the rule that deletes old inventories (retention, in `docs/go-live.md`); real tests of the service account (they need the virtual machine from David).
+
+**Waiting for David:** the checks listed in "Decisões que tomei no passo 1" in `docs/etapa-5.md`; the clean virtual machine for the next step; the certificate quotes; the Go version check happens at the start of step 2.

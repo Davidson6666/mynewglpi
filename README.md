@@ -6,13 +6,13 @@ Project rules: [CLAUDE.md](CLAUDE.md). Status: [docs/progresso.md](docs/progress
 
 ## Layout
 
-| Path | What |
-|---|---|
-| `apps/api` | Fastify + Drizzle API. Migrations in `apps/api/drizzle`, schema in `src/db/schema.ts`. |
-| `apps/web` | React + Vite + Tailwind web app. Browser tests in `apps/web/e2e`. |
+| Path              | What                                                                                                                  |
+| ----------------- | --------------------------------------------------------------------------------------------------------------------- |
+| `apps/api`        | Fastify + Drizzle API. Migrations in `apps/api/drizzle`, schema in `src/db/schema.ts`.                                |
+| `apps/web`        | React + Vite + Tailwind web app. Browser tests in `apps/web/e2e`.                                                     |
 | `packages/shared` | Permissions, profiles, home-view rules, ticket transitions, business-hours calendar and API contracts shared by both. |
-| `scripts/` | Setup helpers (`telegram-chat-id.mjs`). |
-| `docs/` | Glossary, retention, design system, stage specs and progress log. |
+| `scripts/`        | Setup helpers (`telegram-chat-id.mjs`).                                                                               |
+| `docs/`           | Glossary, retention, design system, stage specs and progress log.                                                     |
 
 ## Running locally
 
@@ -51,17 +51,24 @@ Attachments (stage 4) go through: size check, type detection by content, metadat
 - **Downloads** go through the API (session checked on every request, 5-minute link bound to the user), never a presigned S3 URL.
 - The tests need `pnpm db:up` running (attachment tests store and read real objects).
 
+## Collection agent (stage 5)
+
+The agent is a Go program that runs on customer machines and only **pushes** inventory data to the server (it never receives commands). Decisions: [docs/etapa-5.md](docs/etapa-5.md). Server-agent contract: [docs/agente-contrato.md](docs/agente-contrato.md).
+
+- **Step 1 (done, no Go yet):** the server side. Installation code (24 h, single use, shown once, only its hash is stored), machine token (only its hash is stored), heartbeat, strict inventory schema, revocation and clone detection, the "Agente" tab on the machine record. The application role cannot write the agent tables nor read the hashes; the agent routes (`/api/agente/*`) accept only a machine token (never a session) and every write goes through a database function that finds the machine from the token. A fake agent drives the tests (`apps/api/test/helpers/agente-falso.ts`).
+- **Go toolchain:** not installed yet. Before the first line of Go, the version is checked on the official site and pinned with the official checksum; the install path is written here.
+
 ## Spreadsheet import
 
 Templates live in [docs/modelos-importacao](docs/modelos-importacao) and are also downloadable on the import screen. Customers are referenced by `codigo_cliente`; units and sectors by name. CSV (`;` or `,`, UTF-8 or Windows-1252) or Excel `.xlsx`; up to 5,000 rows and 5 MB (XLSX also limited to 50 MB uncompressed, checked before opening). After changing the template columns in `apps/api/src/importacao/modelos.ts`, run `pnpm --filter @glpi/api modelos:gerar` (a test fails if the files drift).
 
 ## Database roles
 
-| Role | Used by | Notes |
-|---|---|---|
-| `glpi_owner` | migrations and seed | owns the schema; bypasses RLS as owner |
-| `glpi_sistema` | scheduled jobs only | BYPASSRLS with minimal grants: reads tickets/SLA/calendar, writes ticket status (auto-close), events and notifications; no access to machines, AnyDesk IDs or comments |
-| `glpi_app` | the running API | not owner, no BYPASSRLS: RLS always applies; only SELECT/INSERT on history tables (`auditoria`, `eventos_maquina`, `chamado_eventos`, `chamado_comentarios`, `notificacao_envios`; `sessoes_remotas` allows only its single closing update); no DELETE on records (logical deletion) |
+| Role           | Used by             | Notes                                                                                                                                                                                                                                                                                |
+| -------------- | ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `glpi_owner`   | migrations and seed | owns the schema; bypasses RLS as owner                                                                                                                                                                                                                                               |
+| `glpi_sistema` | scheduled jobs only | BYPASSRLS with minimal grants: reads tickets/SLA/calendar, writes ticket status (auto-close), events and notifications; no access to machines, AnyDesk IDs or comments                                                                                                               |
+| `glpi_app`     | the running API     | not owner, no BYPASSRLS: RLS always applies; only SELECT/INSERT on history tables (`auditoria`, `eventos_maquina`, `chamado_eventos`, `chamado_comentarios`, `notificacao_envios`; `sessoes_remotas` allows only its single closing update); no DELETE on records (logical deletion) |
 
 Each authenticated request runs in a transaction with `app.usuario_id` set; RLS policies derive what the user can see from that id alone. See `apps/api/drizzle/0001_seguranca.sql` and `0005_seguranca_cadastros.sql` (machine triggers: operational vs management fields, machine events, no deactivation with active machines).
 
@@ -73,13 +80,13 @@ Status transitions are defined once in `packages/shared/src/chamados.ts` and enf
 
 Messages carry only ticket number, customer, urgency, title and link, never the description. Configuration lives only in `.env` (never in code, logs, database or chat):
 
-| Variable | Meaning |
-|---|---|
-| `TELEGRAM_BOT_TOKEN` | Token from @BotFather. Secret. |
-| `TELEGRAM_CHAT_ID` | ID of the group that receives the messages. |
-| `TELEGRAM_ENVIO_ATIVO` | `false` (default): deliveries are recorded as simulated and nothing leaves the server. `true` only after David approves real sending. |
-| `AVISOS_EMAIL_ATIVO` | `false` (default): customer e-mail notices (status change, team reply) are recorded as simulated and nothing is sent. `true` sends through `SMTP_HOST` (Mailpit in development). Invitation, password recovery and new-device e-mails ignore this switch. A real provider needs David's approval. |
-| `CONTATO_TELEFONE`, `CONTATO_WHATSAPP` | How to reach the store, shown on the public emergency page (`/emergencia`). Empty = the page says "Ainda não informado". WhatsApp: digits only with country and area code; the page builds the chat link from the number and nothing else. Real numbers come from the store. |
+| Variable                               | Meaning                                                                                                                                                                                                                                                                                           |
+| -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `TELEGRAM_BOT_TOKEN`                   | Token from @BotFather. Secret.                                                                                                                                                                                                                                                                    |
+| `TELEGRAM_CHAT_ID`                     | ID of the group that receives the messages.                                                                                                                                                                                                                                                       |
+| `TELEGRAM_ENVIO_ATIVO`                 | `false` (default): deliveries are recorded as simulated and nothing leaves the server. `true` only after David approves real sending.                                                                                                                                                             |
+| `AVISOS_EMAIL_ATIVO`                   | `false` (default): customer e-mail notices (status change, team reply) are recorded as simulated and nothing is sent. `true` sends through `SMTP_HOST` (Mailpit in development). Invitation, password recovery and new-device e-mails ignore this switch. A real provider needs David's approval. |
+| `CONTATO_TELEFONE`, `CONTATO_WHATSAPP` | How to reach the store, shown on the public emergency page (`/emergencia`). Empty = the page says "Ainda não informado". WhatsApp: digits only with country and area code; the page builds the chat link from the number and nothing else. Real numbers come from the store.                      |
 
 To find the group ID: add the bot to the group, send a command there (e.g. `/teste@<bot_username>`), then run
 
@@ -101,18 +108,18 @@ Every route declares `config.acesso` (`publico`, `autenticado` or `exigir(...per
 
 ## Claude Code skills and plugins
 
-| Skill / plugin | Used for | Why |
-|---|---|---|
-| `modern-web-guidance` | Stage 1-3 web screens | Guides applied: `autofill-sign-in-form` (autocomplete, `current-password`/`new-password`, show-password toggle), `dark-mode-toggle` (`<meta name="color-scheme">` + `light-dark()`, three-state choice in the user menu), `platform-controls-dismiss-dialog` (native `<dialog>` with `showModal()`). |
-| `security-review` | End of each stage | Data is sensitive (hospitals, law firms, LGPD). In stage 1 everything was already committed on `main`, so the skill had no pending diff; a manual review was done instead and its findings fixed (commit `fix(security): ...`). |
-| `code-review` | Before each commit batch | Correctness review of the diff. |
-| `simplify` | After implementing a step | Keeps code small and readable. |
-| `web-design-guidelines` | UI stages | Accessibility and UX audit against the Web Interface Guidelines. |
-| `vercel-react-best-practices` | Frontend work | React performance guidance (the React-only parts; no Next.js or Vercel here). |
-| `vercel-composition-patterns` | Component library | Composition patterns for the shadcn/ui-style components. |
-| `minimalist-ui` | Design system (`docs/design.md`) | Matches the "clean and sober" visual direction. |
-| `claude-mem` | Across sessions | Recalls earlier decisions (it was unavailable in the first session). |
-| `run` | Verifying changes | Launches the app to confirm behavior beyond tests. |
+| Skill / plugin                | Used for                         | Why                                                                                                                                                                                                                                                                                                  |
+| ----------------------------- | -------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `modern-web-guidance`         | Stage 1-3 web screens            | Guides applied: `autofill-sign-in-form` (autocomplete, `current-password`/`new-password`, show-password toggle), `dark-mode-toggle` (`<meta name="color-scheme">` + `light-dark()`, three-state choice in the user menu), `platform-controls-dismiss-dialog` (native `<dialog>` with `showModal()`). |
+| `security-review`             | End of each stage                | Data is sensitive (hospitals, law firms, LGPD). In stage 1 everything was already committed on `main`, so the skill had no pending diff; a manual review was done instead and its findings fixed (commit `fix(security): ...`).                                                                      |
+| `code-review`                 | Before each commit batch         | Correctness review of the diff.                                                                                                                                                                                                                                                                      |
+| `simplify`                    | After implementing a step        | Keeps code small and readable.                                                                                                                                                                                                                                                                       |
+| `web-design-guidelines`       | UI stages                        | Accessibility and UX audit against the Web Interface Guidelines.                                                                                                                                                                                                                                     |
+| `vercel-react-best-practices` | Frontend work                    | React performance guidance (the React-only parts; no Next.js or Vercel here).                                                                                                                                                                                                                        |
+| `vercel-composition-patterns` | Component library                | Composition patterns for the shadcn/ui-style components.                                                                                                                                                                                                                                             |
+| `minimalist-ui`               | Design system (`docs/design.md`) | Matches the "clean and sober" visual direction.                                                                                                                                                                                                                                                      |
+| `claude-mem`                  | Across sessions                  | Recalls earlier decisions (it was unavailable in the first session).                                                                                                                                                                                                                                 |
+| `run`                         | Verifying changes                | Launches the app to confirm behavior beyond tests.                                                                                                                                                                                                                                                   |
 
 Not used: game, pixel-art, Vercel deploy and marketing-site skills (out of scope; hosting is Render, then a Brazilian region).
 
