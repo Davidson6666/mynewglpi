@@ -1,0 +1,47 @@
+# Contrato de rotas da API
+
+> Vale para qualquer rota nova. O código que garante isto está em `apps/api/src/autorizacao.ts`; os testes, em `apps/api/test/rotas-limite.test.ts`, `acesso-cliente.isolamento.test.ts` e `agente.isolamento.test.ts`. Se este texto e o código divergirem, vale o código e este texto é corrigido.
+
+## 1. Toda rota declara o seu tipo de acesso
+
+Uma rota sem `config.acesso` faz o servidor **não iniciar** (falha fechada). Os tipos:
+
+| Tipo                      | Quem entra                                                                                                       | Como declarar        | Cliente (usuário do portal)    |
+| ------------------------- | ---------------------------------------------------------------------------------------------------------------- | -------------------- | ------------------------------ |
+| `publico`                 | Qualquer pessoa, sem sessão (login, recuperação de senha, convite, página de emergência, **registro do agente**) | `publico`            | n/a                            |
+| `agente`                  | Um agente de coleta: token de máquina + impressão digital, **nunca sessão** (o cookie é ignorado)                | `agente`             | Não entra                      |
+| `autenticado`             | Qualquer sessão da **equipe**                                                                                    | `autenticado`        | 404 (igual a rota inexistente) |
+| `autenticado` + `cliente` | Qualquer sessão, cliente incluído (estado do login, sair, downloads)                                             | `autenticadoCliente` | Entra                          |
+| `permissao`               | Equipe com ao menos uma das permissões                                                                           | `exigir(...)`        | 404                            |
+| `permissao` + `cliente`   | Equipe **ou** cliente com a permissão (portal, anexos, equipe do cliente)                                        | `exigirCliente(...)` | Entra                          |
+
+Abrir uma rota ao cliente é sempre um ato explícito (`exigirCliente`, `autenticadoCliente`), e a lista das que estão abertas é conferida por teste (`acesso-cliente.isolamento.test.ts`).
+
+## 2. Todo pedido entra em exatamente uma categoria de contador
+
+Cada categoria tem **o seu próprio contador por endereço**, com o seu próprio limite por minuto. Assim um tipo de tráfego nunca consome a cota de outro: a cota pequena de um agente de máquina não é gasta pela navegação de uma pessoa no mesmo endereço, e a de uma pessoa não é gasta pelo tráfego de agentes.
+
+| Categoria | Entram                                         | Limite (variável, padrão)         | Pensada para                                                                                                   |
+| --------- | ---------------------------------------------- | --------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| `publico` | Tipo `publico`                                 | `LIMITE_PUBLICO_POR_MIN`, 30      | Quem não provou quem é: o limite é baixo, por causa de adivinhação de senha e de código                        |
+| `agente`  | Tipo `agente`                                  | `LIMITE_AGENTE_POR_MIN`, 120      | Máquinas (um batimento a cada 5 minutos cada). Considera várias máquinas de um cliente atrás do mesmo endereço |
+| `sessao`  | `autenticado` e `permissao` (equipe e cliente) | `LIMITE_AUTENTICADO_POR_MIN`, 600 | Pessoas usando as telas                                                                                        |
+
+**Como escolher para uma rota nova:**
+
+1. Ela exige sessão de pessoa? Use `autenticado`, `autenticadoCliente`, `exigir` ou `exigirCliente`: cai em `sessao`.
+2. Quem chama não tem nada ainda (login, registro, página aberta)? É `publico`, e o limite baixo vale. Se a rota é de adivinhação (código, senha), **acrescente também um limite no banco** (como `tentativas_registro` e `tentativas_login`), porque o contador por minuto não impede uma tentativa lenta.
+3. Quem chama é uma máquina com token? É `agente`. Não use `publico` para isto.
+4. **Um tipo de acesso novo** não compila até ser ligado a uma categoria em `categoriaDeLimite()` (o `switch` é exaustivo). Se nenhuma categoria serve, crie uma nova **e** acrescente-a à tabela acima, à lista `CATEGORIAS_DE_LIMITE` e ao teste.
+5. Os limites vêm do `.env` (`.env.example` mostra os padrões). Atrás de um proxy, `TRUST_PROXY` precisa estar certo, senão todos os pedidos parecem vir do mesmo endereço e dividem uma cota só (lembrete em `docs/go-live.md`).
+
+## 3. Respostas de erro
+
+- Cliente em rota de equipe: 404 com a mesma mensagem de rota inexistente (não revela que a rota existe).
+- Sem sessão, ou com sessão vencida: 401. Em rota de agente: 401 `Agente não autorizado.`, **a mesma resposta** para token desconhecido, revogado, máquina desativada ou cópia de disco.
+- Falta de permissão: 403. Limite excedido: 429 (`Muitas solicitações em pouco tempo. Aguarde um minuto e tente de novo.`).
+- A autorização vem **antes** da validação: ninguém descobre detalhes de uma rota pela mensagem de validação.
+
+## 4. Rotas do agente
+
+Contrato completo, com cabeçalhos, corpos e códigos de resposta: `docs/agente-contrato.md`.

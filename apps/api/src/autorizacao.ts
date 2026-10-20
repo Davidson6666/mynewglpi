@@ -36,6 +36,36 @@ export type Acesso =
   | { tipo: 'autenticado'; cliente?: boolean }
   | { tipo: 'permissao'; qualquer: Permissao[]; cliente?: boolean };
 
+/**
+ * Request counter of a route (docs/rotas.md). Each category has ITS OWN counter per address, with its
+ * own allowance, so one kind of traffic can never eat another's: a machine agent's small allowance is
+ * not consumed by a person browsing from the same address, nor the other way round.
+ *
+ * Every access kind must say here which category it belongs to: the switch is exhaustive, so a new
+ * access kind does not compile until someone chooses.
+ */
+export type CategoriaDeLimite = 'publico' | 'agente' | 'sessao';
+export const CATEGORIAS_DE_LIMITE: readonly CategoriaDeLimite[] = ['publico', 'agente', 'sessao'];
+
+export function categoriaDeLimite(acesso: Acesso | undefined): CategoriaDeLimite {
+  // A route without `acesso` cannot exist (the server refuses to start), so this is the strictest
+  // category that is not a machine: the same as a session.
+  if (!acesso) return 'sessao';
+  switch (acesso.tipo) {
+    case 'publico':
+      return 'publico';
+    case 'agente':
+      return 'agente';
+    case 'autenticado':
+    case 'permissao':
+      return 'sessao';
+    default: {
+      const nunca: never = acesso;
+      return nunca;
+    }
+  }
+}
+
 export const publico = { acesso: { tipo: 'publico' } as Acesso };
 /** The collection agent (stage 5): a machine token, never a session. */
 export const agente = { acesso: { tipo: 'agente' } as Acesso };

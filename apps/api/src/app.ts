@@ -16,7 +16,7 @@ import { rotasPortalAvisos } from './portal/avisos.js';
 import { rotasEmergencia } from './publico/emergencia.js';
 import { rotasPortalEmpresa } from './portal/empresa.js';
 import { rotasPortal } from './portal/rotas.js';
-import { registrarAutorizacao } from './autorizacao.js';
+import { categoriaDeLimite, registrarAutorizacao } from './autorizacao.js';
 import { rotasBusca } from './cadastros/busca.js';
 import { rotasCarteira } from './cadastros/carteira.js';
 import { rotasClientes } from './cadastros/clientes.js';
@@ -104,18 +104,17 @@ export async function construirApp(
   await app.register(rateLimit, {
     global: true,
     timeWindow: 60_000,
-    // One counter per kind of route and address. Without this the counter is shared by every route of
-    // an address, so a machine agent's small allowance would be eaten by the browsing of a person
-    // behind the same address (and the other way round).
-    keyGenerator: (req) => {
-      const tipo = req.routeOptions.config.acesso?.tipo;
-      return `${tipo === 'publico' ? 'publico' : tipo === 'agente' ? 'agente' : 'sessao'}:${req.ip}`;
-    },
+    // One counter per category of route and address (categoriaDeLimite, docs/rotas.md).
+    keyGenerator: (req) => `${categoriaDeLimite(req.routeOptions.config.acesso)}:${req.ip}`,
     max: (req) => {
-      const tipo = req.routeOptions.config.acesso?.tipo;
-      if (tipo === 'publico') return deps.config.LIMITE_PUBLICO_POR_MIN;
-      if (tipo === 'agente') return deps.config.LIMITE_AGENTE_POR_MIN;
-      return deps.config.LIMITE_AUTENTICADO_POR_MIN;
+      switch (categoriaDeLimite(req.routeOptions.config.acesso)) {
+        case 'publico':
+          return deps.config.LIMITE_PUBLICO_POR_MIN;
+        case 'agente':
+          return deps.config.LIMITE_AGENTE_POR_MIN;
+        case 'sessao':
+          return deps.config.LIMITE_AUTENTICADO_POR_MIN;
+      }
     },
     errorResponseBuilder: () =>
       new ErroHttp(429, 'Muitas solicitações em pouco tempo. Aguarde um minuto e tente de novo.'),
