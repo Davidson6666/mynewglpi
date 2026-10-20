@@ -27,6 +27,7 @@ import {
 } from '../../api/test/helpers/db.js';
 import type { DadosPasso10 } from './dados-passo-10.js';
 import type { DadosPasso11 } from './dados-passo-11.js';
+import type { DadosAgente } from './dados-agente.js';
 import {
   ANYDESK_PASSO_13,
   IP_PASSO_13,
@@ -674,6 +675,30 @@ for (const projeto of ['celular', 'desktop']) {
   };
 }
 
+// Stage 5, step 1: a company with one machine for the collection agent's screens (one per project
+// name). The machine has typed values the agent will overwrite; the customer sees only Online/Offline.
+const dadosAgente: Record<string, DadosAgente> = {};
+for (const projeto of ['celular', 'desktop']) {
+  const empresa = await criarCliente(`Empresa Agente ${projeto} (fictícia)`);
+  const maquina = await criarMaquina(
+    { id: empresa.id, unidadeId: empresa.unidadeId },
+    { nome: `AGENTE-${projeto}`, usuarioAtual: 'usuario-digitado-a-mao', serial: null },
+  );
+  const pessoaAgente = await criarUsuario({
+    perfis: ['cliente'],
+    email: `cliente-agente-${projeto}@e2e.local`,
+    clientes: [empresa.id],
+    unidades: [{ clienteId: empresa.id, unidadeId: empresa.unidadeId }],
+    senhaHash: cliente.senhaHash,
+  });
+  dadosAgente[projeto] = {
+    empresa: empresa.razaoSocial,
+    maquinaId: maquina.id,
+    maquinaNome: maquina.nome,
+    clienteEmail: pessoaAgente.email,
+  };
+}
+
 // The step 9 customer's e-mail and ticket ids, for the specs and for the screenshots. The step
 // 10 and 11 data go next to them.
 writeFileSync(
@@ -685,6 +710,7 @@ writeFileSync(
       portalEmpresa: dadosPasso10,
       portalAvisos: dadosPasso11,
       portalLgpd: dadosPasso13,
+      portalAgente: dadosAgente,
     },
     null,
     2,

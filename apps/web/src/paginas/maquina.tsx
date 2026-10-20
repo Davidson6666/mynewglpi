@@ -1,12 +1,18 @@
-import { GARANTIA_ALERTA_DIAS, ROTULO_EVENTO_MAQUINA, diasParaFimDaGarantia } from '@glpi/shared';
+import {
+  GARANTIA_ALERTA_DIAS,
+  ROTULO_ESTADO_AGENTE,
+  ROTULO_EVENTO_MAQUINA,
+  diasParaFimDaGarantia,
+} from '@glpi/shared';
 import { useQuery } from '@tanstack/react-query';
-import { ArrowLeft, Check, Copy, Pencil } from 'lucide-react';
-import { useState, type ReactNode } from 'react';
+import { ArrowLeft, Pencil } from 'lucide-react';
+import { Children, useState, type ReactNode } from 'react';
 import { Link, useParams } from 'react-router';
 import { FormMaquina } from '@/components/formularios/maquina';
 import { Abas } from '@/components/ui/abas';
 import { Alerta } from '@/components/ui/alerta';
 import { Button } from '@/components/ui/button';
+import { Copiar } from '@/components/ui/copiar';
 import { Dialogo } from '@/components/ui/dialogo';
 import { Carregando, ErroAoCarregar, Vazio } from '@/components/ui/estados';
 import { api, mensagemDeErro } from '@/lib/api';
@@ -17,6 +23,7 @@ import { formatarData, formatarDataHora } from '@/lib/utils';
 import { numeroExibido } from '@glpi/shared';
 import { BadgeStatus, Urgencia } from '@/components/chamados/marcadores';
 import { NovoChamado } from '@/components/chamados/novo-chamado';
+import { AbaAgente, Origem, useAgente } from '@/components/maquinas/agente';
 
 /** Shows the AnyDesk ID only when asked: each reveal is audited (field and machine only). */
 function RevelarAnydesk({ maquinaId }: { maquinaId: string }) {
@@ -138,7 +145,9 @@ function Dado({ rotulo, children, mono }: { rotulo: string; children: ReactNode;
   return (
     <div className="min-w-0">
       <dt className="text-xs text-muted-foreground">{rotulo}</dt>
-      <dd className={mono ? 'font-mono break-all' : 'break-words'}>{children ?? '—'}</dd>
+      <dd className={mono ? 'font-mono break-all' : 'break-words'}>
+        {Children.toArray(children).length === 0 ? '—' : children}
+      </dd>
     </div>
   );
 }
@@ -150,6 +159,7 @@ function Ficha({ m }: { m: MaquinaFicha }) {
   const podeEditar = eu ? tem(eu, 'editar_maquinas', 'cadastrar_maquinas') : false;
   const completo = eu ? tem(eu, 'cadastrar_maquinas') : false;
   const equipe = eu?.tipo === 'equipe';
+  const agente = useAgente(m.id, equipe);
 
   return (
     <div className="flex flex-col gap-4">
@@ -168,7 +178,9 @@ function Ficha({ m }: { m: MaquinaFicha }) {
             {m.setor?.nome ? ` · ${m.setor.nome}` : ''}
           </p>
           <dl className="mt-2 flex flex-wrap gap-x-6 gap-y-1">
-            <Dado rotulo="Agente">Sem agente</Dado>
+            <Dado rotulo="Agente">
+              {agente.data ? ROTULO_ESTADO_AGENTE[agente.data.estado] : 'Sem agente'}
+            </Dado>
             <Dado rotulo="Usuário atual">{m.usuarioAtual}</Dado>
           </dl>
         </div>
@@ -201,7 +213,10 @@ function Ficha({ m }: { m: MaquinaFicha }) {
             conteudo: <ChamadosDaMaquina m={m} />,
           },
           ...(equipe
-            ? [{ id: 'historico', rotulo: 'Histórico', conteudo: <Historico id={m.id} /> }]
+            ? [
+                { id: 'agente', rotulo: 'Agente', conteudo: <AbaAgente m={m} /> },
+                { id: 'historico', rotulo: 'Histórico', conteudo: <Historico id={m.id} /> },
+              ]
             : []),
         ]}
       />
@@ -237,8 +252,14 @@ function Resumo({ m }: { m: MaquinaFicha }) {
         </Dado>
         <Dado rotulo="Unidade">{m.unidade.nome}</Dado>
         <Dado rotulo="Setor">{m.setor?.nome}</Dado>
-        <Dado rotulo="Usuário atual">{m.usuarioAtual}</Dado>
-        <Dado rotulo="Sistema operacional">{m.sistemaOperacional}</Dado>
+        <Dado rotulo="Usuário atual">
+          {m.usuarioAtual}
+          {m.usuarioAtual && <Origem campo="usuario_atual" m={m} />}
+        </Dado>
+        <Dado rotulo="Sistema operacional">
+          {m.sistemaOperacional}
+          {m.sistemaOperacional && <Origem campo="sistema_operacional" m={m} />}
+        </Dado>
         <Dado rotulo="Garantia até">{m.garantiaAte ? formatarData(m.garantiaAte) : null}</Dado>
         <Dado rotulo="Tags">{m.tags.length ? m.tags.join(', ') : null}</Dado>
         <Dado rotulo="Último contato do agente">
@@ -252,12 +273,17 @@ function Resumo({ m }: { m: MaquinaFicha }) {
 function DadosTecnicos({ m, mostrarAnydesk }: { m: MaquinaFicha; mostrarAnydesk: boolean }) {
   return (
     <dl className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-      <Dado rotulo="Sistema operacional">{m.sistemaOperacional}</Dado>
+      <Dado rotulo="Sistema operacional">
+        {m.sistemaOperacional}
+        {m.sistemaOperacional && <Origem campo="sistema_operacional" m={m} />}
+      </Dado>
       <Dado rotulo="IP interno" mono>
         {m.ipInterno}
+        {m.ipInterno && <Origem campo="ip_interno" m={m} />}
       </Dado>
       <Dado rotulo="Serial" mono>
         {m.serial}
+        {m.serial && <Origem campo="serial" m={m} />}
       </Dado>
       <Dado rotulo="Patrimônio" mono>
         {m.patrimonio}
@@ -268,47 +294,41 @@ function DadosTecnicos({ m, mostrarAnydesk }: { m: MaquinaFicha; mostrarAnydesk:
       {mostrarAnydesk && (
         <Dado rotulo="ID do AnyDesk" mono>
           {m.temAnydesk ? <RevelarAnydesk maquinaId={m.id} /> : null}
+          {m.temAnydesk && <Origem campo="anydesk_id" m={m} />}
         </Dado>
       )}
     </dl>
   );
 }
 
-function Copiar({ valor, rotulo }: { valor: string; rotulo: string }) {
-  const [copiado, setCopiado] = useState(false);
-  const [falhou, setFalhou] = useState(false);
-  const copiar = async () => {
-    try {
-      await navigator.clipboard.writeText(valor);
-      setCopiado(true);
-      setTimeout(() => setCopiado(false), 2000);
-    } catch {
-      setFalhou(true);
-    }
-  };
-  return (
-    <span className="inline-flex flex-wrap items-center gap-2">
-      <span>{valor}</span>
-      <Button
-        variante="secundario"
-        tamanho="pequeno"
-        onClick={() => void copiar()}
-        aria-label={rotulo}
-      >
-        {copiado ? (
-          <Check className="size-4" aria-hidden />
-        ) : (
-          <Copy className="size-4" aria-hidden />
-        )}
-        {copiado ? 'Copiado' : 'Copiar'}
-      </Button>
-      {falhou && (
-        <span className="text-xs text-destructive">
-          Não foi possível copiar. Selecione e copie manualmente.
-        </span>
-      )}
-    </span>
-  );
+const MOTIVO_REVOGACAO: Record<string, string> = {
+  equipe: 'Revogado pela equipe.',
+  clone: 'O mesmo agente apareceu em outra máquina (provável cópia do disco). Foi revogado.',
+  substituido: 'Substituído por uma instalação nova.',
+};
+
+const ROTULO_HARDWARE: Record<string, string> = {
+  fabricante: 'fabricante',
+  modelo: 'modelo',
+  numero_serie: 'número de série',
+  processador: 'processador',
+  memoria_total_bytes: 'memória',
+  discos: 'discos',
+};
+
+/** One line that explains the agent's events; null for the others. */
+function detalheDoEvento(e: EventoMaquina): string | null {
+  if (e.tipo === 'instalacao_agente') return `Versão ${String(e.dadosNovos?.versao ?? '?')}.`;
+  if (e.tipo === 'revogacao_agente') return MOTIVO_REVOGACAO[String(e.dadosNovos?.motivo)] ?? null;
+  if (e.tipo === 'troca_hardware') {
+    const antes = e.dadosAnteriores ?? {};
+    const depois = e.dadosNovos ?? {};
+    const mudou = Object.keys(ROTULO_HARDWARE).filter(
+      (k) => JSON.stringify(antes[k]) !== JSON.stringify(depois[k]),
+    );
+    return mudou.length ? `Mudou: ${mudou.map((k) => ROTULO_HARDWARE[k]).join(', ')}.` : null;
+  }
+  return null;
 }
 
 const CAMPO_DO_EVENTO: Partial<Record<EventoMaquina['tipo'], string>> = {
@@ -333,8 +353,9 @@ function Historico({ id }: { id: string }) {
     <ol className="flex flex-col divide-y divide-border">
       {q.data.map((e) => {
         const campo = CAMPO_DO_EVENTO[e.tipo];
-        const antes = campo ? e.dadosAnteriores?.[campo] : undefined;
-        const depois = campo ? e.dadosNovos?.[campo] : undefined;
+        const antes = campo ? (e.dadosAnteriores?.[campo] as string | null | undefined) : undefined;
+        const depois = campo ? (e.dadosNovos?.[campo] as string | null | undefined) : undefined;
+        const detalhe = detalheDoEvento(e);
         return (
           <li key={e.id} className="flex flex-col gap-0.5 py-3">
             <span className="font-medium">{ROTULO_EVENTO_MAQUINA[e.tipo]}</span>
@@ -344,6 +365,7 @@ function Historico({ id }: { id: string }) {
                 {depois ?? '(vazio)'}
               </span>
             )}
+            {detalhe && <span className="break-words">{detalhe}</span>}
             <span className="text-xs text-muted-foreground tabular">
               {formatarDataHora(e.ocorridoEm)} · {e.autor ?? 'Sistema'}
             </span>

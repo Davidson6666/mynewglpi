@@ -124,8 +124,10 @@ export interface MaquinaFicha {
   /** Team only. The ID itself is revealed on demand (audited). */
   temAnydesk?: boolean;
   modoAcessoPadrao: import('@glpi/shared').ModoAcesso;
-  statusAgente: 'sem_agente';
+  statusAgente: 'sem_agente' | 'com_agente';
   ultimoContatoEm: string | null;
+  /** Fields whose current value came from the agent (the rest was typed). */
+  camposColetados: string[];
   garantiaAte: string | null;
   notaFiscal: string | null;
   ativo: boolean;
@@ -138,8 +140,9 @@ export interface MaquinaFicha {
 export interface EventoMaquina {
   id: string;
   tipo: import('@glpi/shared').TipoEventoMaquina;
-  dadosAnteriores: Record<string, string | null> | null;
-  dadosNovos: Record<string, string | null> | null;
+  // Mostly text; hardware changes carry nested values, so the type stays open.
+  dadosAnteriores: Record<string, unknown> | null;
+  dadosNovos: Record<string, unknown> | null;
   ocorridoEm: string;
   autor: string | null;
 }
