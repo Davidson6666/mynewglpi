@@ -6,6 +6,8 @@ import Fastify, { type FastifyInstance, type FastifyServerOptions } from 'fastif
 import { serializerCompiler, validatorCompiler } from 'fastify-type-provider-zod';
 import { LIMITES_ANEXO } from '@glpi/shared';
 import type { Armazenamento } from './anexos/armazenamento.js';
+import { rotasAgente } from './agente/rotas.js';
+import { rotasAgenteEquipe } from './agente/equipe.js';
 import { rotasAnexos } from './anexos/rotas.js';
 import { rotasAuth } from './auth/rotas.js';
 import { rotasPortalAcoes } from './portal/acoes.js';
@@ -102,10 +104,19 @@ export async function construirApp(
   await app.register(rateLimit, {
     global: true,
     timeWindow: 60_000,
-    max: (req) =>
-      req.routeOptions.config.acesso?.tipo === 'publico'
-        ? deps.config.LIMITE_PUBLICO_POR_MIN
-        : deps.config.LIMITE_AUTENTICADO_POR_MIN,
+    // One counter per kind of route and address. Without this the counter is shared by every route of
+    // an address, so a machine agent's small allowance would be eaten by the browsing of a person
+    // behind the same address (and the other way round).
+    keyGenerator: (req) => {
+      const tipo = req.routeOptions.config.acesso?.tipo;
+      return `${tipo === 'publico' ? 'publico' : tipo === 'agente' ? 'agente' : 'sessao'}:${req.ip}`;
+    },
+    max: (req) => {
+      const tipo = req.routeOptions.config.acesso?.tipo;
+      if (tipo === 'publico') return deps.config.LIMITE_PUBLICO_POR_MIN;
+      if (tipo === 'agente') return deps.config.LIMITE_AGENTE_POR_MIN;
+      return deps.config.LIMITE_AUTENTICADO_POR_MIN;
+    },
     errorResponseBuilder: () =>
       new ErroHttp(429, 'Muitas solicitações em pouco tempo. Aguarde um minuto e tente de novo.'),
   });
@@ -127,6 +138,8 @@ export async function construirApp(
   rotasEquipeCliente(app);
   rotasClientes(app);
   rotasMaquinas(app);
+  rotasAgenteEquipe(app);
+  rotasAgente(app);
   rotasCarteira(app);
   rotasBusca(app);
   rotasImportacao(app);

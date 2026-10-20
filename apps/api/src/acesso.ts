@@ -41,7 +41,7 @@ export async function naoEncontrado(
 export async function auditarLeituraSensivel(
   req: FastifyRequest,
   r: {
-    campo: 'anydesk_id' | 'historico_maquina' | 'sessoes_remotas';
+    campo: 'anydesk_id' | 'historico_maquina' | 'sessoes_remotas' | 'inventario_maquina';
     maquinaId?: string;
     chamadoId?: string;
     clienteId: string;

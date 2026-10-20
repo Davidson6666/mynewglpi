@@ -64,6 +64,12 @@ export const ACOES_AUDITORIA = [
   'lgpd_copia_baixada',
   'lgpd_copia_apagada',
   'lgpd_exclusao_executada',
+  // Stage 5 (collection agent)
+  'agente_codigo_gerado',
+  'agente_codigo_revogado',
+  'agente_registrado',
+  'agente_revogado',
+  'agente_clone_detectado',
 ] as const;
 export type AcaoAuditoria = (typeof ACOES_AUDITORIA)[number];
 
@@ -94,7 +100,12 @@ const alteracaoSchema = z.union([
 ]);
 
 /** Sensitive reads recorded in the audit (docs/etapa-3.md): field name only, never the value. */
-export const CAMPOS_SENSIVEIS = ['anydesk_id', 'historico_maquina', 'sessoes_remotas'] as const;
+export const CAMPOS_SENSIVEIS = [
+  'anydesk_id',
+  'historico_maquina',
+  'sessoes_remotas',
+  'inventario_maquina',
+] as const;
 export const RECURSOS_AUDITADOS = [
   'clientes',
   'maquinas',

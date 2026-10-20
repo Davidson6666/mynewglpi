@@ -35,6 +35,8 @@ const schema = z.object({
   // database lockout, mainly against CPU abuse of public endpoints that hash passwords.
   LIMITE_PUBLICO_POR_MIN: minutos.default(30),
   LIMITE_AUTENTICADO_POR_MIN: minutos.default(600),
+  // Collection agents (stage 5): per address, since many machines of one customer share it.
+  LIMITE_AGENTE_POR_MIN: minutos.default(120),
   // Stage 3: Telegram. The token is a secret: never logged, printed or stored.
   TELEGRAM_BOT_TOKEN: z.string().optional(),
   TELEGRAM_CHAT_ID: z.string().optional(),

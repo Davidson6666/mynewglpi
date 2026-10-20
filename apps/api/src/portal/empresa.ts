@@ -6,6 +6,7 @@
 // ID, remote sessions or machine history. Only name, sector, unit, a plain status and tickets.
 import {
   idParamSchema,
+  estadoDoAgente,
   statusMaquinaParaCliente,
   type EmpresasPortal,
   type MaquinaPortalDetalhe,
@@ -39,6 +40,7 @@ const COLUNAS_MAQUINA = {
   setor: setores.nome,
   unidade: unidades.nome,
   statusAgente: maquinas.statusAgente,
+  ultimoContatoEm: maquinas.ultimoContatoEm,
 };
 
 export function rotasPortalEmpresa(appBase: FastifyInstance): void {
@@ -86,7 +88,7 @@ export function rotasPortalEmpresa(appBase: FastifyInstance): void {
           nome: m.nome,
           setor: m.setor,
           unidade: m.unidade,
-          status: statusMaquinaParaCliente(m.statusAgente),
+          status: statusMaquinaParaCliente(estadoDoAgente(m.statusAgente, m.ultimoContatoEm)),
           ultimoChamadoEm: porMaquina.get(m.id)?.toISOString() ?? null,
         }));
       });
@@ -111,7 +113,7 @@ export function rotasPortalEmpresa(appBase: FastifyInstance): void {
           nome: m.nome,
           setor: m.setor,
           unidade: m.unidade,
-          status: statusMaquinaParaCliente(m.statusAgente),
+          status: statusMaquinaParaCliente(estadoDoAgente(m.statusAgente, m.ultimoContatoEm)),
           ultimoChamadoEm: linhas[0]?.abertoEm.toISOString() ?? null,
           chamados: await resumos(tx, linhas),
         };

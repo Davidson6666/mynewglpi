@@ -1,0 +1,214 @@
+import { z } from 'zod';
+
+// Contract between the collection agent (stage 5) and the server. Everything the agent may send
+// is listed here, and nothing else: every object is strict, so an unknown key is refused (the
+// database repeats the check on the top-level keys). The list only grows after David approves it
+// (docs/etapa-5.md, D4). Messages are for the agent's log, not for end users.
+
+/** Seconds between two heartbeats, and between two full inventories (sent back on enrollment). */
+export const INTERVALO_BATIMENTO_SEGUNDOS = 300;
+export const INTERVALO_INVENTARIO_SEGUNDOS = 86_400;
+/** A machine with no heartbeat for this long is shown as offline. */
+export const MINUTOS_SEM_CONTATO_OFFLINE = 15;
+/** Validity of an installation code, in hours (David, 2026-10-20). */
+export const HORAS_VALIDADE_CODIGO = 24;
+/** Largest accepted inventory body, in bytes (the database repeats this limit). */
+export const LIMITE_INVENTARIO_BYTES = 512 * 1024;
+/** Wrong installation codes tolerated per address in the window below. */
+export const TENTATIVAS_REGISTRO_POR_IP = 5;
+export const MINUTOS_JANELA_TENTATIVAS_REGISTRO = 15;
+
+/** Alphabet of the installation code: no 0/O, 1/I/L. 16 characters = about 79 bits. */
+export const ALFABETO_CODIGO = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+export const TAMANHO_CODIGO = 16;
+
+/** Shows a code as XXXX-XXXX-XXXX-XXXX. */
+export function formatarCodigo(codigo: string): string {
+  return codigo.match(/.{1,4}/g)?.join('-') ?? codigo;
+}
+
+/** Accepts the code with dashes, spaces and lower case, as a person types or pastes it. */
+export const codigoRegistroSchema = z
+  .string()
+  .max(40)
+  .transform((v) => v.replace(/[\s-]/g, '').toUpperCase())
+  .refine((v) => new RegExp(`^[${ALFABETO_CODIGO}]{${TAMANHO_CODIGO}}$`).test(v));
+
+/** Hash of stable machine identifiers, made by the agent (never the raw identifier). */
+export const impressaoSchema = z.string().regex(/^[0-9a-f]{64}$/);
+
+const versaoSchema = z.string().min(1).max(40);
+
+// ---------- Requests ----------
+
+export const registrarAgenteSchema = z
+  .object({ codigo: codigoRegistroSchema, impressao: impressaoSchema, versao: versaoSchema })
+  .strict();
+export type RegistrarAgente = z.infer<typeof registrarAgenteSchema>;
+
+export const batimentoSchema = z.object({ versao: versaoSchema }).strict();
+
+const texto = (max: number) => z.string().trim().min(1).max(max);
+const textoOuNulo = (max: number) => z.string().trim().max(max).nullable();
+const bytes = z
+  .number()
+  .int()
+  .min(0)
+  .max(2 ** 50);
+
+/** Only digits, 8 to 12: anything else is "not found" (the agent sends null). */
+export const anydeskColetadoSchema = z.string().regex(/^[0-9]{8,12}$/);
+
+const ipv4 = z.string().regex(/^(25[0-5]|2[0-4]\d|1?\d?\d)(\.(25[0-5]|2[0-4]\d|1?\d?\d)){3}$/);
+
+const mac = z.string().regex(/^[0-9A-F]{2}(:[0-9A-F]{2}){5}$/);
+
+/**
+ * The inventory. Groups and fields are those approved by David on 2026-10-20 (docs/etapa-5.md, D4).
+ * Never collected: file contents, file or folder names, browser data, e-mail, other user accounts,
+ * processes, environment variables, Wi-Fi networks, open connections, any password or token.
+ */
+export const inventarioSchema = z
+  .object({
+    agente: z.object({ versao: versaoSchema, segundosAtivo: z.number().int().min(0) }).strict(),
+    maquina: z
+      .object({
+        nome: texto(255),
+        fabricante: textoOuNulo(120),
+        modelo: textoOuNulo(120),
+        numeroSerie: textoOuNulo(120),
+      })
+      .strict(),
+    sistema: z
+      .object({
+        nome: texto(120),
+        versao: textoOuNulo(60),
+        build: textoOuNulo(60),
+        arquitetura: textoOuNulo(30),
+        // Date of the last installed update (day only).
+        ultimaAtualizacaoEm: z.iso.date().nullable(),
+      })
+      .strict(),
+    hardware: z
+      .object({
+        processador: z
+          .object({
+            modelo: textoOuNulo(160),
+            nucleos: z.number().int().min(1).max(1024).nullable(),
+          })
+          .strict(),
+        memoriaTotalBytes: bytes.nullable(),
+        discos: z
+          .array(
+            z
+              .object({
+                nome: texto(64),
+                tipo: z.enum(['ssd', 'hdd', 'outro']),
+                tamanhoBytes: bytes,
+                livreBytes: bytes.nullable(),
+                numeroSerie: textoOuNulo(120),
+              })
+              .strict(),
+          )
+          .max(64),
+      })
+      .strict(),
+    rede: z
+      .object({
+        // MAC of the main interface only (David, 2026-10-20): helps to spot a duplicated machine.
+        macPrincipal: mac.nullable(),
+        // Internal IPv4 of the active adapters; the first one is the main interface's.
+        ipv4: z.array(ipv4).max(8),
+      })
+      .strict(),
+    software: z
+      .array(
+        z.object({ nome: texto(255), versao: textoOuNulo(100), editor: textoOuNulo(200) }).strict(),
+      )
+      .max(3000),
+    // Name and state only: no path, no command line (they carry user names and secrets).
+    servicos: z
+      .array(z.object({ nome: texto(256), estado: z.enum(['rodando', 'parado']) }).strict())
+      .max(1500),
+    // Account name of the active session, and nothing else about users.
+    usuario: z.object({ contaAtual: textoOuNulo(120) }).strict(),
+    // The ID only. The agent never reads a password of unattended access.
+    anydesk: z.object({ id: anydeskColetadoSchema.nullable() }).strict(),
+  })
+  .strict();
+export type Inventario = z.infer<typeof inventarioSchema>;
+
+/** Top-level groups, in the same order the database CHECK uses. */
+export const GRUPOS_INVENTARIO = Object.keys(inventarioSchema.shape);
+
+export const enviarInventarioSchema = z
+  .object({
+    // One key per delivery attempt: a resend after a lost answer never duplicates a record.
+    chaveEnvio: z.uuid(),
+    coletadoEm: z.iso.datetime({ offset: true }),
+    dados: inventarioSchema,
+  })
+  .strict();
+export type EnviarInventario = z.infer<typeof enviarInventarioSchema>;
+
+// ---------- Answers ----------
+
+export interface RespostaRegistroAgente {
+  /** Shown once. The server keeps only its hash. */
+  token: string;
+  intervaloBatimentoSegundos: number;
+  intervaloInventarioSegundos: number;
+}
+
+export interface RespostaInventario {
+  /** False when the content is the same as the latest one (nothing new to keep). */
+  gravado: boolean;
+}
+
+// ---------- The team's side (machine record) ----------
+
+export type EstadoAgente = 'sem_agente' | 'online' | 'offline';
+
+export const ROTULO_ESTADO_AGENTE: Record<EstadoAgente, string> = {
+  sem_agente: 'Sem agente',
+  online: 'Online',
+  offline: 'Offline',
+};
+
+/**
+ * Online/offline is derived, never stored: a stored value would go stale the moment the agent
+ * stops. `statusAgente` is 'sem_agente' or 'com_agente'.
+ */
+export function estadoDoAgente(
+  statusAgente: string,
+  ultimoContatoEm: Date | string | null,
+  agora: Date = new Date(),
+): EstadoAgente {
+  if (statusAgente !== 'com_agente') return 'sem_agente';
+  if (!ultimoContatoEm) return 'offline';
+  const passou = agora.getTime() - new Date(ultimoContatoEm).getTime();
+  return passou <= MINUTOS_SEM_CONTATO_OFFLINE * 60_000 ? 'online' : 'offline';
+}
+
+export interface AgenteDaMaquina {
+  estado: EstadoAgente;
+  versao: string | null;
+  registradoEm: string | null;
+  ultimoContatoEm: string | null;
+  /** The open installation code, if any. The code itself is never returned again. */
+  codigoAberto: { criadoEm: string; expiraEm: string } | null;
+  /** Fields of the machine record whose current value came from the agent. */
+  camposColetados: string[];
+}
+
+export interface CodigoInstalacaoGerado {
+  /** Shown once, as XXXX-XXXX-XXXX-XXXX. */
+  codigo: string;
+  expiraEm: string;
+}
+
+export interface InventarioDaMaquina {
+  coletadoEm: string;
+  recebidoEm: string;
+  dados: Inventario;
+}

@@ -1,0 +1,182 @@
+// Stage 5, step 1: the team's side of the collection agent, on the machine record. Generate the
+// installation code (shown once), revoke the code or the agent, see the agent's state and the
+// latest inventory. Customer users never reach these routes (team-only access, and the tables
+// are closed to them in the database).
+import {
+  ALFABETO_CODIGO,
+  TAMANHO_CODIGO,
+  estadoDoAgente,
+  formatarCodigo,
+  idParamSchema,
+  type AgenteDaMaquina,
+  type CodigoInstalacaoGerado,
+  type Inventario,
+  type InventarioDaMaquina,
+} from '@glpi/shared';
+import { and, desc, eq, gt, isNull } from 'drizzle-orm';
+import { sql } from 'drizzle-orm';
+import type { FastifyInstance } from 'fastify';
+import type { ZodTypeProvider } from 'fastify-type-provider-zod';
+import { randomInt } from 'node:crypto';
+import { auditarLeituraSensivel, naoEncontrado } from '../acesso.js';
+import { exigir } from '../autorizacao.js';
+import type { Tx } from '../db/cliente.js';
+import { agentes, codigosRegistro, inventarioSnapshot, maquinas } from '../db/schema.js';
+import { hashToken } from '../seguranca/tokens.js';
+
+/** A random installation code: 16 characters from an alphabet without 0/O and 1/I/L. */
+export function gerarCodigoInstalacao(): string {
+  let codigo = '';
+  for (let i = 0; i < TAMANHO_CODIGO; i++)
+    codigo += ALFABETO_CODIGO[randomInt(ALFABETO_CODIGO.length)];
+  return codigo;
+}
+
+async function maquinaVisivel(tx: Tx, id: string) {
+  const [m] = await tx
+    .select({
+      id: maquinas.id,
+      clienteId: maquinas.clienteId,
+      statusAgente: maquinas.statusAgente,
+      ultimoContatoEm: maquinas.ultimoContatoEm,
+      camposColetados: maquinas.camposColetados,
+    })
+    .from(maquinas)
+    .where(eq(maquinas.id, id));
+  return m ?? null;
+}
+
+export function rotasAgenteEquipe(appBase: FastifyInstance): void {
+  const app = appBase.withTypeProvider<ZodTypeProvider>();
+  const ver = exigir('ver_maquinas');
+  const instalar = exigir('editar_maquinas');
+
+  app.get(
+    '/api/maquinas/:id/agente',
+    { config: ver, schema: { params: idParamSchema } },
+    async (req): Promise<AgenteDaMaquina> => {
+      const r = await req.comoUsuario(async (tx) => {
+        const m = await maquinaVisivel(tx, req.params.id);
+        if (!m) return null;
+        // Explicit columns: the hashes are not selectable by the application role.
+        const [ativo] = await tx
+          .select({ versao: agentes.versao, registradoEm: agentes.registradoEm })
+          .from(agentes)
+          .where(and(eq(agentes.maquinaId, m.id), isNull(agentes.revogadoEm)));
+        const [codigo] = await tx
+          .select({ criadoEm: codigosRegistro.criadoEm, expiraEm: codigosRegistro.expiraEm })
+          .from(codigosRegistro)
+          .where(
+            and(
+              eq(codigosRegistro.maquinaId, m.id),
+              isNull(codigosRegistro.usadoEm),
+              isNull(codigosRegistro.revogadoEm),
+              gt(codigosRegistro.expiraEm, sql`now()`),
+            ),
+          );
+        return { m, ativo, codigo };
+      });
+      if (!r) return naoEncontrado(req, 'maquinas', req.params.id);
+      return {
+        estado: estadoDoAgente(r.m.statusAgente, r.m.ultimoContatoEm),
+        versao: r.ativo?.versao ?? null,
+        registradoEm: r.ativo?.registradoEm.toISOString() ?? null,
+        ultimoContatoEm: r.m.ultimoContatoEm?.toISOString() ?? null,
+        codigoAberto: r.codigo
+          ? { criadoEm: r.codigo.criadoEm.toISOString(), expiraEm: r.codigo.expiraEm.toISOString() }
+          : null,
+        camposColetados: r.m.camposColetados,
+      };
+    },
+  );
+
+  // Latest inventory (software, services, hardware, MAC...). Team only, and opening it is a
+  // sensitive read: recorded in the audit with the machine, never with the content.
+  app.get(
+    '/api/maquinas/:id/inventario',
+    { config: ver, schema: { params: idParamSchema } },
+    async (req): Promise<{ inventario: InventarioDaMaquina | null }> => {
+      const r = await req.comoUsuario(async (tx) => {
+        const m = await maquinaVisivel(tx, req.params.id);
+        if (!m) return null;
+        const [ultimo] = await tx
+          .select({
+            dados: inventarioSnapshot.dados,
+            coletadoEm: inventarioSnapshot.coletadoEm,
+            recebidoEm: inventarioSnapshot.recebidoEm,
+          })
+          .from(inventarioSnapshot)
+          .where(eq(inventarioSnapshot.maquinaId, m.id))
+          .orderBy(desc(inventarioSnapshot.recebidoEm), desc(inventarioSnapshot.id))
+          .limit(1);
+        return { m, ultimo };
+      });
+      if (!r) return naoEncontrado(req, 'maquinas', req.params.id);
+      await auditarLeituraSensivel(req, {
+        campo: 'inventario_maquina',
+        maquinaId: r.m.id,
+        clienteId: r.m.clienteId,
+      });
+      return {
+        inventario: r.ultimo
+          ? {
+              coletadoEm: r.ultimo.coletadoEm.toISOString(),
+              recebidoEm: r.ultimo.recebidoEm.toISOString(),
+              dados: r.ultimo.dados as Inventario,
+            }
+          : null,
+      };
+    },
+  );
+
+  // The code appears in this answer and nowhere else, ever: only its hash is kept.
+  app.post(
+    '/api/maquinas/:id/agente/codigo',
+    { config: instalar, schema: { params: idParamSchema } },
+    async (req, reply): Promise<CodigoInstalacaoGerado> => {
+      const codigo = gerarCodigoInstalacao();
+      const expiraEm = await req.comoUsuario(async (tx) => {
+        if (!(await maquinaVisivel(tx, req.params.id))) return null;
+        const r = await tx.execute<{ expira: Date }>(
+          sql`select agente_gerar_codigo(${req.params.id}::uuid, ${hashToken(codigo)}) as expira`,
+        );
+        return new Date(r.rows[0]?.expira ?? Date.now());
+      });
+      if (!expiraEm) return naoEncontrado(req, 'maquinas', req.params.id);
+      void reply.status(201);
+      return { codigo: formatarCodigo(codigo), expiraEm: expiraEm.toISOString() };
+    },
+  );
+
+  app.delete(
+    '/api/maquinas/:id/agente/codigo',
+    { config: instalar, schema: { params: idParamSchema } },
+    async (req) => {
+      const revogado = await req.comoUsuario(async (tx) => {
+        if (!(await maquinaVisivel(tx, req.params.id))) return null;
+        const r = await tx.execute<{ r: boolean }>(
+          sql`select agente_revogar_codigo(${req.params.id}::uuid) as r`,
+        );
+        return r.rows[0]?.r === true;
+      });
+      if (revogado === null) return naoEncontrado(req, 'maquinas', req.params.id);
+      return { revogado };
+    },
+  );
+
+  app.post(
+    '/api/maquinas/:id/agente/revogar',
+    { config: instalar, schema: { params: idParamSchema } },
+    async (req) => {
+      const revogado = await req.comoUsuario(async (tx) => {
+        if (!(await maquinaVisivel(tx, req.params.id))) return null;
+        const r = await tx.execute<{ r: boolean }>(
+          sql`select agente_revogar(${req.params.id}::uuid) as r`,
+        );
+        return r.rows[0]?.r === true;
+      });
+      if (revogado === null) return naoEncontrado(req, 'maquinas', req.params.id);
+      return { revogado };
+    },
+  );
+}

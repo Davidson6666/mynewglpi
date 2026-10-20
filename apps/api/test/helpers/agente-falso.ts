@@ -1,0 +1,140 @@
+// A fake collection agent for the tests (the same idea as the fake Telegram): it talks to the API
+// exactly like the Go agent will, with the token and the fingerprint header, and nothing else.
+import type { Inventario } from '@glpi/shared';
+import { randomUUID } from 'node:crypto';
+import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
+import { type Cookies, ORIGEM } from './app.js';
+
+export const IMPRESSAO_A = 'a'.repeat(64);
+export const IMPRESSAO_B = 'b'.repeat(64);
+
+export function inventarioExemplo(mudancas: Partial<Inventario> = {}): Inventario {
+  return {
+    agente: { versao: '0.1.0', segundosAtivo: 120 },
+    maquina: {
+      nome: 'PC-FINANCEIRO',
+      fabricante: 'Dell Inc.',
+      modelo: 'OptiPlex 7090',
+      numeroSerie: 'SN-EXEMPLO-001',
+    },
+    sistema: {
+      nome: 'Windows 11 Pro',
+      versao: '23H2',
+      build: '22631.4317',
+      arquitetura: 'x64',
+      ultimaAtualizacaoEm: '2026-10-10',
+    },
+    hardware: {
+      processador: { modelo: 'Intel Core i5-11500', nucleos: 6 },
+      memoriaTotalBytes: 17_179_869_184,
+      discos: [
+        {
+          nome: 'C:',
+          tipo: 'ssd',
+          tamanhoBytes: 512_110_190_592,
+          livreBytes: 200_000_000_000,
+          numeroSerie: 'DISCO-SN-001',
+        },
+      ],
+    },
+    rede: { macPrincipal: 'AA:BB:CC:DD:EE:01', ipv4: ['192.168.1.25'] },
+    software: [
+      { nome: 'Google Chrome', versao: '130.0.0.0', editor: 'Google LLC' },
+      { nome: 'AnyDesk', versao: '9.0.1', editor: 'philandro Software GmbH' },
+    ],
+    servicos: [
+      { nome: 'Spooler', estado: 'rodando' },
+      { nome: 'wuauserv', estado: 'parado' },
+    ],
+    usuario: { contaAtual: 'maria.financeiro' },
+    anydesk: { id: '123456789' },
+    ...mudancas,
+  };
+}
+
+export class AgenteFalso {
+  token: string | null = null;
+
+  constructor(
+    readonly app: FastifyInstance,
+    readonly impressao: string = IMPRESSAO_A,
+    readonly versao: string = '0.1.0',
+  ) {}
+
+  /** A copy that talks as the same agent (same token) but from a machine with another fingerprint. */
+  comoOutraMaquina(impressao: string): AgenteFalso {
+    const c = new AgenteFalso(this.app, impressao, this.versao);
+    c.token = this.token;
+    return c;
+  }
+
+  registrar(codigo: string, ip?: string): Promise<LightMyRequestResponse> {
+    return this.app.inject({
+      method: 'POST',
+      url: '/api/agente/registrar',
+      payload: { codigo, impressao: this.impressao, versao: this.versao },
+      ...(ip ? { remoteAddress: ip } : {}),
+    });
+  }
+
+  /** Enrolls and keeps the token. Throws if it fails. */
+  async registrarOuFalhar(codigo: string): Promise<string> {
+    const r = await this.registrar(codigo);
+    if (r.statusCode !== 201) throw new Error(`enrollment failed: ${r.statusCode} ${r.body}`);
+    this.token = r.json<{ token: string }>().token;
+    return this.token;
+  }
+
+  private cabecalhos(extra: Record<string, string> = {}) {
+    return {
+      ...(this.token ? { authorization: `Bearer ${this.token}` } : {}),
+      'x-agente-impressao': this.impressao,
+      ...extra,
+    };
+  }
+
+  batimento(
+    corpo: object = { versao: this.versao },
+    cabecalhos: Record<string, string> = {},
+  ): Promise<LightMyRequestResponse> {
+    return this.app.inject({
+      method: 'POST',
+      url: '/api/agente/batimento',
+      payload: corpo,
+      headers: this.cabecalhos(cabecalhos),
+    });
+  }
+
+  inventario(
+    dados: unknown = inventarioExemplo(),
+    opcoes: { chave?: string; coletadoEm?: string } = {},
+  ): Promise<LightMyRequestResponse> {
+    return this.app.inject({
+      method: 'POST',
+      url: '/api/agente/inventario',
+      payload: {
+        chaveEnvio: opcoes.chave ?? randomUUID(),
+        coletadoEm: opcoes.coletadoEm ?? new Date().toISOString(),
+        dados,
+      },
+      headers: this.cabecalhos(),
+    });
+  }
+}
+
+/** The team generates the installation code on the machine record. */
+export async function gerarCodigo(
+  app: FastifyInstance,
+  cookies: Cookies,
+  maquinaId: string,
+): Promise<string> {
+  const r = await app.inject({
+    method: 'POST',
+    url: `/api/maquinas/${maquinaId}/agente/codigo`,
+    payload: {},
+    cookies,
+    headers: { origin: ORIGEM },
+  });
+  if (r.statusCode !== 201) throw new Error(`code failed: ${r.statusCode} ${r.body}`);
+  return r.json<{ codigo: string }>().codigo;
+}

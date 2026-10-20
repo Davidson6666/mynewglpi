@@ -10,3 +10,4 @@ export * from './calendario.js';
 export * from './chamados-api.js';
 export * from './portal.js';
 export * from './portal-api.js';
+export * from './agente.js';

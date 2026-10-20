@@ -70,7 +70,9 @@ const UUID = '66666666-6666-4666-8666-666666666666';
 
 function nao_publicas(t: AppTeste) {
   return t.app.rotasRegistradas.filter(
-    (r) => r.acesso.tipo !== 'publico' && METODOS.includes(r.metodo),
+    // The collection agent's routes are not for any user: they answer to a machine token and have
+    // their own isolation file (agente.isolamento.test.ts).
+    (r) => r.acesso.tipo !== 'publico' && r.acesso.tipo !== 'agente' && METODOS.includes(r.metodo),
   );
 }
 
@@ -80,7 +82,10 @@ const DESCONHECIDA = JSON.stringify({ mensagem: 'Não encontramos o que você pr
 describe('deny by default for customers', () => {
   it('the routes open to customers are exactly the reviewed list', () => {
     const abertas = nao_publicas(t)
-      .filter((r) => r.acesso.tipo !== 'publico' && r.acesso.cliente === true)
+      .filter(
+        (r) =>
+          r.acesso.tipo !== 'publico' && r.acesso.tipo !== 'agente' && r.acesso.cliente === true,
+      )
       .map((r) => `${r.metodo} ${r.url}`)
       .sort();
     expect(abertas).toEqual(ROTAS_ABERTAS_AO_CLIENTE);

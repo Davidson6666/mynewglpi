@@ -178,6 +178,12 @@ export const maquinas = pgTable(
     anydeskId: text('anydesk_id'),
     statusAgente: statusAgente('status_agente').notNull().default('sem_agente'),
     ultimoContatoEm: ts('ultimo_contato_em'),
+    // Fields whose current value came from the agent (written only by the agent's functions;
+    // a manual edit of a field takes it off the list). Drives the "origem" on the record.
+    camposColetados: text('campos_coletados')
+      .array()
+      .notNull()
+      .default(sql`'{}'::text[]`),
     garantiaAte: date('garantia_ate'),
     notaFiscal: text('nota_fiscal'),
     // Operational field (stage 3): suggested mode when connecting.
@@ -480,6 +486,119 @@ export const eventosMaquina = pgTable(
       foreignColumns: [maquinas.id, maquinas.clienteId],
     }),
     index('eventos_maquina_maquina_idx').on(t.maquinaId, t.ocorridoEm),
+  ],
+);
+
+// ---------- Agente de coleta (etapa 5) ----------
+// The agent has no user: it is known by its token, and only the database functions in
+// drizzle/0022_agente.sql write these tables for it (docs/etapa-5.md, D3).
+
+export const agentes = pgTable(
+  'agentes',
+  {
+    id: id(),
+    maquinaId: uuid('maquina_id').notNull(),
+    clienteId: uuid('cliente_id').notNull(),
+    // Only the hash of the token is kept. Never selected by the application (column grants).
+    tokenHash: text('token_hash').notNull().unique(),
+    // Hash made by the agent from stable identifiers of the machine; another one = a clone.
+    impressaoHash: text('impressao_hash').notNull(),
+    versao: text('versao').notNull(),
+    registradoEm: agora('registrado_em'),
+    revogadoEm: ts('revogado_em'),
+    motivoRevogacao: text('motivo_revogacao'),
+    revogadoPorId: uuid('revogado_por_id').references(() => usuarios.id),
+  },
+  (t) => [
+    foreignKey({
+      name: 'agentes_maquina_fk',
+      columns: [t.maquinaId, t.clienteId],
+      foreignColumns: [maquinas.id, maquinas.clienteId],
+    }),
+    // One active agent per machine.
+    uniqueIndex('agentes_ativo_por_maquina')
+      .on(t.maquinaId)
+      .where(sql`${t.revogadoEm} is null`),
+    check('agentes_token_hash_formato', sql`${t.tokenHash} ~ '^[0-9a-f]{64}$'`),
+    check('agentes_impressao_formato', sql`${t.impressaoHash} ~ '^[0-9a-f]{64}$'`),
+    check(
+      'agentes_revogacao',
+      sql`(${t.revogadoEm} is null) = (${t.motivoRevogacao} is null) and (${t.motivoRevogacao} is null or ${t.motivoRevogacao} in ('equipe', 'clone', 'substituido'))`,
+    ),
+    index('agentes_maquina_idx').on(t.maquinaId),
+  ],
+);
+
+export const codigosRegistro = pgTable(
+  'codigos_registro',
+  {
+    id: id(),
+    maquinaId: uuid('maquina_id').notNull(),
+    clienteId: uuid('cliente_id').notNull(),
+    // Only the hash is kept; the code is shown once, on the screen, when it is generated.
+    codigoHash: text('codigo_hash').notNull().unique(),
+    geradoPorId: uuid('gerado_por_id')
+      .notNull()
+      .references(() => usuarios.id),
+    criadoEm: agora('criado_em'),
+    expiraEm: ts('expira_em').notNull(),
+    usadoEm: ts('usado_em'),
+    revogadoEm: ts('revogado_em'),
+  },
+  (t) => [
+    foreignKey({
+      name: 'codigos_registro_maquina_fk',
+      columns: [t.maquinaId, t.clienteId],
+      foreignColumns: [maquinas.id, maquinas.clienteId],
+    }),
+    // One open code per machine: a new one replaces the previous.
+    uniqueIndex('codigos_registro_aberto_por_maquina')
+      .on(t.maquinaId)
+      .where(sql`${t.usadoEm} is null and ${t.revogadoEm} is null`),
+    check('codigos_registro_hash_formato', sql`${t.codigoHash} ~ '^[0-9a-f]{64}$'`),
+    check('codigos_registro_validade', sql`${t.expiraEm} > ${t.criadoEm}`),
+    index('codigos_registro_maquina_idx').on(t.maquinaId),
+  ],
+);
+
+// Failed enrollments by address, to limit guessing. Cleaned by the enrollment function itself.
+export const tentativasRegistro = pgTable(
+  'tentativas_registro',
+  {
+    id: id(),
+    ip: inet('ip').notNull(),
+    ocorridaEm: agora('ocorrida_em'),
+  },
+  (t) => [index('tentativas_registro_ip_idx').on(t.ip, t.ocorridaEm)],
+);
+
+// History (insert only): what the agent reported, newest last. An identical content is not stored
+// again (dados_hash); the machine's last contact says it is alive.
+export const inventarioSnapshot = pgTable(
+  'inventario_snapshot',
+  {
+    id: id(),
+    maquinaId: uuid('maquina_id').notNull(),
+    clienteId: uuid('cliente_id').notNull(),
+    agenteId: uuid('agente_id')
+      .notNull()
+      .references(() => agentes.id),
+    chaveEnvio: uuid('chave_envio').notNull(),
+    dados: jsonb('dados').notNull(),
+    dadosHash: text('dados_hash').notNull(),
+    coletadoEm: ts('coletado_em').notNull(),
+    recebidoEm: agora('recebido_em'),
+  },
+  (t) => [
+    foreignKey({
+      name: 'inventario_snapshot_maquina_fk',
+      columns: [t.maquinaId, t.clienteId],
+      foreignColumns: [maquinas.id, maquinas.clienteId],
+    }),
+    unique('inventario_snapshot_chave_unica').on(t.agenteId, t.chaveEnvio),
+    check('inventario_snapshot_tamanho', sql`octet_length(${t.dados}::text) <= 524288`),
+    check('inventario_snapshot_objeto', sql`jsonb_typeof(${t.dados}) = 'object'`),
+    index('inventario_snapshot_maquina_idx').on(t.maquinaId, t.coletadoEm),
   ],
 );
 

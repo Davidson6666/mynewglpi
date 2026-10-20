@@ -9,7 +9,8 @@ export const ROTULO_TIPO_CONTRATO: Record<TipoContrato, string> = {
   por_horas: 'Por horas',
 };
 
-export const STATUS_AGENTE = ['sem_agente'] as const;
+// Online/offline is derived from the last contact (estadoDoAgente), not stored.
+export const STATUS_AGENTE = ['sem_agente', 'com_agente'] as const;
 export type StatusAgente = (typeof STATUS_AGENTE)[number];
 
 export const TIPOS_EVENTO_MAQUINA = [

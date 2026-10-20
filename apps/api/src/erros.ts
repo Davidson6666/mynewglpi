@@ -21,6 +21,8 @@ export const MENSAGENS = {
   interno: 'Algo deu errado do nosso lado. Tente de novo em instantes.',
   camposInvalidos: 'Confira os campos destacados.',
   origemInvalida: 'Não foi possível confirmar a origem do pedido. Recarregue a página.',
+  // One answer for an unknown, revoked, cloned or deactivated agent: nothing to learn from it.
+  agenteNaoAutorizado: 'Agente não autorizado.',
 } as const;
 
 interface ErroPg {
@@ -154,6 +156,11 @@ const POR_MENSAGEM: Record<string, { status: number; mensagem: string }> = {
   limite_chamados_hora: {
     status: 429,
     mensagem: 'Você abriu muitos chamados na última hora. Aguarde um pouco e tente de novo.',
+  },
+  sem_permissao: { status: 403, mensagem: MENSAGENS.semPermissao },
+  maquina_inativa: {
+    status: 409,
+    mensagem: 'Esta máquina está desativada. Reative a máquina para instalar o agente.',
   },
   setores_com_maquinas_ativas: {
     status: 409,

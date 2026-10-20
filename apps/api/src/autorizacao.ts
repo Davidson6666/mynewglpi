@@ -4,6 +4,7 @@ import type { UsuarioAtual } from './auth/sessoes.js';
 import { validarSessao } from './auth/sessoes.js';
 import { comoUsuario, type Tx } from './db/cliente.js';
 import { ErroHttp, MENSAGENS } from './erros.js';
+import { hashToken } from './seguranca/tokens.js';
 
 /**
  * Authorization middleware.
@@ -13,6 +14,10 @@ import { ErroHttp, MENSAGENS } from './erros.js';
  *   publico      - no session needed (login, password recovery, invitation acceptance)
  *   autenticado  - a valid session
  *   permissao    - a valid session holding at least one of the listed permissions
+ *   agente       - the collection agent: "Authorization: Bearer <token>" plus the machine
+ *                  fingerprint header. NEVER a session: cookies are ignored on these routes, and
+ *                  the token is checked by the database function the handler calls (the token
+ *                  decides the machine; nothing the agent sends does).
  *
  * Customer users are denied by default (403) on every route that does not say `cliente: true`
  * (docs/etapa-4.md). The team's routes can therefore never leak to a customer, even a future
@@ -27,10 +32,13 @@ import { ErroHttp, MENSAGENS } from './erros.js';
  */
 export type Acesso =
   | { tipo: 'publico' }
+  | { tipo: 'agente' }
   | { tipo: 'autenticado'; cliente?: boolean }
   | { tipo: 'permissao'; qualquer: Permissao[]; cliente?: boolean };
 
 export const publico = { acesso: { tipo: 'publico' } as Acesso };
+/** The collection agent (stage 5): a machine token, never a session. */
+export const agente = { acesso: { tipo: 'agente' } as Acesso };
 /** Any valid session of the TEAM. Customer users get 403. */
 export const autenticado = { acesso: { tipo: 'autenticado' } as Acesso };
 /** Any valid session, customers included (login state, logout, downloads). */
@@ -56,7 +64,23 @@ declare module 'fastify' {
   interface FastifyRequest {
     usuario: UsuarioAtual | null;
     comoUsuario<T>(fn: (tx: Tx) => Promise<T>): Promise<T>;
+    /** Only on 'agente' routes: hashes of the token and of the machine fingerprint sent. */
+    credencialAgente: { tokenHash: string; impressao: string } | null;
   }
+}
+
+const TOKEN_AGENTE = /^cba_[A-Za-z0-9_-]{43}$/;
+const IMPRESSAO_AGENTE = /^[0-9a-f]{64}$/;
+
+/** Reads "Authorization: Bearer cba_<token>" and "X-Agente-Impressao: <64 hex>". */
+function lerCredencialAgente(req: FastifyRequest): FastifyRequest['credencialAgente'] {
+  const autorizacao = req.headers.authorization;
+  const impressao = req.headers['x-agente-impressao'];
+  if (typeof autorizacao !== 'string' || typeof impressao !== 'string') return null;
+  const [esquema, token, resto] = autorizacao.split(' ');
+  if (esquema !== 'Bearer' || !token || resto !== undefined) return null;
+  if (!TOKEN_AGENTE.test(token) || !IMPRESSAO_AGENTE.test(impressao)) return null;
+  return { tokenHash: hashToken(token), impressao };
 }
 
 export function usuarioObrigatorio(req: FastifyRequest): UsuarioAtual {
@@ -75,6 +99,7 @@ export function registrarAutorizacao(app: FastifyInstance): void {
   const registradas: RotaRegistrada[] = [];
   app.decorate('rotasRegistradas', registradas);
   app.decorateRequest('usuario', null);
+  app.decorateRequest('credencialAgente', null);
   app.decorateRequest('comoUsuario', function <
     T,
   >(this: FastifyRequest, fn: (tx: Tx) => Promise<T>) {
@@ -110,6 +135,13 @@ export function registrarAutorizacao(app: FastifyInstance): void {
     const acesso = req.routeOptions.config.acesso;
     if (!acesso) throw new ErroHttp(404, MENSAGENS.naoEncontrado);
     if (acesso.tipo === 'publico') return;
+    if (acesso.tipo === 'agente') {
+      // The cookie never counts here, even a valid one: a person's session is not a machine.
+      req.usuario = null;
+      req.credencialAgente = lerCredencialAgente(req);
+      if (!req.credencialAgente) throw new ErroHttp(401, MENSAGENS.agenteNaoAutorizado);
+      return;
+    }
     if (!req.usuario) throw new ErroHttp(401, MENSAGENS.naoAutenticado);
     // Deny by default for customers: only routes that opted in. The answer is the very same
     // 404 an unknown route gets, so a customer cannot tell a team route from a route that
