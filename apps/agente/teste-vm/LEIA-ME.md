@@ -5,12 +5,12 @@ sintaxe, mas nunca foram executados em uma máquina virtual** (o ambiente em que
 VM). O primeiro passo é rodar o passo 0 e corrigir qualquer ajuste que apareça. Nada aqui usa segredo real: o
 código de instalação é gerado na ficha da máquina, vale 24 horas e uma vez.
 
-Máquinas: `agente-teste-limpa` (Windows 11 Pro 26H2, build 26300.9711, IP 172.24.159.79; contas `teste`, administrador, e
+Rede (2026-10-22): host 192.168.18.8 (Wi-Fi) e VM 192.168.18.9, no switch externo "Externo Agente Teste". O servidor de teste escuta SÓ em 192.168.18.8:8443. Máquinas: `agente-teste-limpa` (Windows 11 Pro 26H2, build 26300.9711, IP 192.168.18.9; contas `teste`, administrador, e
 `usuario-comum`, usuário padrão) e `agente-teste-copia` (segunda VM, sem agente).
 
 ## Caminho recomendado: `vm.ps1` (do host, por PowerShell Direct)
 
-`vm.ps1` conduz tudo sem rede e sem abrir porta na VM, só nas duas VMs de teste, grava cada comando em `apps\agente\dist\registro-comandos.md` e lê as senhas só do `.env` local. **Antes:** (a) a conta que roda o script precisa estar no grupo "Administradores do Hyper-V" **e ter feito logon depois da inclusão**; (b) `VM_ADMIN_USUARIO`, `VM_ADMIN_SENHA`, `VM_COMUM_USUARIO`, `VM_COMUM_SENHA` no `.env`; (c) uma regra de entrada no firewall do host para a porta 8443 **só para o IP da VM** (`New-NetFirewallRule -DisplayName "TESTE agente tls (temporaria)" -Direction Inbound -Protocol TCP -LocalPort 8443 -RemoteAddress 172.24.159.79 -Action Allow`, em PowerShell elevado; remova-a depois). Depois: `.\vm.ps1 -Acao Verificar`, `Restaurar`, `Preparar`, `Roteiro`, `Finalizar`.
+`vm.ps1` conduz tudo sem rede e sem abrir porta na VM, só nas duas VMs de teste, grava cada comando em `apps\agente\dist\registro-comandos.md` e lê as senhas só do `.env` local. **Antes:** (a) a conta que roda o script precisa estar no grupo "Administradores do Hyper-V" **e ter feito logon depois da inclusão**; (b) `VM_ADMIN_USUARIO`, `VM_ADMIN_SENHA`, `VM_COMUM_USUARIO`, `VM_COMUM_SENHA` no `.env`; (c) uma regra de entrada no firewall do host para a porta 8443 **só para o IP da VM** (`New-NetFirewallRule -DisplayName "TESTE agente tls (temporaria)" -Direction Inbound -Protocol TCP -LocalPort 8443 -RemoteAddress 192.168.18.9 -Action Allow`, em PowerShell elevado; remova-a depois). Depois: `.\vm.ps1 -Acao Verificar`, `Restaurar`, `Preparar`, `Roteiro`, `Finalizar`.
 
 O restante deste arquivo descreve o mesmo roteiro **passo a passo, à mão**, caso o `vm.ps1` não possa ser usado.
 
@@ -28,11 +28,11 @@ O restante deste arquivo descreve o mesmo roteiro **passo a passo, à mão**, ca
    teste usa uma autoridade de certificação de teste, que a VM passa a confiar (e que morre sozinha em 30 dias):
    ```powershell
    $env:TRUST_PROXY = 'true'   # antes de subir a API, para ela enxergar o endereço da VM
-   .\apps\agente\dist\kit-vm\proxytls.exe --escutar :8443 --destino http://127.0.0.1:3000 --nomes 172.24.144.1,localhost --pasta $env:USERPROFILE\ferramentas\agente-tls
-   New-NetFirewallRule -DisplayName 'TESTE agente tls' -Direction Inbound -Protocol TCP -LocalPort 8443 -RemoteAddress 172.24.144.0/20 -Action Allow
+   .\apps\agente\dist\kit-vm\proxytls.exe --escutar :8443 --destino http://127.0.0.1:3000 --nomes 192.168.18.8,localhost --pasta $env:USERPROFILE\ferramentas\agente-tls
+   New-NetFirewallRule -DisplayName 'TESTE agente tls' -Direction Inbound -Protocol TCP -LocalPort 8443 -RemoteAddress 192.168.18.9 -Action Allow
    ```
    O `ca.pem` aparece em `%USERPROFILE%\ferramentas\agente-tls\ca.pem` (é um certificado público; a chave
-   privada `ca-key.pem` **não sai deste computador**). Confirme o IP do host na rede da VM: `172.24.144.1`
+   privada `ca-key.pem` **não sai deste computador**). Confirme o IP do host na rede da VM: `192.168.18.8`
    (adaptador "vEthernet (Default Switch)"). Se for outro, use-o em `--nomes` e em `-Servidor`.
 4. **Levar os arquivos para a VM** (pasta `C:\teste`):
    ```powershell
@@ -50,8 +50,8 @@ Libere a execução só nesta sessão: `Set-ExecutionPolicy -Scope Process Bypas
 
 | Passo do roteiro          | Comando                                                                                                                                                                                                                                   | O que você faz no sistema                                                                                                           |
 | ------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
-| 0. Preparar               | `.\roteiro-vm.ps1 -Passo 0 -Servidor https://172.24.144.1:8443`                                                                                                                                                                           | nada                                                                                                                                |
-| 1. Registrar e ver Online | `.\roteiro-vm.ps1 -Passo 1 -Servidor https://172.24.144.1:8443 -Codigo <código>`                                                                                                                                                          | antes: na ficha da máquina de teste, aba Agente, "Gerar código de instalação". Depois: confirmar "Online" quando o script perguntar |
+| 0. Preparar               | `.\roteiro-vm.ps1 -Passo 0 -Servidor https://192.168.18.8:8443`                                                                                                                                                                           | nada                                                                                                                                |
+| 1. Registrar e ver Online | `.\roteiro-vm.ps1 -Passo 1 -Servidor https://192.168.18.8:8443 -Codigo <código>`                                                                                                                                                          | antes: na ficha da máquina de teste, aba Agente, "Gerar código de instalação". Depois: confirmar "Online" quando o script perguntar |
 | 2. Reiniciar a VM         | `.\roteiro-vm.ps1 -Passo 2`; depois que a VM voltar: `.\roteiro-vm.ps1 -Passo 2 -Depois`                                                                                                                                                  | confirmar "Online" de novo                                                                                                          |
 | 3. Rede derrubada         | `.\roteiro-vm.ps1 -Passo 3`                                                                                                                                                                                                               | confirmar "Online" no fim                                                                                                           |
 | 4. Código já usado        | `.\roteiro-vm.ps1 -Passo 4 -Codigo <o mesmo código do passo 1>`                                                                                                                                                                           | nada                                                                                                                                |

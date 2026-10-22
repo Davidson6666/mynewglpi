@@ -9,7 +9,8 @@
    - não cria nem altera regra de firewall, rede ou configuração do Hyper-V.
 
   Ações (nesta ordem):
-    .\vm.ps1 -Acao Verificar
+    .\vm.ps1 -Acao Verificar           # só leitura
+    .\vm.ps1 -Acao Servidor            # API de teste (127.0.0.1:3300) + HTTPS de teste escutando SÓ em 192.168.18.8:8443
     .\vm.ps1 -Acao Restaurar            # checkpoint + liga a VM
     .\vm.ps1 -Acao Preparar             # kit, API de teste, HTTPS de teste, arquivos na VM, passo 0
     .\vm.ps1 -Acao Roteiro             # passos 1 a 6 em sequência, numa só execução (o código de uso único fica só na memória)
@@ -17,10 +18,10 @@
     .\vm.ps1 -Acao Finalizar            # resultados, restaura o checkpoint, para API e HTTPS de teste
 #>
 param(
-  [Parameter(Mandatory = $true)][ValidateSet('Verificar', 'Restaurar', 'Preparar', 'Passo', 'Roteiro', 'Finalizar')][string]$Acao,
+  [Parameter(Mandatory = $true)][ValidateSet('Verificar', 'Servidor', 'Restaurar', 'Preparar', 'Passo', 'Roteiro', 'Finalizar')][string]$Acao,
   [int]$Numero = 0,
   [switch]$Depois,
-  [string]$Servidor = 'https://172.24.144.1:8443'
+  [string]$Servidor = 'https://192.168.18.8:8443'
 )
 $ErrorActionPreference = 'Stop'
 $Raiz = (Resolve-Path (Join-Path $PSScriptRoot '..\..\..')).Path
@@ -34,6 +35,9 @@ $Checkpoint = 'base-limpa-22-10-2026'
 $PastaTls = Join-Path $env:USERPROFILE 'ferramentas\agente-tls'
 $Go = Join-Path $env:USERPROFILE 'ferramentas\go1.27.3\go\bin\go.exe'
 $VmPermitidas = @($VmLimpa, $VmCopia)
+# The ONLY address the test HTTPS server listens on (the host's address on the home network). Never 0.0.0.0, never localhost.
+$EnderecoHost = '192.168.18.8'
+$PortaTls = 8443
 New-Item -ItemType Directory -Force -Path (Split-Path $Registro) | Out-Null
 if (-not (Test-Path $Registro)) { "| Data e hora | Onde | Comando | Resultado |`n|---|---|---|---|" | Set-Content -Encoding UTF8 $Registro }
 
@@ -77,7 +81,7 @@ function NaVm([string]$Vm, [string]$Descricao, [scriptblock]$Bloco, [object[]]$A
   try { Executa "vm:$Vm" $Descricao { Invoke-Command -Session $s -ScriptBlock $Bloco -ArgumentList $Argumentos } }
   finally { Remove-PSSession $s -ErrorAction SilentlyContinue }
 }
-function Node([string[]]$Args2) { & node (Join-Path $Modulo 'teste-vm\host.mjs') @Args2 }
+function RodaNode([string[]]$Args2) { & node.exe (Join-Path $Modulo 'teste-vm\host.mjs') @Args2 }
 function Salvar-Estado($o) { $o | ConvertTo-Json | Set-Content -Encoding UTF8 $Estado }
 function Ler-Estado { if (Test-Path $Estado) { Get-Content $Estado -Raw | ConvertFrom-Json } else { [pscustomobject]@{} } }
 
@@ -101,7 +105,7 @@ function RodaPasso([int]$n, [bool]$dep, [string]$cod, [string]$maquina) {
     $saida | ForEach-Object { Write-Host $_ }
   } finally { Remove-PSSession $s -ErrorAction SilentlyContinue }
   Write-Host '--- o que o servidor registrou (conferência no host):'
-  Executa 'host' 'host.mjs estado (banco de testes)' { Node @('estado', $maquina) } | ForEach-Object { Write-Host $_ }
+  Executa 'host' 'host.mjs estado (banco de testes)' { RodaNode @('estado', $maquina) } | ForEach-Object { Write-Host $_ }
 }
 
 # Step 5, the common user's part: the task runs as usuario-comum (not elevated). The password goes to the
@@ -163,12 +167,16 @@ switch ($Acao) {
     }
     Tenta 'Get-VM' {
       Executa 'host' 'Get-VM (as duas VMs de teste)' {
-        foreach ($n in $VmPermitidas) { $v = Get-VM -Name $n; '{0}: {1}' -f $v.Name, $v.State }
+        foreach ($n in $VmPermitidas) {
+          $v = Get-VM -Name $n -ErrorAction SilentlyContinue
+          if ($v) { '{0}: {1}' -f $v.Name, $v.State } else { '{0}: NÃO EXISTE neste Hyper-V' -f $n }
+        }
       }
     }
     Tenta 'Get-VMCheckpoint' {
       Executa 'host' 'Get-VMCheckpoint (base-limpa-22-10-2026)' {
         foreach ($n in $VmPermitidas) {
+          if (-not (Get-VM -Name $n -ErrorAction SilentlyContinue)) { '{0}: sem VM, sem checkpoint' -f $n; continue }
           $c = Get-VMCheckpoint -VMName $n -ErrorAction Stop | Where-Object { $_.Name -eq $Checkpoint }
           '{0}: checkpoint {1}' -f $n, $(if ($c) { 'existe' } else { 'NÃO existe' })
         }
@@ -183,12 +191,37 @@ switch ($Acao) {
           ForEach-Object { '{0} | ativa={1} | {2}' -f $_.DisplayName, $_.Enabled, $_.Direction }
       }
     }
+    Tenta 'Porta do servidor de teste' {
+      Executa 'host' "Get-NetTCPConnection -State Listen -LocalPort $PortaTls (só leitura)" {
+        $l = @(Get-NetTCPConnection -State Listen -LocalPort $PortaTls -ErrorAction SilentlyContinue)
+        if ($l.Count -eq 0) { "nada escutando na porta $PortaTls" }
+        foreach ($x in $l) { "escutando em {0}:{1} (PID {2}, {3})" -f $x.LocalAddress, $x.LocalPort, $x.OwningProcess, (Get-Process -Id $x.OwningProcess -ErrorAction SilentlyContinue).ProcessName }
+      }
+    }
     Tenta 'Grupos do token' {
       Executa 'host' 'whoami /groups (procura o grupo do Hyper-V no token)' {
         $g = & "$env:SystemRoot\System32\whoami.exe" /groups | Select-String 'Hyper-V'
         if ($g) { 'o token tem o grupo do Hyper-V' } else { 'o token deste processo NÃO tem o grupo do Hyper-V (é preciso uma nova sessão de logon)' }
       }
     }
+  }
+
+  'Servidor' {
+    # Brings up ONLY the server side: the test API on the TEST database (loopback, port 3300, not reachable from the
+    # network) and the test HTTPS in front of it, listening on 192.168.18.8:8443 and nowhere else.
+    $est = Ler-Estado
+    if ($est.proxyPid -and (Get-Process -Id $est.proxyPid -ErrorAction SilentlyContinue)) { Write-Host "HTTPS de teste já está no ar (PID $($est.proxyPid))."; return }
+    Executa 'host' 'montar-kit.ps1 (agente, teste de DPAPI, proxy de teste)' { & (Join-Path $PSScriptRoot 'montar-kit.ps1') -Go $Go | Out-Null }
+    Executa 'host' 'host.mjs api-subir (API de teste em 127.0.0.1:3300, banco de testes)' { RodaNode @('api-subir') | Out-Null }
+    $escuta = "${EnderecoHost}:${PortaTls}"
+    $p = Executa 'host' "proxytls.exe --escutar $escuta --destino http://127.0.0.1:3300 --nomes $EnderecoHost" {
+      Start-Process -FilePath (Join-Path $Kit 'proxytls.exe') -ArgumentList @('--escutar', $escuta, '--destino', 'http://127.0.0.1:3300', '--nomes', $EnderecoHost, '--pasta', $PastaTls) -WindowStyle Hidden -PassThru
+    }
+    Salvar-Estado ([pscustomobject]@{ maquinaId = $est.maquinaId; proxyPid = $p.Id })
+    Start-Sleep 3
+    Executa 'host' "Get-NetTCPConnection -State Listen -LocalPort $PortaTls" {
+      Get-NetTCPConnection -State Listen -LocalPort $PortaTls -ErrorAction SilentlyContinue | ForEach-Object { "escutando em {0}:{1} (PID {2})" -f $_.LocalAddress, $_.LocalPort, $_.OwningProcess }
+    } | ForEach-Object { Write-Host $_ }
   }
 
   'Restaurar' {
@@ -208,13 +241,10 @@ switch ($Acao) {
   }
 
   'Preparar' {
-    Executa 'host' 'montar-kit.ps1 (agente, teste de DPAPI, proxy de teste)' { & (Join-Path $PSScriptRoot 'montar-kit.ps1') -Go $Go | Out-Null }
-    Executa 'host' 'host.mjs api-subir (API de teste, porta 3300, banco de testes)' { Node @('api-subir') | Out-Null }
-    $p = Executa 'host' "proxytls.exe --escutar :8443 --destino http://127.0.0.1:3300 --nomes 172.24.144.1" {
-      Start-Process -FilePath (Join-Path $Kit 'proxytls.exe') -ArgumentList @('--escutar', ':8443', '--destino', 'http://127.0.0.1:3300', '--nomes', '172.24.144.1,localhost', '--pasta', $PastaTls) -WindowStyle Hidden -PassThru
-    }
-    Start-Sleep 2
-    $prep = Executa 'host' 'host.mjs preparar (máquina e código de teste no banco de testes)' { Node @('preparar') } | ConvertFrom-Json
+    $est0 = Ler-Estado
+    if (-not ($est0.proxyPid -and (Get-Process -Id $est0.proxyPid -ErrorAction SilentlyContinue))) { throw 'O servidor de teste não está no ar: rode -Acao Servidor primeiro.' }
+    $p = [pscustomobject]@{ Id = $est0.proxyPid }
+    $prep = Executa 'host' 'host.mjs preparar (máquina e código de teste no banco de testes)' { RodaNode @('preparar') } | ConvertFrom-Json
     Salvar-Estado ([pscustomobject]@{ maquinaId = $prep.maquinaId; proxyPid = $p.Id })
     $codigoNaMemoria = $prep.codigo   # keep it in memory only; it goes straight to the VM in the next steps
     $s = SessaoNaVm $VmLimpa 'admin'
@@ -245,7 +275,7 @@ switch ($Acao) {
     $est = Ler-Estado
     if (-not $est.maquinaId) { throw 'Rode -Acao Preparar antes.' }
     $m = $est.maquinaId
-    $codigo = (Executa 'host' 'host.mjs novo-codigo (gera o código de instalação da máquina de teste)' { Node @('novo-codigo', $m) } | ConvertFrom-Json).codigo
+    $codigo = (Executa 'host' 'host.mjs novo-codigo (gera o código de instalação da máquina de teste)' { RodaNode @('novo-codigo', $m) } | ConvertFrom-Json).codigo
     RodaPasso 1 $false $codigo $m
     # Step 2 restarts the VM: the session drops, so the first half is allowed to end with an error.
     try { RodaPasso 2 $false '' $m } catch { Log "vm:$VmLimpa" 'roteiro-vm.ps1 -Passo 2 (a sessão cai com o reinício, esperado)' $_.Exception.Message }
@@ -285,7 +315,7 @@ switch ($Acao) {
       } finally { Remove-PSSession $sr -ErrorAction SilentlyContinue }
     } catch { Log "vm:$VmLimpa" 'agente.exe remover' ('não executado: ' + $_.Exception.Message) }
     if ($est.proxyPid) { Executa 'host' 'Stop-Process (proxytls)' { Stop-Process -Id $est.proxyPid -Force -ErrorAction SilentlyContinue } }
-    Executa 'host' 'host.mjs api-parar' { Node @('api-parar') | Out-Null }
+    Executa 'host' 'host.mjs api-parar' { RodaNode @('api-parar') | Out-Null }
     foreach ($n in $VmLimpa) {
       SoVmDeTeste $n
       Executa 'host' "Restore-VMCheckpoint -VMName $n -Name $Checkpoint (ao final)" { Restore-VMCheckpoint -VMName $n -Name $Checkpoint -Confirm:$false }

@@ -4,8 +4,8 @@
   Veja LEIA-ME.md (nesta pasta) para o que fazer no computador host antes de cada passo.
 
   Uso (PowerShell como administrador, dentro da VM):
-    .\roteiro-vm.ps1 -Passo 0 -Servidor https://172.24.144.1:8443
-    .\roteiro-vm.ps1 -Passo 1 -Servidor https://172.24.144.1:8443 -Codigo XXXX-XXXX-XXXX-XXXX
+    .\roteiro-vm.ps1 -Passo 0 -Servidor https://192.168.18.8:8443
+    .\roteiro-vm.ps1 -Passo 1 -Servidor https://192.168.18.8:8443 -Codigo XXXX-XXXX-XXXX-XXXX
     .\roteiro-vm.ps1 -Passo 2              # reinicia a VM
     .\roteiro-vm.ps1 -Passo 2 -Depois      # depois de reiniciar
     .\roteiro-vm.ps1 -Passo 3
@@ -15,7 +15,7 @@
 #>
 param(
   [Parameter(Mandatory = $true)][ValidateSet(0, 1, 2, 3, 4, 5, 6)][int]$Passo,
-  [string]$Servidor = 'https://172.24.144.1:8443',
+  [string]$Servidor = 'https://192.168.18.8:8443',
   [string]$Codigo = '',
   [switch]$Depois,
   # Sem ninguém no teclado (PowerShell Direct): as perguntas sobre a ficha viram 'HOST' e o computador host confere no banco.
