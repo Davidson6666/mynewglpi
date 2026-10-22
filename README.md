@@ -67,7 +67,7 @@ The agent is a Go program that runs on customer machines and only **pushes** inv
 
   The VM test kit (scripts and instructions) is in `apps/agente/teste-vm/`.
 
-- **Go toolchain (pinned):** go1.27.3, installed from the official zip after its SHA-256 was checked against go.dev (details and checksums in docs/etapa-5.md, D8). **Install path on David's development computer:** `C:\Users\david\ferramentas\go1.27.3\go\bin\go.exe` (not in the PATH; set `GO_BIN` to it, or add that folder to the PATH). `govulncheck` v1.8.0 is in `C:\Users\david\ferramentas\go-tools\govulncheck.exe` (set `GOVULNCHECK_BIN`). Both live outside the repository. The agent always builds with `GOTOOLCHAIN=local`, `CGO_ENABLED=0`, `-trimpath` and read-only modules.
+- **Go toolchain (pinned):** go1.27.3, installed from the official zip after its SHA-256 was checked against go.dev (details and checksums in docs/etapa-5.md, D8). **Install path on David's development computer:** `C:\Users\david\ferramentas\go1.27.3\go\bin\go.exe` (not in the PATH; set `GO_BIN` to it, or add that folder to the PATH). `govulncheck` v1.8.0 is in `C:\Users\david\ferramentas\go-tools\govulncheck.exe` (set `GOVULNCHECK_BIN`), and `staticcheck` 2026.2.2 (v0.8.2, a development tool outside the module and outside the binary) in the same folder (set `STATICCHECK_BIN`; `pnpm agente:verificar` runs it when set). Both live outside the repository. The agent always builds with `GOTOOLCHAIN=local`, `CGO_ENABLED=0`, `-trimpath` and read-only modules.
 
 ## Spreadsheet import
 

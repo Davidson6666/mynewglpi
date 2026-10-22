@@ -8,7 +8,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"runtime"
 	"strconv"
 	"strings"
 	"testing"
@@ -20,7 +19,7 @@ func caminhoDoGo(t *testing.T) string {
 	if p, err := exec.LookPath("go"); err == nil {
 		return p
 	}
-	p := filepath.Join(runtime.GOROOT(), "bin", "go.exe")
+	p := filepath.Join(os.Getenv("GOROOT"), "bin", "go.exe")
 	if _, err := os.Stat(p); err != nil {
 		t.Skip("não achei o compilador do Go para montar o programa")
 	}

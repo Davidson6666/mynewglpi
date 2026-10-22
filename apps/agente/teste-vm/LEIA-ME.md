@@ -8,7 +8,13 @@ código de instalação é gerado na ficha da máquina, vale 24 horas e uma vez.
 Máquinas: `agente-teste-limpa` (Windows 11 Pro 26H2, build 26300.9711, IP 172.24.159.79; contas `teste`, administrador, e
 `usuario-comum`, usuário padrão) e `agente-teste-copia` (segunda VM, sem agente).
 
-## No computador host (PowerShell como administrador, uma vez)
+## Caminho recomendado: `vm.ps1` (do host, por PowerShell Direct)
+
+`vm.ps1` conduz tudo sem rede e sem abrir porta na VM, só nas duas VMs de teste, grava cada comando em `apps\agente\dist\registro-comandos.md` e lê as senhas só do `.env` local. **Antes:** (a) a conta que roda o script precisa estar no grupo "Administradores do Hyper-V" **e ter feito logon depois da inclusão**; (b) `VM_ADMIN_USUARIO`, `VM_ADMIN_SENHA`, `VM_COMUM_USUARIO`, `VM_COMUM_SENHA` no `.env`; (c) uma regra de entrada no firewall do host para a porta 8443 **só para o IP da VM** (`New-NetFirewallRule -DisplayName "TESTE agente tls (temporaria)" -Direction Inbound -Protocol TCP -LocalPort 8443 -RemoteAddress 172.24.159.79 -Action Allow`, em PowerShell elevado; remova-a depois). Depois: `.\vm.ps1 -Acao Verificar`, `Restaurar`, `Preparar`, `Roteiro`, `Finalizar`.
+
+O restante deste arquivo descreve o mesmo roteiro **passo a passo, à mão**, caso o `vm.ps1` não possa ser usado.
+
+## No computador host, à mão (PowerShell como administrador, uma vez)
 
 1. **Restaurar o checkpoint e ligar a VM** (o roteiro exige a VM limpa):
    ```powershell

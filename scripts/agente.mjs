@@ -56,6 +56,15 @@ const comandos = {
       process.exit(1);
     }
   },
+  // Development tool, pinned and kept OUTSIDE the module (see docs/etapa-5.md, D8): STATICCHECK_BIN.
+  staticcheck: () => {
+    const bin = process.env.STATICCHECK_BIN;
+    if (!bin) {
+      console.error('Defina STATICCHECK_BIN com o caminho do staticcheck.exe (veja o README).');
+      process.exit(1);
+    }
+    exigir(rodar(bin, ['./...']), 'staticcheck');
+  },
   verify: () => exigir(rodar(go, ['mod', 'verify']), 'go mod verify'),
   build: () => {
     const destino = path.join(modulo, 'dist');
@@ -90,13 +99,14 @@ comandos.verificar = () => {
   comandos.fmt();
   comandos.vet();
   comandos.verify();
+  if (process.env.STATICCHECK_BIN) comandos.staticcheck();
   comandos.test();
 };
 
 const cmd = process.argv[2];
 if (!comandos[cmd]) {
   console.error(
-    'Uso: node scripts/agente.mjs verificar | test | vet | fmt | verify | build | vuln | integracao',
+    'Uso: node scripts/agente.mjs verificar | test | vet | fmt | verify | staticcheck | build | vuln | integracao',
   );
   process.exit(2);
 }

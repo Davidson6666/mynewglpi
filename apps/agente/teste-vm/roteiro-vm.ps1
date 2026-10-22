@@ -18,6 +18,8 @@ param(
   [string]$Servidor = 'https://172.24.144.1:8443',
   [string]$Codigo = '',
   [switch]$Depois,
+  # Sem ninguém no teclado (PowerShell Direct): as perguntas sobre a ficha viram 'HOST' e o computador host confere no banco.
+  [switch]$SemPerguntas,
   [string]$Pasta = 'C:\teste'
 )
 
@@ -36,6 +38,7 @@ function Diz([string]$Situacao, [string]$Texto) {
 }
 function Confere([bool]$Ok, [string]$Texto) { if ($Ok) { Diz 'PASSOU' $Texto } else { Diz 'FALHOU' $Texto } }
 function Manual([string]$Pergunta) {
+  if ($SemPerguntas) { Diz 'HOST' "conferir no computador host: $Pergunta"; return }
   $r = Read-Host "$Pergunta (S para sim, N para não)"
   Confere ($r -match '^[sS]') $Pergunta
 }

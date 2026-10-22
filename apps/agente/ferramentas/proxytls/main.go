@@ -57,14 +57,11 @@ func main() {
 		fmt.Fprintln(os.Stderr, "certificado:", err)
 		os.Exit(1)
 	}
-	proxy := httputil.NewSingleHostReverseProxy(alvo)
-	antes := proxy.Director
-	proxy.Director = func(r *http.Request) {
-		antes(r)
-		if h, _, err := net.SplitHostPort(r.RemoteAddr); err == nil {
-			r.Header.Set("X-Forwarded-For", h)
-		}
-	}
+	proxy := &httputil.ReverseProxy{Rewrite: func(r *httputil.ProxyRequest) {
+		r.SetURL(alvo)
+		// The API sees the address of the machine that called, not the proxy's.
+		r.SetXForwarded()
+	}}
 	srv := &http.Server{
 		Addr:              *escutar,
 		Handler:           proxy,
