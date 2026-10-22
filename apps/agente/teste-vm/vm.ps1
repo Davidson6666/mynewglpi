@@ -131,30 +131,39 @@ function PassoCincoUsuarioComum {
   } finally { Remove-PSSession $s -ErrorAction SilentlyContinue }
 }
 
-# Step 6a: the token file leaves the first VM and is tried on the second one.
+# Step 6a: the token file leaves the first VM by PowerShell Direct, passes through the host ONLY during the test
+# (never by the network, never by the guest-services file copy) and is deleted from the host afterwards: the
+# deletion is checked and logged.
 function PassoSeisCopia {
   SoVmDeTeste $VmCopia
   $tmp = Join-Path $env:TEMP 'token-copiado.dpapi'
-  $s1 = SessaoNaVm $VmLimpa 'admin'
-  try { Executa 'host' 'Copy-Item -FromSession token-copiado.dpapi (da VM limpa para uma pasta temporária)' { Copy-Item -FromSession $s1 -Path 'C:\teste\token-copiado.dpapi' -Destination $tmp -Force } }
-  finally { Remove-PSSession $s1 -ErrorAction SilentlyContinue }
-  if (-not (EsperarVm $VmCopia 60)) { Log 'host' "PowerShell Direct para $VmCopia" 'a VM de cópia não respondeu; passo 6a NÃO executado'; Write-Host 'A VM de cópia não respondeu: passo 6a não executado.'; return }
-  $s2 = SessaoNaVm $VmCopia 'admin'
   try {
-    Executa "vm:$VmCopia" 'New-Item C:\teste ; Copy-Item (token-copiado.dpapi, segredo.test.exe, roteiro-copia.ps1)' {
-      Invoke-Command -Session $s2 -ScriptBlock { New-Item -ItemType Directory -Force -Path C:\teste, C:\teste\resultados | Out-Null }
-      Copy-Item -ToSession $s2 -Path $tmp -Destination 'C:\teste\token-copiado.dpapi' -Force
-      Copy-Item -ToSession $s2 -Path (Join-Path $Kit 'segredo.test.exe') -Destination 'C:\teste\segredo.test.exe' -Force
-      Copy-Item -ToSession $s2 -Path (Join-Path $Kit 'roteiro-copia.ps1') -Destination 'C:\teste\roteiro-copia.ps1' -Force
-    }
-    Executa "vm:$VmCopia" 'roteiro-copia.ps1' {
-      Invoke-Command -Session $s2 -ScriptBlock { Set-Location C:\teste; powershell -NoProfile -ExecutionPolicy Bypass -File .\roteiro-copia.ps1 }
-    } | ForEach-Object { Write-Host $_ }
-    Executa 'host' 'Copy-Item -FromSession resultado do passo 6a' {
-      New-Item -ItemType Directory -Force -Path (Join-Path $Modulo 'dist\resultados-vm') | Out-Null
-      Copy-Item -FromSession $s2 -Path 'C:\teste\resultados\passo-6a-copia.txt' -Destination (Join-Path $Modulo 'dist\resultados-vm') -Force
-    }
-  } finally { Remove-PSSession $s2 -ErrorAction SilentlyContinue; Remove-Item $tmp -Force -ErrorAction SilentlyContinue }
+    $s1 = SessaoNaVm $VmLimpa 'admin'
+    try { Executa 'host' 'Copy-Item -FromSession token-copiado.dpapi (da VM limpa para a pasta temporária do host, só durante o teste)' { Copy-Item -FromSession $s1 -Path 'C:\teste\token-copiado.dpapi' -Destination $tmp -Force } }
+    finally { Remove-PSSession $s1 -ErrorAction SilentlyContinue }
+    if (-not (EsperarVm $VmCopia 120)) { Log 'host' "PowerShell Direct para $VmCopia" 'a VM de cópia não respondeu; passo 6a NÃO executado'; Write-Host 'A VM de cópia não respondeu: passo 6a não executado.'; return }
+    $s2 = SessaoNaVm $VmCopia 'admin'
+    try {
+      Executa "vm:$VmCopia" 'New-Item C:\teste ; Copy-Item (token-copiado.dpapi, segredo.test.exe, roteiro-copia.ps1)' {
+        Invoke-Command -Session $s2 -ScriptBlock { New-Item -ItemType Directory -Force -Path C:\teste, C:\teste\resultados | Out-Null }
+        Copy-Item -ToSession $s2 -Path $tmp -Destination 'C:\teste\token-copiado.dpapi' -Force
+        Copy-Item -ToSession $s2 -Path (Join-Path $Kit 'segredo.test.exe') -Destination 'C:\teste\segredo.test.exe' -Force
+        Copy-Item -ToSession $s2 -Path (Join-Path $Kit 'roteiro-copia.ps1') -Destination 'C:\teste\roteiro-copia.ps1' -Force
+      }
+      Executa "vm:$VmCopia" 'roteiro-copia.ps1' {
+        Invoke-Command -Session $s2 -ScriptBlock { Set-Location C:\teste; powershell -NoProfile -ExecutionPolicy Bypass -File .\roteiro-copia.ps1 }
+      } | ForEach-Object { Write-Host $_ }
+      Executa 'host' 'Copy-Item -FromSession resultado do passo 6a' {
+        New-Item -ItemType Directory -Force -Path (Join-Path $Modulo 'dist\resultados-vm') | Out-Null
+        Copy-Item -FromSession $s2 -Path 'C:\teste\resultados\passo-6a-copia.txt' -Destination (Join-Path $Modulo 'dist\resultados-vm') -Force
+      }
+    } finally { Remove-PSSession $s2 -ErrorAction SilentlyContinue }
+  } finally {
+    Remove-Item $tmp -Force -ErrorAction SilentlyContinue
+    $apagado = -not (Test-Path $tmp)
+    Log 'host' 'Remove-Item token-copiado.dpapi (a cópia temporária do passo 6a no host)' ("arquivo apagado do host: {0}" -f $apagado)
+    Write-Host ("Arquivo de token do 6a apagado do host: {0}" -f $apagado)
+  }
 }
 
 switch ($Acao) {
@@ -169,7 +178,10 @@ switch ($Acao) {
       Executa 'host' 'Get-VM (as duas VMs de teste)' {
         foreach ($n in $VmPermitidas) {
           $v = Get-VM -Name $n -ErrorAction SilentlyContinue
-          if ($v) { '{0}: {1}' -f $v.Name, $v.State } else { '{0}: NÃO EXISTE neste Hyper-V' -f $n }
+          if ($v) {
+            $a = Get-VMNetworkAdapter -VMName $n
+            '{0}: {1} | switch={2} | IPs={3}' -f $v.Name, $v.State, ($a.SwitchName -join ','), (($a.IPAddresses | Where-Object { $_ -match '^\d+\.' }) -join ',')
+          } else { '{0}: NÃO EXISTE neste Hyper-V' -f $n }
         }
       }
     }
@@ -319,6 +331,17 @@ switch ($Acao) {
     foreach ($n in $VmLimpa) {
       SoVmDeTeste $n
       Executa 'host' "Restore-VMCheckpoint -VMName $n -Name $Checkpoint (ao final)" { Restore-VMCheckpoint -VMName $n -Name $Checkpoint -Confirm:$false }
+    }
+    if (-not (Get-VMCheckpoint -VMName $VmCopia -Name $Checkpoint -ErrorAction SilentlyContinue)) {
+      # No checkpoint to restore on the copy VM: remove what the test put there (the test folder, with the copied token).
+      try {
+        $sc = SessaoNaVm $VmCopia 'admin'
+        try {
+          Executa "vm:$VmCopia" 'Remove-Item C:\teste (o que o teste colocou na VM de cópia, incluindo o token copiado)' {
+            Invoke-Command -Session $sc -ScriptBlock { Remove-Item C:\teste -Recurse -Force -ErrorAction SilentlyContinue; 'C:\teste ainda existe: ' + (Test-Path C:\teste) }
+          } | ForEach-Object { Write-Host $_ }
+        } finally { Remove-PSSession $sc -ErrorAction SilentlyContinue }
+      } catch { Log "vm:$VmCopia" 'Remove-Item C:\teste' ('não executado: ' + $_.Exception.Message) }
     }
     if (Get-VMCheckpoint -VMName $VmCopia -Name $Checkpoint -ErrorAction SilentlyContinue) {
       Executa 'host' "Restore-VMCheckpoint -VMName $VmCopia -Name $Checkpoint (ao final)" { Restore-VMCheckpoint -VMName $VmCopia -Name $Checkpoint -Confirm:$false }
