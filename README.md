@@ -56,7 +56,18 @@ Attachments (stage 4) go through: size check, type detection by content, metadat
 The agent is a Go program that runs on customer machines and only **pushes** inventory data to the server (it never receives commands). Decisions: [docs/etapa-5.md](docs/etapa-5.md). Server-agent contract: [docs/agente-contrato.md](docs/agente-contrato.md).
 
 - **Step 1 (done, no Go yet):** the server side. Installation code (24 h, single use, shown once, only its hash is stored), machine token (only its hash is stored), heartbeat, strict inventory schema, revocation and clone detection, the "Agente" tab on the machine record. The application role cannot write the agent tables nor read the hashes; the agent routes (`/api/agente/*`) accept only a machine token (never a session) and every write goes through a database function that finds the machine from the token. A fake agent drives the tests (`apps/api/test/helpers/agente-falso.ts`).
-- **Go toolchain:** not installed yet. Before the first line of Go, the version is checked on the official site and pinned with the official checksum; the install path is written here.
+- **Step 2 (Windows, heartbeat only, no inventory):** `apps/agente/`, a Go module with the standard library and `golang.org/x/sys` only. A Windows service under the virtual account `NT SERVICE\CybertecAgente`, the machine token protected with DPAPI in that account, a heartbeat every 5 minutes, and a full stop on a 401. The agent opens **no port**, talks **only HTTPS** to the one configured server, verifies its certificate like a browser (no option to turn that off), and follows no redirect. See "Regra de rede do agente" in [docs/etapa-5.md](docs/etapa-5.md). Commands:
+
+  ```bash
+  pnpm agente:verificar      # gofmt + go vet + go mod verify + go test
+  pnpm agente:build          # dist/agente.exe (static, reproducible) and its SHA-256
+  pnpm agente:vuln           # govulncheck
+  pnpm agente:integracao     # the Go client against the REAL API on the test database
+  ```
+
+  The VM test kit (scripts and instructions) is in `apps/agente/teste-vm/`.
+
+- **Go toolchain (pinned):** go1.27.3, installed from the official zip after its SHA-256 was checked against go.dev (details and checksums in docs/etapa-5.md, D8). **Install path on David's development computer:** `C:\Users\david\ferramentas\go1.27.3\go\bin\go.exe` (not in the PATH; set `GO_BIN` to it, or add that folder to the PATH). `govulncheck` v1.8.0 is in `C:\Users\david\ferramentas\go-tools\govulncheck.exe` (set `GOVULNCHECK_BIN`). Both live outside the repository. The agent always builds with `GOTOOLCHAIN=local`, `CGO_ENABLED=0`, `-trimpath` and read-only modules.
 
 ## Spreadsheet import
 

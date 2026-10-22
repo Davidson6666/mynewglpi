@@ -19,7 +19,12 @@
     "db:down": "docker compose down",
     "db:migrate": "pnpm --filter @glpi/api db:migrate",
     "db:seed": "pnpm --filter @glpi/api db:seed",
-    "audit": "pnpm audit --prod"
+    "audit": "pnpm audit --prod",
+    "agente:verificar": "node scripts/agente.mjs verificar",
+    "agente:test": "node scripts/agente.mjs test",
+    "agente:build": "node scripts/agente.mjs build",
+    "agente:vuln": "node scripts/agente.mjs vuln",
+    "agente:integracao": "node scripts/agente.mjs integracao"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",

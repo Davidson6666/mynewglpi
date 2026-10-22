@@ -260,6 +260,29 @@ describe('heartbeat', () => {
     );
   });
 
+  it('a heartbeat creates no inventory version and no machine event: only the last contact moves', async () => {
+    const agente = await agenteRegistrado();
+    await agente.inventario();
+    const versoes = () =>
+      owner.pool
+        .query('select count(*)::int as n from inventario_snapshot')
+        .then((r) => r.rows[0].n);
+    const eventosDaMaquina = () =>
+      owner.pool.query('select count(*)::int as n from eventos_maquina').then((r) => r.rows[0].n);
+    const antes = {
+      versoes: await versoes(),
+      eventos: await eventosDaMaquina(),
+      campos: (await maquinaAtual()).camposColetados,
+    };
+    await owner.pool.query("update maquinas set ultimo_contato_em = now() - interval '1 hour'");
+    for (let i = 0; i < 3; i++) expect((await agente.batimento()).statusCode).toBe(200);
+    expect(await versoes()).toBe(antes.versoes);
+    expect(await eventosDaMaquina()).toBe(antes.eventos);
+    const m = await maquinaAtual();
+    expect(m.camposColetados).toEqual(antes.campos);
+    expect(Date.now() - m.ultimoContatoEm!.getTime()).toBeLessThan(10_000);
+  });
+
   it('refuses extra keys in the body', async () => {
     const agente = await agenteRegistrado();
     expect((await agente.batimento({ versao: '0.1.0', usuarios: ['x'] })).statusCode).toBe(400);
