@@ -1,0 +1,318 @@
+//go:build windows
+
+// Command agente is the Cybertec collection agent (stage 5, step 2: Windows, heartbeat only).
+//
+//	agente instalar --servidor https://servidor   (administrator) installs and starts the service
+//	agente registrar [--codigo XXXX-XXXX-XXXX-XXXX] (administrator) enrolls with an installation code
+//	agente status                                  shows the service and the agent state
+//	agente remover                                 (administrator) removes the service and its data
+//	agente executar [--pasta DIR] ...              runs in the foreground (development)
+//	agente versao
+//
+// The agent only sends data out. It opens no port and receives no command.
+package main
+
+import (
+	"bufio"
+	"context"
+	"errors"
+	"flag"
+	"fmt"
+	"os"
+	"os/signal"
+	"strings"
+	"syscall"
+	"time"
+
+	"golang.org/x/sys/windows/svc"
+
+	"cybertec/agente/internal/config"
+	"cybertec/agente/internal/diario"
+	"cybertec/agente/internal/estado"
+	"cybertec/agente/internal/impressao"
+	"cybertec/agente/internal/nucleo"
+	"cybertec/agente/internal/segredo"
+	"cybertec/agente/internal/servico"
+	"cybertec/agente/internal/servidor"
+	"cybertec/agente/internal/versao"
+)
+
+func main() {
+	// Started by the service manager: no arguments to read, just run.
+	if servico.EhServico() {
+		os.Exit(rodarComoServico())
+	}
+	if len(os.Args) < 2 {
+		uso()
+		os.Exit(2)
+	}
+	cmd, args := os.Args[1], os.Args[2:]
+	var err error
+	switch cmd {
+	case "servico":
+		// Only meaningful under the service manager (handled above); run by hand it is an error.
+		err = errors.New("este comando é só para o gerenciador de serviços do Windows")
+	case "instalar":
+		err = cmdInstalar(args)
+	case "registrar":
+		err = cmdRegistrar(args)
+	case "status":
+		err = cmdStatus()
+	case "remover":
+		err = cmdRemover()
+	case "executar":
+		err = cmdExecutar(args)
+	case "versao", "--versao", "-v":
+		fmt.Println("agente", versao.Atual)
+	default:
+		uso()
+		os.Exit(2)
+	}
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "Erro:", err)
+		os.Exit(1)
+	}
+}
+
+func uso() {
+	fmt.Fprint(os.Stderr, `Agente de coleta Cybertec
+
+  agente instalar --servidor https://endereço    instala e inicia o serviço (administrador)
+  agente registrar [--codigo XXXX-XXXX-XXXX-XXXX] registra com o código de instalação (administrador)
+  agente status                                  mostra o serviço e a situação do agente
+  agente remover                                 remove o serviço e apaga os dados (administrador)
+  agente versao
+`)
+}
+
+// ---------- Wiring ----------
+
+// montar builds the agent around a data folder.
+func montar(pasta string, servidorURL string) (*nucleo.Agente, *diario.Diario, error) {
+	caminhos := config.NovosCaminhos(pasta)
+	var cfg config.Config
+	if servidorURL != "" {
+		cfg = config.Config{Servidor: servidorURL}
+	} else {
+		c, err := config.Carregar(caminhos.Config)
+		if err != nil {
+			return nil, nil, fmt.Errorf("configuração: %w", err)
+		}
+		cfg = c
+	}
+	base, err := cfg.BaseURL()
+	if err != nil {
+		return nil, nil, err
+	}
+	if err := os.MkdirAll(pasta, 0o700); err != nil {
+		return nil, nil, err
+	}
+	log, err := diario.AbrirArquivo(caminhos.Log)
+	if err != nil {
+		return nil, nil, err
+	}
+	return &nucleo.Agente{
+		Servidor: servidor.Novo(base, versao.Atual),
+		Token:    segredo.ArquivoToken{Caminho: caminhos.Token, Cofre: segredo.DPAPI{}},
+		Fonte:    impressao.FonteWindows{},
+		Caminhos: caminhos,
+		Diario:   log,
+		Versao:   versao.Atual,
+	}, log, nil
+}
+
+func rodarComoServico() int {
+	pasta, err := servico.PastaDados()
+	if err != nil {
+		return 1
+	}
+	ag, log, err := montar(pasta, "")
+	if err != nil {
+		// Without a log there is nowhere to say why. Try the console of the service manager.
+		fmt.Fprintln(os.Stderr, "erro ao iniciar:", err)
+		return 1
+	}
+	defer log.Fechar()
+	h := &servico.Manipulador{Executar: func(ctx context.Context, codigo string) error {
+		if codigo != "" {
+			// A failed enrollment is already recorded in estado.json and in the log; the agent keeps
+			// whatever token it had.
+			_ = ag.Registrar(ctx, codigo)
+		}
+		return ag.Executar(ctx)
+	}}
+	if err := servico.Rodar(h); err != nil {
+		log.Evento("servico_falhou")
+		return 1
+	}
+	return 0
+}
+
+// ---------- Commands ----------
+
+func cmdInstalar(args []string) error {
+	fs := flag.NewFlagSet("instalar", flag.ContinueOnError)
+	srv := fs.String("servidor", "", "endereço do servidor, https://...")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	if *srv == "" {
+		return errors.New("informe --servidor https://endereço")
+	}
+	exe, err := os.Executable()
+	if err != nil {
+		return err
+	}
+	if err := servico.Instalar(exe, *srv); err != nil {
+		return err
+	}
+	fmt.Println("Serviço instalado e iniciado. Ele ainda não envia nada: falta registrar.")
+	fmt.Println("Gere o código na ficha da máquina e rode: agente registrar")
+	return nil
+}
+
+func cmdRegistrar(args []string) error {
+	fs := flag.NewFlagSet("registrar", flag.ContinueOnError)
+	cod := fs.String("codigo", "", "código de instalação")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	codigo := *cod
+	if codigo == "" {
+		fmt.Fprint(os.Stderr, "Código de instalação: ")
+		linha, err := bufio.NewReader(os.Stdin).ReadString('\n')
+		if err != nil && linha == "" {
+			return errors.New("nenhum código informado")
+		}
+		codigo = strings.TrimSpace(linha)
+	}
+	if _, err := nucleo.NormalizarCodigo(codigo); err != nil {
+		return err
+	}
+	r, err := servico.Registrar(codigo, 90*time.Second)
+	if err != nil {
+		return err
+	}
+	switch r.Resultado {
+	case "ok":
+		fmt.Println("Registrado. A máquina deve aparecer como Online na ficha em alguns instantes.")
+		return nil
+	case "recusado":
+		return errors.New("código inválido, vencido ou já usado: peça um código novo na ficha da máquina")
+	case "bloqueado":
+		return errors.New("muitas tentativas com código errado: aguarde 15 minutos")
+	default:
+		return errors.New("o registro falhou: veja o arquivo agente.log na pasta de dados")
+	}
+}
+
+func cmdStatus() error {
+	st, instalado, err := servico.SituacaoDoServico()
+	if err != nil {
+		return err
+	}
+	if !instalado {
+		fmt.Println("Serviço: não instalado")
+		return nil
+	}
+	fmt.Println("Serviço:", nomeDoEstado(st))
+	pasta, err := servico.PastaDados()
+	if err != nil {
+		return err
+	}
+	e, err := estado.Carregar(config.NovosCaminhos(pasta).Estado)
+	if err != nil {
+		fmt.Println("Situação do agente: sem permissão para ler os dados (execute como administrador)")
+		return nil
+	}
+	fmt.Println("Situação do agente:", valorOu(e.Situacao, "desconhecida"))
+	if e.UltimoBatimentoEm != nil {
+		fmt.Println("Último batimento:", e.UltimoBatimentoEm.Local().Format("02/01/2006 15:04:05"))
+	}
+	if e.Parado != nil {
+		fmt.Println("Parado desde", e.Parado.Em.Local().Format("02/01/2006 15:04:05"),
+			"(o servidor não reconheceu o agente). Gere um código novo e rode: agente registrar")
+	}
+	return nil
+}
+
+func cmdRemover() error {
+	r, err := servico.Remover()
+	if err != nil {
+		return err
+	}
+	fmt.Println("Serviço removido:", simNao(r.ServicoRemovido))
+	fmt.Println("Dados apagados:", simNao(r.DadosRemovidos))
+	fmt.Println("Programa apagado:", simNao(r.ProgramaRemovido))
+	for _, a := range r.Avisos {
+		fmt.Println("Aviso:", a)
+	}
+	return nil
+}
+
+// cmdExecutar runs in the foreground with the CURRENT user's DPAPI: for development only.
+func cmdExecutar(args []string) error {
+	fs := flag.NewFlagSet("executar", flag.ContinueOnError)
+	pasta := fs.String("pasta", "", "pasta de dados (obrigatória)")
+	srv := fs.String("servidor", "", "endereço do servidor (https://...)")
+	cod := fs.String("codigo", "", "código de instalação, para registrar antes de rodar")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	if *pasta == "" {
+		return errors.New("informe --pasta (executar é só para desenvolvimento)")
+	}
+	caminhos := config.NovosCaminhos(*pasta)
+	if *srv != "" {
+		if err := os.MkdirAll(*pasta, 0o700); err != nil {
+			return err
+		}
+		if err := config.Salvar(caminhos.Config, config.Config{Servidor: *srv}); err != nil {
+			return err
+		}
+	}
+	ag, log, err := montar(*pasta, "")
+	if err != nil {
+		return err
+	}
+	defer log.Fechar()
+	ctx, parar := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer parar()
+	if *cod != "" {
+		if err := ag.Registrar(ctx, *cod); err != nil {
+			return err
+		}
+		fmt.Println("Registrado.")
+	}
+	fmt.Println("Rodando. Ctrl+C para parar.")
+	return ag.Executar(ctx)
+}
+
+func nomeDoEstado(s svc.State) string {
+	switch s {
+	case svc.Running:
+		return "em execução"
+	case svc.Stopped:
+		return "parado"
+	case svc.StartPending:
+		return "iniciando"
+	case svc.StopPending:
+		return "parando"
+	default:
+		return fmt.Sprintf("estado %d", s)
+	}
+}
+
+func valorOu(v, padrao string) string {
+	if v == "" {
+		return padrao
+	}
+	return v
+}
+
+func simNao(b bool) string {
+	if b {
+		return "sim"
+	}
+	return "não"
+}

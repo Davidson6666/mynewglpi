@@ -1,0 +1,380 @@
+//go:build windows
+
+package servico
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"time"
+	"unsafe"
+
+	"golang.org/x/sys/windows"
+	"golang.org/x/sys/windows/svc"
+	"golang.org/x/sys/windows/svc/mgr"
+
+	"cybertec/agente/internal/config"
+	"cybertec/agente/internal/estado"
+)
+
+// PastaDados is %ProgramData%\Cybertec\Agente.
+func PastaDados() (string, error) {
+	base, err := windows.KnownFolderPath(windows.FOLDERID_ProgramData, 0)
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(base, "Cybertec", "Agente"), nil
+}
+
+// PastaPrograma is %ProgramFiles%\Cybertec\Agente.
+func PastaPrograma() (string, error) {
+	base, err := windows.KnownFolderPath(windows.FOLDERID_ProgramFiles, 0)
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(base, "Cybertec", "Agente"), nil
+}
+
+// EhAdministrador tells whether this process runs elevated.
+func EhAdministrador() bool { return windows.GetCurrentProcessToken().IsElevated() }
+
+// aplicarDACL replaces the folder's permissions with the given SDDL, protected (no inheritance).
+func aplicarDACL(caminho, sddl string) error {
+	sd, err := windows.SecurityDescriptorFromString(sddl)
+	if err != nil {
+		return err
+	}
+	dacl, _, err := sd.DACL()
+	if err != nil {
+		return err
+	}
+	return windows.SetNamedSecurityInfo(caminho, windows.SE_FILE_OBJECT,
+		windows.DACL_SECURITY_INFORMATION|windows.PROTECTED_DACL_SECURITY_INFORMATION, nil, nil, dacl, nil)
+}
+
+// DACLDe returns the folder's permissions as an SDDL string (for diagnostics and tests).
+func DACLDe(caminho string) (string, error) {
+	sd, err := windows.GetNamedSecurityInfo(caminho, windows.SE_FILE_OBJECT, windows.DACL_SECURITY_INFORMATION)
+	if err != nil {
+		return "", err
+	}
+	return sd.String(), nil
+}
+
+// Instalar installs and starts the service. It needs an elevated process.
+//
+//  1. copies the program to %ProgramFiles%\Cybertec\Agente (writable only by administrators);
+//  2. creates the service with the virtual account, a restricted service SID, the smallest set of
+//     privileges, automatic start and restart on failure;
+//  3. creates the data folder with permission only for SYSTEM, the Administrators and the service;
+//  4. writes config.json (the server address) and starts the service, which then waits for an
+//     enrollment (`agente registrar`) and sends nothing until it has a token.
+func Instalar(origemExe, servidor string) error {
+	if !EhAdministrador() {
+		return errors.New("execute como administrador")
+	}
+	if _, err := config.ValidarServidor(servidor); err != nil {
+		return err
+	}
+	pastaPrograma, err := PastaPrograma()
+	if err != nil {
+		return err
+	}
+	pastaDados, err := PastaDados()
+	if err != nil {
+		return err
+	}
+	m, err := mgr.Connect()
+	if err != nil {
+		return fmt.Errorf("não foi possível falar com o gerenciador de serviços: %w", err)
+	}
+	defer m.Disconnect()
+	if s, err := m.OpenService(Nome); err == nil {
+		s.Close()
+		return errors.New("o serviço já está instalado: use 'agente remover' antes")
+	}
+
+	if err := os.MkdirAll(pastaPrograma, 0o755); err != nil {
+		return err
+	}
+	if err := aplicarDACL(pastaPrograma, SDDLPrograma); err != nil {
+		return fmt.Errorf("permissões da pasta do programa: %w", err)
+	}
+	destino := filepath.Join(pastaPrograma, "agente.exe")
+	if err := copiarArquivo(origemExe, destino); err != nil {
+		return fmt.Errorf("copiar o programa: %w", err)
+	}
+
+	s, err := m.CreateService(Nome, destino, mgr.Config{
+		DisplayName:      "Cybertec Agente de Coleta",
+		Description:      "Envia à Cybertec que esta máquina está ligada. Não abre portas e não recebe comandos.",
+		StartType:        mgr.StartAutomatic,
+		DelayedAutoStart: true,
+		ServiceStartName: Conta,
+		SidType:          windows.SERVICE_SID_TYPE_RESTRICTED,
+	}, "servico")
+	if err != nil {
+		return fmt.Errorf("criar o serviço: %w", err)
+	}
+	defer s.Close()
+	limpar := func() { _ = s.Delete(); _ = os.RemoveAll(pastaDados) }
+
+	if err := privilegiosMinimos(s); err != nil {
+		limpar()
+		return fmt.Errorf("limitar os privilégios do serviço: %w", err)
+	}
+	acoes := []mgr.RecoveryAction{
+		{Type: mgr.ServiceRestart, Delay: 60 * time.Second},
+		{Type: mgr.ServiceRestart, Delay: 60 * time.Second},
+		{Type: mgr.ServiceRestart, Delay: 5 * time.Minute},
+	}
+	if err := s.SetRecoveryActions(acoes, 86400); err != nil {
+		limpar()
+		return fmt.Errorf("reinício em falha: %w", err)
+	}
+
+	if err := os.MkdirAll(pastaDados, 0o700); err != nil {
+		limpar()
+		return err
+	}
+	if err := aplicarDACL(pastaDados, SDDLDados(SIDDoServico(Nome))); err != nil {
+		limpar()
+		return fmt.Errorf("permissões da pasta de dados: %w", err)
+	}
+	caminhos := config.NovosCaminhos(pastaDados)
+	if err := config.Salvar(caminhos.Config, config.Config{Servidor: servidor}); err != nil {
+		limpar()
+		return err
+	}
+	if err := s.Start(); err != nil {
+		limpar()
+		return fmt.Errorf("iniciar o serviço: %w", err)
+	}
+	return nil
+}
+
+// privilegiosMinimos leaves the service process with SeChangeNotifyPrivilege only (it lets the
+// process walk folders). Every other privilege that the account would get by default is removed.
+func privilegiosMinimos(s *mgr.Service) error {
+	multi, err := windows.UTF16FromString("SeChangeNotifyPrivilege\x00")
+	if err != nil {
+		return err
+	}
+	// SERVICE_REQUIRED_PRIVILEGES_INFOW: a pointer to a double-NUL-terminated list.
+	info := struct{ privilegios *uint16 }{privilegios: &multi[0]}
+	return windows.ChangeServiceConfig2(s.Handle, windows.SERVICE_CONFIG_REQUIRED_PRIVILEGES_INFO,
+		(*byte)(unsafe.Pointer(&info)))
+}
+
+func copiarArquivo(origem, destino string) error {
+	if filepath.Clean(origem) == filepath.Clean(destino) {
+		return nil
+	}
+	in, err := os.Open(origem)
+	if err != nil {
+		return err
+	}
+	defer in.Close()
+	tmp := destino + ".novo"
+	out, err := os.OpenFile(tmp, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o755)
+	if err != nil {
+		return err
+	}
+	if _, err := io.Copy(out, in); err != nil {
+		out.Close()
+		_ = os.Remove(tmp)
+		return err
+	}
+	if err := out.Close(); err != nil {
+		return err
+	}
+	return os.Rename(tmp, destino)
+}
+
+// Relatorio says what Remover did.
+type Relatorio struct {
+	ServicoRemovido  bool
+	DadosRemovidos   bool
+	ProgramaRemovido bool
+	Avisos           []string
+}
+
+// Remover stops and deletes the service and erases the data folder (token, state, log).
+func Remover() (Relatorio, error) {
+	var r Relatorio
+	if !EhAdministrador() {
+		return r, errors.New("execute como administrador")
+	}
+	m, err := mgr.Connect()
+	if err != nil {
+		return r, err
+	}
+	defer m.Disconnect()
+	if s, err := m.OpenService(Nome); err == nil {
+		_ = pararEEsperar(s, 30*time.Second)
+		if err := s.Delete(); err != nil {
+			s.Close()
+			return r, fmt.Errorf("remover o serviço: %w", err)
+		}
+		s.Close()
+		r.ServicoRemovido = true
+	}
+	if pasta, err := PastaDados(); err == nil {
+		if err := os.RemoveAll(pasta); err != nil {
+			r.Avisos = append(r.Avisos, "a pasta de dados não pôde ser apagada: "+err.Error())
+		} else {
+			r.DadosRemovidos = true
+		}
+	}
+	if pasta, err := PastaPrograma(); err == nil {
+		if err := os.RemoveAll(pasta); err != nil {
+			r.Avisos = append(r.Avisos, "o programa continua em "+pasta+" (em uso, ou sem permissão); apague-o depois")
+		} else {
+			r.ProgramaRemovido = true
+		}
+	}
+	return r, nil
+}
+
+func pararEEsperar(s *mgr.Service, limite time.Duration) error {
+	st, err := s.Query()
+	if err != nil {
+		return err
+	}
+	if st.State == svc.Stopped {
+		return nil
+	}
+	if _, err := s.Control(svc.Stop); err != nil {
+		return err
+	}
+	fim := time.Now().Add(limite)
+	for time.Now().Before(fim) {
+		st, err := s.Query()
+		if err != nil {
+			return err
+		}
+		if st.State == svc.Stopped {
+			return nil
+		}
+		time.Sleep(300 * time.Millisecond)
+	}
+	return errors.New("o serviço não parou a tempo")
+}
+
+// Registrar hands an installation code to the service. The service itself does the enrollment, so
+// the token is protected by DPAPI in the SERVICE's account (the only one that can read it later):
+// an administrator running this program could not do it. The code goes as a start argument of the
+// service (kept by the service manager, not written to any file), and the answer is read from
+// estado.json.
+func Registrar(codigo string, espera time.Duration) (estado.Registro, error) {
+	var r estado.Registro
+	if !EhAdministrador() {
+		return r, errors.New("execute como administrador")
+	}
+	pasta, err := PastaDados()
+	if err != nil {
+		return r, err
+	}
+	caminhos := config.NovosCaminhos(pasta)
+	m, err := mgr.Connect()
+	if err != nil {
+		return r, err
+	}
+	defer m.Disconnect()
+	s, err := m.OpenService(Nome)
+	if err != nil {
+		return r, errors.New("o serviço não está instalado: rode 'agente instalar' primeiro")
+	}
+	defer s.Close()
+	if err := pararEEsperar(s, 30*time.Second); err != nil {
+		return r, err
+	}
+	inicio := time.Now().Add(-2 * time.Second)
+	if err := s.Start(codigo); err != nil {
+		return r, fmt.Errorf("iniciar o serviço: %w", err)
+	}
+	fim := time.Now().Add(espera)
+	for time.Now().Before(fim) {
+		time.Sleep(500 * time.Millisecond)
+		e, err := estado.Carregar(caminhos.Estado)
+		if err == nil && e.Registro != nil && e.Registro.Em.After(inicio) {
+			return *e.Registro, nil
+		}
+	}
+	return r, errors.New("o serviço não respondeu a tempo: veja o arquivo agente.log na pasta de dados")
+}
+
+// Manipulador is the service handler: it runs `Executar` until the service manager says stop.
+type Manipulador struct {
+	// Executar gets the installation code when the service was started with one ("" otherwise).
+	Executar func(ctx context.Context, codigo string) error
+}
+
+// Execute implements svc.Handler. args[0] is the service name; args[1], if present, is the code.
+func (h *Manipulador) Execute(args []string, r <-chan svc.ChangeRequest, s chan<- svc.Status) (bool, uint32) {
+	const aceita = svc.AcceptStop | svc.AcceptShutdown
+	s <- svc.Status{State: svc.StartPending}
+	codigo := ""
+	if len(args) > 1 {
+		codigo = args[1]
+	}
+	ctx, cancelar := context.WithCancel(context.Background())
+	defer cancelar()
+	pronto := make(chan error, 1)
+	go func() { pronto <- h.Executar(ctx, codigo) }()
+	s <- svc.Status{State: svc.Running, Accepts: aceita}
+	for {
+		select {
+		case c := <-r:
+			switch c.Cmd {
+			case svc.Interrogate:
+				s <- c.CurrentStatus
+			case svc.Stop, svc.Shutdown:
+				s <- svc.Status{State: svc.StopPending}
+				cancelar()
+				select {
+				case <-pronto:
+				case <-time.After(20 * time.Second):
+				}
+				return false, 0
+			}
+		case err := <-pronto:
+			// The worker ended by itself: that is not expected, say so to the service manager.
+			if err != nil {
+				return false, 1
+			}
+			return false, 0
+		}
+	}
+}
+
+// Rodar hands the process to the service manager.
+func Rodar(h *Manipulador) error { return svc.Run(Nome, h) }
+
+// EhServico tells whether this process was started by the service manager.
+func EhServico() bool {
+	ok, err := svc.IsWindowsService()
+	return err == nil && ok
+}
+
+// SituacaoDoServico returns the service state, or ok=false when it is not installed.
+func SituacaoDoServico() (estadoDoServico svc.State, instalado bool, err error) {
+	m, err := mgr.Connect()
+	if err != nil {
+		return 0, false, err
+	}
+	defer m.Disconnect()
+	s, err := m.OpenService(Nome)
+	if err != nil {
+		return 0, false, nil
+	}
+	defer s.Close()
+	st, err := s.Query()
+	if err != nil {
+		return 0, true, err
+	}
+	return st.State, true, nil
+}

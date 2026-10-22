@@ -1,0 +1,266 @@
+// Package servidor is the agent's HTTP client for the server's contract (docs/agente-contrato.md).
+//
+// Network rules, all enforced here and checked by tests:
+//   - HTTPS only. The server certificate is verified against the system roots. There is no flag, no
+//     environment variable and no build option that turns the verification off or adds a root.
+//   - The ONLY outgoing connection is to the configured server's host and port. A redirect is never
+//     followed, and no proxy is used.
+//   - The agent never listens: this package only dials out.
+package servidor
+
+import (
+	"bytes"
+	"context"
+	"crypto/tls"
+	"crypto/x509"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"net/url"
+	"regexp"
+	"strings"
+	"time"
+)
+
+// Errors the caller reacts to.
+var (
+	// ErrNaoAutorizado is the server's 401: the token is unknown, revoked, or the machine is a copy.
+	// The agent stops sending and does NOT enroll again by itself.
+	ErrNaoAutorizado = errors.New("o servidor não reconhece este agente (401)")
+	// ErrLimite is a 429: wait and try again later.
+	ErrLimite = errors.New("o servidor pediu para esperar (429)")
+	// ErrDestinoNaoPermitido is an attempt to connect anywhere but the configured server.
+	ErrDestinoNaoPermitido = errors.New("conexão para fora do servidor configurado recusada")
+	// ErrRedirecionamento is a 3xx answer: never followed.
+	ErrRedirecionamento = errors.New("o servidor tentou redirecionar a conexão")
+)
+
+// ErroRecusado is a 400 or 413: the server refused the content. Sending the same body again is useless.
+type ErroRecusado struct {
+	Status   int
+	Mensagem string
+}
+
+func (e *ErroRecusado) Error() string {
+	if e.Mensagem != "" {
+		return fmt.Sprintf("o servidor recusou o pedido (%d): %s", e.Status, e.Mensagem)
+	}
+	return fmt.Sprintf("o servidor recusou o pedido (%d)", e.Status)
+}
+
+// ErroServidor is a 5xx or an unexpected status.
+type ErroServidor struct{ Status int }
+
+func (e *ErroServidor) Error() string { return fmt.Sprintf("falha do servidor (%d)", e.Status) }
+
+// ErroRede is a connection failure, a timeout or a certificate problem.
+type ErroRede struct{ Causa error }
+
+func (e *ErroRede) Error() string { return "falha de rede: " + e.Causa.Error() }
+func (e *ErroRede) Unwrap() error { return e.Causa }
+
+// ErroResposta is an answer that does not follow the contract.
+type ErroResposta struct{ Motivo string }
+
+func (e *ErroResposta) Error() string { return "resposta fora do contrato: " + e.Motivo }
+
+// RespostaRegistro is the 201 answer of the enrollment.
+type RespostaRegistro struct {
+	Token                       string `json:"token"`
+	IntervaloBatimentoSegundos  int    `json:"intervaloBatimentoSegundos"`
+	IntervaloInventarioSegundos int    `json:"intervaloInventarioSegundos"`
+}
+
+var formatoToken = regexp.MustCompile(`^cba_[A-Za-z0-9_-]{43}$`)
+
+// FormatoImpressao is the fingerprint format the server accepts.
+var formatoImpressao = regexp.MustCompile(`^[0-9a-f]{64}$`)
+
+// ValidarToken checks the token format (used before anything is stored).
+func ValidarToken(t string) bool { return formatoToken.MatchString(t) }
+
+// Cliente talks to one server.
+type Cliente struct {
+	base   *url.URL
+	http   *http.Client
+	versao string
+}
+
+// Novo builds the production client: system roots, no other option.
+func Novo(base *url.URL, versaoDoAgente string) *Cliente {
+	return novo(base, versaoDoAgente, nil)
+}
+
+// novo is the one constructor. `raizes` is reachable only from this package (the tests give the
+// test server's certificate as a trusted root; that ADDS trust for a test, it never turns the
+// verification off). The production constructor passes nil: the system roots.
+func novo(base *url.URL, versaoDoAgente string, raizes *x509.CertPool) *Cliente {
+	tr := &http.Transport{
+		// No proxy: the only destination is the configured server.
+		Proxy:       nil,
+		DialContext: dialerRestrito(destino(base)),
+		TLSClientConfig: &tls.Config{
+			MinVersion: tls.VersionTLS12,
+			RootCAs:    raizes,
+		},
+		TLSHandshakeTimeout:    15 * time.Second,
+		ResponseHeaderTimeout:  30 * time.Second,
+		ExpectContinueTimeout:  time.Second,
+		MaxResponseHeaderBytes: 16 << 10,
+		// A heartbeat every five minutes gains nothing from keeping a connection open.
+		DisableKeepAlives: true,
+		ForceAttemptHTTP2: true,
+	}
+	return &Cliente{
+		base:   base,
+		versao: versaoDoAgente,
+		http: &http.Client{
+			Transport: tr,
+			Timeout:   60 * time.Second,
+			// A redirect is never followed: the answer is returned as it is and treated as an error.
+			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+		},
+	}
+}
+
+// destino is host:port of the server (port 443 when the address has none).
+func destino(base *url.URL) string {
+	porta := base.Port()
+	if porta == "" {
+		porta = "443"
+	}
+	return net.JoinHostPort(base.Hostname(), porta)
+}
+
+// dialerRestrito dials the allowed host:port and nothing else.
+func dialerRestrito(permitido string) func(context.Context, string, string) (net.Conn, error) {
+	d := &net.Dialer{Timeout: 15 * time.Second}
+	return func(ctx context.Context, rede, endereco string) (net.Conn, error) {
+		if !strings.EqualFold(endereco, permitido) {
+			return nil, ErrDestinoNaoPermitido
+		}
+		return d.DialContext(ctx, rede, endereco)
+	}
+}
+
+// Registrar exchanges an installation code for the machine token (POST /api/agente/registrar).
+// It makes exactly ONE request: the code is single-use, so a retry would only burn it.
+func (c *Cliente) Registrar(ctx context.Context, codigo, impressao string) (RespostaRegistro, error) {
+	var r RespostaRegistro
+	if !formatoImpressao.MatchString(impressao) {
+		return r, &ErroResposta{Motivo: "impressão digital inválida"}
+	}
+	corpo := map[string]string{"codigo": codigo, "impressao": impressao, "versao": c.versao}
+	status, dados, err := c.enviar(ctx, "/api/agente/registrar", corpo, nil)
+	if err != nil {
+		return r, err
+	}
+	switch {
+	case status == http.StatusCreated:
+		if err := json.Unmarshal(dados, &r); err != nil {
+			return RespostaRegistro{}, &ErroResposta{Motivo: "corpo ilegível"}
+		}
+		if !ValidarToken(r.Token) {
+			return RespostaRegistro{}, &ErroResposta{Motivo: "token fora do formato"}
+		}
+		return r, nil
+	case status == http.StatusTooManyRequests:
+		return r, ErrLimite
+	case status == http.StatusBadRequest || status == http.StatusRequestEntityTooLarge:
+		return r, &ErroRecusado{Status: status, Mensagem: mensagemDe(dados)}
+	case status >= 300 && status < 400:
+		return r, ErrRedirecionamento
+	default:
+		return r, &ErroServidor{Status: status}
+	}
+}
+
+// Batimento tells the server "I am alive" (POST /api/agente/batimento). The body is the version and
+// nothing else: it never carries inventory.
+func (c *Cliente) Batimento(ctx context.Context, token, impressao string) error {
+	if !formatoImpressao.MatchString(impressao) {
+		return &ErroResposta{Motivo: "impressão digital inválida"}
+	}
+	cab := map[string]string{
+		"Authorization":      "Bearer " + token,
+		"X-Agente-Impressao": impressao,
+	}
+	status, dados, err := c.enviar(ctx, "/api/agente/batimento", map[string]string{"versao": c.versao}, cab)
+	if err != nil {
+		return err
+	}
+	switch {
+	case status == http.StatusOK:
+		return nil
+	case status == http.StatusUnauthorized:
+		return ErrNaoAutorizado
+	case status == http.StatusTooManyRequests:
+		return ErrLimite
+	case status == http.StatusBadRequest || status == http.StatusRequestEntityTooLarge:
+		return &ErroRecusado{Status: status, Mensagem: mensagemDe(dados)}
+	case status >= 300 && status < 400:
+		return ErrRedirecionamento
+	default:
+		return &ErroServidor{Status: status}
+	}
+}
+
+func (c *Cliente) enviar(ctx context.Context, caminho string, corpo any, cabecalhos map[string]string) (int, []byte, error) {
+	bruto, err := json.Marshal(corpo)
+	if err != nil {
+		return 0, nil, err
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.base.JoinPath(caminho).String(), bytes.NewReader(bruto))
+	if err != nil {
+		return 0, nil, err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Accept", "application/json")
+	req.Header.Set("User-Agent", "cybertec-agente/"+c.versao)
+	for k, v := range cabecalhos {
+		req.Header.Set(k, v)
+	}
+	resp, err := c.http.Do(req)
+	if err != nil {
+		// The error text can hold the address, never a header or the body.
+		return 0, nil, &ErroRede{Causa: erroSemURL(err)}
+	}
+	defer resp.Body.Close()
+	dados, err := io.ReadAll(io.LimitReader(resp.Body, 64<<10))
+	if err != nil {
+		return 0, nil, &ErroRede{Causa: err}
+	}
+	return resp.StatusCode, dados, nil
+}
+
+// erroSemURL unwraps *url.Error so the message does not repeat the whole URL.
+func erroSemURL(err error) error {
+	var ue *url.Error
+	if errors.As(err, &ue) {
+		return ue.Err
+	}
+	return err
+}
+
+// mensagemDe reads the server's pt-BR "mensagem", limited and without control characters.
+func mensagemDe(dados []byte) string {
+	var m struct {
+		Mensagem string `json:"mensagem"`
+	}
+	if json.Unmarshal(dados, &m) != nil {
+		return ""
+	}
+	s := strings.Map(func(r rune) rune {
+		if r < 0x20 || r == 0x7f {
+			return ' '
+		}
+		return r
+	}, m.Mensagem)
+	if len(s) > 200 {
+		s = s[:200]
+	}
+	return s
+}
