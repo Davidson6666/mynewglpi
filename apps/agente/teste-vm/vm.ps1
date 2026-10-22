@@ -70,9 +70,17 @@ function SessaoNaVm([string]$Vm, [string]$Quem) {
   New-PSSession -VMName $Vm -Credential $c
 }
 function EsperarVm([string]$Vm, [int]$Segundos = 300) {
+  # Waits for the guest to accept PowerShell Direct. A refused credential is NOT retried: repeating a wrong
+  # login can lock the account, and the cause is not time, it is the credential. Only "not ready yet" is retried.
   $fim = (Get-Date).AddSeconds($Segundos)
   while ((Get-Date) -lt $fim) {
-    try { $s = SessaoNaVm $Vm 'admin'; Remove-PSSession $s; return $true } catch { Start-Sleep 5 }
+    try { $s = SessaoNaVm $Vm 'admin'; Remove-PSSession $s; return $true }
+    catch {
+      $m = $_.Exception.Message
+      Log "vm:$Vm" 'New-PSSession -VMName (PowerShell Direct)' ('tentativa recusada: ' + $m.Trim())
+      if ($m -match 'credencial|credential|senha|password|logon') { throw ("O convidado recusou a credencial ($($m.Trim())). Não repeti a tentativa para não bloquear a conta.") }
+      Start-Sleep 10
+    }
   }
   return $false
 }
@@ -141,7 +149,16 @@ function PassoSeisCopia {
     $s1 = SessaoNaVm $VmLimpa 'admin'
     try { Executa 'host' 'Copy-Item -FromSession token-copiado.dpapi (da VM limpa para a pasta temporária do host, só durante o teste)' { Copy-Item -FromSession $s1 -Path 'C:\teste\token-copiado.dpapi' -Destination $tmp -Force } }
     finally { Remove-PSSession $s1 -ErrorAction SilentlyContinue }
-    if (-not (EsperarVm $VmCopia 120)) { Log 'host' "PowerShell Direct para $VmCopia" 'a VM de cópia não respondeu; passo 6a NÃO executado'; Write-Host 'A VM de cópia não respondeu: passo 6a não executado.'; return }
+    Executa 'host' "Start-VM -Name $VmCopia (só agora, para o passo 6a)" { if ((Get-VM -Name $VmCopia).State -ne 'Running') { Start-VM -Name $VmCopia } }
+    $ipCopia = ''
+    for ($i = 0; $i -lt 90 -and -not $ipCopia; $i++) {
+      $ipCopia = (Get-VMNetworkAdapter -VMName $VmCopia).IPAddresses | Where-Object { $_ -match '^\d+\.\d+\.\d+\.\d+$' } | Select-Object -First 1
+      if (-not $ipCopia) { Start-Sleep 4 }
+    }
+    $ipLimpa = (Get-VMNetworkAdapter -VMName $VmLimpa).IPAddresses | Where-Object { $_ -match '^\d+\.\d+\.\d+\.\d+$' } | Select-Object -First 1
+    Log 'host' 'Get-VMNetworkAdapter (IPs das duas VMs, só leitura)' ("limpa={0} copia={1}" -f $ipLimpa, $ipCopia)
+    Write-Host ("IP da VM limpa: {0} | IP da VM de cópia: {1} | diferentes: {2}" -f $ipLimpa, $ipCopia, ($ipLimpa -ne $ipCopia))
+    if (-not (EsperarVm $VmCopia 420)) { Log 'host' "PowerShell Direct para $VmCopia" 'a VM de cópia não respondeu; passo 6a NÃO executado'; Write-Host 'A VM de cópia não respondeu: passo 6a não executado.'; return }
     $s2 = SessaoNaVm $VmCopia 'admin'
     try {
       Executa "vm:$VmCopia" 'New-Item C:\teste ; Copy-Item (token-copiado.dpapi, segredo.test.exe, roteiro-copia.ps1)' {
@@ -242,11 +259,8 @@ switch ($Acao) {
       Executa 'host' "Restore-VMCheckpoint -VMName $n -Name $Checkpoint" { Restore-VMCheckpoint -VMName $n -Name $Checkpoint -Confirm:$false }
       Executa 'host' "Start-VM -Name $n" { if ((Get-VM -Name $n).State -ne 'Running') { Start-VM -Name $n } }
     }
-    $copiaTem = Get-VMCheckpoint -VMName $VmCopia -Name $Checkpoint -ErrorAction SilentlyContinue
-    if ($copiaTem) {
-      Executa 'host' "Restore-VMCheckpoint -VMName $VmCopia -Name $Checkpoint" { Restore-VMCheckpoint -VMName $VmCopia -Name $Checkpoint -Confirm:$false }
-      Executa 'host' "Start-VM -Name $VmCopia" { if ((Get-VM -Name $VmCopia).State -ne 'Running') { Start-VM -Name $VmCopia } }
-    } else { Log 'host' "Restore-VMCheckpoint -VMName $VmCopia" 'PULADO: a VM não tem o checkpoint combinado (não improvisei outro)' }
+    # The copy VM stays OFF and untouched until step 6a (the David's order).
+    Log 'host' "agente-teste-copia: não ligada nem restaurada até o passo 6a" ('estado: ' + (Get-VM -Name $VmCopia).State)
     Write-Host 'Esperando o Windows da VM responder ao PowerShell Direct...'
     if (-not (EsperarVm $VmLimpa 420)) { throw 'A VM não respondeu em 7 minutos.' }
     Write-Host 'VM pronta.'
@@ -332,8 +346,9 @@ switch ($Acao) {
       SoVmDeTeste $n
       Executa 'host' "Restore-VMCheckpoint -VMName $n -Name $Checkpoint (ao final)" { Restore-VMCheckpoint -VMName $n -Name $Checkpoint -Confirm:$false }
     }
-    if (-not (Get-VMCheckpoint -VMName $VmCopia -Name $Checkpoint -ErrorAction SilentlyContinue)) {
-      # No checkpoint to restore on the copy VM: remove what the test put there (the test folder, with the copied token).
+    # The copy VM: remove what the test put there (the test folder, with the copied token), turn it off and
+    # restore its checkpoint, so it goes back to Off as the David left it.
+    if ((Get-VM -Name $VmCopia).State -eq 'Running') {
       try {
         $sc = SessaoNaVm $VmCopia 'admin'
         try {
@@ -342,9 +357,15 @@ switch ($Acao) {
           } | ForEach-Object { Write-Host $_ }
         } finally { Remove-PSSession $sc -ErrorAction SilentlyContinue }
       } catch { Log "vm:$VmCopia" 'Remove-Item C:\teste' ('não executado: ' + $_.Exception.Message) }
+      Executa 'host' "Stop-VM -Name $VmCopia -TurnOff" { Stop-VM -Name $VmCopia -TurnOff -Force }
     }
     if (Get-VMCheckpoint -VMName $VmCopia -Name $Checkpoint -ErrorAction SilentlyContinue) {
       Executa 'host' "Restore-VMCheckpoint -VMName $VmCopia -Name $Checkpoint (ao final)" { Restore-VMCheckpoint -VMName $VmCopia -Name $Checkpoint -Confirm:$false }
+    }
+    Get-VM | Where-Object { $VmPermitidas -contains $_.Name } | ForEach-Object {
+      $linha = '{0}: estado final={1}' -f $_.Name, $_.State
+      Log 'host' 'Get-VM (estado final das VMs de teste, só leitura)' $linha
+      Write-Host $linha
     }
     Write-Host "Pronto. Resultados em $Modulo\dist\resultados-vm e comandos em $Registro"
   }
