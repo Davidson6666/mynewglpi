@@ -63,6 +63,8 @@ Convenções gerais, presentes em todas as tabelas:
 
 **eventos_maquina** (histórico): `id`, `maquina_id`, `cliente_id`, `autor_id`, `tipo`, `dados_anteriores`, `dados_novos`, `ocorrido_em`. Gerado por gatilho no banco. Invisível para usuários de cliente. Os valores de ID do AnyDesk guardados aqui nunca saem em exportação, relatório ou log.
 
+**Arquivos do agente no Windows** (etapa 5, passo 2): em `C:\ProgramData\Cybertec\Agente\`, com permissão só para SYSTEM, administradores e o serviço: `config.json` (só o endereço `https://` do servidor), `token.dpapi` (o token protegido com DPAPI na conta do serviço; nunca em texto puro), `estado.json` (situação do agente, último batimento, resultado do último registro e a marca de parada depois de um 401; nada secreto) e `agente.log` (códigos de evento, sem segredos; gira em 1 MiB). O programa fica em `C:\Program Files\Cybertec\Agente\agente.exe` (só administradores gravam). Situações em `estado.json`: `aguardando_registro`, `ativo`, `parado`, `token_ilegivel`.
+
 **inventario_snapshot** (histórico, etapa 5, passo 1): `id`, `maquina_id`, `cliente_id`, `agente_id`, `chave_envio`, `dados` (JSON no formato de `docs/agente-contrato.md`, até 512 KB, só as chaves aprovadas), `dados_hash` (da parte estável), `coletado_em`, `recebido_em`. Somente inserção; `(agente_id, chave_envio)` é único, então reenviar não duplica. Um inventário idêntico ao último não é guardado de novo. Invisível para usuários de cliente. Contém dado pessoal do funcionário do cliente (a conta do usuário atual): ver `docs/retencao.md`.
 
 ## Chamados

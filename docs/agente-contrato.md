@@ -55,6 +55,14 @@ Corpo: `{ "chaveEnvio": "<uuid>", "coletadoEm": "<data e hora ISO com fuso>", "d
 | `429`                                        | Limite por endereço (120 por minuto por padrão).                                                               | Espera (recuo exponencial com atraso aleatório) e tenta de novo.                                                    |
 | `5xx` ou sem rede                            | Falha do lado do servidor ou da rede.                                                                          | Inventário: guarda na fila cifrada e reenvia com a **mesma** `chaveEnvio`. Batimento: descarta e segue.             |
 
+## Como o agente em Go cumpre o contrato (passo 2)
+
+- **Impressão digital:** SHA-256 de `MachineGuid`, UUID e número de série do SMBIOS (texto fixo `cybertec-agente-impressao-v1`), em minúsculas, recalculada a **cada** batimento; vai no cabeçalho, nunca no corpo.
+- **Token:** o registro só aceita um `token` no formato `cba_` + 43 caracteres; qualquer outra coisa é uma resposta fora do contrato e nada é gravado.
+- **Registro:** uma requisição por tentativa, sem repetição (o código é de uso único). Resposta 400 e 429 não geram nova tentativa; só uma pessoa tenta de novo.
+- **Batimento:** corpo `{"versao": "..."}`, a cada `intervaloBatimentoSegundos` (limitado entre 60 e 3600 s; 300 por padrão) com ±10% de variação; 401 para tudo (marca de parada gravada em disco); 429, 5xx, redirecionamento e falha de rede usam recuo exponencial (30 s, 60 s, 120 s, 240 s, até o intervalo); 400 e 413 mantêm o ritmo normal e vão para o log (defeito do agente, não da rede).
+- **Rede:** só HTTPS para o servidor configurado, certificado verificado, sem proxy, sem seguir redirecionamento (ver "Regra de rede do agente" em `docs/etapa-5.md`).
+
 ## O inventário (`dados`)
 
 Todos os grupos são obrigatórios; todos os objetos são estritos. Texto vazio vira `null`. Tamanhos máximos entre parênteses.
