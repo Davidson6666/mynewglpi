@@ -5,7 +5,7 @@
   Regras (ordem do David, 2026-10-22):
    - as senhas ficam SÓ no .env local (VM_ADMIN_SENHA, VM_COMUM_SENHA): nunca em documento, log, commit ou tela;
    - cada comando executado (no host e na VM) é gravado com data e hora em apps\agente\dist\registro-comandos.md;
-   - antes do roteiro, restaura o checkpoint base-limpa-22-10-2026; ao final, restaura de novo;
+   - antes do roteiro, restaura o checkpoint base-limpa-23-10-2026; ao final, restaura de novo;
    - não cria nem altera regra de firewall, rede ou configuração do Hyper-V.
 
   Ações (nesta ordem):
@@ -18,7 +18,7 @@
     .\vm.ps1 -Acao Finalizar            # resultados, restaura o checkpoint, para API e HTTPS de teste
 #>
 param(
-  [Parameter(Mandatory = $true)][ValidateSet('Verificar', 'Servidor', 'Restaurar', 'Preparar', 'Passo', 'Roteiro', 'Finalizar')][string]$Acao,
+  [Parameter(Mandatory = $true)][ValidateSet('Verificar', 'Servidor', 'Restaurar', 'Preparar', 'Diagnostico', 'Instalar', 'Passo5Comum', 'DiagTarefa', 'DiagCopia', 'Passo6a', 'Passo', 'Roteiro', 'Finalizar')][string]$Acao,
   [int]$Numero = 0,
   [switch]$Depois,
   [string]$Servidor = 'https://192.168.18.4:8443'
@@ -31,7 +31,8 @@ $Registro = Join-Path $Modulo 'dist\registro-comandos.md'
 $Estado = Join-Path $Modulo 'dist\vm-estado.json'
 $VmLimpa = 'agente-teste-limpa'
 $VmCopia = 'agente-teste-copia'
-$Checkpoint = 'base-limpa-22-10-2026'
+$Checkpoint = 'base-limpa-23-10-2026'         # agente-teste-limpa (refeito pelo David em 2026-10-23, com a rede e as contas prontas)
+$CheckpointCopia = 'base-limpa-23-10-2026'    # agente-teste-copia
 $PastaTls = Join-Path $env:USERPROFILE 'ferramentas\agente-tls'
 $Go = Join-Path $env:USERPROFILE 'ferramentas\go1.27.3\go\bin\go.exe'
 $VmPermitidas = @($VmLimpa, $VmCopia)
@@ -69,6 +70,31 @@ function SessaoNaVm([string]$Vm, [string]$Quem) {
   if ($Quem -eq 'admin') { $c = Credencial 'VM_ADMIN_USUARIO' 'VM_ADMIN_SENHA' } else { $c = Credencial 'VM_COMUM_USUARIO' 'VM_COMUM_SENHA' }
   New-PSSession -VMName $Vm -Credential $c
 }
+# Confirms both passwords from the .env BEFORE an operation, with one attempt each and no value shown:
+# the administrator by opening one PowerShell Direct session, and the common user by asking the guest to
+# validate it against its local accounts (it is not an administrator, so it cannot open the session itself).
+# A refused credential stops everything: nothing is repeated, to never lock an account.
+function ConfirmaCredenciais([string]$Operacao) {
+  $adm = Credencial 'VM_ADMIN_USUARIO' 'VM_ADMIN_SENHA'
+  $com = Credencial 'VM_COMUM_USUARIO' 'VM_COMUM_SENHA'
+  $s = $null
+  try { $s = New-PSSession -VMName $VmLimpa -Credential $adm -ErrorAction Stop }
+  catch {
+    Log "vm:$VmLimpa" "confirmar VM_ADMIN_SENHA antes de: $Operacao" 'RECUSADA'
+    throw 'VM_ADMIN_SENHA: a VM recusou a credencial do administrador. Parei, sem repetir.'
+  }
+  try {
+    $ok = Invoke-Command -Session $s -ArgumentList @($com.UserName, $com.GetNetworkCredential().Password) -ScriptBlock {
+      param($u, $p)
+      Add-Type -AssemblyName System.DirectoryServices.AccountManagement
+      $ctx = New-Object System.DirectoryServices.AccountManagement.PrincipalContext([System.DirectoryServices.AccountManagement.ContextType]::Machine)
+      $ctx.ValidateCredentials($u, $p)
+    }
+  } finally { Remove-PSSession $s -ErrorAction SilentlyContinue }
+  Log "vm:$VmLimpa" "confirmar VM_ADMIN_SENHA e VM_COMUM_SENHA antes de: $Operacao" ("administrador: aceita; usuário comum: " + $(if ($ok) { 'aceita' } else { 'RECUSADA' }))
+  Write-Host ("Credenciais antes de '{0}': administrador aceita; usuário comum {1}" -f $Operacao, $(if ($ok) { 'aceita' } else { 'RECUSADA' }))
+  if (-not $ok) { throw 'VM_COMUM_SENHA: a VM recusou a credencial do usuário comum. Parei, sem repetir.' }
+}
 function EsperarVm([string]$Vm, [int]$Segundos = 300) {
   # Waits for the guest to accept PowerShell Direct. A refused credential is NOT retried: repeating a wrong
   # login can lock the account, and the cause is not time, it is the credential. Only "not ready yet" is retried.
@@ -97,6 +123,7 @@ function Ler-Estado { if (Test-Path $Estado) { Get-Content $Estado -Raw | Conver
 # Runs one step of the roteiro inside the VM (no questions: the host checks the database) and then
 # shows what the server recorded.
 function RodaPasso([int]$n, [bool]$dep, [string]$cod, [string]$maquina) {
+  ConfirmaCredenciais ("passo $n" + $(if ($dep) { ' (depois do reinício)' } else { '' }))
   $s = SessaoNaVm $VmLimpa 'admin'
   try {
     $descricao = "roteiro-vm.ps1 -Passo $n" + $(if ($dep) { ' -Depois' } else { '' })
@@ -119,20 +146,38 @@ function RodaPasso([int]$n, [bool]$dep, [string]$cod, [string]$maquina) {
 # Step 5, the common user's part: the task runs as usuario-comum (not elevated). The password goes to the
 # task scheduler as an object, never on a command line.
 function PassoCincoUsuarioComum {
+  ConfirmaCredenciais 'passo 5 (usuário comum)'
   $comum = Credencial 'VM_COMUM_USUARIO' 'VM_COMUM_SENHA'
   $s = SessaoNaVm $VmLimpa 'admin'
   try {
-    $saida = Executa "vm:$VmLimpa" 'Register-ScheduledTask / Start-ScheduledTask: passo5-usuario-comum.ps1 como usuario-comum (sem elevação)' {
+    Executa 'host' 'Copy-Item -ToSession passo5-usuario-comum.ps1 (a versão atual do roteiro) para C:\teste' {
+      Copy-Item -ToSession $s -Path (Join-Path $PSScriptRoot 'passo5-usuario-comum.ps1') -Destination 'C:\teste\passo5-usuario-comum.ps1' -Force
+    }
+    $saida = Executa "vm:$VmLimpa" 'Register/Start-ScheduledTask (logon interativo, sem senha): passo5-usuario-comum.ps1 como usuario-comum (sem elevação)' {
       Invoke-Command -Session $s -ArgumentList @($comum.UserName, $comum.GetNetworkCredential().Password) -ScriptBlock {
         param($usuario, $senha)
-        icacls C:\teste\resultados /grant "${usuario}:(OI)(CI)M" | Out-Null
-        $acao = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument '-NoProfile -ExecutionPolicy Bypass -File C:\teste\passo5-usuario-comum.ps1'
-        Register-ScheduledTask -TaskName 'TESTE passo 5 usuario comum' -Action $acao -User $usuario -Password $senha -RunLevel Limited -Force | Out-Null
-        Start-ScheduledTask -TaskName 'TESTE passo 5 usuario comum'
-        for ($i = 0; $i -lt 60; $i++) { Start-Sleep 2; if ((Get-ScheduledTask -TaskName 'TESTE passo 5 usuario comum').State -ne 'Running') { break } }
-        Unregister-ScheduledTask -TaskName 'TESTE passo 5 usuario comum' -Confirm:$false
+        # Diagnosed on 2026-10-23: the common user does not have the right "Log on as a batch job", so a task that needs its
+        # password never starts. With the user logged on in the VM console (David opened the session), the task runs with the
+        # logon type Interactive: no password, no change to the security policy, same user, not elevated.
+        $nome = 'TESTE passo 5 usuario comum'
+        $bruta = 'C:\teste\resultados\passo-5-saida-bruta.txt'
         $r = 'C:\teste\resultados\passo-5-usuario-comum.txt'
-        if (Test-Path $r) { Get-Content $r } else { 'SEM RESULTADO: o usuário comum não conseguiu gravar o arquivo de resultado' }
+        'sessões abertas na VM: ' + ((quser 2>&1) -join ' | ')
+        Remove-Item $bruta, $r -ErrorAction SilentlyContinue
+        icacls C:\teste\resultados /grant "${usuario}:(OI)(CI)M" | Out-Null
+        try {
+          $acao = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -Command & 'C:\teste\passo5-usuario-comum.ps1' *> '$bruta'"
+          $princ = New-ScheduledTaskPrincipal -UserId $usuario -LogonType Interactive -RunLevel Limited
+          Register-ScheduledTask -TaskName $nome -Action $acao -Principal $princ -Force -ErrorAction Stop | Out-Null
+          Start-ScheduledTask -TaskName $nome -ErrorAction Stop
+          # 267011 = has not run yet, 267009 = running.
+          for ($i = 0; $i -lt 60; $i++) { Start-Sleep 2; $ti = Get-ScheduledTaskInfo -TaskName $nome; if ($ti.LastTaskResult -notin 267011, 267009 -and (Get-ScheduledTask -TaskName $nome).State -ne 'Running') { break } }
+          'resultado da tarefa (LastTaskResult): ' + (Get-ScheduledTaskInfo -TaskName $nome).LastTaskResult
+        } catch { 'ERRO com a tarefa do usuário comum: ' + $_.Exception.Message }
+        finally { Unregister-ScheduledTask -TaskName $nome -Confirm:$false -ErrorAction SilentlyContinue }
+        if (Test-Path $r) { Get-Content $r }
+        elseif (Test-Path $bruta) { 'SAÍDA BRUTA (sem arquivo de resultado):'; Get-Content $bruta }
+        else { 'SEM RESULTADO NEM SAÍDA' }
       }
     }
     $saida | ForEach-Object { Write-Host $_ }
@@ -143,19 +188,40 @@ function PassoCincoUsuarioComum {
 # (never by the network, never by the guest-services file copy) and is deleted from the host afterwards: the
 # deletion is checked and logged.
 function PassoSeisCopia {
+  # The host does not have the memory to run both VMs at once (4 GB each; Start-VM of the copy failed with
+  # 0x8007000E on 2026-10-23). So: the token file goes to the host, the first VM is shut down gracefully, the copy VM
+  # runs the check, is cleaned and shut down, and the first VM is started again. The host copy of the token exists only
+  # while the test runs and is deleted at the end (checked and logged).
   SoVmDeTeste $VmCopia
+  # The token is inside the first VM, so that one has to be on to give it up. If the copy VM is the one running,
+  # it is shut down first and the two are never on together (host memory).
+  if ((Get-VM -Name $VmCopia).State -ne 'Off') {
+    Executa 'host' "Stop-VM -Name $VmCopia (desligamento normal, para ligar a limpa e pegar o token)" { Stop-VM -Name $VmCopia -Force }
+    for ($i = 0; $i -lt 60 -and (Get-VM -Name $VmCopia).State -ne 'Off'; $i++) { Start-Sleep 3 }
+  }
+  if ((Get-VM -Name $VmLimpa).State -ne 'Running') {
+    Executa 'host' "Start-VM -Name $VmLimpa (para pegar o token do passo 6a)" { Start-VM -Name $VmLimpa }
+    if (-not (EsperarVm $VmLimpa 420)) { throw "A VM $VmLimpa não respondeu ao PowerShell Direct." }
+  }
+  ConfirmaCredenciais 'passo 6a (copiar o token)'
   $tmp = Join-Path $env:TEMP 'token-copiado.dpapi'
+  $ipv4 = '^\d+\.\d+\.\d+\.\d+$'
   try {
+    $ipLimpa = (Get-VMNetworkAdapter -VMName $VmLimpa).IPAddresses | Where-Object { $_ -match $ipv4 } | Select-Object -First 1
     $s1 = SessaoNaVm $VmLimpa 'admin'
     try { Executa 'host' 'Copy-Item -FromSession token-copiado.dpapi (da VM limpa para a pasta temporária do host, só durante o teste)' { Copy-Item -FromSession $s1 -Path 'C:\teste\token-copiado.dpapi' -Destination $tmp -Force } }
     finally { Remove-PSSession $s1 -ErrorAction SilentlyContinue }
-    Executa 'host' "Start-VM -Name $VmCopia (só agora, para o passo 6a)" { if ((Get-VM -Name $VmCopia).State -ne 'Running') { Start-VM -Name $VmCopia } }
+
+    Executa 'host' "Stop-VM -Name $VmLimpa (desligamento normal, para liberar memória ao passo 6a)" { Stop-VM -Name $VmLimpa -Force }
+    for ($i = 0; $i -lt 60 -and (Get-VM -Name $VmLimpa).State -ne 'Off'; $i++) { Start-Sleep 3 }
+    Log 'host' "estado de $VmLimpa depois do Stop-VM" ([string](Get-VM -Name $VmLimpa).State)
+
+    Executa 'host' "Start-VM -Name $VmCopia (só agora, para o passo 6a)" { Start-VM -Name $VmCopia }
     $ipCopia = ''
     for ($i = 0; $i -lt 90 -and -not $ipCopia; $i++) {
-      $ipCopia = (Get-VMNetworkAdapter -VMName $VmCopia).IPAddresses | Where-Object { $_ -match '^\d+\.\d+\.\d+\.\d+$' } | Select-Object -First 1
+      $ipCopia = (Get-VMNetworkAdapter -VMName $VmCopia).IPAddresses | Where-Object { $_ -match $ipv4 } | Select-Object -First 1
       if (-not $ipCopia) { Start-Sleep 4 }
     }
-    $ipLimpa = (Get-VMNetworkAdapter -VMName $VmLimpa).IPAddresses | Where-Object { $_ -match '^\d+\.\d+\.\d+\.\d+$' } | Select-Object -First 1
     Log 'host' 'Get-VMNetworkAdapter (IPs das duas VMs, só leitura)' ("limpa={0} copia={1}" -f $ipLimpa, $ipCopia)
     Write-Host ("IP da VM limpa: {0} | IP da VM de cópia: {1} | diferentes: {2}" -f $ipLimpa, $ipCopia, ($ipLimpa -ne $ipCopia))
     if (-not (EsperarVm $VmCopia 420)) { Log 'host' "PowerShell Direct para $VmCopia" 'a VM de cópia não respondeu; passo 6a NÃO executado'; Write-Host 'A VM de cópia não respondeu: passo 6a não executado.'; return }
@@ -165,7 +231,7 @@ function PassoSeisCopia {
         Invoke-Command -Session $s2 -ScriptBlock { New-Item -ItemType Directory -Force -Path C:\teste, C:\teste\resultados | Out-Null }
         Copy-Item -ToSession $s2 -Path $tmp -Destination 'C:\teste\token-copiado.dpapi' -Force
         Copy-Item -ToSession $s2 -Path (Join-Path $Kit 'segredo.test.exe') -Destination 'C:\teste\segredo.test.exe' -Force
-        Copy-Item -ToSession $s2 -Path (Join-Path $Kit 'roteiro-copia.ps1') -Destination 'C:\teste\roteiro-copia.ps1' -Force
+        Copy-Item -ToSession $s2 -Path (Join-Path $PSScriptRoot 'roteiro-copia.ps1') -Destination 'C:\teste\roteiro-copia.ps1' -Force
       }
       Executa "vm:$VmCopia" 'roteiro-copia.ps1' {
         Invoke-Command -Session $s2 -ScriptBlock { Set-Location C:\teste; powershell -NoProfile -ExecutionPolicy Bypass -File .\roteiro-copia.ps1 }
@@ -174,12 +240,24 @@ function PassoSeisCopia {
         New-Item -ItemType Directory -Force -Path (Join-Path $Modulo 'dist\resultados-vm') | Out-Null
         Copy-Item -FromSession $s2 -Path 'C:\teste\resultados\passo-6a-copia.txt' -Destination (Join-Path $Modulo 'dist\resultados-vm') -Force
       }
+      Executa "vm:$VmCopia" 'Remove-Item C:\teste (inclui o token copiado)' {
+        Invoke-Command -Session $s2 -ScriptBlock { Remove-Item C:\teste -Recurse -Force -ErrorAction SilentlyContinue; 'C:\teste ainda existe na cópia: ' + (Test-Path C:\teste) }
+      } | ForEach-Object { Write-Host $_ }
     } finally { Remove-PSSession $s2 -ErrorAction SilentlyContinue }
   } finally {
     Remove-Item $tmp -Force -ErrorAction SilentlyContinue
     $apagado = -not (Test-Path $tmp)
     Log 'host' 'Remove-Item token-copiado.dpapi (a cópia temporária do passo 6a no host)' ("arquivo apagado do host: {0}" -f $apagado)
     Write-Host ("Arquivo de token do 6a apagado do host: {0}" -f $apagado)
+    # Give the memory back and bring the first VM back (it is needed to collect results and to finish).
+    if ((Get-VM -Name $VmCopia).State -ne 'Off') {
+      Executa 'host' "Stop-VM -Name $VmCopia (desligamento normal)" { Stop-VM -Name $VmCopia -Force }
+      for ($i = 0; $i -lt 60 -and (Get-VM -Name $VmCopia).State -ne 'Off'; $i++) { Start-Sleep 3 }
+    }
+    if ((Get-VM -Name $VmLimpa).State -ne 'Running') {
+      Executa 'host' "Start-VM -Name $VmLimpa (de volta, para o fim do roteiro)" { Start-VM -Name $VmLimpa }
+      if (-not (EsperarVm $VmLimpa 420)) { Log 'host' "PowerShell Direct para $VmLimpa" 'não respondeu depois de religar' }
+    }
   }
 }
 
@@ -203,10 +281,10 @@ switch ($Acao) {
       }
     }
     Tenta 'Get-VMCheckpoint' {
-      Executa 'host' 'Get-VMCheckpoint (base-limpa-22-10-2026)' {
+      Executa 'host' 'Get-VMCheckpoint (base-limpa-23-10-2026)' {
         foreach ($n in $VmPermitidas) {
           if (-not (Get-VM -Name $n -ErrorAction SilentlyContinue)) { '{0}: sem VM, sem checkpoint' -f $n; continue }
-          $c = Get-VMCheckpoint -VMName $n -ErrorAction Stop | Where-Object { $_.Name -eq $Checkpoint }
+          $c = Get-VMCheckpoint -VMName $n -ErrorAction Stop | Where-Object { $_.Name -in @($Checkpoint, $CheckpointCopia) }
           '{0}: checkpoint {1}' -f $n, $(if ($c) { 'existe' } else { 'NÃO existe' })
         }
       }
@@ -256,6 +334,122 @@ switch ($Acao) {
     } | ForEach-Object { Write-Host $_ }
   }
 
+  'Diagnostico' {
+    ConfirmaCredenciais 'Diagnostico'
+    $s = SessaoNaVm $VmLimpa 'admin'
+    try {
+      Executa "vm:$VmLimpa" 'diagnóstico só de leitura: serviço, pastas, permissões, log do agente, eventos do gerenciador de serviços' {
+        Invoke-Command -Session $s -ScriptBlock {
+          $sv = Get-Service CybertecAgente -ErrorAction SilentlyContinue
+          'serviço CybertecAgente existe: ' + [bool]$sv + $(if ($sv) { ' | estado ' + $sv.Status })
+          if ($sv) { (sc.exe qc CybertecAgente) -join ' | ' }
+          foreach ($p in "$env:ProgramFiles\Cybertec\Agente", "$env:ProgramData\Cybertec\Agente", 'C:\teste') {
+            'pasta {0} existe: {1}' -f $p, (Test-Path $p)
+            if (Test-Path $p) { '  itens: ' + ((Get-ChildItem $p -Force -ErrorAction SilentlyContinue | ForEach-Object Name) -join ', '); '  icacls: ' + ((icacls $p) -join ' | ') }
+          }
+          $log = "$env:ProgramData\Cybertec\Agente\agente.log"
+          if (Test-Path $log) { '--- agente.log (últimas 15 linhas)'; Get-Content $log -Tail 15 }
+          '--- eventos do gerenciador de serviços sobre o agente (últimos 30 minutos)'
+          Get-WinEvent -FilterHashtable @{ LogName = 'System'; StartTime = (Get-Date).AddMinutes(-30) } -ErrorAction SilentlyContinue |
+            Where-Object { $_.Message -match 'Cybertec' } | Select-Object -First 8 | ForEach-Object { '{0} id={1} {2}' -f $_.TimeCreated.ToString('s'), $_.Id, ($_.Message -replace '\s+', ' ') }
+          'conta que roda esta sessão: ' + [Security.Principal.WindowsIdentity]::GetCurrent().Name
+        }
+      } | ForEach-Object { Write-Host $_ }
+    } finally { Remove-PSSession $s -ErrorAction SilentlyContinue }
+  }
+
+  'DiagTarefa' {
+    # Why does a scheduled task of the common user never start? Harmless task (whoami), then read-only facts.
+    ConfirmaCredenciais 'DiagTarefa'
+    $comum = Credencial 'VM_COMUM_USUARIO' 'VM_COMUM_SENHA'
+    $s = SessaoNaVm $VmLimpa 'admin'
+    try {
+      Executa "vm:$VmLimpa" 'tarefa inofensiva (whoami) como usuario-comum + leitura do serviço Schedule e dos direitos de logon' {
+        Invoke-Command -Session $s -ArgumentList @($comum.UserName, $comum.GetNetworkCredential().Password) -ScriptBlock {
+          param($usuario, $senha)
+          'serviço Schedule: ' + (Get-Service Schedule).Status
+          $sec = Join-Path $env:TEMP 'direitos.inf'; secedit /export /cfg $sec /areas USER_RIGHTS | Out-Null
+          Get-Content $sec | Where-Object { $_ -match 'SeBatchLogonRight|SeDenyBatchLogonRight|SeInteractiveLogonRight|SeDenyInteractiveLogonRight' }
+          Remove-Item $sec -ErrorAction SilentlyContinue
+          $acao = New-ScheduledTaskAction -Execute 'cmd.exe' -Argument '/c whoami > C:\teste\resultados\quem.txt'
+          Register-ScheduledTask -TaskName 'TESTE diag' -Action $acao -User $usuario -Password $senha -RunLevel Limited -Force | Out-Null
+          Start-ScheduledTask -TaskName 'TESTE diag'
+          Start-Sleep 20
+          $i = Get-ScheduledTaskInfo -TaskName 'TESTE diag'
+          'tarefa: estado=' + (Get-ScheduledTask -TaskName 'TESTE diag').State + ' última execução=' + $i.LastRunTime + ' resultado=' + $i.LastTaskResult
+          'quem.txt: ' + $(if (Test-Path C:\teste\resultados\quem.txt) { Get-Content C:\teste\resultados\quem.txt } else { 'não existe' })
+          Unregister-ScheduledTask -TaskName 'TESTE diag' -Confirm:$false
+          Remove-Item C:\teste\resultados\quem.txt -ErrorAction SilentlyContinue
+        }
+      } | ForEach-Object { Write-Host $_ }
+    } finally { Remove-PSSession $s -ErrorAction SilentlyContinue }
+  }
+
+  'DiagCopia' {
+    # Read-only look at the copy VM (service, folders, what is left of the 6a), then the swap back to the first VM.
+    # Only one of the two VMs is on at a time (host memory).
+    SoVmDeTeste $VmCopia
+    if ((Get-VM -Name $VmLimpa).State -ne 'Off') {
+      Executa 'host' "Stop-VM -Name $VmLimpa (desligamento normal, para olhar a cópia)" { Stop-VM -Name $VmLimpa -Force }
+      for ($i = 0; $i -lt 60 -and (Get-VM -Name $VmLimpa).State -ne 'Off'; $i++) { Start-Sleep 3 }
+    }
+    if ((Get-VM -Name $VmCopia).State -ne 'Running') { Executa 'host' "Start-VM -Name $VmCopia" { Start-VM -Name $VmCopia } }
+    if (-not (EsperarVm $VmCopia 420)) { throw "A VM $VmCopia não respondeu ao PowerShell Direct." }
+    $s = SessaoNaVm $VmCopia 'admin'
+    try {
+      Executa "vm:$VmCopia" 'diagnóstico só de leitura da cópia: serviço, pastas, C:\teste, bloqueios' {
+        Invoke-Command -Session $s -ScriptBlock {
+          $sv = Get-Service CybertecAgente -ErrorAction SilentlyContinue
+          'serviço CybertecAgente existe: ' + [bool]$sv + $(if ($sv) { ' | estado ' + $sv.Status + ' | início ' + $sv.StartType })
+          if ($sv) { (sc.exe qc CybertecAgente) -join ' | ' }
+          foreach ($p in "$env:ProgramFiles\Cybertec\Agente", "$env:ProgramData\Cybertec\Agente", 'C:\teste') {
+            'pasta {0} existe: {1}' -f $p, (Test-Path $p)
+            if (Test-Path $p) { '  itens: ' + ((Get-ChildItem $p -Force -Recurse -ErrorAction SilentlyContinue | ForEach-Object { $_.FullName.Substring($p.Length) }) -join ', ') }
+          }
+          $log = "$env:ProgramData\Cybertec\Agente\agente.log"
+          if (Test-Path $log) { '--- agente.log (últimas 10 linhas)'; Get-Content $log -Tail 10 }
+          'processos que podem segurar C:\teste: ' + ((Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.Path -like 'C:\teste*' } | ForEach-Object { $_.Name + ':' + $_.Id }) -join ', ')
+          'hora da VM: ' + (Get-Date -Format s)
+        }
+      } | ForEach-Object { Write-Host $_ }
+    } finally { Remove-PSSession $s -ErrorAction SilentlyContinue }
+    Executa 'host' "Stop-VM -Name $VmCopia (desligamento normal)" { Stop-VM -Name $VmCopia -Force }
+    for ($i = 0; $i -lt 60 -and (Get-VM -Name $VmCopia).State -ne 'Off'; $i++) { Start-Sleep 3 }
+    Executa 'host' "Start-VM -Name $VmLimpa (de volta)" { Start-VM -Name $VmLimpa }
+    if (-not (EsperarVm $VmLimpa 420)) { Log 'host' "PowerShell Direct para $VmLimpa" 'não respondeu depois de religar' }
+  }
+
+  'Instalar' {
+    # Only "agente instalar" (the first command of step 1), with its full output and exit code. For diagnosing an
+    # install that failed; it changes the VM exactly like step 1 does (and the installer undoes its own work on failure).
+    ConfirmaCredenciais 'Instalar'
+    $s = SessaoNaVm $VmLimpa 'admin'
+    try {
+      Executa "vm:$VmLimpa" "agente.exe instalar --servidor $Servidor" {
+        Invoke-Command -Session $s -ArgumentList @($Servidor) -ScriptBlock {
+          param($srv)
+          $psi = New-Object System.Diagnostics.ProcessStartInfo
+          $psi.FileName = 'C:\teste\agente.exe'
+          $psi.Arguments = "instalar --servidor $srv"
+          $psi.UseShellExecute = $false
+          $psi.RedirectStandardOutput = $true
+          $psi.RedirectStandardError = $true
+          $psi.StandardOutputEncoding = [Text.Encoding]::UTF8
+          $psi.StandardErrorEncoding = [Text.Encoding]::UTF8
+          $p = [System.Diagnostics.Process]::Start($psi)
+          $o = $p.StandardOutput.ReadToEnd() + $p.StandardError.ReadToEnd()
+          $p.WaitForExit()
+          'código de saída: ' + $p.ExitCode
+          $o.Trim()
+        }
+      } | ForEach-Object { Write-Host $_ }
+    } finally { Remove-PSSession $s -ErrorAction SilentlyContinue }
+  }
+
+  'Passo5Comum' { PassoCincoUsuarioComum }
+
+  'Passo6a' { PassoSeisCopia }
+
   'Restaurar' {
     foreach ($n in $VmLimpa) {
       SoVmDeTeste $n
@@ -270,6 +464,7 @@ switch ($Acao) {
   }
 
   'Preparar' {
+    ConfirmaCredenciais 'Preparar'
     $est0 = Ler-Estado
     if (-not ($est0.proxyPid -and (Get-Process -Id $est0.proxyPid -ErrorAction SilentlyContinue))) { throw 'O servidor de teste não está no ar: rode -Acao Servidor primeiro.' }
     $p = [pscustomobject]@{ Id = $est0.proxyPid }
@@ -280,7 +475,8 @@ switch ($Acao) {
     try {
       Executa "vm:$VmLimpa" 'New-Item C:\teste ; Copy-Item (agente.exe, segredo.test.exe, roteiros, ca.pem)' {
         Invoke-Command -Session $s -ScriptBlock { New-Item -ItemType Directory -Force -Path C:\teste, C:\teste\resultados | Out-Null }
-        foreach ($a in 'agente.exe', 'segredo.test.exe', 'roteiro-vm.ps1', 'passo5-usuario-comum.ps1', 'roteiro-copia.ps1') { Copy-Item -ToSession $s -Path (Join-Path $Kit $a) -Destination "C:\teste\$a" -Force }
+        foreach ($a in 'agente.exe', 'segredo.test.exe') { Copy-Item -ToSession $s -Path (Join-Path $Kit $a) -Destination "C:\teste\$a" -Force }
+        foreach ($a in 'roteiro-vm.ps1', 'passo5-usuario-comum.ps1', 'roteiro-copia.ps1') { Copy-Item -ToSession $s -Path (Join-Path $PSScriptRoot $a) -Destination "C:\teste\$a" -Force }
         Copy-Item -ToSession $s -Path (Join-Path $PastaTls 'ca.pem') -Destination 'C:\teste\ca.pem' -Force
       }
       $hash = Executa "vm:$VmLimpa" 'Get-FileHash C:\teste\agente.exe' { Invoke-Command -Session $s -ScriptBlock { (Get-FileHash C:\teste\agente.exe -Algorithm SHA256).Hash.ToLower() } }
@@ -321,6 +517,7 @@ switch ($Acao) {
   }
 
   'Finalizar' {
+    ConfirmaCredenciais 'Finalizar'
     $est = Ler-Estado
     New-Item -ItemType Directory -Force -Path (Join-Path $Modulo 'dist\resultados-vm') | Out-Null
     try {
@@ -335,6 +532,11 @@ switch ($Acao) {
       try {
         Executa "vm:$VmLimpa" 'agente.exe remover (e conferência: serviço, pasta de dados)' {
           Invoke-Command -Session $sr -ScriptBlock {
+            # Read-only proof of the real service configuration, before it is removed (the localized words RESTRITO/REINICIAR are expected).
+            'sc qsidtype: ' + ((sc.exe qsidtype CybertecAgente) -join ' | ')
+            'sc qfailure: ' + ((sc.exe qfailure CybertecAgente) -join ' | ')
+            'sc qprivs: ' + ((sc.exe qprivs CybertecAgente) -join ' | ')
+            'serviço agora: ' + $(if (Get-Service CybertecAgente -ErrorAction SilentlyContinue) { (Get-Service CybertecAgente).Status } else { 'não existe' })
             $exe = "$env:ProgramFiles\Cybertec\Agente\agente.exe"
             if (Test-Path $exe) { & $exe remover 2>&1 | Out-String } else { 'o agente não estava instalado' }
             'serviço ainda existe: ' + [bool](Get-Service CybertecAgente -ErrorAction SilentlyContinue)
@@ -362,8 +564,32 @@ switch ($Acao) {
       } catch { Log "vm:$VmCopia" 'Remove-Item C:\teste' ('não executado: ' + $_.Exception.Message) }
       Executa 'host' "Stop-VM -Name $VmCopia -TurnOff" { Stop-VM -Name $VmCopia -TurnOff -Force }
     }
-    if (Get-VMCheckpoint -VMName $VmCopia -Name $Checkpoint -ErrorAction SilentlyContinue) {
-      Executa 'host' "Restore-VMCheckpoint -VMName $VmCopia -Name $Checkpoint (ao final)" { Restore-VMCheckpoint -VMName $VmCopia -Name $Checkpoint -Confirm:$false }
+    if (Get-VMCheckpoint -VMName $VmCopia -Name $CheckpointCopia -ErrorAction SilentlyContinue) {
+      Executa 'host' "Restore-VMCheckpoint -VMName $VmCopia -Name $CheckpointCopia (ao final)" { Restore-VMCheckpoint -VMName $VmCopia -Name $CheckpointCopia -Confirm:$false }
+    }
+    # Proof that no agent was left in either VM: each one is started alone (host memory), read, and turned off.
+    foreach ($n in @($VmLimpa, $VmCopia)) {
+      try {
+        SoVmDeTeste $n
+        foreach ($outra in @($VmLimpa, $VmCopia)) { if ($outra -ne $n -and (Get-VM -Name $outra).State -ne 'Off') { Stop-VM -Name $outra -Force } }
+        Executa 'host' "Start-VM -Name $n (só para conferir que não ficou agente instalado)" { Start-VM -Name $n }
+        if (EsperarVm $n 420) {
+          $sv = SessaoNaVm $n 'admin'
+          try {
+            Executa "vm:$n" 'conferência só de leitura: serviço, pasta do programa, pasta de dados, C:\teste' {
+              Invoke-Command -Session $sv -ScriptBlock {
+                'serviço CybertecAgente existe: ' + [bool](Get-Service CybertecAgente -ErrorAction SilentlyContinue)
+                'pasta do programa existe: ' + (Test-Path "$env:ProgramFiles\Cybertec")
+                'pasta de dados existe: ' + (Test-Path "$env:ProgramData\Cybertec")
+                'C:\teste existe: ' + (Test-Path 'C:\teste')
+                'token-copiado.dpapi existe em algum lugar de C:\teste: ' + (Test-Path 'C:\teste\token-copiado.dpapi')
+              }
+            } | ForEach-Object { Write-Host ("[$n] " + $_) }
+          } finally { Remove-PSSession $sv -ErrorAction SilentlyContinue }
+        } else { Log "vm:$n" 'conferência final' 'a VM não respondeu ao PowerShell Direct' }
+      } catch { Log "vm:$n" 'conferência final' ('não executada: ' + $_.Exception.Message) }
+      if ((Get-VM -Name $n).State -ne 'Off') { Executa 'host' "Stop-VM -Name $n (desligamento normal)" { Stop-VM -Name $n -Force } }
+      for ($i = 0; $i -lt 60 -and (Get-VM -Name $n).State -ne 'Off'; $i++) { Start-Sleep 3 }
     }
     Get-VM | Where-Object { $VmPermitidas -contains $_.Name } | ForEach-Object {
       $linha = '{0}: estado final={1}' -f $_.Name, $_.State

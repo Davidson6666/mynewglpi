@@ -18,7 +18,7 @@ O restante deste arquivo descreve o mesmo roteiro **passo a passo, à mão**, ca
 
 1. **Restaurar o checkpoint e ligar a VM** (o roteiro exige a VM limpa):
    ```powershell
-   Restore-VMCheckpoint -VMName agente-teste-limpa -Name base-limpa-22-10-2026 -Confirm:$false
+   Restore-VMCheckpoint -VMName agente-teste-limpa -Name base-limpa-23-10-2026 -Confirm:$false
    Start-VM agente-teste-limpa
    ```
 2. **Montar o kit** (não precisa de administrador): `.\apps\agente\teste-vm\montar-kit.ps1`. Ele cria
@@ -79,5 +79,5 @@ Os resultados de cada passo ficam em `C:\teste\resultados\passo-N.txt`. Traga es
 ```powershell
 Remove-NetFirewallRule -DisplayName 'TESTE agente tls'          # no host
 Stop-Process -Name proxytls                                      # no host
-Restore-VMCheckpoint -VMName agente-teste-limpa -Name base-limpa-22-10-2026 -Confirm:$false   # no host: tira a autoridade de teste e o agente
+Restore-VMCheckpoint -VMName agente-teste-limpa -Name base-limpa-23-10-2026 -Confirm:$false   # no host: tira a autoridade de teste e o agente
 ```

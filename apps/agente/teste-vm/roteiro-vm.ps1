@@ -113,8 +113,10 @@ switch ($Passo) {
 
   1 {
     if (-not $Codigo) { throw 'Informe -Codigo (gerado na ficha da máquina).' }
+    if (Get-Service CybertecAgente -ErrorAction SilentlyContinue) { throw 'A VM não está limpa: o serviço CybertecAgente já existe. Restaure o checkpoint.' }
     $r = Rodar $Exe @('instalar', '--servidor', $Servidor)
     Confere ($r.Codigo -eq 0) ("agente instalar: " + $r.Saida.Trim())
+    if ($r.Codigo -ne 0) { Salvar; throw ('agente instalar falhou: ' + $r.Saida.Trim()) }
     $s = Get-Service CybertecAgente
     Confere ($s.Status -eq 'Running') 'o serviço está em execução'
     $cfg = Get-CimInstance Win32_Service -Filter "Name='CybertecAgente'"
@@ -122,10 +124,11 @@ switch ($Passo) {
     Confere ($cfg.StartMode -eq 'Auto') ("início = " + $cfg.StartMode)
     Diz 'INFO' ("caminho do serviço: " + $cfg.PathName)
     $sid = (sc.exe qsidtype CybertecAgente) -join ' '
-    Confere ($sid -match 'RESTRICTED') "tipo de SID do serviço: $sid"
+    Confere ($sid -match 'RESTRICTED|RESTRITO') "tipo de SID do serviço: $sid"
     $priv = (sc.exe qprivs CybertecAgente) -join ' '
     Confere (($priv -match 'SeChangeNotifyPrivilege') -and ($priv -notmatch 'SeImpersonate|SeDebug|SeBackup|SeRestore|SeTakeOwnership|SeLoadDriver|SeTcb')) "privilégios do serviço: $priv"
-    Confere (((sc.exe qfailure CybertecAgente) -join ' ') -match 'RESTART') 'reinício em caso de falha configurado'
+    $fal = (sc.exe qfailure CybertecAgente) -join ' '
+    Confere ($fal -match 'RESTART|REINICIAR') "reinício em caso de falha: $fal" '(reinício em caso de falha)'
     Diz 'INFO' ("ACL da pasta de dados: " + ((icacls $Dados) -join ' | '))
     Diz 'INFO' ("ACL da pasta do programa: " + ((icacls "$env:ProgramFiles\Cybertec\Agente") -join ' | '))
     $e0 = EsperarEstado { param($e) $e.situacao -eq 'aguardando_registro' } 30
