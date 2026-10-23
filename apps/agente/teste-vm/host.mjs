@@ -194,13 +194,258 @@ async function estado(maquinaId) {
   }
 }
 
-const [cmd, arg] = process.argv.slice(2);
+// What the server stored of the latest inventory, in numbers (never the content of the software or services lists,
+// and never the AnyDesk ID or the user: only whether they were read).
+async function ultimoSnapshot(bd, maquinaId) {
+  const { rows } = await bd.query(
+    `select dados, coletado_em, recebido_em from inventario_snapshot where maquina_id = $1 order by recebido_em desc, id desc limit 1`,
+    [maquinaId],
+  );
+  return rows[0] ?? null;
+}
+
+async function inventarioCmd(maquinaId) {
+  const bd = owner();
+  try {
+    const {
+      rows: [n],
+    } = await bd.query(`select count(*)::int as n from inventario_snapshot where maquina_id = $1`, [
+      maquinaId,
+    ]);
+    const s = await ultimoSnapshot(bd, maquinaId);
+    if (!s) return saida(JSON.stringify({ versoes: 0 }));
+    const d = s.dados;
+    saida(
+      JSON.stringify({
+        versoes: n.n,
+        grupos: Object.keys(d).sort(),
+        sistema: [d.sistema.nome, d.sistema.versao, d.sistema.build, d.sistema.arquitetura],
+        nucleos: d.hardware.processador.nucleos,
+        discos: d.hardware.discos.map((x) => [
+          x.nome,
+          x.tipo,
+          Math.round(x.tamanhoBytes / 2 ** 30),
+          x.numeroSerie !== null,
+        ]),
+        macLido: d.rede.macPrincipal !== null,
+        ipv4: d.rede.ipv4.length,
+        programas: d.software.length,
+        servicos: d.servicos.length,
+        usuarioLido: d.usuario.contaAtual !== null,
+        anydeskLido: d.anydesk.id !== null,
+      }),
+    );
+  } finally {
+    await bd.end();
+  }
+}
+
+// Compares the latest stored inventory with the facts the VM gave by another path (CIM, read only).
+async function compararCmd(maquinaId, arquivo) {
+  const bd = owner();
+  try {
+    const fatos = JSON.parse(readFileSync(arquivo, 'utf8').replace(/^\uFEFF/, ''));
+    const s = await ultimoSnapshot(bd, maquinaId);
+    const resultados = [];
+    const confere = (ok, texto) => {
+      resultados.push(ok);
+      saida(`${ok ? 'PASSOU' : 'FALHOU'} ${texto}`);
+    };
+    const info = (texto) => saida(`INFO   ${texto}`);
+    if (!s) {
+      confere(false, 'o servidor não guardou nenhum inventário desta máquina');
+      return void (process.exitCode = 1);
+    }
+    const d = s.dados;
+    const norm = (v) =>
+      String(v ?? '')
+        .replace(/\s+/g, ' ')
+        .trim()
+        .toLowerCase();
+    const lista = (v) => (Array.isArray(v) ? v : v == null ? [] : [v]);
+    // Every version differs from the one before in its STABLE part (the services change state between the boot and a
+    // restart of the service, and that is a real change); the last one is the one that has the AnyDesk ID.
+    const { rows: todas } = await bd.query(
+      `select dados, dados_hash from inventario_snapshot where maquina_id = $1 order by recebido_em, id`,
+      [maquinaId],
+    );
+    confere(
+      todas.length >= 2,
+      `o servidor guardou ${todas.length} versões do inventário (a primeira, as mudanças de estado dos serviços e a do AnyDesk)`,
+    );
+    confere(
+      new Set(todas.map((x) => x.dados_hash)).size === todas.length,
+      'nenhuma versão é igual a outra (o servidor não guarda inventário repetido)',
+    );
+    const anteriorAoUltimo = todas.length >= 2 ? todas[todas.length - 2].dados : null;
+    confere(
+      anteriorAoUltimo !== null && anteriorAoUltimo.anydesk.id === null && d.anydesk.id !== null,
+      'a última versão é a que ganhou o ID do AnyDesk (a anterior não tinha)',
+    );
+    confere(
+      Object.keys(d).sort().join(',') ===
+        'agente,anydesk,hardware,maquina,rede,servicos,sistema,software,usuario',
+      'o inventário tem exatamente os 9 grupos do contrato',
+    );
+    confere(
+      Buffer.byteLength(JSON.stringify(d)) < 512 * 1024,
+      `o inventário cabe no limite de 512 KB (${Buffer.byteLength(JSON.stringify(d))} bytes)`,
+    );
+    const texto = JSON.stringify(d);
+    confere(
+      !/NAO-LER-ESTE-SEGREDO|pwd_hash|password/i.test(texto),
+      'nada do que o arquivo do AnyDesk guarda além do ID chegou ao servidor',
+    );
+    confere(
+      d.anydesk.id === fatos.anydesk,
+      `o ID do AnyDesk lido pela conta do serviço é o do arquivo (${d.anydesk.id === fatos.anydesk ? 'igual' : 'DIFERENTE'})`,
+    );
+    confere(norm(d.maquina.nome) === norm(fatos.nome), 'nome da máquina igual ao da VM');
+    confere(
+      norm(d.maquina.fabricante) === norm(fatos.fabricante),
+      `fabricante igual: ${d.maquina.fabricante}`,
+    );
+    confere(norm(d.maquina.modelo) === norm(fatos.modelo), `modelo igual: ${d.maquina.modelo}`);
+    const placeholder =
+      /^(to be filled|default string|system serial|none|n\/a|0+)$/i.test(
+        String(fatos.serie ?? '').trim(),
+      ) || !String(fatos.serie ?? '').trim();
+    confere(
+      placeholder
+        ? d.maquina.numeroSerie === null
+        : norm(d.maquina.numeroSerie) === norm(fatos.serie),
+      `serial do equipamento: ${d.maquina.numeroSerie === null ? 'não lido (vazio ou de preenchimento)' : 'lido e igual ao da BIOS'}`,
+    );
+    confere(
+      norm(d.sistema.versao) === norm(fatos.versao),
+      `versão do sistema igual: ${d.sistema.versao}`,
+    );
+    confere(d.sistema.build === fatos.build, `build do sistema igual: ${d.sistema.build}`);
+    confere(
+      d.sistema.nome.startsWith('Windows') &&
+        (norm(fatos.so).endsWith(norm(d.sistema.nome).replace(/^windows 1[01]/, '')) ||
+          norm(d.sistema.nome) === norm(fatos.so) ||
+          /windows 11/.test(norm(d.sistema.nome))),
+      `nome do sistema: "${d.sistema.nome}" (o registro diz "${fatos.so}")`,
+    );
+    confere(
+      d.sistema.arquitetura === 'x64' && /64/.test(fatos.arquitetura),
+      `arquitetura x64 (a VM diz "${fatos.arquitetura}")`,
+    );
+    confere(
+      norm(d.hardware.processador.modelo) === norm(fatos.cpuNome),
+      `processador igual: ${d.hardware.processador.modelo}`,
+    );
+    confere(
+      d.hardware.processador.nucleos === fatos.nucleos,
+      `núcleos iguais: ${d.hardware.processador.nucleos}`,
+    );
+    const gb = (b) => (b / 2 ** 30).toFixed(1);
+    if (fatos.memoriaConfigurada) {
+      // The VM uses Hyper-V Dynamic Memory: what Windows can use ("usable") goes up and down with the host's pressure,
+      // so it says nothing about the installed memory. The installed memory is what the host configured for the VM.
+      confere(
+        Math.abs(d.hardware.memoriaTotalBytes - fatos.memoriaConfigurada) /
+          fatos.memoriaConfigurada <
+          0.01,
+        `memória instalada ${gb(d.hardware.memoriaTotalBytes)} GB igual à memória configurada da VM no Hyper-V (${gb(fatos.memoriaConfigurada)} GB)`,
+      );
+      info(
+        `memória usável do Windows naquele momento: ${gb(fatos.memoriaUsavel)} GB (memória dinâmica da VM: varia)`,
+      );
+    } else {
+      const razao = d.hardware.memoriaTotalBytes / fatos.memoriaUsavel;
+      confere(
+        razao >= 0.95 && razao <= 1.3,
+        `memória instalada ${gb(d.hardware.memoriaTotalBytes)} GB x usável ${gb(fatos.memoriaUsavel)} GB (razão ${razao.toFixed(2)})`,
+      );
+    }
+    for (const x of lista(fatos.discos)) {
+      const achou = d.hardware.discos.find((y) => y.nome === x.nome);
+      confere(
+        !!achou && Math.abs(achou.tamanhoBytes - x.tamanho) / x.tamanho < 0.005,
+        `disco ${x.nome}: tamanho igual (${achou ? (achou.tamanhoBytes / 2 ** 30).toFixed(1) : '?'} GB)`,
+      );
+    }
+    info(
+      `tipos de disco: o agente disse ${d.hardware.discos.map((x) => x.nome + '=' + x.tipo).join(', ')}; o Windows diz ${lista(fatos.tiposDeDisco).join(', ') || '(sem resposta)'}; serial de disco lido: ${d.hardware.discos.map((x) => x.numeroSerie !== null).join(', ')}`,
+    );
+    confere(
+      norm(d.rede.macPrincipal) === norm(fatos.mac),
+      'MAC da interface principal igual ao da rota padrão da VM',
+    );
+    confere(
+      d.rede.ipv4[0] === fatos.ipPrincipal,
+      `o primeiro IPv4 é o da interface principal (${d.rede.ipv4[0]})`,
+    );
+    confere(
+      d.rede.ipv4.every((ip) => lista(fatos.ips).includes(ip)),
+      'todos os IPv4 informados existem na VM (sem loopback nem 169.254)',
+    );
+    const nomes = new Set(lista(fatos.programas).map(norm));
+    confere(
+      d.software.length >= 1 && d.software.every((p) => nomes.has(norm(p.nome))),
+      `programas: ${d.software.length} informados, todos existem no registro da VM (a VM tem ${nomes.size})`,
+    );
+    confere(
+      d.software.length >= nomes.size * 0.7,
+      'o agente não deixou de fora mais de 30% dos programas do registro',
+    );
+    const nSvc = lista(fatos.servicos).length;
+    confere(
+      Math.abs(d.servicos.length - nSvc) <= Math.max(10, nSvc * 0.15),
+      `serviços: ${d.servicos.length} informados, o Windows lista ${nSvc}`,
+    );
+    const estadoDe = (nome) => (d.servicos.find((x) => x.nome === nome) || {}).estado;
+    const winmgmt = lista(fatos.servicos).find((x) => x.nome === 'Winmgmt');
+    confere(
+      !winmgmt || estadoDe('Winmgmt') === (/running/i.test(winmgmt.estado) ? 'rodando' : 'parado'),
+      'o estado de um serviço de referência (Winmgmt) confere',
+    );
+    confere(
+      d.usuario.contaAtual === null
+        ? !fatos.usuario
+        : norm(fatos.usuario).endsWith(norm(d.usuario.contaAtual)),
+      `usuário atual: ${d.usuario.contaAtual === null ? 'nenhuma sessão ativa' : 'lido (e igual ao da sessão)'}`,
+    );
+    confere(d.agente.versao === '0.3.0', `versão do agente no inventário: ${d.agente.versao}`);
+    const {
+      rows: [m],
+    } = await bd.query(
+      `select sistema_operacional, ip_interno, anydesk_id, campos_coletados from maquinas where id = $1`,
+      [maquinaId],
+    );
+    confere(
+      m.anydesk_id === fatos.anydesk && m.campos_coletados.includes('anydesk_id'),
+      'a ficha tem o ID do AnyDesk, marcado como "coletado pelo agente"',
+    );
+    confere(
+      m.campos_coletados.includes('sistema_operacional') &&
+        m.campos_coletados.includes('ip_interno'),
+      'a ficha tem o sistema e o IP marcados como "coletado pelo agente"',
+    );
+    const { rows: ev } = await bd.query(`select tipo from eventos_maquina where maquina_id = $1`, [
+      maquinaId,
+    ]);
+    confere(
+      ev.some((e) => e.tipo === 'troca_anydesk'),
+      'o histórico da ficha tem a troca de AnyDesk',
+    );
+    process.exitCode = resultados.every(Boolean) ? 0 : 1;
+  } finally {
+    await bd.end();
+  }
+}
+
+const [cmd, arg, arg2] = process.argv.slice(2);
 try {
   if (cmd === 'api-subir') await apiSubir();
   else if (cmd === 'api-parar') apiParar();
   else if (cmd === 'preparar') await preparar();
   else if (cmd === 'novo-codigo') await novoCodigoCmd(arg);
   else if (cmd === 'estado') await estado(arg);
+  else if (cmd === 'inventario') await inventarioCmd(arg);
+  else if (cmd === 'comparar') await compararCmd(arg, arg2);
   else {
     process.stderr.write(
       'uso: api-subir | api-parar | preparar | novo-codigo <id> | estado <id>\n',

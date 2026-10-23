@@ -18,7 +18,7 @@
     .\vm.ps1 -Acao Finalizar            # resultados, restaura o checkpoint, para API e HTTPS de teste
 #>
 param(
-  [Parameter(Mandatory = $true)][ValidateSet('Verificar', 'Servidor', 'Restaurar', 'Preparar', 'Diagnostico', 'Instalar', 'Passo5Comum', 'DiagTarefa', 'DiagCopia', 'Passo6a', 'Passo', 'Roteiro', 'Finalizar')][string]$Acao,
+  [Parameter(Mandatory = $true)][ValidateSet('Verificar', 'Servidor', 'Restaurar', 'Preparar', 'Diagnostico', 'Instalar', 'Passo5Comum', 'CompararInventario', 'DiagTarefa', 'DiagCopia', 'Passo6a', 'Passo', 'Roteiro', 'Finalizar')][string]$Acao,
   [int]$Numero = 0,
   [switch]$Depois,
   [string]$Servidor = 'https://192.168.18.4:8443'
@@ -118,7 +118,8 @@ function NaVm([string]$Vm, [string]$Descricao, [scriptblock]$Bloco, [object[]]$A
   try { Executa "vm:$Vm" $Descricao { Invoke-Command -Session $s -ScriptBlock $Bloco -ArgumentList $Argumentos } }
   finally { Remove-PSSession $s -ErrorAction SilentlyContinue }
 }
-function RodaNode([string[]]$Args2) { & node.exe (Join-Path $Modulo 'teste-vm\host.mjs') @Args2 }
+# NODE_NO_WARNINGS: a deprecation notice that node prints on stderr would be taken by PowerShell as an error.
+function RodaNode([string[]]$Args2) { $env:NODE_NO_WARNINGS = '1'; & node.exe (Join-Path $Modulo 'teste-vm\host.mjs') @Args2 }
 function Salvar-Estado($o) { $o | ConvertTo-Json | Set-Content -Encoding UTF8 $Estado }
 function Ler-Estado { if (Test-Path $Estado) { Get-Content $Estado -Raw | ConvertFrom-Json } else { [pscustomobject]@{} } }
 
@@ -148,6 +149,37 @@ function RodaPasso([int]$n, [bool]$dep, [string]$cod, [string]$maquina) {
 
 # Step 5, the common user's part: the task runs as usuario-comum (not elevated). The password goes to the
 # task scheduler as an object, never on a command line.
+# Step 7 (stage 5, step 3): the inventory read by the service account, the AnyDesk change that makes a new one go out
+# at once, the connections measured, and then the host compares what the server stored with the facts of the VM.
+# The host-only part of step 7: adds what the Hyper-V host knows (the configured memory, read only) to the facts of the VM
+# and compares them with what the server stored. It can be run again on its own (-Acao CompararInventario).
+function CompararInventarioNoHost([string]$maquina) {
+  $dest = Join-Path $Modulo 'dist\resultados-vm'
+  # The VM uses Dynamic Memory: the memory INSTALLED is what the host configured (read only), not what Windows can use now.
+  $fp = Join-Path $dest 'fatos-vm.json'
+  $memCfg = Executa 'host' 'Get-VMMemory (só leitura: a memória configurada da VM)' { [int64](Get-VMMemory -VMName $VmLimpa).Startup }
+  $fj = Get-Content $fp -Raw -Encoding UTF8 | ConvertFrom-Json
+  $fj | Add-Member -NotePropertyName memoriaConfigurada -NotePropertyValue ([int64]$memCfg) -Force
+  $fj | ConvertTo-Json -Depth 6 | Set-Content -Encoding UTF8 $fp
+  Write-Host '--- o que o servidor guardou do inventário, comparado com os fatos da VM (conferência no host):'
+  $linhas = Executa 'host' 'host.mjs comparar (banco de testes x fatos da VM)' { RodaNode @('comparar', $maquina, (Join-Path $dest 'fatos-vm.json')) }
+  $linhas | ForEach-Object { Write-Host $_ }
+  $linhas | Set-Content -Encoding UTF8 (Join-Path $dest 'passo-7-comparacao.txt')
+}
+
+function PassoSeteInventario([string]$maquina) {
+  RodaPasso 7 $false '' $maquina
+  $dest = Join-Path $Modulo 'dist\resultados-vm'
+  New-Item -ItemType Directory -Force -Path $dest | Out-Null
+  $s = SessaoNaVm $VmLimpa 'admin'
+  try {
+    Executa 'host' 'Copy-Item -FromSession fatos-vm.json (os fatos da VM, sem segredo)' {
+      Copy-Item -FromSession $s -Path 'C:\teste\resultados\fatos-vm.json' -Destination $dest -Force
+    }
+  } finally { Remove-PSSession $s -ErrorAction SilentlyContinue }
+  CompararInventarioNoHost $maquina
+}
+
 function PassoCincoUsuarioComum {
   ConfirmaCredenciais 'passo 5 (usuário comum)'
   $comum = Credencial 'VM_COMUM_USUARIO' 'VM_COMUM_SENHA'
@@ -166,6 +198,11 @@ function PassoCincoUsuarioComum {
         $bruta = 'C:\teste\resultados\passo-5-saida-bruta.txt'
         $r = 'C:\teste\resultados\passo-5-usuario-comum.txt'
         'sessões abertas na VM: ' + ((quser 2>&1) -join ' | ')
+        # Without that session nothing can run as the common user (it takes a person at the VM console to open it).
+        if (-not (((quser 2>&1) -join ' ') -match [regex]::Escape($usuario))) {
+          'SEM SESSÃO: o usuário comum não está logado no console da VM; a parte do usuário comum do passo 5 NÃO foi executada nesta rodada (ela passou em 23/10/2026, 12 de 12, com a sessão aberta pelo David).'
+          return
+        }
         Remove-Item $bruta, $r -ErrorAction SilentlyContinue
         icacls C:\teste\resultados /grant "${usuario}:(OI)(CI)M" | Out-Null
         try {
@@ -456,6 +493,12 @@ switch ($Acao) {
 
   'Passo6a' { PassoSeisCopia }
 
+  'CompararInventario' {
+    $est = Ler-Estado
+    if (-not $est.maquinaId) { throw 'Rode -Acao Preparar antes.' }
+    CompararInventarioNoHost $est.maquinaId
+  }
+
   'Restaurar' {
     foreach ($n in $VmLimpa) {
       SoVmDeTeste $n
@@ -516,10 +559,11 @@ switch ($Acao) {
     RodaPasso 3 $false '' $m
     RodaPasso 4 $false $codigo $m
     $codigo = $null
+    PassoSeteInventario $m
     RodaPasso 5 $false '' $m
     PassoCincoUsuarioComum
     RodaPasso 6 $false '' $m
-    PassoSeisCopia
+    if (TemVm $VmCopia) { PassoSeisCopia } else { Log 'host' 'passo 6a (copiar o token para a VM de cópia)' 'NÃO executado: a VM agente-teste-copia foi excluída em 2026-10-23 (o 6a já passou antes)'; Write-Host 'Passo 6a não executado: a VM de cópia não existe mais.' }
   }
 
   'Finalizar' {

@@ -153,3 +153,13 @@ David approved `docs/etapa-5.md` with answers (24-hour code, the field list, man
 - The migrations `0023` and `0024` exist only in the TEST database. **The development database still has migrations 0000 to 0021 and nothing else: pending are `0022_agente`, `0023_serial_divergente` and `0024_inventario_retencao`, to be applied only with David's explicit authorization.** Evidence: the applied-migrations hash is unchanged and the schema equals, byte for byte, that of a scratch database built with only 0000 to 0021 (the earlier schema fingerprint was invalid, see `docs/etapa-5.md`).
 - Tests: Go 144 + 4 skipped; API 834; web 89; shared 64.
 - Still to do: screens (banner, panel card, retention panel, origin of values; item 7), browser tests with the fake agent on desktop and phone (item 8), the collection with the service account in the VM (stops and warns before any privilege change), full suite and documentation (item 9).
+
+## 2026-10-23 — Stage 5, step 3: VM collection done, awaiting David's check (NOT marked concluded)
+
+- The collection ran in the VM with the real service account (`NT SERVICE\CybertecAgente`, restricted SID, only `SeChangeNotifyPrivilege`): **no read was denied, no privilege change was made or is asked for**. Binary 0.3.0, Go 1.27.3, SHA-256 `1b8707db…175ffe`. Details and limits in `docs/etapa-5.md` ("Coleta com a conta do serviço na VM").
+- Proofs: Windows connection audit (events 5154–5157) shows only outbound TCP to the configured server, no listening, no inbound, no blocked; an AnyDesk change sends a new inventory at once without leaking the other lines of the file; the host comparison of what the server stored against facts read by CIM passed all 30 checks. Go-live A11 is now "proved in the VM, repeat at go-live".
+- Test defects found and fixed along the way (mine, not the agent's): weak connection sampler, "exactly 2 versions" expectation, memory compared with Dynamic Memory instead of the configured memory.
+- Full suite run before the commit: shared 64, web 89, API 834 (isolation tests included), Go all packages ok, `govulncheck` clean, typecheck, eslint and prettier clean.
+- Not repeated with 0.3.0 in the VM: the common-user part of roteiro step 5 and step 6a (the copy VM did not start for lack of host memory; the `usuario-comum` session was not open). Pending in the go-live list.
+- Development database untouched: migrations `0022`, `0023` and `0024` are still pending there and only in the test database.
+- Still open for David: check the screens on a real phone (A12), confirm the retention period with the accountant or lawyer, authorize `0022`–`0024` on the development and production databases, full removal of the program folder (A13).

@@ -14,7 +14,7 @@
     .\roteiro-vm.ps1 -Passo 6              # lado da VM original
 #>
 param(
-  [Parameter(Mandatory = $true)][ValidateSet(0, 1, 2, 3, 4, 5, 6)][int]$Passo,
+  [Parameter(Mandatory = $true)][ValidateSet(0, 1, 2, 3, 4, 5, 6, 7)][int]$Passo,
   [string]$Servidor = 'https://192.168.18.4:8443',
   [string]$Codigo = '',
   [switch]$Depois,
@@ -151,7 +151,7 @@ switch ($Passo) {
     $ipsOk = @([Net.Dns]::GetHostAddresses($u.Host) | ForEach-Object { $_.ToString() })
     $fora = @($con | Where-Object { ($ipsOk -notcontains $_.RemoteAddress) -or ($_.RemotePort -ne $u.Port) })
     Confere ($fora.Count -eq 0) "toda conexão do serviço vai para $($u.Host):$($u.Port) (vistas agora: $($con.Count); fora do servidor: $($fora.Count))"
-    Manual 'Na ficha da máquina, a aba Agente mostra "Online" e a versão 0.2.0?'
+    Manual 'Na ficha da máquina, a aba Agente mostra "Online" e a versão 0.3.0?'
     Diz 'INFO' ("SHA-256 do binário instalado: " + (HashDoArquivo $ExeInstalado))
   }
 
@@ -241,6 +241,141 @@ switch ($Passo) {
     Diz 'INFO' 'MachineGuid restaurado. O servidor revogou este agente (cópia detectada): gere um código novo para voltar a coletar.'
     Manual 'Na ficha da máquina, o histórico mostra "Agente revogado" com a explicação de cópia do disco, e a aba Agente mostra "Sem agente"?'
   }
+  7 {
+    # Passo 7 (etapa 5, passo 3): o INVENTÁRIO, lido pela CONTA DO SERVIÇO (conta virtual NT SERVICE\CybertecAgente,
+    # SID restrito, um só privilégio). Se alguma leitura for negada a essa conta, o agente grava o código no log
+    # (inventario_leitura_falhou) e este passo AVISA: nada de mudar privilégio sem uma nova decisão do David.
+    $pidSvc = (Get-CimInstance Win32_Service -Filter "Name='CybertecAgente'").ProcessId
+    $hostServidor = ([uri]$Servidor).Authority
+
+    # (a) o primeiro inventário sai logo depois do primeiro batimento que deu certo
+    $e = EsperarEstado { param($e) $e.inventario -and $e.inventario.ultimoResultado -eq 'ok' } 300
+    Confere ($null -ne $e) 'o primeiro inventário foi entregue (estado.json: inventario.ultimoResultado = ok)'
+    $log = Get-Content "$Dados\agente.log" -ErrorAction SilentlyContinue
+    Confere (@($log | Where-Object { $_ -match 'inventario_coletado' }).Count -ge 1) 'o log registra inventario_coletado'
+    Confere (@($log | Where-Object { $_ -match 'inventario_enviado' }).Count -ge 1) 'o log registra inventario_enviado'
+    $negadas = @($log | Where-Object { $_ -match 'inventario_leitura_falhou' })
+    Confere ($negadas.Count -eq 0) 'nenhuma leitura foi negada ou falhou para a conta do serviço (nenhum inventario_leitura_falhou)'
+    foreach ($n in $negadas) { Diz 'ALERTA' ("LEITURA NEGADA AO SERVIÇO: " + $n.Trim()) }
+    $st = Rodar $ExeInstalado @('status')
+    Confere ($st.Saida -match 'Último inventário enviado') ("agente status mostra o inventário: " + (($st.Saida -split "`r?`n" | Where-Object { $_ -match 'inventário' }) -join ' | '))
+
+    # (b) o agente não grava dado de inventário nem no estado nem no log
+    $reg = @('HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*', 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*')
+    $programas = @(Get-ItemProperty $reg -ErrorAction SilentlyContinue | Where-Object { $_.DisplayName -and -not $_.SystemComponent -and -not $_.ParentKeyName } | Select-Object -ExpandProperty DisplayName -Unique)
+    $amostra = @($env:COMPUTERNAME) + @($programas | Select-Object -First 4)
+    $conteudo = (Get-Content "$Dados\estado.json" -Raw) + ($log -join "`n")
+    $vazou = @($amostra | Where-Object { $_ -and $conteudo.ToLower().Contains($_.ToLower()) })
+    Confere ($vazou.Count -eq 0) ("nem o estado nem o log têm dado do inventário (conferi o nome da máquina e " + ($amostra.Count - 1) + " nomes de programas)")
+
+    # (c0) A prova das conexões não é uma amostra: é a AUDITORIA DE CONEXÕES do próprio Windows (Filtering Platform
+    # Connection), que registra cada conexão permitida, bloqueada e cada escuta de socket, com o programa que a fez.
+    # Ligar a auditoria é uma mudança só desta VM de teste (que volta ao checkpoint no fim) e fica escrita aqui.
+    $inicioAuditoria = Get-Date
+    $subcategoria = '{0CCE9226-69AE-11D9-BED3-505054503030}'
+    $null = auditpol /set /subcategory:$subcategoria /success:enable /failure:enable
+    Diz 'INFO' 'auditoria de conexões do Windows (Filtering Platform Connection) ligada nesta VM de teste; ela volta ao checkpoint no fim'
+    function ConexoesDoAgente([datetime]$Desde) {
+      foreach ($ev in @(Get-WinEvent -FilterHashtable @{ LogName = 'Security'; Id = 5154, 5155, 5156, 5157; StartTime = $Desde } -ErrorAction SilentlyContinue)) {
+        $x = [xml]$ev.ToXml()
+        $d = @{}
+        foreach ($n in $x.Event.EventData.Data) { $d[$n.Name] = [string]$n.'#text' }
+        if ($d['Application'] -like '*\cybertec\agente\agente.exe') {
+          [pscustomobject]@{
+            Evento = $ev.Id
+            Saida = ($d['Direction'] -eq '%%14593')
+            Origem = ($d['SourceAddress'] + ':' + $d['SourcePort'])
+            Destino = ($d['DestAddress'] + ':' + $d['DestPort'])
+            Protocolo = $d['Protocol']
+          }
+        }
+      }
+    }
+
+    # (c) o AnyDesk muda: um inventário novo sai SEM esperar 24 horas; a conta do serviço lê o arquivo; o resto do arquivo fica de fora
+    $envioAntes = (Estado).inventario.ultimoEnvioEm
+    $pasta = "$env:ProgramData\AnyDesk"
+    New-Item -ItemType Directory -Force -Path $pasta | Out-Null
+    Set-Content -Path "$pasta\system.conf" -Encoding ASCII -Value @(
+      'ad.telemetry.enabled=false',
+      'ad.session.password=NAO-LER-ESTE-SEGREDO-1',
+      'ad.anynet.id=123456789',
+      'ad.anynet.pwd_hash=NAO-LER-ESTE-SEGREDO-2'
+    )
+    Diz 'INFO' 'system.conf do AnyDesk criado com o ID 123456789 e duas linhas de segredo de mentira; esperando o agente notar (verificação a cada 5 minutos)...'
+
+    # (d) espera o inventário novo; depois espera mais um pouco para a auditoria ter pegado o batimento também
+    $novo = $null
+    $fimEspera = (Get-Date).AddSeconds(480)
+    while ((Get-Date) -lt $fimEspera) {
+      $es = Estado
+      if ($es.inventario -and $es.inventario.ultimoEnvioEm -and $es.inventario.ultimoEnvioEm -ne $envioAntes) { $novo = $es; break }
+      Start-Sleep -Seconds 2
+    }
+    Confere ($null -ne $novo) 'o ID do AnyDesk mudou e o agente mandou um inventário novo sem esperar 24 horas'
+    $fimEspera2 = (Get-Date).AddSeconds(420)
+    while ((Get-Date) -lt $fimEspera2 -and @(ConexoesDoAgente $inicioAuditoria | Where-Object { $_.Evento -eq 5156 -and $_.Saida }).Count -lt 2) { Start-Sleep -Seconds 5 }
+    $conexoes = @(ConexoesDoAgente $inicioAuditoria)
+    $saidas = @($conexoes | Where-Object { $_.Evento -eq 5156 -and $_.Saida })
+    $outras = @($conexoes | Where-Object { -not ($_.Evento -eq 5156 -and $_.Saida) })
+    $destinos = @($saidas | Select-Object -ExpandProperty Destino -Unique)
+    $udp = @(Get-NetUDPEndpoint -OwningProcess $pidSvc -ErrorAction SilentlyContinue)
+    $escuta = @(Get-NetTCPConnection -OwningProcess $pidSvc -State Listen -ErrorAction SilentlyContinue)
+    Diz 'INFO' ('auditoria do Windows, desde o passo 7 (' + [int]((Get-Date) - $inicioAuditoria).TotalSeconds + ' s): ' + $saidas.Count + ' conexões de saída do agente.exe; destinos: ' + ($destinos -join ', ') + '; protocolos: ' + (($saidas | Select-Object -ExpandProperty Protocolo -Unique) -join ', '))
+    Confere ($saidas.Count -ge 2) 'a auditoria pegou pelo menos 2 conexões do agente (um batimento e um envio de inventário)'
+    Confere (@($saidas | Where-Object { $_.Destino -ne $hostServidor -or $_.Protocolo -ne '6' }).Count -eq 0 -and $destinos.Count -ge 1) ("TODA conexão do agente.exe foi TCP para $hostServidor, sem exceção (fora do servidor: " + @($saidas | Where-Object { $_.Destino -ne $hostServidor }).Count + ')')
+    Confere ($outras.Count -eq 0) ('nenhuma escuta de porta (eventos 5154/5155), nenhuma conexão de entrada nem bloqueada (5156 de entrada, 5157): ' + $outras.Count + ' eventos')
+    foreach ($o in $outras) { Diz 'ALERTA' ('evento ' + $o.Evento + ' do agente.exe: saída=' + $o.Saida + ' origem ' + $o.Origem + ' destino ' + $o.Destino) }
+    Confere ($escuta.Count -eq 0 -and $udp.Count -eq 0) 'e, olhando o processo agora, ele não escuta em nenhuma porta (TCP e UDP)'
+    $conteudo2 = (Get-Content "$Dados\estado.json" -Raw) + ((Get-Content "$Dados\agente.log") -join "`n")
+    Confere (($conteudo2 -notmatch 'NAO-LER-ESTE-SEGREDO') -and ($conteudo2 -notmatch '123456789')) 'nem o estado nem o log têm o ID do AnyDesk nem as linhas de segredo do arquivo'
+    $negadas2 = @(Get-Content "$Dados\agente.log" | Where-Object { $_ -match 'inventario_leitura_falhou' })
+    Confere ($negadas2.Count -eq 0) 'depois da mudança também nenhuma leitura foi negada ao serviço'
+
+    # (e) os fatos desta VM, lidos por outro caminho (CIM, só leitura), para o computador host comparar com o que o servidor guardou
+    $cs = Get-CimInstance Win32_ComputerSystem
+    $bios = Get-CimInstance Win32_BIOS
+    $cpus = @(Get-CimInstance Win32_Processor)
+    $v = Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion'
+    $rota = Get-NetRoute -DestinationPrefix '0.0.0.0/0' -ErrorAction SilentlyContinue | Sort-Object RouteMetric | Select-Object -First 1
+    $adaptador = if ($rota) { Get-NetAdapter -InterfaceIndex $rota.InterfaceIndex -ErrorAction SilentlyContinue } else { $null }
+    $ips = @(Get-NetIPAddress -AddressFamily IPv4 -ErrorAction SilentlyContinue | Where-Object { $_.IPAddress -notlike '127.*' -and $_.IPAddress -notlike '169.254.*' } | Select-Object -ExpandProperty IPAddress)
+    $ipPrincipal = if ($rota) { (Get-NetIPAddress -InterfaceIndex $rota.InterfaceIndex -AddressFamily IPv4 -ErrorAction SilentlyContinue | Select-Object -First 1).IPAddress } else { $null }
+    $discos = @(Get-CimInstance Win32_LogicalDisk -Filter 'DriveType=3' | ForEach-Object { [pscustomobject]@{ nome = $_.DeviceID; tamanho = [int64]$_.Size } })
+    $tipos = @(Get-PhysicalDisk -ErrorAction SilentlyContinue | ForEach-Object { [string]$_.MediaType })
+    $servicos = @(Get-Service | ForEach-Object { [pscustomobject]@{ nome = $_.Name; estado = [string]$_.Status } })
+    $fatos = [pscustomobject]@{
+      nome = $env:COMPUTERNAME
+      fabricante = $cs.Manufacturer
+      modelo = $cs.Model
+      serie = $bios.SerialNumber
+      memoriaUsavel = [int64]$cs.TotalPhysicalMemory
+      cpuNome = ($cpus[0].Name -as [string])
+      nucleos = [int](($cpus | Measure-Object NumberOfCores -Sum).Sum)
+      so = [string]$v.ProductName
+      versao = [string]$v.DisplayVersion
+      build = ([string]$v.CurrentBuildNumber + '.' + [string]$v.UBR)
+      arquitetura = [string](Get-CimInstance Win32_OperatingSystem).OSArchitecture
+      mac = if ($adaptador) { ([string]$adaptador.MacAddress).Replace('-', ':').ToUpper() } else { $null }
+      ipPrincipal = $ipPrincipal
+      ips = $ips
+      discos = $discos
+      tiposDeDisco = $tipos
+      programas = $programas
+      servicos = $servicos
+      usuario = if ($cs.UserName) { [string]$cs.UserName } else { $null }
+      anydesk = '123456789'
+    }
+    $fatos | ConvertTo-Json -Depth 5 | Set-Content -Encoding UTF8 (Join-Path $Saida 'fatos-vm.json')
+    Diz 'INFO' 'fatos da VM gravados em resultados\fatos-vm.json (o computador host compara com o que o servidor guardou)'
+    Diz 'INFO' ("a conta do serviço: " + ((sc.exe qsidtype CybertecAgente) -join ' ' -replace '\s+', ' '))
+
+    # limpeza: o arquivo do AnyDesk de mentira sai (a VM também é restaurada do checkpoint no fim)
+    Remove-Item -Recurse -Force $pasta -ErrorAction SilentlyContinue
+    Confere (-not (Test-Path $pasta)) 'a pasta AnyDesk de mentira foi removida'
+    Manual 'Na ficha da máquina, as abas Resumo, Dados técnicos e Agente mostram os valores "Coletado pelo agente" e o inventário completo em "Ver inventário"?'
+  }
+
 }
 
 Diz 'INFO' 'fim do passo'
