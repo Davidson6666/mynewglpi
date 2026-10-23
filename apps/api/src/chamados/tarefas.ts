@@ -25,6 +25,8 @@ export interface DependenciasTarefas {
   avisosEmailAtivo?: boolean;
   /** Attachment verification (stage 4). Absent while attachment upload is off. */
   anexos?: Omit<DependenciasVerificacao, 'db'>;
+  /** Retention period of the inventory snapshots, in days (INVENTARIO_RETENCAO_DIAS). Absent: the job is off. */
+  retencaoInventarioDias?: number;
 }
 
 type Marca = { fase: 'primeiro_atendimento' | 'resolucao' | 'sem_responsavel' };
@@ -210,6 +212,15 @@ export async function executarTarefas(d: DependenciasTarefas, agora = new Date()
   }
 
   if (d.anexos) await verificarAnexosPendentes({ db, ...d.anexos });
+
+  // Retention of the inventory: the database function does the work, keeps the latest snapshot of every machine,
+  // audits the run and refuses to run twice within 23 hours, so calling it every minute is harmless. It is the
+  // LAST job, so a refusal (for instance, a period below the minimum) never stops the others.
+  if (d.retencaoInventarioDias) {
+    await db.execute(
+      sql`select inventario_retencao(${d.retencaoInventarioDias}::integer, 'agendada')`,
+    );
+  }
 }
 
 const CHAVE_TRAVA = 4_242_001;

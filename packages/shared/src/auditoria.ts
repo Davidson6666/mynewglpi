@@ -70,6 +70,8 @@ export const ACOES_AUDITORIA = [
   'agente_registrado',
   'agente_revogado',
   'agente_clone_detectado',
+  // Stage 5, step 3: the retention of the inventory ran (total removed, never any inventory value).
+  'retencao_executada',
 ] as const;
 export type AcaoAuditoria = (typeof ACOES_AUDITORIA)[number];
 
@@ -141,6 +143,10 @@ export const detalhesAuditoriaSchema = z
     chamado_id: z.uuid(),
     recurso: z.enum(RECURSOS_AUDITADOS),
     recurso_id: z.uuid(),
+    // Retention of the inventory (stage 5, step 3): numbers and the origin only.
+    total_removido: z.number().int().min(0),
+    prazo_dias: z.number().int().min(1),
+    origem: z.enum(['agendada', 'manual']),
   })
   .partial()
   .strict();

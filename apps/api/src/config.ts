@@ -1,3 +1,4 @@
+import { RETENCAO_INVENTARIO_MINIMO_DIAS, RETENCAO_INVENTARIO_PADRAO_DIAS } from '@glpi/shared';
 import { z } from 'zod';
 
 const minutos = z.coerce.number().int().positive();
@@ -31,6 +32,14 @@ const schema = z.object({
   RECUPERACAO_SENHA_MIN: minutos.default(30),
   CONVITE_HORAS: minutos.default(72),
   TENTATIVAS_LOGIN_RETENCAO_DIAS: minutos.default(30),
+  // Stage 5, step 3: how long the inventory snapshots are kept (docs/retencao.md). PROVISIONAL: 1 year until the
+  // accountant or the lawyer confirms. Outside NODE_ENV=test the smallest value is 30 days (see problemasRetencao).
+  INVENTARIO_RETENCAO_DIAS: z.coerce
+    .number()
+    .int()
+    .min(1)
+    .max(36500)
+    .default(RETENCAO_INVENTARIO_PADRAO_DIAS),
   // Requests per minute per IP (in memory, per instance): an extra layer on top of the
   // database lockout, mainly against CPU abuse of public endpoints that hash passwords.
   LIMITE_PUBLICO_POR_MIN: minutos.default(30),
@@ -77,6 +86,17 @@ const schema = z.object({
   S3_SECRET_ACCESS_KEY: z.string().min(1).optional(),
 });
 
+/**
+ * The retention period of the inventory may be shorter than the minimum ONLY in a test environment, named by the
+ * explicit variable NODE_ENV=test. The minimum exists because of the agent's late-delivery window
+ * (JANELA_ENTREGA_ATRASADA_DIAS): the database enforces the same rule on its own. Development counts as "not test".
+ */
+function problemasRetencao(c: z.infer<typeof schema>): string[] {
+  return c.NODE_ENV !== 'test' && c.INVENTARIO_RETENCAO_DIAS < RETENCAO_INVENTARIO_MINIMO_DIAS
+    ? ['INVENTARIO_RETENCAO_DIAS']
+    : [];
+}
+
 /** Cross-field rules for attachments. Returns the offending variable names. */
 function problemasAnexos(c: z.infer<typeof schema>): string[] {
   const p: string[] = [];
@@ -104,9 +124,9 @@ export function carregarConfig(env: NodeJS.ProcessEnv = process.env): Config {
     const campos = r.error.issues.map((i) => i.path.join('.')).join(', ');
     throw new Error(`Invalid environment configuration: ${campos}`);
   }
-  const anexos = problemasAnexos(r.data);
-  if (anexos.length) {
-    throw new Error(`Invalid environment configuration: ${anexos.join(', ')}`);
+  const problemas = [...problemasAnexos(r.data), ...problemasRetencao(r.data)];
+  if (problemas.length) {
+    throw new Error(`Invalid environment configuration: ${problemas.join(', ')}`);
   }
   return r.data;
 }

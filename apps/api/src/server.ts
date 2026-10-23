@@ -53,6 +53,7 @@ if (config.DATABASE_SISTEMA_URL) {
       appUrl: config.APP_URL,
       maxTentativas: config.NOTIFICACAO_MAX_TENTATIVAS,
       mailer,
+      retencaoInventarioDias: config.INVENTARIO_RETENCAO_DIAS,
       avisosEmailAtivo: config.AVISOS_EMAIL_ATIVO === 'true',
       // Verification runs only with storage and a scanner; without them files stay pending.
       anexos: anexos && scanner ? { armazenamento: anexos.armazenamento, scanner } : undefined,

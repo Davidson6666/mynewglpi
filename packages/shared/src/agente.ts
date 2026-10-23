@@ -216,6 +216,38 @@ export interface MaquinaComSerialDivergente {
   coletado: string;
 }
 
+// ---------- Retention of the inventory (stage 5, step 3; docs/retencao.md) ----------
+/** Provisional default (a year): to be confirmed with the accountant or the lawyer. */
+export const RETENCAO_INVENTARIO_PADRAO_DIAS = 365;
+/**
+ * The agent may deliver an inventory up to this many days late (the offline queue lives 7 days), with the SAME
+ * send key. Removing a snapshot sooner than that window could let a late delivery store it again.
+ */
+export const JANELA_ENTREGA_ATRASADA_DIAS = 8;
+/**
+ * The smallest retention period accepted outside a test environment, in the database and in the configuration.
+ * It exists BECAUSE of the delivery window above (with a margin): a smaller period could delete a snapshot that a
+ * delayed agent still delivers again.
+ */
+export const RETENCAO_INVENTARIO_MINIMO_DIAS = 30;
+
+export interface ExecucaoRetencao {
+  quando: string;
+  totalRemovido: number;
+  prazoDias: number;
+  origem: 'agendada' | 'manual';
+}
+
+/** What the team sees about the retention of the inventory (the administrator may also run it). */
+export interface RetencaoInventario {
+  prazoDias: number;
+  /** The period is provisional until the accountant or the lawyer confirms it. */
+  provisorio: boolean;
+  minimoDias: number;
+  /** The latest runs, newest first. Totals only, never any inventory value. */
+  execucoes: ExecucaoRetencao[];
+}
+
 export interface CodigoInstalacaoGerado {
   /** Shown once, as XXXX-XXXX-XXXX-XXXX. */
   codigo: string;

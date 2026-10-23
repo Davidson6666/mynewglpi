@@ -1064,3 +1064,21 @@ export const notificacaoEnvios = pgTable('notificacao_envios', {
   erro: text('erro'),
   ocorridoEm: agora('ocorrido_em'),
 });
+
+// Which environment this database belongs to ('producao' by default, 'teste' only where the test setup
+// says so). It is read by inventario_retencao() to refuse a retention period shorter than the minimum
+// anywhere but in a test database. Only the owner writes it; the application roles have no privilege on it,
+// and a session setting cannot replace it (that is why it is a table and not a configuration parameter).
+export const ambienteDoBanco = pgTable(
+  'ambiente_do_banco',
+  {
+    chave: text('chave').primaryKey(),
+    valor: text('valor').notNull(),
+  },
+  (t) => [
+    check(
+      'ambiente_do_banco_valores',
+      sql`${t.chave} = 'ambiente' and ${t.valor} in ('producao', 'teste')`,
+    ),
+  ],
+);

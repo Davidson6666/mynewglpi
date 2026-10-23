@@ -169,6 +169,13 @@
       "when": 1792780849727,
       "tag": "0023_serial_divergente",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1792783207491,
+      "tag": "0024_inventario_retencao",
+      "breakpoints": true
     }
   ]
 }
