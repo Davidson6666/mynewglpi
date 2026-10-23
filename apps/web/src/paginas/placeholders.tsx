@@ -1,5 +1,8 @@
 import type { ReactNode } from 'react';
+import { CartaoRetencaoInventario } from '@/components/painel/retencao-inventario';
+import { CartaoSerialDivergente } from '@/components/painel/serial-divergente';
 import { Vazio } from '@/components/ui/estados';
+import { tem, useSessao } from '@/lib/sessao';
 
 // Home views whose content arrives in later stages. They exist now so each profile lands
 // on the right screen (criterion 12).
@@ -14,12 +17,21 @@ export function Cabecalho({ titulo, acoes }: { titulo: string; acoes?: ReactNode
 }
 
 export function Painel() {
+  const { data: eu } = useSessao();
+  const verMaquinas = eu ? tem(eu, 'ver_maquinas') : false;
+  const verAuditoria = eu ? tem(eu, 'ver_auditoria') : false;
   return (
     <>
       <Cabecalho titulo="Painel" />
-      <Vazio titulo="Painel em construção">
-        Os indicadores da equipe chegam numa etapa futura.
-      </Vazio>
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+        {verMaquinas && <CartaoSerialDivergente />}
+        {verAuditoria && <CartaoRetencaoInventario />}
+      </div>
+      <div className="mt-4">
+        <Vazio titulo="Outros indicadores em construção">
+          Os demais indicadores da equipe chegam numa etapa futura.
+        </Vazio>
+      </div>
     </>
   );
 }

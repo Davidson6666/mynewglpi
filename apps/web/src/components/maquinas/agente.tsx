@@ -29,6 +29,83 @@ export function useAgente(maquinaId: string, habilitado: boolean) {
   });
 }
 
+/**
+ * Banner of the machine record: the typed serial and the one the agent collected differ. The agent never replaces a
+ * typed serial; the team says which is right: keep the typed one (confirmed, the banner goes away) or use the
+ * collected one (a normal edit of the serial, which needs the permission to register machines).
+ */
+export function AvisoSerialDivergente({
+  m,
+  divergencia,
+}: {
+  m: Pick<MaquinaFicha, 'id'>;
+  divergencia: { digitado: string; coletado: string };
+}) {
+  const { data: eu } = useSessao();
+  const podeManter = eu ? tem(eu, 'editar_maquinas') : false;
+  const podeUsarColetado = eu ? tem(eu, 'cadastrar_maquinas') : false;
+  const atualizar = [
+    ['agente', m.id],
+    ['historico', m.id],
+    ['maquina', m.id],
+    ['seriais-divergentes'],
+  ];
+  const manter = useEnvio(
+    () => api(`/api/maquinas/${m.id}/agente/serial-confirmar`, { metodo: 'POST', corpo: {} }),
+    atualizar,
+  );
+  const usar = useEnvio(
+    () =>
+      api(`/api/maquinas/${m.id}`, { metodo: 'PATCH', corpo: { serial: divergencia.coletado } }),
+    atualizar,
+  );
+  const erro = manter.erroGeral ?? usar.erroGeral;
+  return (
+    <Alerta tipo="aviso">
+      <p className="font-medium">
+        O serial digitado é diferente do que o agente leu nesta máquina.
+      </p>
+      <dl className="mt-1 grid grid-cols-1 gap-x-6 gap-y-1 sm:grid-cols-2">
+        <div className="min-w-0">
+          <dt className="text-xs">Digitado</dt>
+          <dd className="font-mono break-all">{divergencia.digitado}</dd>
+        </div>
+        <div className="min-w-0">
+          <dt className="text-xs">Coletado pelo agente</dt>
+          <dd className="font-mono break-all">{divergencia.coletado}</dd>
+        </div>
+      </dl>
+      <p className="mt-1 text-xs">
+        O agente nunca troca o serial digitado. Confira na etiqueta do equipamento e diga qual está
+        certo.
+      </p>
+      {erro && <p className="mt-1">{mensagemDeErro(erro)}</p>}
+      {(podeManter || podeUsarColetado) && (
+        <div className="mt-2 flex flex-wrap gap-2">
+          {podeManter && (
+            <Button
+              variante="secundario"
+              carregando={manter.isPending}
+              onClick={() => manter.mutate(undefined)}
+            >
+              Manter o digitado
+            </Button>
+          )}
+          {podeUsarColetado && (
+            <Button
+              variante="secundario"
+              carregando={usar.isPending}
+              onClick={() => usar.mutate(undefined)}
+            >
+              Usar o coletado
+            </Button>
+          )}
+        </div>
+      )}
+    </Alerta>
+  );
+}
+
 /** Where a value of the record came from: the agent or someone typing it. */
 export function Origem({ campo, m }: { campo: string; m: Pick<MaquinaFicha, 'camposColetados'> }) {
   const coletado = m.camposColetados.includes(campo);
@@ -108,6 +185,13 @@ export function AbaAgente({ m }: { m: MaquinaFicha }) {
           {a.ultimoContatoEm ? formatarDataHora(a.ultimoContatoEm) : null}
         </Linha>
       </dl>
+
+      {a.serialConfirmado && (
+        <p className="text-xs text-muted-foreground">
+          Serial digitado confirmado{a.serialConfirmado.por ? ` por ${a.serialConfirmado.por}` : ''}{' '}
+          em {formatarDataHora(a.serialConfirmado.em)}.
+        </p>
+      )}
 
       {a.codigoAberto && (
         <Alerta tipo="info">

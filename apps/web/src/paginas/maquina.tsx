@@ -23,7 +23,7 @@ import { formatarData, formatarDataHora } from '@/lib/utils';
 import { numeroExibido } from '@glpi/shared';
 import { BadgeStatus, Urgencia } from '@/components/chamados/marcadores';
 import { NovoChamado } from '@/components/chamados/novo-chamado';
-import { AbaAgente, Origem, useAgente } from '@/components/maquinas/agente';
+import { AbaAgente, AvisoSerialDivergente, Origem, useAgente } from '@/components/maquinas/agente';
 
 /** Shows the AnyDesk ID only when asked: each reveal is audited (field and machine only). */
 function RevelarAnydesk({ maquinaId }: { maquinaId: string }) {
@@ -195,6 +195,10 @@ function Ficha({ m }: { m: MaquinaFicha }) {
           {completo && <AlternarAtivo m={m} />}
         </div>
       </header>
+
+      {agente.data?.serialDivergente && (
+        <AvisoSerialDivergente m={m} divergencia={agente.data.serialDivergente} />
+      )}
 
       <Abas
         rotulo="Ficha da máquina"
