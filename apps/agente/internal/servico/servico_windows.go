@@ -216,6 +216,7 @@ func copiarArquivo(origem, destino string) error {
 // Relatorio says what Remover did.
 type Relatorio struct {
 	ServicoRemovido  bool
+	SegredosApagados bool
 	DadosRemovidos   bool
 	ProgramaRemovido bool
 	Avisos           []string
@@ -242,6 +243,12 @@ func Remover() (Relatorio, error) {
 		r.ServicoRemovido = true
 	}
 	if pasta, err := PastaDados(); err == nil {
+		// The token goes first and on its own: if it cannot be erased the removal fails loudly instead of
+		// leaving a token on the disk and printing a success.
+		if err := ApagarSegredosLocais(pasta); err != nil {
+			return r, fmt.Errorf("o token local não pôde ser apagado: %w", err)
+		}
+		r.SegredosApagados = true
 		if err := os.RemoveAll(pasta); err != nil {
 			r.Avisos = append(r.Avisos, "a pasta de dados não pôde ser apagada: "+err.Error())
 		} else {

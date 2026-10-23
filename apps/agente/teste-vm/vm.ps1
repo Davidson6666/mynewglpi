@@ -36,6 +36,9 @@ $CheckpointCopia = 'base-limpa-23-10-2026'    # agente-teste-copia
 $PastaTls = Join-Path $env:USERPROFILE 'ferramentas\agente-tls'
 $Go = Join-Path $env:USERPROFILE 'ferramentas\go1.27.3\go\bin\go.exe'
 $VmPermitidas = @($VmLimpa, $VmCopia)
+# agente-teste-copia was deleted on 2026-10-23 (disk too); step 6a needs a new copy to be made first.
+function TemVm([string]$Nome) { [bool](Get-VM -Name $Nome -ErrorAction SilentlyContinue) }
+function ExigeCopia { if (-not (TemVm $VmCopia)) { throw "A VM $VmCopia foi excluída em 2026-10-23. Para refazer o passo 6a é preciso criar outra cópia (e o David autorizar)." } }
 # The ONLY address the test HTTPS server listens on (the host's address on the home network). Never 0.0.0.0, never localhost.
 $EnderecoHost = '192.168.18.4'   # was 192.168.18.8 until 2026-10-23: the host's address on the external switch changed
 $PortaTls = 8443
@@ -188,11 +191,13 @@ function PassoCincoUsuarioComum {
 # (never by the network, never by the guest-services file copy) and is deleted from the host afterwards: the
 # deletion is checked and logged.
 function PassoSeisCopia {
+  ExigeCopia
   # The host does not have the memory to run both VMs at once (4 GB each; Start-VM of the copy failed with
   # 0x8007000E on 2026-10-23). So: the token file goes to the host, the first VM is shut down gracefully, the copy VM
   # runs the check, is cleaned and shut down, and the first VM is started again. The host copy of the token exists only
   # while the test runs and is deleted at the end (checked and logged).
   SoVmDeTeste $VmCopia
+  ExigeCopia
   # The token is inside the first VM, so that one has to be on to give it up. If the copy VM is the one running,
   # it is shut down first and the two are never on together (host memory).
   if ((Get-VM -Name $VmCopia).State -ne 'Off') {
@@ -389,6 +394,7 @@ switch ($Acao) {
     # Read-only look at the copy VM (service, folders, what is left of the 6a), then the swap back to the first VM.
     # Only one of the two VMs is on at a time (host memory).
     SoVmDeTeste $VmCopia
+    ExigeCopia
     if ((Get-VM -Name $VmLimpa).State -ne 'Off') {
       Executa 'host' "Stop-VM -Name $VmLimpa (desligamento normal, para olhar a cópia)" { Stop-VM -Name $VmLimpa -Force }
       for ($i = 0; $i -lt 60 -and (Get-VM -Name $VmLimpa).State -ne 'Off'; $i++) { Start-Sleep 3 }
@@ -457,7 +463,7 @@ switch ($Acao) {
       Executa 'host' "Start-VM -Name $n" { if ((Get-VM -Name $n).State -ne 'Running') { Start-VM -Name $n } }
     }
     # The copy VM stays OFF and untouched until step 6a (the David's order).
-    Log 'host' "agente-teste-copia: não ligada nem restaurada até o passo 6a" ('estado: ' + (Get-VM -Name $VmCopia).State)
+    if (TemVm $VmCopia) { Log 'host' "agente-teste-copia: não ligada nem restaurada até o passo 6a" ('estado: ' + (Get-VM -Name $VmCopia).State) }
     Write-Host 'Esperando o Windows da VM responder ao PowerShell Direct...'
     if (-not (EsperarVm $VmLimpa 420)) { throw 'A VM não respondeu em 7 minutos.' }
     Write-Host 'VM pronta.'
@@ -553,7 +559,7 @@ switch ($Acao) {
     }
     # The copy VM: remove what the test put there (the test folder, with the copied token), turn it off and
     # restore its checkpoint, so it goes back to Off as the David left it.
-    if ((Get-VM -Name $VmCopia).State -eq 'Running') {
+    if ((TemVm $VmCopia) -and (Get-VM -Name $VmCopia).State -eq 'Running') {
       try {
         $sc = SessaoNaVm $VmCopia 'admin'
         try {
@@ -569,9 +575,10 @@ switch ($Acao) {
     }
     # Proof that no agent was left in either VM: each one is started alone (host memory), read, and turned off.
     foreach ($n in @($VmLimpa, $VmCopia)) {
+      if (-not (TemVm $n)) { Log 'host' "conferência final de $n" 'VM não existe (excluída em 2026-10-23)'; continue }
       try {
         SoVmDeTeste $n
-        foreach ($outra in @($VmLimpa, $VmCopia)) { if ($outra -ne $n -and (Get-VM -Name $outra).State -ne 'Off') { Stop-VM -Name $outra -Force } }
+        foreach ($outra in @($VmLimpa, $VmCopia)) { if ($outra -ne $n -and (TemVm $outra) -and (Get-VM -Name $outra).State -ne 'Off') { Stop-VM -Name $outra -Force } }
         Executa 'host' "Start-VM -Name $n (só para conferir que não ficou agente instalado)" { Start-VM -Name $n }
         if (EsperarVm $n 420) {
           $sv = SessaoNaVm $n 'admin'

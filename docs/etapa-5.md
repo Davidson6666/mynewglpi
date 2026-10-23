@@ -344,9 +344,9 @@ Passos propostos, cada um com portão: testes automatizados, testes de isolament
 
 **Fora do passo 2:** coletores (passo 3), fila offline (4), instalador (5), atualização automática (6), macOS e Linux (7 e 8).
 
-## Passo 2: o agente em Go, Windows, só o batimento (2026-10-22) — AGUARDA A CONFERÊNCIA DO DAVID
+## Passo 2: o agente em Go, Windows, só o batimento (2026-10-22) — ACEITO PELO DAVID EM 2026-10-23
 
-> **Estado honesto (atualizado em 2026-10-23): o código, os testes automatizados e o roteiro da máquina virtual (passos 0 a 6) foram executados; os resultados estão em "Execução do roteiro da VM (2026-10-23)". O passo 2 NÃO está concluído: aguarda a conferência do David.** Três coisas continuam abertas: a conferência pela tela das linhas "conferir no computador host" (eu conferi pelo banco de testes), a VM `agente-teste-copia` que não pôde ser conferida por dentro depois de restaurada (a ISO voltou ao leitor de DVD) e o `agente remover` que deixa a pasta do programa. Modelo usado: o principal, em todo o código, nos testes de segurança e na revisão (o modelo leve não foi usado).
+> **O passo 2 foi ACEITO pelo David como evidência em 2026-10-23.** O código, os testes automatizados e o roteiro da máquina virtual (passos 0 a 6) foram executados; os resultados estão em "Execução do roteiro da VM (2026-10-23)" e as decisões do fechamento em "Fechamento do passo 2 (2026-10-23)". **O passo 3 só começa depois que o David aprovar os campos da coleta e a rotina de retenção.** Modelo usado: o principal, em todo o código, nos testes de segurança e na revisão (o modelo leve não foi usado).
 
 ### Regra de rede do agente (escrita a pedido do David)
 
@@ -692,6 +692,32 @@ Saída do `go vet ./...`: nenhum achado. Saída do `govulncheck -show verbose ./
 
 **Verificações do Go depois da correção (2026-10-23):** `go version` = go1.27.3 windows/amd64; `gofmt -l .` = vazio; `go vet ./...` = sem achados; `staticcheck ./...` (2026.2.2) = sem achados; `go mod verify` ok; `go test ./...` = **100 passaram, 0 falharam, 3 ignorados** (os 2 de DPAPI com dois usuários, que **passaram na VM** pelo roteiro, e o de integração, que roda à parte); `govulncheck ./...` (v1.8.0) = "**No vulnerabilities found.**".
 
+### Fechamento do passo 2 (2026-10-23)
+
+**O David aceitou o passo 2 como evidência** (2026-10-23) e decidiu o que segue. O passo 3 (inventário) **não começou e não começa** antes de ele aprovar os campos da coleta e a rotina de retenção; nenhum código do passo 3 foi escrito.
+
+**1. Conferência da ficha da máquina** (feita pelo **banco de testes**, com o Playwright na versão **desktop**; **não** no sistema de desenvolvimento, que não tem máquinas e **ainda não tem a migração `0022_agente`**). Um agente falso se registrou e enviou um inventário com o ID do AnyDesk. Resultados:
+
+- **Equipe, aba "Dados técnicos":** "Coletado pelo agente" aparece ao lado do sistema operacional, do IP interno, do serial e do ID do AnyDesk.
+- **Usuário de cliente, lista "Minhas máquinas":** selo **Online**.
+- **Usuário de cliente, ficha da máquina:** setor, unidade, **Status: Online** e os chamados. **Não** aparecem programas, MAC, versão do agente nem rótulo de origem.
+- **Usuário de cliente:** "AnyDesk" e o ID **não aparecem** na tela nem na lista do portal; as rotas do ID e do agente respondem **404**.
+- **Equipe:** o ID fica atrás do botão "Mostrar ID", com o aviso "Dado sensível: a consulta fica registrada".
+- Capturas de tela em `C:\Users\david\AppData\Local\Temp\claude\c--Users-david-Desktop-new-glpi\977f0957-8b10-451e-b884-4fc109edce60\scratchpad\conferencia\` (podem ser apagadas depois). O arquivo de teste que gerou as capturas era temporário e foi apagado; ele não faz parte da suíte.
+- **Celular não foi conferido nesta rodada: fica como pendência.**
+
+**2. VM de cópia.** `agente-teste-copia` foi **excluída pelo Hyper-V (a VM, sem apagar o disco)**, e em seguida as pastas `C:\Hyper-V Exportacao 2` e `C:\Hyper-V Exportacao` foram apagadas (conferido: nenhuma das duas existe mais; `Get-VM` lista só `agente-teste-limpa`, desligada). **A evidência do 6a já está registrada e não muda.** A `agente-teste-limpa` e o checkpoint `base-limpa-23-10-2026` foram **mantidos**. O checkpoint `base-limpa-antiga` **continua**, porque ainda não foi confirmado como descartável. Consequência para o roteiro: refazer o 6a exige criar outra cópia (e a autorização do David); o `vm.ps1` agora avisa isso em vez de falhar no meio.
+
+**3. Decisões aprovadas** (as que estavam "a confirmar"): (a) **logon interativo no passo 5** (a sessão do `usuario-comum` aberta na VM); (b) **uma VM ligada por vez no 6a**; (c) **`staticcheck` v0.8.2** (tag `2026.2.2`, commit `54455593555daf6bfcf3c480faaada7de3145357`), **com o hash do zip registrado**: SHA-256 do zip do módulo `honnef.co/go/tools@v0.8.2` = `9a35d66f729999f9ba90052c35cccfc23f35c5ee416232009c04d6321cda48db`; hash do módulo no banco de checksums do Go (`h1:`) = `+jPbCzuYxYrcoOvCecYUFDj+XJQRmzIhJmlbpps21Zk=`, **conferido pelo próprio `go` contra `sum.golang.org`** (o `GOSUMDB` padrão está ligado) e igual ao `h1` gravado dentro do `staticcheck.exe` (`go version -m`); SHA-256 do `staticcheck.exe` = `2f4c6c7c8635413fe2924522a2ea778013acca37bb3edb939bc3a1daa1ca10cd` e do `govulncheck.exe` (v1.8.0) = `ee5f39197cb929c1041e83eff3f17b73f2edde5a27baf49686ef95f7a0804297`. _Observação honesta: módulos Go não publicam um SHA-256 em página oficial; a verificação oficial é o `h1` do banco de checksums, e o SHA-256 do zip foi calculado por mim sobre o arquivo baixado do proxy oficial._ (d) **O binário `50434a1a…`** (testado na VM).
+
+**4. `agente remover`.** **Não** copia o removedor para o `%TEMP%`. O ajuste feito: **apagar o token e o segredo local antes de sair, e falhar com erro se não conseguir**. `ApagarSegredosLocais` (`internal/servico/remover.go`) apaga `token.dpapi`, o `.tmp` de uma gravação interrompida e o `estado.json`, **antes** de apagar o resto da pasta e o programa; se o token continuar no disco, `agente remover` devolve erro (em vez de imprimir um sucesso) e a saída ganhou a linha "Token e segredo local apagados". **A remoção completa da pasta do programa fica como pendência de produto** (o programa em execução não se apaga sozinho). Testes novos: o token e o que guarda cópia dele saem e o resto da pasta não é tocado; pasta vazia ou inexistente não dá erro; token que não sai (pasta não vazia no lugar do arquivo) **falha alto**; e um teste do código-fonte garante que `Remover` apaga os segredos **antes** de `os.RemoveAll(pasta)` e para com erro. **Mutações (3, todas pegas):** função que não apaga nada, função que ignora um token que ficou, e ordem trocada (segredos depois da pasta). Resultado: `gofmt` vazio, `go vet`, `staticcheck` e `govulncheck` sem achados, **104 testes passam, 0 falham, 3 ignorados**. **Atenção ao hash:** esta mudança altera o binário. O binário **testado na VM e aprovado é o `50434a1a…`** (no `kit-vm`); o que o repositório compila hoje é o **`17993efbc58160c865ad6d51569420c278f315b176e73e24396eaaef94283554`**, que difere só pelo `remover` e **não foi executado na VM** (o `remover` real só roda lá).
+
+**5. Banco de desenvolvimento não foi alterado.** **Não aplicar `0022_agente` sem autorização explícita do David.**
+
+**Pendências que bloqueiam o go-live (e não o fechamento do passo 2):** (1) **retenção do inventário**: a rotina que apaga o inventário vencido **não existe**; `docs/retencao.md` agora diz **"não cumprido"**; (2) **alerta de serial divergente** (servidor); (3) **medição mais longa de conexões** do serviço real (a amostra do roteiro viu 0 conexões); (4) **conferência no celular** da ficha e da aba Agente; (5) a remoção completa da pasta do programa pelo instalador (passo 5); (6) a migração `0022_agente` no banco de desenvolvimento e depois no de produção, **só com autorização**. Itens A1, A4, A5, A8 e novos A10 a A14 em `docs/go-live.md`.
+
+**Passo 3 (inventário):** só começa depois que o David aprovar **os campos da coleta** e **a rotina de retenção**.
+
 ### Decisões novas que tomei no passo 2 (as marcadas "aprovada" foram confirmadas pelo David em 2026-10-22; as outras seguem a confirmar)
 
 1. **(aprovada, com o aviso sobre o código visível a administradores)** **O registro acontece dentro do serviço.** O DPAPI protege na conta de quem chama; se um administrador gravasse o token, só ele (e não o serviço) o abriria. Então `agente registrar` entrega o código ao serviço como **argumento de início** (não vai para arquivo), o serviço se registra e guarda o token na própria conta, e o comando espera a resposta em `estado.json`. Consequência: o serviço precisa estar instalado antes (`agente instalar`).
@@ -700,19 +726,19 @@ Saída do `go vet ./...`: nenhum achado. Saída do `govulncheck -show verbose ./
 4. **(aprovada)** **Depois de um 401 o arquivo do token fica** (inútil, revogado); a marca de parada impede qualquer envio, inclusive depois de reiniciar. Só um registro novo limpa.
 5. **(a confirmar)** **Sem exceção HTTP para teste:** HTTPS de teste com autoridade de teste, no lugar da exceção que a ordem permitia.
 6. **(aprovada: instalar e remover serão executados na VM)** **O instalador mínimo (`agente instalar`/`remover`) já existe** (copia o programa para `Program Files`, cria o serviço e a pasta com permissões); o instalador completo e a documentação de instalação continuam sendo o passo 5.
-7. **(resolvida: staticcheck aprovado; v0.8.2, desvio dos 15 dias a confirmar)** **Sem `staticcheck`** (texto anterior; hoje instalado fora do binário). A D8 cita `staticcheck` (ferramenta de terceiros, `honnef.co/go/tools`) entre as verificações; **não instalei**, porque a ordem do passo 2 pede `go vet` e `govulncheck` e "outra dependência: parar e perguntar". Pergunta: aprova o `staticcheck` como ferramenta de desenvolvimento (fora do binário)?
-8. **(a confirmar)** **Passo 5, parte do usuário comum, por tarefa agendada com logon interativo** (exige que a sessão do `usuario-comum` esteja aberta na VM). Alternativa que **não** adotei: conceder o direito de logon em lote a ele, o que muda política de segurança da VM.
-9. **(a confirmar)** **Passo 6a feito com as VMs ligadas uma de cada vez** (a memória do host não aguenta as duas) e com o token passando pelo host só durante o teste (apagado e conferido). O `Finalizar` agora restaura a cópia pelo checkpoint que ela tem de fato (`base-limpa-23-10-2026`) e **confere por dentro, uma VM por vez, que não sobrou agente**; a cópia só pode ser conferida se a ISO do leitor de DVD for retirada.
-10. **(a confirmar)** **`agente remover` deixa a pasta do programa** quando o programa em execução é o próprio removedor. Proposta para o passo 5 (instalador): o removedor copia a si mesmo para a pasta temporária, o serviço é removido, e o processo temporário apaga `Program Files\Cybertec\Agente` e a si mesmo. Não implementei.
-11. **(a confirmar)** **Amostragem de conexões no serviço real** para provar "só conexão de saída para o servidor": colher as conexões **durante** um batimento (por exemplo, a cada 200 ms por 30 s, com o batimento forçado por reinício do serviço) e não num instante qualquer. Hoje a prova no serviço real é fraca; a garantia vem dos testes do código.
+7. **(aprovada em 2026-10-23, com o hash do zip registrado no fechamento)** **Sem `staticcheck`** (texto anterior; hoje instalado fora do binário). A D8 cita `staticcheck` (ferramenta de terceiros, `honnef.co/go/tools`) entre as verificações; **não instalei**, porque a ordem do passo 2 pede `go vet` e `govulncheck` e "outra dependência: parar e perguntar". Pergunta: aprova o `staticcheck` como ferramenta de desenvolvimento (fora do binário)?
+8. **(aprovada em 2026-10-23)** **Passo 5, parte do usuário comum, por tarefa agendada com logon interativo** (exige que a sessão do `usuario-comum` esteja aberta na VM). A alternativa, conceder o direito de logon em lote, **não** foi adotada.
+9. **(aprovada em 2026-10-23)** **Passo 6a feito com as VMs ligadas uma de cada vez** (a memória do host não aguenta as duas) e com o token passando pelo host só durante o teste (apagado e conferido). A VM de cópia foi **excluída** depois (ver o fechamento); o `Finalizar` confere por dentro, uma VM por vez, que não sobrou agente.
+10. **(decidida em 2026-10-23)** **`agente remover` não copia o removedor para o `%TEMP%`.** Em vez disso apaga o token e o segredo local antes de sair e falha com erro se não conseguir (ver o fechamento, item 4). A remoção completa da pasta do programa fica como **pendência de produto** (instalador, passo 5).
+11. **(pendência de go-live, item A11)** **Medição mais longa de conexões no serviço real** para provar "só conexão de saída para o servidor": colher as conexões durante vários batimentos, e não num instante qualquer. Hoje a prova no serviço real é fraca; a garantia vem dos testes do código.
 12. **Não fiz** o alerta de serial divergente nem a rotina de retenção do inventário (itens do servidor, D9 "passo 2 ou 3"); não estavam no escopo escrito desta ordem. Seguem pendentes e com dono.
 
-### O que falta para o passo 2 poder ser concluído
+### Depois do fechamento do passo 2
 
-1. **A conferência do David** (os resultados estão acima; o passo 2 **não foi marcado como concluído**), incluindo olhar na tela da ficha da máquina as linhas "conferir no computador host".
-2. Tirar a ISO do leitor de DVD da `agente-teste-copia` e conferir por dentro que ela não ficou com o agente nem com `C:\teste` (ou aceitar a restauração do checkpoint como prova).
-3. Decidir os itens 9 a 12 acima e o desvio dos 15 dias do `staticcheck`.
-4. Seguem pendentes, **fora do escopo desta ordem**: o alerta de serial divergente (servidor) e a rotina de retenção do inventário (configurável, com teste), a lentidão da página de emergência (risco aberto em `docs/etapa-4.md`).
+1. **Passo 3 (inventário):** só depois de o David aprovar os campos da coleta e a rotina de retenção. Nenhum código do passo 3 existe.
+2. **Bloqueiam o go-live** (não o fechamento): rotina de retenção do inventário (**não cumprido**), alerta de serial divergente, medição mais longa de conexões, conferência no celular, remoção completa do programa pelo instalador, migração `0022_agente` no banco de desenvolvimento e de produção (só com autorização). Ver `docs/go-live.md`, A4 e A10 a A14.
+3. **Ainda a confirmar** (não estavam na lista aprovada em 2026-10-23): a decisão 5 (sem exceção de HTTP para teste) e a de gerar o código de instalação direto no banco de testes durante o roteiro. Continuam como estão até o David dizer.
+4. **Seguem pendentes, de outras etapas:** a lentidão da página de emergência (risco aberto em `docs/etapa-4.md`).
 
 ## Perguntas originais (respondidas acima)
 

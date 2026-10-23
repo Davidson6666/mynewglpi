@@ -3,6 +3,8 @@
 > **RASCUNHO. TODOS OS PRAZOS SÃO PROVISÓRIOS.**
 > Dependem de confirmação com o contador ou advogado. Até lá, cada prazo é configurável no sistema, e o valor padrão aparece marcado como provisório na tela de configurações.
 
+> **NÃO CUMPRIDO (2026-10-23): a rotina que apaga o inventário coletado pelo agente depois do prazo NÃO EXISTE.** Enquanto ela não existir, o prazo de 1 ano de `inventario_snapshot` é uma promessa que o sistema não cumpre. O passo 3 da etapa 5 (inventário) só começa depois de o David aprovar os campos da coleta **e** esta rotina (prazo configurável, com teste).
+
 ## Princípios
 
 - Guardar só o necessário para prestar o serviço de manutenção e cumprir obrigações legais.
@@ -32,6 +34,7 @@
 
 - [ ] Confirmar todos os prazos com o contador ou advogado.
 - [ ] Definir se hospitais e escritórios de advocacia exigem prazos contratuais diferentes.
+- [ ] **Rotina de retenção do inventário (`inventario_snapshot`): NÃO CUMPRIDO.** Escrever, testar e deixar o prazo configurável antes do passo 3.
 - [x] Quem aprova pedidos de exclusão: definido em 2026-10-18 (etapa 4, passo 13). A equipe revisa **cada** pedido; só quem tem a permissão `atender_solicitacoes_lgpd` (gestor da loja e admin) pode analisar, recusar, gerar a cópia ou executar a exclusão. Nunca é automática.
 
 ## Exclusão a pedido do titular (etapa 4, passo 13)

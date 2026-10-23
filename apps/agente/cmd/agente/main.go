@@ -242,6 +242,7 @@ func cmdRemover() error {
 		return err
 	}
 	fmt.Println("Serviço removido:", simNao(r.ServicoRemovido))
+	fmt.Println("Token e segredo local apagados:", simNao(r.SegredosApagados))
 	fmt.Println("Dados apagados:", simNao(r.DadosRemovidos))
 	fmt.Println("Programa apagado:", simNao(r.ProgramaRemovido))
 	for _, a := range r.Avisos {
