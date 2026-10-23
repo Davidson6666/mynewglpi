@@ -42,6 +42,12 @@ func (cofreFalso) Proteger(t []byte) ([]byte, error) {
 }
 func (cofreFalso) Revelar(x []byte) ([]byte, error) { return cofreFalso{}.Proteger(x) }
 
+type envioInventario struct {
+	token, impressao, chave string
+	coletadoEm              time.Time
+	dados                   []byte
+}
+
 // servidorFalso follows the contract: a code works once, a token works while it is not revoked.
 type servidorFalso struct {
 	mu            sync.Mutex
@@ -51,6 +57,10 @@ type servidorFalso struct {
 	batimentos    int
 	impressoes    []string
 	respostasBat  []error // scripted answers; empty = use the token check
+	inventarios   []envioInventario
+	armazenadas   map[string]bool
+	ordem         []string // "bat" and "inv", in the order the server saw them
+	respostasInv  []error  // scripted answers for the inventory (nil entry = accepted)
 	proximoToken  string
 	falhaRegistro error
 }
@@ -78,6 +88,7 @@ func (s *servidorFalso) Batimento(_ context.Context, token, impressao string) er
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.batimentos++
+	s.ordem = append(s.ordem, "bat")
 	s.impressoes = append(s.impressoes, impressao)
 	if len(s.respostasBat) > 0 {
 		r := s.respostasBat[0]
@@ -88,6 +99,45 @@ func (s *servidorFalso) Batimento(_ context.Context, token, impressao string) er
 		return servidor.ErrNaoAutorizado
 	}
 	return nil
+}
+
+func (s *servidorFalso) Inventario(_ context.Context, token, impressao, chave string, coletadoEm time.Time, dados []byte) (bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.ordem = append(s.ordem, "inv")
+	s.inventarios = append(s.inventarios, envioInventario{token: token, impressao: impressao, chave: chave, coletadoEm: coletadoEm, dados: dados})
+	if len(s.respostasInv) > 0 {
+		r := s.respostasInv[0]
+		s.respostasInv = s.respostasInv[1:]
+		if r != nil {
+			return false, r
+		}
+		return s.gravaNovo(), nil
+	}
+	if token != s.tokenValido {
+		return false, servidor.ErrNaoAutorizado
+	}
+	return s.gravaNovo(), nil
+}
+
+// gravaNovo: the fake stores an inventory the first time a key is ACCEPTED and says "already had it" for a
+// repeat of a key that was accepted before (a try that failed does not count).
+func (s *servidorFalso) gravaNovo() bool {
+	chave := s.inventarios[len(s.inventarios)-1].chave
+	if s.armazenadas == nil {
+		s.armazenadas = map[string]bool{}
+	}
+	if s.armazenadas[chave] {
+		return false
+	}
+	s.armazenadas[chave] = true
+	return true
+}
+
+func (s *servidorFalso) enviosDeInventario() []envioInventario {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return append([]envioInventario(nil), s.inventarios...)
 }
 
 func (s *servidorFalso) contagens() (registros, batimentos int) {

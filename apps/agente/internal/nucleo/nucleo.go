@@ -2,7 +2,8 @@
 // keep the token protected, send the heartbeat, and stop for good (until a person enrolls it again)
 // when the server says the token is not recognized.
 //
-// Step 2 scope: the heartbeat only. There is no inventory here.
+// The heartbeat never carries inventory. The inventory (step 3) goes out only when it changed
+// (inventario.go).
 package nucleo
 
 import (
@@ -19,6 +20,7 @@ import (
 	"cybertec/agente/internal/diario"
 	"cybertec/agente/internal/estado"
 	"cybertec/agente/internal/impressao"
+	"cybertec/agente/internal/inventario"
 	"cybertec/agente/internal/segredo"
 	"cybertec/agente/internal/servidor"
 )
@@ -27,6 +29,7 @@ import (
 type Servidor interface {
 	Registrar(ctx context.Context, codigo, impressao string) (servidor.RespostaRegistro, error)
 	Batimento(ctx context.Context, token, impressao string) error
+	Inventario(ctx context.Context, token, impressao, chave string, coletadoEm time.Time, dados []byte) (bool, error)
 }
 
 // Tokens stores the token protected (segredo.ArquivoToken).
@@ -54,13 +57,22 @@ type Agente struct {
 	Caminhos config.Caminhos
 	Diario   *diario.Diario
 	Versao   string
+	// Coletor reads the machine. nil = no inventory (the heartbeat still works).
+	Coletor inventario.Coletor
 
 	// Replaceable in tests.
 	Agora     func() time.Time
 	Esperar   func(ctx context.Context, d time.Duration) error
 	Aleatorio func() float64
+	NovaChave func() string
 
 	mu sync.Mutex
+
+	// State of the inventory cycle (in memory; what must survive a restart is in estado.json).
+	pendente          *envioPendente
+	ultimaColeta      time.Time
+	ultimaVerificacao inventario.Verificacao
+	temVerificacao    bool
 }
 
 func (a *Agente) agora() time.Time {
@@ -173,6 +185,8 @@ func (a *Agente) Registrar(ctx context.Context, bruto string) error {
 		e.Parado = nil
 		e.Situacao = "ativo"
 		e.UltimoResultado = ""
+		// A new enrollment is a new agent: it sends its first full inventory.
+		e.Inventario = nil
 		e.Registro = &estado.Registro{Resultado: "ok", Em: a.agora().UTC()}
 	})
 	a.Diario.Evento("registro_ok")
@@ -262,15 +276,17 @@ func (a *Agente) Executar(ctx context.Context) error {
 				e.Situacao = "ativo"
 			})
 			a.Diario.Evento("batimento_ok")
+			// The inventory only goes after a heartbeat that worked, and only when it changed.
+			if a.cicloInventario(ctx, token, imp) {
+				return a.ocioso(ctx)
+			}
+			if ctx.Err() != nil {
+				return nil
+			}
 			espera = comJitter(intervalo, 0.1, a.aleatorio())
 		case errors.Is(err, servidor.ErrNaoAutorizado):
 			// Stop for good: no more requests, no enrollment by itself.
-			agora := a.agora().UTC()
-			a.atualizarEstado(func(e *estado.Estado) {
-				e.Parado = &estado.Parado{Motivo: "401", Em: agora}
-				e.UltimoResultado = "401"
-				e.Situacao = "parado"
-			})
+			a.marcarParado("401")
 			a.Diario.Evento("batimento_401_parado")
 			return a.ocioso(ctx)
 		default:

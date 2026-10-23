@@ -85,8 +85,6 @@ export const inventarioSchema = z
         versao: textoOuNulo(60),
         build: textoOuNulo(60),
         arquitetura: textoOuNulo(30),
-        // Date of the last installed update (day only).
-        ultimaAtualizacaoEm: z.iso.date().nullable(),
       })
       .strict(),
     hardware: z

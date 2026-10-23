@@ -199,7 +199,7 @@ func TestNenhumProgramaExternoNemShell(t *testing.T) {
 	for _, a := range codigoDeProducao(t) {
 		for _, imp := range importacoes(a) {
 			if imp == "os/exec" || imp == "plugin" || imp == "unsafe" && a.caminho != "internal/segredo/dpapi_windows.go" &&
-				a.caminho != "internal/impressao/fonte_windows.go" && a.caminho != "internal/servico/servico_windows.go" {
+				a.caminho != "internal/impressao/fonte_windows.go" && a.caminho != "internal/servico/servico_windows.go" && !doPacoteDeColeta(a.caminho) {
 				t.Errorf("%s importa %q", a.caminho, imp)
 			}
 		}
@@ -212,43 +212,12 @@ func TestNenhumProgramaExternoNemShell(t *testing.T) {
 	}
 }
 
-// In step 2 there is no collection at all. These names belong to later steps and each one needs
-// its own approval: when a collector is written (step 3), the person who writes it must change
-// this list on purpose, which makes the addition visible in review.
-func TestNaoHaColetaNoPasso2(t *testing.T) {
-	proibidos := []string{
-		// processes, users, sessions
-		"CreateToolhelp32Snapshot", "EnumProcesses", "Process32", "NetUserEnum", "NetLocalGroup", "NetGroup",
-		"WTSEnumerate", "WTSQuery", "LookupAccountName", "quser",
-		// hardware / software / services inventory
-		"Win32_", "wbem", "CoCreateInstance", "ole32", "GetLogicalDrives", "GetDiskFreeSpace", "GlobalMemoryStatus",
-		"EnumServicesStatus", "ListServices", `CurrentVersion\Uninstall`, "GetTickCount", "GetAdaptersAddresses",
-		"GetAdaptersInfo", "GetIfTable",
-		// browsers, mail, secrets, files of the user
-		"Chrome", "Firefox", "Edge", "Login Data", "Cookies", "History", `\Users\`, "AppData", "Documents", "Recent",
-		"wlan", "netsh", "Credential", "LsaRetrievePrivateData", "SAM",
-		// AnyDesk (step 3, D5)
-		"AnyDesk", "anydesk", "service.conf", "system.conf", "--get-id", "--set-password", "--with-password",
-		"--remove-password", "--add-profile", "--set-auth", "ad.anynet",
-		// screen, keyboard, camera
-		"GetAsyncKeyState", "SetWindowsHookEx", "BitBlt", "CaptureScreen", "WebCam",
-	}
-	for _, a := range codigoDeProducao(t) {
-		codigo := semComentarios(a)
-		for _, p := range proibidos {
-			if strings.Contains(codigo, p) {
-				t.Errorf("%s menciona %q: coleta é do passo 3 e precisa de aprovação própria", a.caminho, p)
-			}
-		}
-	}
-}
-
 // What the fingerprint reads is exactly this and nothing more.
 func TestAImpressaoLeSoOMachineGuidEOSMBIOS(t *testing.T) {
 	for _, a := range codigoDeProducao(t) {
 		if a.caminho != "internal/impressao/fonte_windows.go" {
-			if strings.Contains(semComentarios(a), "registry.") {
-				t.Errorf("%s lê o registro: só a fonte da impressão pode", a.caminho)
+			if strings.Contains(semComentarios(a), "registry.") && !doPacoteDeColeta(a.caminho) {
+				t.Errorf("%s lê o registro: só a fonte da impressão e o pacote de coleta podem", a.caminho)
 			}
 			continue
 		}

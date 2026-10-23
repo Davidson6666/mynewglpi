@@ -25,15 +25,25 @@ type Registro struct {
 	Em        time.Time `json:"em"`
 }
 
+// Inventario is what the agent remembers about the last inventory: the fingerprint of the stable part
+// that the server accepted (so that an unchanged machine sends nothing, even after a restart), when it
+// went out and how the last try ended. It holds no inventory data.
+type Inventario struct {
+	UltimoHash      string     `json:"ultimoHash,omitempty"`
+	UltimoEnvioEm   *time.Time `json:"ultimoEnvioEm,omitempty"`
+	UltimoResultado string     `json:"ultimoResultado,omitempty"` // ok, ja_existia, igual, recusado, falha
+}
+
 // Estado is the content of estado.json.
 type Estado struct {
-	Registrado                 bool       `json:"registrado"`
-	IntervaloBatimentoSegundos int        `json:"intervaloBatimentoSegundos,omitempty"`
-	UltimoBatimentoEm          *time.Time `json:"ultimoBatimentoEm,omitempty"`
-	UltimoResultado            string     `json:"ultimoResultado,omitempty"`
-	Parado                     *Parado    `json:"parado,omitempty"`
-	Registro                   *Registro  `json:"registro,omitempty"`
-	Situacao                   string     `json:"situacao,omitempty"` // aguardando_registro, ativo, parado, token_ilegivel
+	Registrado                 bool        `json:"registrado"`
+	IntervaloBatimentoSegundos int         `json:"intervaloBatimentoSegundos,omitempty"`
+	UltimoBatimentoEm          *time.Time  `json:"ultimoBatimentoEm,omitempty"`
+	UltimoResultado            string      `json:"ultimoResultado,omitempty"`
+	Parado                     *Parado     `json:"parado,omitempty"`
+	Registro                   *Registro   `json:"registro,omitempty"`
+	Situacao                   string      `json:"situacao,omitempty"` // aguardando_registro, ativo, parado, token_ilegivel
+	Inventario                 *Inventario `json:"inventario,omitempty"`
 }
 
 // Carregar reads the state; a missing file is an empty state.

@@ -26,6 +26,7 @@ import (
 
 	"golang.org/x/sys/windows/svc"
 
+	"cybertec/agente/internal/coleta_windows"
 	"cybertec/agente/internal/config"
 	"cybertec/agente/internal/diario"
 	"cybertec/agente/internal/estado"
@@ -115,6 +116,7 @@ func montar(pasta string, servidorURL string) (*nucleo.Agente, *diario.Diario, e
 		Servidor: servidor.Novo(base, versao.Atual),
 		Token:    segredo.ArquivoToken{Caminho: caminhos.Token, Cofre: segredo.DPAPI{}},
 		Fonte:    impressao.FonteWindows{},
+		Coletor:  coleta_windows.Novo(versao.Atual, time.Now()),
 		Caminhos: caminhos,
 		Diario:   log,
 		Versao:   versao.Atual,
@@ -228,6 +230,13 @@ func cmdStatus() error {
 	fmt.Println("Situação do agente:", valorOu(e.Situacao, "desconhecida"))
 	if e.UltimoBatimentoEm != nil {
 		fmt.Println("Último batimento:", e.UltimoBatimentoEm.Local().Format("02/01/2006 15:04:05"))
+	}
+	if e.Inventario != nil {
+		if e.Inventario.UltimoEnvioEm != nil {
+			fmt.Println("Último inventário enviado:", e.Inventario.UltimoEnvioEm.Local().Format("02/01/2006 15:04:05"), "(resultado:", valorOu(e.Inventario.UltimoResultado, "desconhecido")+")")
+		} else {
+			fmt.Println("Inventário: ainda não enviado (último resultado:", valorOu(e.Inventario.UltimoResultado, "nenhum")+")")
+		}
 	}
 	if e.Parado != nil {
 		fmt.Println("Parado desde", e.Parado.Em.Local().Format("02/01/2006 15:04:05"),

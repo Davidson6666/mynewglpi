@@ -1,0 +1,384 @@
+// Package inventario is the shape of what the agent sends (docs/agente-contrato.md, D4 of
+// docs/etapa-5.md) and the pure rules around it: the fixed list of fields, the limits the server
+// enforces, the comparison that decides whether something changed, and the small parsers (the
+// AnyDesk line, the Windows name, a MAC, an IPv4). It talks to no system: the collector that reads
+// the machine is internal/coleta_windows, the only package that touches the registry and the
+// Windows APIs for this.
+//
+// The field list only grows with a new approval from David. A test reads the struct tags and fails
+// if a key appears that is not on the approved list.
+package inventario
+
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"sort"
+	"strings"
+	"unicode"
+	"unicode/utf8"
+)
+
+// Inventario is the body of "dados" in POST /api/agente/inventario. Every group is mandatory, and
+// every object is strict on the server.
+type Inventario struct {
+	Agente   Agente    `json:"agente"`
+	Maquina  Maquina   `json:"maquina"`
+	Sistema  Sistema   `json:"sistema"`
+	Hardware Hardware  `json:"hardware"`
+	Rede     Rede      `json:"rede"`
+	Software []Program `json:"software"`
+	Servicos []Servico `json:"servicos"`
+	Usuario  Usuario   `json:"usuario"`
+	AnyDesk  AnyDesk   `json:"anydesk"`
+}
+
+// Agente: the agent's version and the time since the service started. SegundosAtivo is a field of the
+// schema but NEVER takes part in the comparison.
+type Agente struct {
+	Versao        string `json:"versao"`
+	SegundosAtivo int64  `json:"segundosAtivo"`
+}
+
+// Maquina: the host name, the maker and the model, and the serial number of the equipment (SMBIOS).
+type Maquina struct {
+	Nome        string  `json:"nome"`
+	Fabricante  *string `json:"fabricante"`
+	Modelo      *string `json:"modelo"`
+	NumeroSerie *string `json:"numeroSerie"`
+}
+
+// Sistema: name, version, build and architecture. (The date of the last update was taken out of the
+// contract by David on 2026-10-23.)
+type Sistema struct {
+	Nome        string  `json:"nome"`
+	Versao      *string `json:"versao"`
+	Build       *string `json:"build"`
+	Arquitetura *string `json:"arquitetura"`
+}
+
+// Hardware: processor, installed memory and disks.
+type Hardware struct {
+	Processador Processador `json:"processador"`
+	Memoria     *int64      `json:"memoriaTotalBytes"`
+	Discos      []Disco     `json:"discos"`
+}
+
+// Processador: the model name and the number of cores.
+type Processador struct {
+	Modelo  *string `json:"modelo"`
+	Nucleos *int    `json:"nucleos"`
+}
+
+// Disco: letter, type, size, free space (a field of the schema, ignored in the comparison) and serial.
+type Disco struct {
+	Nome        string  `json:"nome"`
+	Tipo        string  `json:"tipo"`
+	Tamanho     int64   `json:"tamanhoBytes"`
+	Livre       *int64  `json:"livreBytes"`
+	NumeroSerie *string `json:"numeroSerie"`
+}
+
+// Rede: the MAC of the main interface only, and the internal IPv4 of the active adapters (the main
+// interface's first).
+type Rede struct {
+	MacPrincipal *string  `json:"macPrincipal"`
+	IPv4         []string `json:"ipv4"`
+}
+
+// Program: name, version and publisher of an installed program. No path, no date.
+type Program struct {
+	Nome   string  `json:"nome"`
+	Versao *string `json:"versao"`
+	Editor *string `json:"editor"`
+}
+
+// Servico: name and state only (no display name, no start type, no path, no command line).
+type Servico struct {
+	Nome   string `json:"nome"`
+	Estado string `json:"estado"` // rodando | parado
+}
+
+// Usuario: the account name of the active session and nothing else about users.
+type Usuario struct {
+	ContaAtual *string `json:"contaAtual"`
+}
+
+// AnyDesk: the ID only (8 to 12 digits). Never a password.
+type AnyDesk struct {
+	ID *string `json:"id"`
+}
+
+// Limits of the server's schema (packages/shared/src/agente.ts). The agent cuts to them so that an
+// odd machine (a very long name, thousands of programs) never makes the whole inventory a 400.
+const (
+	maxNomeMaquina   = 255
+	maxCurto         = 120
+	maxVersaoCurta   = 60
+	maxArquitetura   = 30
+	maxProcessador   = 160
+	maxDiscos        = 64
+	maxNomeDisco     = 64
+	maxIPv4          = 8
+	maxSoftware      = 3000
+	maxNomeSoftware  = 255
+	maxVersaoSoft    = 100
+	maxEditor        = 200
+	maxServicos      = 1500
+	maxNomeServico   = 256
+	maxSistemaNome   = 120
+	maxVersaoAgente  = 40
+	maxContaAtual    = 120
+	maxNucleos       = 1024
+	maxBytes         = int64(1) << 50
+	minDigitosAnydes = 8
+	maxDigitosAnydes = 12
+)
+
+// Texto cleans a text read from the machine: control characters become spaces, the ends are trimmed
+// and it is cut to `max` characters. An empty result is nil (the server wants null, not "").
+func Texto(s string, max int) *string {
+	t := limpar(s, max)
+	if t == "" {
+		return nil
+	}
+	return &t
+}
+
+func limpar(s string, max int) string {
+	if !utf8.ValidString(s) {
+		s = strings.ToValidUTF8(s, "")
+	}
+	s = strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) {
+			return ' '
+		}
+		return r
+	}, s)
+	s = strings.TrimSpace(s)
+	if utf8.RuneCountInString(s) > max {
+		r := []rune(s)
+		s = strings.TrimSpace(string(r[:max]))
+	}
+	return s
+}
+
+// Normalizar puts the inventory inside the contract: cleaned and cut texts, empty text as null,
+// entries with no name dropped, lists capped and sorted (so that the same machine always gives the
+// same bytes), the MAC in capitals, the IPv4 list free of repeats (the order is kept: the main
+// interface's address comes first). It never invents a value.
+func (inv *Inventario) Normalizar() {
+	inv.Agente.Versao = limpar(inv.Agente.Versao, maxVersaoAgente)
+	if inv.Agente.SegundosAtivo < 0 {
+		inv.Agente.SegundosAtivo = 0
+	}
+
+	inv.Maquina.Nome = limpar(inv.Maquina.Nome, maxNomeMaquina)
+	inv.Maquina.Fabricante = refTexto(inv.Maquina.Fabricante, maxCurto)
+	inv.Maquina.Modelo = refTexto(inv.Maquina.Modelo, maxCurto)
+	inv.Maquina.NumeroSerie = refSerie(inv.Maquina.NumeroSerie)
+
+	inv.Sistema.Nome = limpar(inv.Sistema.Nome, maxSistemaNome)
+	inv.Sistema.Versao = refTexto(inv.Sistema.Versao, maxVersaoCurta)
+	inv.Sistema.Build = refTexto(inv.Sistema.Build, maxVersaoCurta)
+	inv.Sistema.Arquitetura = refTexto(inv.Sistema.Arquitetura, maxArquitetura)
+
+	inv.Hardware.Processador.Modelo = refTexto(inv.Hardware.Processador.Modelo, maxProcessador)
+	if n := inv.Hardware.Processador.Nucleos; n != nil && (*n < 1 || *n > maxNucleos) {
+		inv.Hardware.Processador.Nucleos = nil
+	}
+	if m := inv.Hardware.Memoria; m != nil && (*m < 0 || *m > maxBytes) {
+		inv.Hardware.Memoria = nil
+	}
+	var discos []Disco
+	for _, d := range inv.Hardware.Discos {
+		d.Nome = limpar(d.Nome, maxNomeDisco)
+		if d.Nome == "" || d.Tamanho < 0 || d.Tamanho > maxBytes {
+			continue
+		}
+		if d.Tipo != "ssd" && d.Tipo != "hdd" {
+			d.Tipo = "outro"
+		}
+		if d.Livre != nil && (*d.Livre < 0 || *d.Livre > maxBytes) {
+			d.Livre = nil
+		}
+		d.NumeroSerie = refSerie(d.NumeroSerie)
+		discos = append(discos, d)
+	}
+	sort.Slice(discos, func(i, j int) bool { return discos[i].Nome < discos[j].Nome })
+	if len(discos) > maxDiscos {
+		discos = discos[:maxDiscos]
+	}
+	inv.Hardware.Discos = discos
+
+	if inv.Rede.MacPrincipal != nil {
+		mac := strings.ToUpper(strings.TrimSpace(*inv.Rede.MacPrincipal))
+		if MACValido(mac) {
+			inv.Rede.MacPrincipal = &mac
+		} else {
+			inv.Rede.MacPrincipal = nil
+		}
+	}
+	var ips []string
+	visto := map[string]bool{}
+	for _, ip := range inv.Rede.IPv4 {
+		ip = strings.TrimSpace(ip)
+		if !IPv4Valido(ip) || visto[ip] {
+			continue
+		}
+		visto[ip] = true
+		ips = append(ips, ip)
+		if len(ips) == maxIPv4 {
+			break
+		}
+	}
+	inv.Rede.IPv4 = ips
+
+	var progs []Program
+	vistos := map[string]bool{}
+	for _, p := range inv.Software {
+		p.Nome = limpar(p.Nome, maxNomeSoftware)
+		if p.Nome == "" {
+			continue
+		}
+		p.Versao = refTexto(p.Versao, maxVersaoSoft)
+		p.Editor = refTexto(p.Editor, maxEditor)
+		chave := p.Nome + "\x00" + valor(p.Versao) + "\x00" + valor(p.Editor)
+		if vistos[chave] {
+			continue
+		}
+		vistos[chave] = true
+		progs = append(progs, p)
+	}
+	sort.Slice(progs, func(i, j int) bool {
+		a, b := progs[i], progs[j]
+		if a.Nome != b.Nome {
+			return a.Nome < b.Nome
+		}
+		if valor(a.Versao) != valor(b.Versao) {
+			return valor(a.Versao) < valor(b.Versao)
+		}
+		return valor(a.Editor) < valor(b.Editor)
+	})
+	if len(progs) > maxSoftware {
+		progs = progs[:maxSoftware]
+	}
+	inv.Software = progs
+
+	var servs []Servico
+	vistoS := map[string]bool{}
+	for _, s := range inv.Servicos {
+		s.Nome = limpar(s.Nome, maxNomeServico)
+		if s.Nome == "" || vistoS[s.Nome] {
+			continue
+		}
+		vistoS[s.Nome] = true
+		if s.Estado != "rodando" {
+			s.Estado = "parado"
+		}
+		servs = append(servs, s)
+	}
+	sort.Slice(servs, func(i, j int) bool { return servs[i].Nome < servs[j].Nome })
+	if len(servs) > maxServicos {
+		servs = servs[:maxServicos]
+	}
+	inv.Servicos = servs
+
+	inv.Usuario.ContaAtual = refTexto(inv.Usuario.ContaAtual, maxContaAtual)
+	if id := inv.AnyDesk.ID; id != nil && !AnyDeskValido(*id) {
+		inv.AnyDesk.ID = nil
+	}
+}
+
+func refTexto(p *string, max int) *string {
+	if p == nil {
+		return nil
+	}
+	return Texto(*p, max)
+}
+
+func refSerie(p *string) *string {
+	if p == nil {
+		return nil
+	}
+	t := Texto(*p, maxCurto)
+	if t == nil || !SerieValida(*t) {
+		return nil
+	}
+	return t
+}
+
+func valor(p *string) string {
+	if p == nil {
+		return ""
+	}
+	return *p
+}
+
+// Marshal returns the JSON the server receives. The inventory is normalized first.
+func (inv Inventario) Marshal() ([]byte, error) {
+	inv.Normalizar()
+	return json.Marshal(inv)
+}
+
+// Estavel is the fingerprint of the part of the inventory that counts as "changed": the same
+// stable parts the server compares. It ignores the time since the service started (segundosAtivo)
+// and the free space of the disks (livreBytes), which change all the time and never make a new
+// version. It does not look at the order of the lists (they are sorted by Normalizar) but it does
+// keep the order of the IPv4 addresses, because the first one is the main interface's.
+func (inv Inventario) Estavel() string {
+	inv.Normalizar()
+	inv.Agente.SegundosAtivo = 0
+	discos := make([]Disco, len(inv.Hardware.Discos))
+	copy(discos, inv.Hardware.Discos)
+	for i := range discos {
+		discos[i].Livre = nil
+	}
+	inv.Hardware.Discos = discos
+	bruto, err := json.Marshal(inv)
+	if err != nil {
+		return ""
+	}
+	soma := sha256.Sum256(bruto)
+	return hex.EncodeToString(soma[:])
+}
+
+// Verificacao is the cheap look the agent takes every 5 minutes: the three things that, when they
+// change, make a full collection go out at once (David, 2026-10-23: the current user, the IP and the
+// AnyDesk ID).
+type Verificacao struct {
+	Usuario *string
+	AnyDesk *string
+	IPv4    []string
+}
+
+// Mudou says whether the cheap look differs from the last one that was sent. The order of the IPv4
+// list matters (the first is the main interface).
+func (v Verificacao) Mudou(antes Verificacao) bool {
+	if valor(v.Usuario) != valor(antes.Usuario) || valor(v.AnyDesk) != valor(antes.AnyDesk) {
+		return true
+	}
+	if len(v.IPv4) != len(antes.IPv4) {
+		return true
+	}
+	for i := range v.IPv4 {
+		if v.IPv4[i] != antes.IPv4[i] {
+			return true
+		}
+	}
+	return false
+}
+
+// DaVerificacao extracts the cheap look from a full inventory.
+func (inv Inventario) DaVerificacao() Verificacao {
+	return Verificacao{Usuario: inv.Usuario.ContaAtual, AnyDesk: inv.AnyDesk.ID, IPv4: inv.Rede.IPv4}
+}
+
+// Coletor reads the machine. The Windows one is internal/coleta_windows; the tests use a fake.
+type Coletor interface {
+	// Coletar reads everything on the approved list. A part that cannot be read is left null/empty and
+	// its code is returned in the second value (for the local log); it never aborts the whole inventory.
+	Coletar() (Inventario, []string)
+	// Verificar is the cheap look: current user, AnyDesk ID and IPv4 addresses.
+	Verificar() Verificacao
+}

@@ -208,6 +208,56 @@ func (c *Cliente) Batimento(ctx context.Context, token, impressao string) error 
 	}
 }
 
+// LimiteInventarioBytes is what the server accepts as a body (docs/agente-contrato.md: 512 KB). The agent
+// does not even send a bigger one.
+const LimiteInventarioBytes = 512 * 1024
+
+// Inventario sends one inventory (POST /api/agente/inventario). `dados` is the JSON of the inventory
+// already inside the contract. The same `chave` must be used again in any resend of the same
+// inventory, so that the server does not duplicate it. It answers whether something new was stored
+// (false means the server already had it: it is delivered all the same).
+func (c *Cliente) Inventario(ctx context.Context, token, impressao, chave string, coletadoEm time.Time, dados []byte) (bool, error) {
+	if !formatoImpressao.MatchString(impressao) {
+		return false, &ErroResposta{Motivo: "impressão digital inválida"}
+	}
+	if len(dados) > LimiteInventarioBytes-1024 {
+		return false, &ErroRecusado{Status: http.StatusRequestEntityTooLarge, Mensagem: "inventário grande demais (não enviado)"}
+	}
+	cab := map[string]string{
+		"Authorization":      "Bearer " + token,
+		"X-Agente-Impressao": impressao,
+	}
+	corpo := struct {
+		ChaveEnvio string          `json:"chaveEnvio"`
+		ColetadoEm string          `json:"coletadoEm"`
+		Dados      json.RawMessage `json:"dados"`
+	}{chave, coletadoEm.UTC().Format(time.RFC3339), dados}
+	status, resp, err := c.enviar(ctx, "/api/agente/inventario", corpo, cab)
+	if err != nil {
+		return false, err
+	}
+	switch {
+	case status == http.StatusOK:
+		var r struct {
+			Gravado *bool `json:"gravado"`
+		}
+		if json.Unmarshal(resp, &r) != nil || r.Gravado == nil {
+			return false, &ErroResposta{Motivo: "resposta do inventário fora do contrato"}
+		}
+		return *r.Gravado, nil
+	case status == http.StatusUnauthorized:
+		return false, ErrNaoAutorizado
+	case status == http.StatusTooManyRequests:
+		return false, ErrLimite
+	case status == http.StatusBadRequest || status == http.StatusRequestEntityTooLarge:
+		return false, &ErroRecusado{Status: status, Mensagem: mensagemDe(resp)}
+	case status >= 300 && status < 400:
+		return false, ErrRedirecionamento
+	default:
+		return false, &ErroServidor{Status: status}
+	}
+}
+
 func (c *Cliente) enviar(ctx context.Context, caminho string, corpo any, cabecalhos map[string]string) (int, []byte, error) {
 	bruto, err := json.Marshal(corpo)
 	if err != nil {

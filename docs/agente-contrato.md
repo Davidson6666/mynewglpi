@@ -80,8 +80,7 @@ Todos os grupos são obrigatórios; todos os objetos são estritos. Texto vazio 
     "nome": "Windows 11 Pro",
     "versao": "23H2",
     "build": "22631.4317",
-    "arquitetura": "x64",
-    "ultimaAtualizacaoEm": "2026-10-10"
+    "arquitetura": "x64"
   },
   "hardware": {
     "processador": { "modelo": "Intel Core i5-11500", "nucleos": 6 },
@@ -104,21 +103,29 @@ Todos os grupos são obrigatórios; todos os objetos são estritos. Texto vazio 
 }
 ```
 
-| Campo                                 | Regra                                                                                                      |
-| ------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
-| `maquina.nome`                        | 1 a 255 caracteres                                                                                         |
-| `fabricante`, `modelo`, `numeroSerie` | até 120, ou `null`                                                                                         |
-| `sistema.nome`                        | 1 a 120; `versao`, `build` até 60; `arquitetura` até 30; `ultimaAtualizacaoEm` data `AAAA-MM-DD` ou `null` |
-| `hardware.processador`                | `modelo` até 160 ou `null`; `nucleos` 1 a 1024 ou `null`                                                   |
-| `hardware.discos`                     | até 64; `tipo` é `ssd`, `hdd` ou `outro`; `nome` 1 a 64; `numeroSerie` até 120 ou `null`                   |
-| `rede.macPrincipal`                   | `AA:BB:CC:DD:EE:FF` (maiúsculas) ou `null`; **só a interface principal**                                   |
-| `rede.ipv4`                           | até 8 endereços IPv4; **o da interface principal primeiro** (vira `ip_interno`)                            |
-| `software`                            | até 3000; `nome` 1 a 255; `versao` até 100; `editor` até 200                                               |
-| `servicos`                            | até 1500; `nome` 1 a 256; `estado` é `rodando` ou `parado`                                                 |
-| `usuario.contaAtual`                  | só o nome de conta da sessão ativa (até 120) ou `null`                                                     |
-| `anydesk.id`                          | **8 a 12 dígitos** ou `null`. Qualquer outro valor é recusado.                                             |
+| Campo                                 | Regra                                                                                    |
+| ------------------------------------- | ---------------------------------------------------------------------------------------- |
+| `maquina.nome`                        | 1 a 255 caracteres                                                                       |
+| `fabricante`, `modelo`, `numeroSerie` | até 120, ou `null`                                                                       |
+| `sistema.nome`                        | 1 a 120; `versao`, `build` até 60; `arquitetura` até 30                                  |
+| `hardware.processador`                | `modelo` até 160 ou `null`; `nucleos` 1 a 1024 ou `null`                                 |
+| `hardware.discos`                     | até 64; `tipo` é `ssd`, `hdd` ou `outro`; `nome` 1 a 64; `numeroSerie` até 120 ou `null` |
+| `rede.macPrincipal`                   | `AA:BB:CC:DD:EE:FF` (maiúsculas) ou `null`; **só a interface principal**                 |
+| `rede.ipv4`                           | até 8 endereços IPv4; **o da interface principal primeiro** (vira `ip_interno`)          |
+| `software`                            | até 3000; `nome` 1 a 255; `versao` até 100; `editor` até 200                             |
+| `servicos`                            | até 1500; `nome` 1 a 256; `estado` é `rodando` ou `parado`                               |
+| `usuario.contaAtual`                  | só o nome de conta da sessão ativa (até 120) ou `null`                                   |
+| `anydesk.id`                          | **8 a 12 dígitos** ou `null`. Qualquer outro valor é recusado.                           |
 
 **Nunca enviar** (e o servidor recusa por chave desconhecida): conteúdo ou nome de arquivo, histórico/cookies/senhas de navegador, e-mail, lista de usuários, processos, variáveis de ambiente, redes Wi-Fi, conexões abertas, documentos recentes, qualquer senha, chave ou token (inclusive do AnyDesk), caminho de executável ou linha de comando de serviço.
+
+## Quando o agente envia (passo 3, 2026-10-23)
+
+- **Depois de um batimento que funcionou**, nunca no lugar dele (o batimento nunca leva inventário).
+- Coleta completa **ao iniciar o serviço, a cada 24 horas e quando a verificação barata (a cada batimento) vê mudança** no usuário atual, no IP ou no ID do AnyDesk.
+- **Só envia se mudou**: o agente guarda o hash da parte estável do último inventário que o servidor aceitou; espaço livre, tempo ativo e a ordem das listas **não contam**. Um inventário igual ao último não é enviado, nem depois de reiniciar o serviço.
+- Falha de rede, 429 ou 5xx: o **mesmo** inventário volta no ciclo seguinte com a **mesma** `chaveEnvio`. 400 e 413: não reenvia. **401: para de vez** (e não coleta mais nada). Sem fila offline até o passo 4.
+- A data da última atualização do sistema **saiu do contrato** (decisão do David, 2026-10-23).
 
 ## O que o servidor faz com o inventário
 

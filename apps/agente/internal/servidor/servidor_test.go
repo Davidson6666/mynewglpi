@@ -374,3 +374,99 @@ func TestMensagemDoServidorSemCaracteresDeControle(t *testing.T) {
 		t.Errorf("caracteres de controle: %q", got)
 	}
 }
+
+// ---------- Inventory ----------
+
+func TestInventarioLevaOEnvelopeDoContratoETokenEImpressaoNosCabecalhos(t *testing.T) {
+	srv, _, vistos := servidorFalso(t, func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"gravado":true}`))
+	})
+	quando := time.Date(2026, 10, 23, 12, 0, 0, 0, time.UTC)
+	gravado, err := clienteDe(t, srv).Inventario(context.Background(), tokenOk, impressao, "7b1e2d6e-1111-4222-8333-444455556666", quando, []byte(`{"agente":{"versao":"0.3.0"}}`))
+	if err != nil || !gravado {
+		t.Fatalf("gravado=%v err=%v", gravado, err)
+	}
+	p := (*vistos)[0]
+	if p.metodo != "POST" || p.caminho != "/api/agente/inventario" {
+		t.Errorf("pedido: %s %s", p.metodo, p.caminho)
+	}
+	if p.cabecalhos.Get("Authorization") != "Bearer "+tokenOk || p.cabecalhos.Get("X-Agente-Impressao") != impressao {
+		t.Errorf("cabeçalhos: %v", p.cabecalhos)
+	}
+	var chaves []string
+	for k := range p.corpo {
+		chaves = append(chaves, k)
+	}
+	if len(chaves) != 3 || p.corpo["chaveEnvio"] != "7b1e2d6e-1111-4222-8333-444455556666" || p.corpo["coletadoEm"] != "2026-10-23T12:00:00Z" || p.corpo["dados"] == nil {
+		t.Errorf("corpo: %v", p.corpo)
+	}
+	// Nothing about who the machine is travels in the body: the server finds it by the token.
+	for _, proibido := range []string{"maquinaId", "clienteId", "agenteId", "token", "impressao"} {
+		if _, existe := p.corpo[proibido]; existe {
+			t.Errorf("o corpo não pode ter %q", proibido)
+		}
+	}
+}
+
+func TestInventarioGravadoFalsoContaComoEntregue(t *testing.T) {
+	srv, _, _ := servidorFalso(t, func(w http.ResponseWriter, r *http.Request) { _, _ = w.Write([]byte(`{"gravado":false}`)) })
+	gravado, err := clienteDe(t, srv).Inventario(context.Background(), tokenOk, impressao, "k", time.Now(), []byte(`{}`))
+	if err != nil || gravado {
+		t.Errorf("gravado=%v err=%v", gravado, err)
+	}
+}
+
+func TestInventarioTraduzOsCodigosDoContrato(t *testing.T) {
+	casos := []struct {
+		status int
+		corpo  string
+		quer   func(error) bool
+	}{
+		{401, `{"mensagem":"Agente não autorizado."}`, func(e error) bool { return errors.Is(e, ErrNaoAutorizado) }},
+		{429, `{}`, func(e error) bool { return errors.Is(e, ErrLimite) }},
+		{400, `{"mensagem":"corpo fora do contrato"}`, func(e error) bool { var r *ErroRecusado; return errors.As(e, &r) && r.Status == 400 }},
+		{413, `{}`, func(e error) bool { var r *ErroRecusado; return errors.As(e, &r) && r.Status == 413 }},
+		{500, `{}`, func(e error) bool { var r *ErroServidor; return errors.As(e, &r) }},
+		{200, `{"ok":true}`, func(e error) bool { var r *ErroResposta; return errors.As(e, &r) }},
+		{200, `não é json`, func(e error) bool { var r *ErroResposta; return errors.As(e, &r) }},
+	}
+	for _, c := range casos {
+		srv, _, _ := servidorFalso(t, func(w http.ResponseWriter, r *http.Request) {
+			w.WriteHeader(c.status)
+			_, _ = w.Write([]byte(c.corpo))
+		})
+		_, err := clienteDe(t, srv).Inventario(context.Background(), tokenOk, impressao, "k", time.Now(), []byte(`{}`))
+		if err == nil || !c.quer(err) {
+			t.Errorf("status %d: erro %v", c.status, err)
+		}
+	}
+}
+
+func TestInventarioGrandeDemaisOuImpressaoRuimNemChegamARede(t *testing.T) {
+	srv, n, _ := servidorFalso(t, func(w http.ResponseWriter, r *http.Request) { _, _ = w.Write([]byte(`{"gravado":true}`)) })
+	c := clienteDe(t, srv)
+	grande := []byte(`{"x":"` + strings.Repeat("a", LimiteInventarioBytes) + `"}`)
+	if _, err := c.Inventario(context.Background(), tokenOk, impressao, "k", time.Now(), grande); err == nil {
+		t.Error("inventário acima do limite foi enviado")
+	}
+	if _, err := c.Inventario(context.Background(), tokenOk, "curta", "k", time.Now(), []byte(`{}`)); err == nil {
+		t.Error("impressão fora do formato foi aceita")
+	}
+	if n.Load() != 0 {
+		t.Errorf("%d requisições chegaram ao servidor", n.Load())
+	}
+}
+
+func TestInventarioNaoSeguePedidoParaOutroEnderecoNemVazaOToken(t *testing.T) {
+	srv, _, _ := servidorFalso(t, func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, "https://outro.exemplo.invalid/x", http.StatusFound)
+	})
+	_, err := clienteDe(t, srv).Inventario(context.Background(), tokenOk, impressao, "k", time.Now(), []byte(`{}`))
+	if !errors.Is(err, ErrRedirecionamento) {
+		t.Errorf("erro: %v", err)
+	}
+	if err != nil && strings.Contains(err.Error(), tokenOk) {
+		t.Error("o erro contém o token")
+	}
+}

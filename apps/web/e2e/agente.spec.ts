@@ -21,7 +21,6 @@ function inventario(extra: { memoria?: number } = {}) {
       versao: '23H2',
       build: '22631.4317',
       arquitetura: 'x64',
-      ultimaAtualizacaoEm: '2026-10-10',
     },
     hardware: {
       processador: { modelo: 'Intel Core i5-11500', nucleos: 6 },

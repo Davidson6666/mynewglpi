@@ -19,7 +19,6 @@ const inventario = () => ({
     versao: null,
     build: null,
     arquitetura: null,
-    ultimaAtualizacaoEm: null,
   },
   hardware: { processador: { modelo: null, nucleos: null }, memoriaTotalBytes: null, discos: [] },
   rede: { macPrincipal: null, ipv4: [] },

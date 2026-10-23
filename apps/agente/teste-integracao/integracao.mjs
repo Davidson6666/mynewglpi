@@ -96,7 +96,7 @@ try {
   );
   const maquinas = [];
   const codigos = [];
-  for (const nome of ['AGT-CLONE', 'AGT-ONLINE']) {
+  for (const nome of ['AGT-CLONE', 'AGT-ONLINE', 'AGT-INVENTARIO']) {
     const {
       rows: [m],
     } = await owner.query(
@@ -115,7 +115,7 @@ try {
 
   const go = spawnSync(
     goBin,
-    ['test', './internal/servidor', '-run', 'IntegracaoComAAPIReal', '-count=1', '-v'],
+    ['test', './internal/servidor', '-run', 'ComAAPIReal', '-count=1', '-v'],
     {
       cwd: path.join(raiz, 'apps/agente'),
       encoding: 'utf8',
@@ -126,14 +126,19 @@ try {
         AGENTE_API_URL: API,
         AGENTE_CODIGO: codigos[0],
         AGENTE_CODIGO2: codigos[1],
+        AGENTE_CODIGO3: codigos[2],
       },
     },
   );
-  saida(go.stdout.trim().split('\n').slice(-6).join('\n'));
+  saida(go.stdout.trim().split('\n').slice(-10).join('\n'));
   if (go.stderr) saida(go.stderr.trim());
   confere(
     go.status === 0 && /--- PASS: TestIntegracaoComAAPIReal/.test(go.stdout),
     'o teste de Go contra a API real passou',
+  );
+  confere(
+    /--- PASS: TestIntegracaoInventarioComAAPIReal/.test(go.stdout),
+    'o inventário real desta máquina (coletor de verdade) foi aceito pelo esquema estrito do servidor',
   );
 
   // What the server recorded.
@@ -217,6 +222,52 @@ try {
     [maquinas[1]],
   );
   confere(codigoUsado.n === 1, 'máquina 2: código usado uma vez');
+
+  // Machine 3: the real inventory of this machine, sent by the real collector. Values are never printed.
+  const {
+    rows: [m3],
+  } = await owner.query(
+    `select sistema_operacional, ip_interno, usuario_atual, campos_coletados from maquinas where id = $1`,
+    [maquinas[2]],
+  );
+  const { rows: snaps } = await owner.query(
+    `select dados, dados_hash from inventario_snapshot where maquina_id = $1 order by recebido_em`,
+    [maquinas[2]],
+  );
+  confere(
+    snaps.length === 2,
+    'máquina 3: 2 versões de inventário (a inicial e a da mudança real; repetição, espaço livre e tempo ativo não contam)',
+  );
+  confere(
+    snaps.length > 0 && snaps[0].dados.software.length > 0 && snaps[0].dados.servicos.length > 0,
+    'máquina 3: a versão guardada tem programas e serviços',
+  );
+  const chavesDoSnapshot = snaps.length > 0 ? Object.keys(snaps[0].dados).sort().join(',') : '';
+  confere(
+    chavesDoSnapshot === 'agente,anydesk,hardware,maquina,rede,servicos,sistema,software,usuario',
+    'máquina 3: o snapshot tem exatamente os 9 grupos do contrato',
+  );
+  confere(
+    typeof m3?.sistema_operacional === 'string' &&
+      m3.sistema_operacional.startsWith('Windows') &&
+      m3.campos_coletados.includes('sistema_operacional'),
+    'máquina 3: sistema operacional preenchido e marcado como "coletado pelo agente"',
+  );
+  const { rows: ev3 } = await owner.query(
+    `select tipo, autor_id from eventos_maquina where maquina_id = $1`,
+    [maquinas[2]],
+  );
+  confere(
+    ev3.some((e) => e.tipo === 'troca_sistema' && e.autor_id === null),
+    'máquina 3: evento troca_sistema escrito pelo sistema (sem autor)',
+  );
+  const { rows: aud3 } = await owner.query(`select acao from auditoria where cliente_id = $1`, [
+    cliente.id,
+  ]);
+  confere(
+    !JSON.stringify(aud3).includes('Windows'),
+    'auditoria: nenhum valor de inventário foi para a auditoria',
+  );
   codigo = resultados.every((r) => r.ok) ? 0 : 1;
 } catch (e) {
   console.error('ERRO:', e.message);

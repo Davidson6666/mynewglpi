@@ -254,7 +254,6 @@ function Inventario({ maquinaId }: { maquinaId: string }) {
             .filter(Boolean)
             .join(' · ')}
         </Linha>
-        <Linha rotulo="Última atualização do sistema">{d.sistema.ultimaAtualizacaoEm}</Linha>
         <Linha rotulo="Processador">
           {d.hardware.processador.modelo}
           {d.hardware.processador.nucleos ? ` (${d.hardware.processador.nucleos} núcleos)` : ''}
