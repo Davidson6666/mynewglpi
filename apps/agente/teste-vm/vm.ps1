@@ -10,7 +10,7 @@
 
   Ações (nesta ordem):
     .\vm.ps1 -Acao Verificar           # só leitura
-    .\vm.ps1 -Acao Servidor            # API de teste (127.0.0.1:3300) + HTTPS de teste escutando SÓ em 192.168.18.8:8443
+    .\vm.ps1 -Acao Servidor            # API de teste (127.0.0.1:3300) + HTTPS de teste escutando SÓ em 192.168.18.4:8443
     .\vm.ps1 -Acao Restaurar            # checkpoint + liga a VM
     .\vm.ps1 -Acao Preparar             # kit, API de teste, HTTPS de teste, arquivos na VM, passo 0
     .\vm.ps1 -Acao Roteiro             # passos 1 a 6 em sequência, numa só execução (o código de uso único fica só na memória)
@@ -21,7 +21,7 @@ param(
   [Parameter(Mandatory = $true)][ValidateSet('Verificar', 'Servidor', 'Restaurar', 'Preparar', 'Passo', 'Roteiro', 'Finalizar')][string]$Acao,
   [int]$Numero = 0,
   [switch]$Depois,
-  [string]$Servidor = 'https://192.168.18.8:8443'
+  [string]$Servidor = 'https://192.168.18.4:8443'
 )
 $ErrorActionPreference = 'Stop'
 $Raiz = (Resolve-Path (Join-Path $PSScriptRoot '..\..\..')).Path
@@ -36,7 +36,7 @@ $PastaTls = Join-Path $env:USERPROFILE 'ferramentas\agente-tls'
 $Go = Join-Path $env:USERPROFILE 'ferramentas\go1.27.3\go\bin\go.exe'
 $VmPermitidas = @($VmLimpa, $VmCopia)
 # The ONLY address the test HTTPS server listens on (the host's address on the home network). Never 0.0.0.0, never localhost.
-$EnderecoHost = '192.168.18.8'
+$EnderecoHost = '192.168.18.4'   # was 192.168.18.8 until 2026-10-23: the host's address on the external switch changed
 $PortaTls = 8443
 New-Item -ItemType Directory -Force -Path (Split-Path $Registro) | Out-Null
 if (-not (Test-Path $Registro)) { "| Data e hora | Onde | Comando | Resultado |`n|---|---|---|---|" | Set-Content -Encoding UTF8 $Registro }
@@ -239,9 +239,12 @@ switch ($Acao) {
     # Brings up ONLY the server side: the test API on the TEST database (loopback, port 3300, not reachable from the
     # network) and the test HTTPS in front of it, listening on 192.168.18.8:8443 and nowhere else.
     $est = Ler-Estado
+    if (-not (Get-NetIPAddress -AddressFamily IPv4 -IPAddress $EnderecoHost -ErrorAction SilentlyContinue)) { throw "O endereço $EnderecoHost não é deste computador agora: confira o IP do adaptador antes de subir o servidor." }
     if ($est.proxyPid -and (Get-Process -Id $est.proxyPid -ErrorAction SilentlyContinue)) { Write-Host "HTTPS de teste já está no ar (PID $($est.proxyPid))."; return }
     Executa 'host' 'montar-kit.ps1 (agente, teste de DPAPI, proxy de teste)' { & (Join-Path $PSScriptRoot 'montar-kit.ps1') -Go $Go | Out-Null }
-    Executa 'host' 'host.mjs api-subir (API de teste em 127.0.0.1:3300, banco de testes)' { RodaNode @('api-subir') | Out-Null }
+    $apiNoAr = $false
+    try { $apiNoAr = (Invoke-WebRequest -Uri 'http://127.0.0.1:3300/api/saude' -UseBasicParsing -TimeoutSec 3).StatusCode -eq 200 } catch { $apiNoAr = $false }
+    if (-not $apiNoAr) { Executa 'host' 'host.mjs api-subir (API de teste em 127.0.0.1:3300, banco de testes)' { RodaNode @('api-subir') | Out-Null } } else { Log 'host' 'host.mjs api-subir' 'PULADO: a API de teste já responde em 127.0.0.1:3300' }
     $escuta = "${EnderecoHost}:${PortaTls}"
     $p = Executa 'host' "proxytls.exe --escutar $escuta --destino http://127.0.0.1:3300 --nomes $EnderecoHost" {
       Start-Process -FilePath (Join-Path $Kit 'proxytls.exe') -ArgumentList @('--escutar', $escuta, '--destino', 'http://127.0.0.1:3300', '--nomes', $EnderecoHost, '--pasta', $PastaTls) -WindowStyle Hidden -PassThru
