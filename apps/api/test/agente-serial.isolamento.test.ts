@@ -150,6 +150,48 @@ describe('the trigger on the new columns', () => {
   });
 });
 
+// KNOWN LIMIT (docs/etapa-5.md, step 3): "the function does not switch its mark off after it ran" is an EQUIVALENT
+// mutation. It is harmless only because the part of the trigger that refuses the application role does not look at
+// the mark at all. If someone changes that part, the equivalence stops holding. These tests are the guard: they
+// leave the mark ON, as a function that forgot to turn it off would, and then the application role tries to change
+// EACH confirmation column on its own (the table's CHECK is satisfied: the confirmation is complete before and after).
+describe('the equivalence of "the mark left on" holds only while the application role is refused on its own', () => {
+  const colunas: [string, string][] = [
+    ['serial_confirmado_digitado', "'OUTRO-DIGITADO'"],
+    ['serial_confirmado_coletado', "'OUTRO-COLETADO'"],
+    ['serial_confirmado_em', "now() - interval '1 day'"],
+    // Another user than the one who confirmed (a change to the same value would be no change at all).
+    [
+      'serial_confirmado_por_id',
+      '(select id from usuarios where id <> serial_confirmado_por_id order by id limit 1)',
+    ],
+  ];
+  for (const [coluna, valor] of colunas) {
+    it(`with the mark left on, the application role still cannot change ${coluna}`, async () => {
+      const id = tecnicoA.usuario.id;
+      await post(
+        t.app,
+        `/api/maquinas/${maquinaA.id}/agente/serial-confirmar`,
+        {},
+        tecnicoA.cookies,
+      );
+      const antes = await maquina();
+      expect(antes.serial_confirmado_em).not.toBeNull();
+      const erro = await erroDoBanco(
+        comoApp(id, async (tx) => {
+          await tx.execute(sql`select set_config('app.confirmando_serial', 'on', true)`);
+          await tx.execute(
+            sql.raw(`update maquinas set ${coluna} = ${valor} where id = '${maquinaA.id}'`),
+          );
+        }),
+      );
+      expect(erro, coluna).toMatch(/somente_leitura/);
+      const depois = await maquina();
+      expect(depois[coluna]).toEqual(antes[coluna]);
+    });
+  }
+});
+
 describe('who can call the function', () => {
   it('refuses a customer user, a technician of another customer, and a call with no user', async () => {
     for (const quem of [clienteA.usuario.id, null]) {
