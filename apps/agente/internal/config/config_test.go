@@ -35,8 +35,8 @@ func TestValidarServidorRecusaTudoQueNaoSejaSoOServidor(t *testing.T) {
 		"chamados.exemplo.com.br",            // no scheme
 		"//chamados.exemplo.com.br",          //
 		"https://",                           // no host
-		"https://usuario:senha@exemplo.com",  // credentials in the address
-		"https://usuario@exemplo.com",        //
+		"https://usuario:senha@teste.local",  // credentials in the address
+		"https://usuario@teste.local",        //
 		"https://exemplo.com/api",            // path
 		"https://exemplo.com/?x=1",           // query
 		"https://exemplo.com/#frag",          // fragment

@@ -159,7 +159,7 @@ func Instalar(origemExe, servidor string) error {
 // privilegiosMinimos leaves the service process with SeChangeNotifyPrivilege only (it lets the
 // process walk folders). Every other privilege that the account would get by default is removed.
 func privilegiosMinimos(s *mgr.Service) error {
-	multi, err := windows.UTF16FromString("SeChangeNotifyPrivilege\x00")
+	multi, err := multiSZ(PrivilegiosDoServico...)
 	if err != nil {
 		return err
 	}
@@ -167,6 +167,25 @@ func privilegiosMinimos(s *mgr.Service) error {
 	info := struct{ privilegios *uint16 }{privilegios: &multi[0]}
 	return windows.ChangeServiceConfig2(s.Handle, windows.SERVICE_CONFIG_REQUIRED_PRIVILEGES_INFO,
 		(*byte)(unsafe.Pointer(&info)))
+}
+
+// PrivilegiosDoServico is the whole list of privileges the service process keeps.
+var PrivilegiosDoServico = []string{"SeChangeNotifyPrivilege"}
+
+// multiSZ builds the REG_MULTI_SZ-style list the Windows API wants: every name ends in NUL and a last
+// NUL ends the list. (windows.UTF16FromString refuses a string with a NUL inside, so the NULs cannot be
+// put in a single string: that was the bug of the first version, found when the service was installed
+// for real in the test virtual machine.)
+func multiSZ(nomes ...string) ([]uint16, error) {
+	var r []uint16
+	for _, n := range nomes {
+		u, err := windows.UTF16FromString(n) // ends with its own NUL
+		if err != nil {
+			return nil, err
+		}
+		r = append(r, u...)
+	}
+	return append(r, 0), nil
 }
 
 func copiarArquivo(origem, destino string) error {

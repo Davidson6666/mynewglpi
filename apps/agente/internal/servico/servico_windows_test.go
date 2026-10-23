@@ -222,3 +222,32 @@ func TestInstalarERemoverExigemAdministrador(t *testing.T) {
 		t.Errorf("registrar sem elevação: %v", err)
 	}
 }
+
+// The first version of this builder failed for real on Windows ("invalid argument") and no test caught it, because
+// installing needs an administrator. This pins the format.
+func TestMultiSZTemOFormatoQueAAPIPede(t *testing.T) {
+	got, err := multiSZ("AB", "C")
+	if err != nil {
+		t.Fatal(err)
+	}
+	quer := []uint16{'A', 'B', 0, 'C', 0, 0}
+	if len(got) != len(quer) {
+		t.Fatalf("multiSZ = %v, esperado %v", got, quer)
+	}
+	for i := range quer {
+		if got[i] != quer[i] {
+			t.Fatalf("multiSZ = %v, esperado %v", got, quer)
+		}
+	}
+	if _, err := multiSZ("A\x00B"); err == nil {
+		t.Error("um nome com NUL dentro deveria ser recusado")
+	}
+}
+
+// The service keeps exactly one privilege. Adding another is a change of the security design (D1) and
+// needs the David's approval, so it must show up in review.
+func TestOServicoMantemSoUmPrivilegio(t *testing.T) {
+	if len(PrivilegiosDoServico) != 1 || PrivilegiosDoServico[0] != "SeChangeNotifyPrivilege" {
+		t.Fatalf("privilégios do serviço: %v", PrivilegiosDoServico)
+	}
+}
