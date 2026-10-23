@@ -197,6 +197,23 @@ export interface AgenteDaMaquina {
   codigoAberto: { criadoEm: string; expiraEm: string } | null;
   /** Fields of the machine record whose current value came from the agent. */
   camposColetados: string[];
+  /**
+   * The typed serial and the one the agent collected differ, and nobody confirmed this pair yet.
+   * The agent never replaces a typed serial: the team decides (docs/etapa-5.md, step 3).
+   */
+  serialDivergente: { digitado: string; coletado: string } | null;
+  /** Who confirmed "the typed serial is the right one", when the last pair was confirmed. */
+  serialConfirmado: { em: string; por: string | null } | null;
+}
+
+/** One machine with a divergent serial, for the card of the panel (team only). */
+export interface MaquinaComSerialDivergente {
+  id: string;
+  nome: string;
+  clienteId: string;
+  clienteNome: string;
+  digitado: string;
+  coletado: string;
 }
 
 export interface CodigoInstalacaoGerado {

@@ -320,6 +320,9 @@ const ROTULO_HARDWARE: Record<string, string> = {
 function detalheDoEvento(e: EventoMaquina): string | null {
   if (e.tipo === 'instalacao_agente') return `Versão ${String(e.dadosNovos?.versao ?? '?')}.`;
   if (e.tipo === 'revogacao_agente') return MOTIVO_REVOGACAO[String(e.dadosNovos?.motivo)] ?? null;
+  if (e.tipo === 'serial_divergente') {
+    return `Digitado: ${String(e.dadosNovos?.serial_digitado ?? '?')}. Coletado pelo agente: ${String(e.dadosNovos?.serial_coletado ?? '?')}. Nada foi trocado.`;
+  }
   if (e.tipo === 'troca_hardware') {
     const antes = e.dadosAnteriores ?? {};
     const depois = e.dadosNovos ?? {};

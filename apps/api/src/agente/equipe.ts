@@ -12,6 +12,7 @@ import {
   type CodigoInstalacaoGerado,
   type Inventario,
   type InventarioDaMaquina,
+  type MaquinaComSerialDivergente,
 } from '@glpi/shared';
 import { and, desc, eq, gt, isNull } from 'drizzle-orm';
 import { sql } from 'drizzle-orm';
@@ -21,7 +22,14 @@ import { randomInt } from 'node:crypto';
 import { auditarLeituraSensivel, naoEncontrado } from '../acesso.js';
 import { exigir } from '../autorizacao.js';
 import type { Tx } from '../db/cliente.js';
-import { agentes, codigosRegistro, inventarioSnapshot, maquinas } from '../db/schema.js';
+import {
+  agentes,
+  clientes,
+  codigosRegistro,
+  inventarioSnapshot,
+  maquinas,
+  usuarios,
+} from '../db/schema.js';
 import { hashToken } from '../seguranca/tokens.js';
 
 /** A random installation code: 16 characters from an alphabet without 0/O and 1/I/L. */
@@ -40,6 +48,12 @@ async function maquinaVisivel(tx: Tx, id: string) {
       statusAgente: maquinas.statusAgente,
       ultimoContatoEm: maquinas.ultimoContatoEm,
       camposColetados: maquinas.camposColetados,
+      serial: maquinas.serial,
+      serialColetado: maquinas.serialColetado,
+      serialConfirmadoEm: maquinas.serialConfirmadoEm,
+      serialConfirmadoPorId: maquinas.serialConfirmadoPorId,
+      // The ONE rule that says "divergent" lives in the database (serial_divergente, IMMUTABLE).
+      serialDivergente: sql<boolean>`serial_divergente(${maquinas.serial}, ${maquinas.serialColetado}, ${maquinas.serialConfirmadoDigitado}, ${maquinas.serialConfirmadoColetado})`,
     })
     .from(maquinas)
     .where(eq(maquinas.id, id));
@@ -74,7 +88,13 @@ export function rotasAgenteEquipe(appBase: FastifyInstance): void {
               gt(codigosRegistro.expiraEm, sql`now()`),
             ),
           );
-        return { m, ativo, codigo };
+        const [quem] = m.serialConfirmadoPorId
+          ? await tx
+              .select({ nome: usuarios.nome })
+              .from(usuarios)
+              .where(eq(usuarios.id, m.serialConfirmadoPorId))
+          : [];
+        return { m, ativo, codigo, quem };
       });
       if (!r) return naoEncontrado(req, 'maquinas', req.params.id);
       return {
@@ -86,7 +106,58 @@ export function rotasAgenteEquipe(appBase: FastifyInstance): void {
           ? { criadoEm: r.codigo.criadoEm.toISOString(), expiraEm: r.codigo.expiraEm.toISOString() }
           : null,
         camposColetados: r.m.camposColetados,
+        serialDivergente:
+          r.m.serialDivergente && r.m.serial && r.m.serialColetado
+            ? { digitado: r.m.serial, coletado: r.m.serialColetado }
+            : null,
+        serialConfirmado: r.m.serialConfirmadoEm
+          ? { em: r.m.serialConfirmadoEm.toISOString(), por: r.quem?.nome ?? null }
+          : null,
       };
+    },
+  );
+
+  // Card of the panel: the machines of the user's portfolio whose typed serial and collected serial
+  // differ. The database already limits the rows to the portfolio.
+  app.get(
+    '/api/maquinas/serial-divergente',
+    { config: ver },
+    async (req): Promise<MaquinaComSerialDivergente[]> => {
+      const linhas = await req.comoUsuario((tx) =>
+        tx
+          .select({
+            id: maquinas.id,
+            nome: maquinas.nome,
+            clienteId: maquinas.clienteId,
+            clienteNome: clientes.razaoSocial,
+            serial: maquinas.serial,
+            serialColetado: maquinas.serialColetado,
+          })
+          .from(maquinas)
+          .innerJoin(clientes, eq(clientes.id, maquinas.clienteId))
+          .where(
+            and(
+              eq(maquinas.ativo, true),
+              sql`serial_divergente(${maquinas.serial}, ${maquinas.serialColetado}, ${maquinas.serialConfirmadoDigitado}, ${maquinas.serialConfirmadoColetado})`,
+            ),
+          )
+          .orderBy(clientes.razaoSocial, maquinas.nome)
+          .limit(200),
+      );
+      return linhas.flatMap((l) =>
+        l.serial && l.serialColetado
+          ? [
+              {
+                id: l.id,
+                nome: l.nome,
+                clienteId: l.clienteId,
+                clienteNome: l.clienteNome,
+                digitado: l.serial,
+                coletado: l.serialColetado,
+              },
+            ]
+          : [],
+      );
     },
   );
 
@@ -161,6 +232,24 @@ export function rotasAgenteEquipe(appBase: FastifyInstance): void {
       });
       if (revogado === null) return naoEncontrado(req, 'maquinas', req.params.id);
       return { revogado };
+    },
+  );
+
+  // "The typed serial is the right one": confirms this pair of serials, and the alert goes away. (To adopt the
+  // collected serial the team edits the serial of the machine as usual.) Nothing is replaced here.
+  app.post(
+    '/api/maquinas/:id/agente/serial-confirmar',
+    { config: instalar, schema: { params: idParamSchema } },
+    async (req) => {
+      const confirmado = await req.comoUsuario(async (tx) => {
+        if (!(await maquinaVisivel(tx, req.params.id))) return null;
+        const r = await tx.execute<{ r: boolean }>(
+          sql`select maquina_confirmar_serial(${req.params.id}::uuid) as r`,
+        );
+        return r.rows[0]?.r === true;
+      });
+      if (confirmado === null) return naoEncontrado(req, 'maquinas', req.params.id);
+      return { confirmado };
     },
   );
 

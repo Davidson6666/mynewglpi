@@ -25,6 +25,8 @@ export const TIPOS_EVENTO_MAQUINA = [
   'troca_hardware',
   'instalacao_agente',
   'revogacao_agente',
+  // Stage 5, step 3: the collected serial differs from the typed one (once per pair of serials).
+  'serial_divergente',
 ] as const;
 export type TipoEventoMaquina = (typeof TIPOS_EVENTO_MAQUINA)[number];
 
@@ -39,6 +41,7 @@ export const ROTULO_EVENTO_MAQUINA: Record<TipoEventoMaquina, string> = {
   troca_hardware: 'Troca de hardware',
   instalacao_agente: 'Agente instalado',
   revogacao_agente: 'Agente revogado',
+  serial_divergente: 'Serial divergente',
 };
 
 /** Machine fields a user with only `editar_maquinas` may change (also enforced by a DB trigger). */

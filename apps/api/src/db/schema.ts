@@ -184,6 +184,14 @@ export const maquinas = pgTable(
       .array()
       .notNull()
       .default(sql`'{}'::text[]`),
+    // Stage 5, step 3: the last serial the agent collected (it never replaces a typed one) and the
+    // confirmation that "the typed serial is the right one" for ONE pair of serials. Written only by
+    // the agent's inventory function and by maquina_confirmar_serial (a trigger refuses the rest).
+    serialColetado: text('serial_coletado'),
+    serialConfirmadoDigitado: text('serial_confirmado_digitado'),
+    serialConfirmadoColetado: text('serial_confirmado_coletado'),
+    serialConfirmadoEm: ts('serial_confirmado_em'),
+    serialConfirmadoPorId: uuid('serial_confirmado_por_id').references(() => usuarios.id),
     garantiaAte: date('garantia_ate'),
     notaFiscal: text('nota_fiscal'),
     // Operational field (stage 3): suggested mode when connecting.
@@ -201,6 +209,10 @@ export const maquinas = pgTable(
       columns: [t.setorId, t.unidadeId, t.clienteId],
       foreignColumns: [setores.id, setores.unidadeId, setores.clienteId],
     }),
+    check(
+      'maquinas_serial_confirmado_completo',
+      sql`(${t.serialConfirmadoDigitado} is null and ${t.serialConfirmadoColetado} is null and ${t.serialConfirmadoEm} is null and ${t.serialConfirmadoPorId} is null) or (${t.serialConfirmadoDigitado} is not null and ${t.serialConfirmadoColetado} is not null and ${t.serialConfirmadoEm} is not null and ${t.serialConfirmadoPorId} is not null)`,
+    ),
     unique('maquinas_id_cliente_unico').on(t.id, t.clienteId),
     unique('maquinas_patrimonio_cliente_unico').on(t.clienteId, t.patrimonio),
     unique('maquinas_serial_cliente_unico').on(t.clienteId, t.serial),
