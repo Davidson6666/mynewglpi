@@ -10,7 +10,7 @@
 
   Ações (nesta ordem):
     .\vm.ps1 -Acao Verificar           # só leitura
-    .\vm.ps1 -Acao Servidor            # API de teste (127.0.0.1:3300) + HTTPS de teste escutando SÓ em 192.168.18.4:8443
+    .\vm.ps1 -Acao Servidor            # API de teste (127.0.0.1:3300) + HTTPS de teste escutando SÓ no endereço do host na rede da VM (hoje 192.168.18.19:8443)
     .\vm.ps1 -Acao Restaurar            # checkpoint + liga a VM
     .\vm.ps1 -Acao Preparar             # kit, API de teste, HTTPS de teste, arquivos na VM, passo 0
     .\vm.ps1 -Acao Roteiro             # passos 1 a 6 em sequência, numa só execução (o código de uso único fica só na memória)
@@ -21,7 +21,7 @@ param(
   [Parameter(Mandatory = $true)][ValidateSet('Verificar', 'Servidor', 'Restaurar', 'Preparar', 'Diagnostico', 'Instalar', 'Passo5Comum', 'CompararInventario', 'DiagTarefa', 'DiagCopia', 'Passo6a', 'Passo', 'Roteiro', 'CriarCopia', 'ExcluirCopia', 'ParaCapturas', 'Passo8Fila', 'Passo9Desinstalar', 'Passo10Instalador', 'DiagSessao', 'CopiarRoteiro', 'Finalizar')][string]$Acao,
   [int]$Numero = 0,
   [switch]$Depois,
-  [string]$Servidor = 'https://192.168.18.4:8443'
+  [string]$Servidor = 'https://192.168.18.19:8443'
 )
 $ErrorActionPreference = 'Stop'
 $Raiz = (Resolve-Path (Join-Path $PSScriptRoot '..\..\..')).Path
@@ -40,7 +40,7 @@ $VmPermitidas = @($VmLimpa, $VmCopia)
 function TemVm([string]$Nome) { [bool](Get-VM -Name $Nome -ErrorAction SilentlyContinue) }
 function ExigeCopia { if (-not (TemVm $VmCopia)) { throw "A VM $VmCopia foi excluída em 2026-10-23. Para refazer o passo 6a é preciso criar outra cópia (e o David autorizar)." } }
 # The ONLY address the test HTTPS server listens on (the host's address on the home network). Never 0.0.0.0, never localhost.
-$EnderecoHost = '192.168.18.4'   # was 192.168.18.8 until 2026-10-23: the host's address on the external switch changed
+$EnderecoHost = '192.168.18.19'   # was 192.168.18.8 until 2026-10-23 and 192.168.18.4 until 2026-10-24: the host's address on the external switch changes (DHCP)
 $PortaTls = 8443
 New-Item -ItemType Directory -Force -Path (Split-Path $Registro) | Out-Null
 if (-not (Test-Path $Registro)) { "| Data e hora | Onde | Comando | Resultado |`n|---|---|---|---|" | Set-Content -Encoding UTF8 $Registro }

@@ -4,8 +4,8 @@
   Veja LEIA-ME.md (nesta pasta) para o que fazer no computador host antes de cada passo.
 
   Uso (PowerShell como administrador, dentro da VM):
-    .\roteiro-vm.ps1 -Passo 0 -Servidor https://192.168.18.4:8443
-    .\roteiro-vm.ps1 -Passo 1 -Servidor https://192.168.18.4:8443 -Codigo XXXX-XXXX-XXXX-XXXX
+    .\roteiro-vm.ps1 -Passo 0 -Servidor https://192.168.18.19:8443
+    .\roteiro-vm.ps1 -Passo 1 -Servidor https://192.168.18.19:8443 -Codigo XXXX-XXXX-XXXX-XXXX
     .\roteiro-vm.ps1 -Passo 2              # reinicia a VM
     .\roteiro-vm.ps1 -Passo 2 -Depois      # depois de reiniciar
     .\roteiro-vm.ps1 -Passo 3
@@ -15,7 +15,7 @@
 #>
 param(
   [Parameter(Mandatory = $true)][ValidateSet(0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10)][int]$Passo,
-  [string]$Servidor = 'https://192.168.18.4:8443',
+  [string]$Servidor = 'https://192.168.18.19:8443',
   [string]$Codigo = '',
   [switch]$Depois,
   # Passo 10 only: which of its three phases to run.
@@ -676,7 +676,7 @@ switch ($Passo) {
       }
 
       # (c) endereço sem https: recusa antes de mexer em qualquer coisa
-      $r = Rodar $exeNovo @('instalar', '--servidor', 'http://192.168.18.4:8443', '--codigo', $codigoFalso)
+      $r = Rodar $exeNovo @('instalar', '--servidor', ($Servidor -replace '^https:', 'http:'), '--codigo', $codigoFalso)
       Mostra 'http' $r
       Confere ($r.Codigo -ne 0 -and $r.Saida -match 'https') 'endereço sem https é recusado, com a explicação'
       Confere (SemNada) 'com endereço recusado nada foi instalado'
@@ -741,7 +741,7 @@ switch ($Passo) {
       Confere (($hashV3 -ne $hashV2) -and ($hashV3 -ne $hashExe1)) 'o terceiro programa de teste é diferente dos outros dois'
       $null = icacls $Dados /deny '*S-1-1-0:(WD)'
       try {
-        $r = Rodar $v3 @('instalar', '--atualizar', '--servidor', 'https://192.168.18.4:9443')
+        $r = Rodar $v3 @('instalar', '--atualizar', '--servidor', ($Servidor -replace ':\d+$', ':9443'))
       } finally {
         $null = icacls $Dados /remove:d '*S-1-1-0'
       }
