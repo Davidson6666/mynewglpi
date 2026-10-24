@@ -2,3 +2,4 @@
 *.png binary
 *.ico binary
 docs/modelos-importacao/*.csv -text
+apps/agente/internal/atualizacao/testdata/* -text

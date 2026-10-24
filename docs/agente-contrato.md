@@ -136,3 +136,17 @@ Todos os grupos são obrigatórios; todos os objetos são estritos. Texto vazio 
 
 - **Equipe** (permissão `ver_maquinas`, carteira do cliente): situação, versão, último contato e inventário na aba "Agente" da ficha. Ler o inventário é leitura sensível e fica na auditoria (só a máquina, nunca o conteúdo). O ID do AnyDesk só aparece por "Mostrar ID", também auditado.
 - **Cliente:** apenas "Online", "Offline" ou "Não informado" no portal. Nada do inventário, da versão ou do MAC.
+
+## Atualização automática (passo 6, 2026-10-24)
+
+Três rotas novas, todas com a credencial do agente. O desenho completo está em `docs/etapa-5.md`, "Passo 6".
+
+### `GET /api/agente/atualizacao?plataforma=windows-amd64`
+- **200** `{ "manifesto": "<texto assinado, byte a byte>", "assinatura": "<Ed25519 em base64>" }` quando o administrador escolheu uma versão estável. **204** quando a distribuição está pausada ou nunca foi definida. **401** como nas outras rotas.
+- O texto assinado é `{"emitidoEm":...,"plataforma":...,"sha256":...,"tamanho":...,"versao":...}` (chaves em ordem alfabética, sem espaços). A assinatura é feita sobre `"cybertec-agente-manifesto-v1\n"` mais esse texto. **O servidor não compara versões**: quem decide é o agente (e, de novo, o atualizador).
+
+### `GET /api/agente/atualizacao/arquivo?plataforma=windows-amd64&versao=X.Y.Z`
+- **200** com o arquivo (`application/octet-stream`) **só** da versão estável; **404** para qualquer outra (inclusive uma só publicada, ou com a distribuição pausada); **401**; **400** para plataforma ou versão fora do formato.
+
+### `POST /api/agente/atualizacao/resultado`
+- Corpo estrito: `versaoOrigem`, `versaoAlvo` (X.Y.Z), `resultado` (`aplicada`, `recusada` ou `revertida`) e `motivo` (lista fechada de códigos: `ok`, `manifesto_invalido`, `assinatura_invalida`, `plataforma_diferente`, `versao_nao_maior`, `tamanho_diferente`, `hash_diferente`, `download_falhou`, `preparo_falhou`, `troca_falhou`, `nao_subiu_a_tempo`, `sem_chave_configurada`, `atualizador_indisponivel`). Qualquer outra chave ou valor: 400. **200** `{ "ok": true }`. No máximo 20 relatos por agente por dia (os de mais são aceitos e descartados).

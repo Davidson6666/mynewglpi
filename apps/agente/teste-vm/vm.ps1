@@ -18,7 +18,7 @@
     .\vm.ps1 -Acao Finalizar            # resultados, restaura o checkpoint, para API e HTTPS de teste
 #>
 param(
-  [Parameter(Mandatory = $true)][ValidateSet('Verificar', 'Servidor', 'Restaurar', 'Preparar', 'Diagnostico', 'Instalar', 'Passo5Comum', 'CompararInventario', 'DiagTarefa', 'DiagCopia', 'Passo6a', 'Passo', 'Roteiro', 'CriarCopia', 'ExcluirCopia', 'ParaCapturas', 'Passo8Fila', 'Passo9Desinstalar', 'Passo10Instalador', 'DiagSessao', 'CopiarRoteiro', 'Finalizar')][string]$Acao,
+  [Parameter(Mandatory = $true)][ValidateSet('Verificar', 'Servidor', 'Restaurar', 'Preparar', 'Diagnostico', 'Instalar', 'Passo5Comum', 'CompararInventario', 'DiagTarefa', 'DiagCopia', 'Passo6a', 'Passo', 'Roteiro', 'CriarCopia', 'ExcluirCopia', 'ParaCapturas', 'Passo8Fila', 'Passo9Desinstalar', 'Passo10Instalador', 'Passo11Atualizacao', 'DiagSessao', 'CopiarRoteiro', 'Finalizar')][string]$Acao,
   [int]$Numero = 0,
   [switch]$Depois,
   [switch]$ConfirmoReemitir,   # only after the David confirms: lets proxytls issue the test certificate (or authority) again
@@ -121,22 +121,29 @@ function NaVm([string]$Vm, [string]$Descricao, [scriptblock]$Bloco, [object[]]$A
 }
 # NODE_NO_WARNINGS: a deprecation notice that node prints on stderr would be taken by PowerShell as an error.
 function RodaNode([string[]]$Args2) { $env:NODE_NO_WARNINGS = '1'; & node.exe (Join-Path $Modulo 'teste-vm\host.mjs') @Args2 }
+# The host side of the self-update test (TypeScript, run with the tsx of the API package; talks only to the TEST database).
+function RodaTsx([string[]]$Args2) {
+  $env:NODE_NO_WARNINGS = '1'
+  Push-Location (Join-Path $Raiz 'apps\api')
+  try { & pnpm.cmd exec tsx --conditions=development src/agente/vm-atualizacao.ts @Args2 } finally { Pop-Location }
+}
 function Salvar-Estado($o) { $o | ConvertTo-Json | Set-Content -Encoding UTF8 $Estado }
 function Ler-Estado { if (Test-Path $Estado) { Get-Content $Estado -Raw | ConvertFrom-Json } else { [pscustomobject]@{} } }
 
 
 # Runs one step of the roteiro inside the VM (no questions: the host checks the database) and then
 # shows what the server recorded.
-function RodaPasso([int]$n, [bool]$dep, [string]$cod, [string]$maquina, [int]$fase = 1) {
+function RodaPasso([int]$n, [bool]$dep, [string]$cod, [string]$maquina, [int]$fase = 1, [string]$cenario = '') {
   ConfirmaCredenciais ("passo $n" + $(if ($dep) { ' (depois do reinício)' } else { '' }))
   $s = SessaoNaVm $VmLimpa 'admin'
   try {
     $descricao = "roteiro-vm.ps1 -Passo $n" + $(if ($dep) { ' -Depois' } else { '' })
     $saida = Executa "vm:$VmLimpa" $descricao {
-      Invoke-Command -Session $s -ArgumentList @($n, $Servidor, $cod, $dep, $fase) -ScriptBlock {
-        param($n, $srv, $cod, $dep, $fase)
+      Invoke-Command -Session $s -ArgumentList @($n, $Servidor, $cod, $dep, $fase, $cenario) -ScriptBlock {
+        param($n, $srv, $cod, $dep, $fase, $cenario)
         Set-Location C:\teste
         $a = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', '.\roteiro-vm.ps1', '-Passo', $n, '-Servidor', $srv, '-SemPerguntas', '-Fase', $fase)
+        if ($cenario) { $a += @('-Cenario', $cenario) }
         if ($cod) { $a += @('-Codigo', $cod) }
         if ($dep) { $a += '-Depois' }
         & powershell @a
@@ -634,6 +641,94 @@ switch ($Acao) {
     $est = Ler-Estado
     if (-not $est.maquinaId) { throw 'Rode -Acao Preparar antes.' }
     PassoDezInstalador $est.maquinaId $(if ($Numero -gt 0) { @($Numero) } else { @(1, 2, 3, 4) })
+  }
+
+  # Step 11 (stage 5, step 6): the SELF-UPDATE. The host makes a test key pair (thrown away with dist\), builds the programs of the
+  # kit with it, publishes releases (good ones and WRONG ones on purpose) in the TEST database, chooses the stable version for
+  # each scenario, and the VM runs the agent and the updater against them. Run Servidor, Restaurar and Preparar first.
+  'Passo11Atualizacao' {
+    $est = Ler-Estado
+    if (-not $est.maquinaId) { throw 'Rode -Acao Preparar antes.' }
+    $m = $est.maquinaId
+    $dest = Join-Path $Modulo 'dist\resultados-vm'
+    New-Item -ItemType Directory -Force -Path $dest | Out-Null
+    $linhasHost = New-Object System.Collections.Generic.List[string]
+    function DizHost([string]$Situacao, [string]$Texto) { $l = '{0,-7} {1}' -f $Situacao, $Texto; Write-Host $l; $linhasHost.Add($l) }
+    function ConfereHost([bool]$Ok, [string]$Texto) { DizHost $(if ($Ok) { 'PASSOU' } else { 'FALHOU' }) $Texto }
+
+    $pub = (Executa 'host' 'vm-atualizacao.ts chaves (chave de TESTE da atualização, em dist\)' { RodaTsx @('chaves') } | Select-Object -Last 1)
+    DizHost 'INFO' "chave pública de teste: $pub"
+    Executa 'host' 'montar-kit.ps1 (agora com a chave de teste da atualização)' { & (Join-Path $PSScriptRoot 'montar-kit.ps1') -Go $Go | Out-Null }
+    $publicadas = (Executa 'host' 'vm-atualizacao.ts publicar (versões boas e erradas, no banco de testes)' { RodaTsx @('publicar', $Kit) } | Select-Object -Last 1) | ConvertFrom-Json
+    DizHost 'INFO' ('versões publicadas: ' + (($publicadas | ForEach-Object { $_.versao + '=' + $_.tipo }) -join ', '))
+
+    $s = SessaoNaVm $VmLimpa 'admin'
+    try {
+      Executa "vm:$VmLimpa" 'Copy-Item (programas do passo 11, testes dos pacotes, cenários, roteiro)' {
+        foreach ($a in 'agente-atualizacao.exe', 'agente-0.6.0.exe', 'agente-0.4.0.exe', 'lixo.exe', 'atualizacao.test.exe', 'atualizador.test.exe') {
+          Copy-Item -ToSession $s -Path (Join-Path $Kit $a) -Destination "C:\teste\$a" -Force
+        }
+        Copy-Item -ToSession $s -Path (Join-Path $Modulo 'dist\chave-teste-atualizacao\cenarios.json') -Destination 'C:\teste\cenarios.json' -Force
+        Copy-Item -ToSession $s -Path (Join-Path $PSScriptRoot 'roteiro-vm.ps1') -Destination 'C:\teste\roteiro-vm.ps1' -Force
+        Copy-Item -ToSession $s -Path (Join-Path $Kit 'agente.exe') -Destination 'C:\teste\agente.exe' -Force
+      }
+    } finally { Remove-PSSession $s -ErrorAction SilentlyContinue }
+
+    function Estado-Servidor { (Executa 'host' 'vm-atualizacao.ts estado' { RodaTsx @('estado') } | Select-Object -Last 1) | ConvertFrom-Json }
+    function Roda([int]$fase, [string]$cenario = '', [string]$codigo = '') { RodaPasso 11 $false $codigo $m $fase $cenario }
+
+    Executa 'host' 'vm-atualizacao.ts estavel nenhuma' { RodaTsx @('estavel', 'nenhuma') } | Out-Null
+    $codigo = (Executa 'host' 'host.mjs novo-codigo (fase 1 do passo 11)' { RodaNode @('novo-codigo', $m) } | ConvertFrom-Json).codigo
+    Roda 1 '' $codigo
+    $codigo = $null
+
+    # Scenario -> what the SERVER must have recorded in the update table (null = nothing: the attempt is not reported).
+    $esperado = [ordered]@{
+      boa                  = @('aplicada', 'ok')
+      antiga               = $null
+      outra_chave          = @('recusada', 'assinatura_invalida')
+      arquivo_trocado      = @('recusada', 'hash_diferente')
+      tamanho_diferente    = @('recusada', 'tamanho_diferente')
+      manifesto_adulterado = @('recusada', 'assinatura_invalida')
+      nao_inicia           = @('revertida', 'nao_subiu_a_tempo')
+    }
+    $versaoDe = @{ boa = '0.6.0'; antiga = '0.4.0'; outra_chave = '0.7.0'; arquivo_trocado = '0.7.1'; tamanho_diferente = '0.7.2'; manifesto_adulterado = '0.7.3'; nao_inicia = '0.8.0' }
+    foreach ($cen in $esperado.Keys) {
+      DizHost 'INFO' "=== cenário '$cen' (versão $($versaoDe[$cen]) estável) ==="
+      Executa 'host' "vm-atualizacao.ts estavel $($versaoDe[$cen])" { RodaTsx @('estavel', $versaoDe[$cen]) } | Out-Null
+      $antes = @((Estado-Servidor).atualizacoes).Count
+      Roda 2 $cen
+      Start-Sleep -Seconds 15
+      $depois = (Estado-Servidor)
+      $novos = @($depois.atualizacoes | Select-Object -Skip $antes)
+      $quer = $esperado[$cen]
+      if ($null -eq $quer) {
+        ConfereHost ($novos.Count -eq 0) "servidor: a versão mais antiga não foi relatada como recusa (nunca volta atrás é silencioso) ($($novos.Count) relatos)"
+      } else {
+        $achou = @($novos | Where-Object { $_.resultado -eq $quer[0] -and $_.motivo -eq $quer[1] -and $_.versao_alvo -eq $versaoDe[$cen] })
+        ConfereHost ($achou.Count -ge 1) "servidor: o relato '$($quer[0])/$($quer[1])' para a versão $($versaoDe[$cen]) chegou ($($novos.Count) relatos novos)"
+      }
+    }
+    $final = Estado-Servidor
+    ConfereHost (@($final.eventos | Where-Object { $_.tipo -eq 'atualizacao_agente' }).Count -ge 1) 'servidor: a ficha da máquina tem o evento "Agente atualizado"'
+    ConfereHost (@($final.eventos | Where-Object { $_.tipo -eq 'atualizacao_agente_recusada' }).Count -ge 5) 'servidor: a ficha tem os eventos de recusa/volta'
+    ConfereHost ((@($final.agentes | Where-Object { -not $_.revogado }).versao) -contains '0.6.0') 'servidor: o agente ativo está na versão 0.6.0'
+
+    DizHost 'INFO' "=== distribuição pausada ==="
+    Executa 'host' 'vm-atualizacao.ts estavel nenhuma' { RodaTsx @('estavel', 'nenhuma') } | Out-Null
+    Roda 2 'pausada'
+
+    # The updater attacked directly (an administrator leaves an offer and starts the service, with no agent in the middle).
+    foreach ($cen in 'antiga', 'outra_chave', 'arquivo_trocado', 'tamanho_diferente', 'manifesto_adulterado', 'boa') {
+      DizHost 'INFO' "=== atualizador atacado direto: '$cen' ==="
+      Roda 3 $cen
+    }
+    Roda 4
+    Roda 6
+    Roda 5
+    Roda 9
+    $linhasHost | Set-Content -Encoding UTF8 (Join-Path $dest 'passo-11-host.txt')
+    if ($linhasHost -match '^FALHOU') { Write-Host 'Houve falha na conferência do servidor.' }
   }
 
   'Passo9Desinstalar' {

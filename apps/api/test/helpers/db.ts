@@ -42,7 +42,7 @@ export async function encerrarConexoes(): Promise<void> {
 export async function limparBanco(): Promise<void> {
   await owner.db.execute(sql`
     TRUNCATE chamado_anexos, solicitacoes_lgpd, notificacao_envios, notificacoes, sessoes_remotas, visitas, pausas,
-      chamado_comentarios, chamado_eventos, chamados, inventario_snapshot, agentes, codigos_registro, tentativas_registro, eventos_maquina, maquina_tags, tags, maquinas, setores, contratos,
+      chamado_comentarios, chamado_eventos, chamados, inventario_snapshot, agente_atualizacoes, agente_distribuicao, agente_arquivos, agente_versoes, agentes, codigos_registro, tentativas_registro, eventos_maquina, maquina_tags, tags, maquinas, setores, contratos,
       auditoria, tentativas_login, redefinicoes_senha, sessoes_login, convites,
       usuario_cliente_unidades, usuario_cliente, usuario_carteira, usuario_permissoes,
       usuario_perfis, usuarios, unidades, clientes CASCADE

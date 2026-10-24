@@ -256,3 +256,10 @@ David approved `docs/etapa-5.md` with answers (24-hour code, the field list, man
 - `agente status` text now comes from `estado.Descrever`; the guide quotes the real phrases and a test keeps them in sync.
 - Found and fixed a false promise: after a failed "start from scratch" the program said the computer was left as it was. Now it says the old installation may be gone and tells the technician to generate a new code and run the installer again. Measured in the VM (new phase 4): service removed, token still on disk, and installing again with a new code works.
 - Step 10 phases 1-4 in the VM: 0 failed. Full suite green.
+
+## 2026-10-24 — Self-update of the agent (stage 5, step 6): built, waiting for the VM proof
+
+- Approved by the David: a second minimal service (`CybertecAtualizador`) does the privileged swap; new server tables (versions, stable/pause, attempts: insert only) and two new machine-history event types (migration 0025, test database only).
+- Server: 3 agent routes + 2 administrator routes, 17 API tests and 9 isolation tests. Release tools (keys, sign, publish) run on the David's computer; the server never holds the key.
+- Agent: new packages `atualizacao`, `atualizador`; the agent core asks, verifies, downloads and stages; the updater repeats every check with its own keys and swaps with rollback. Key list is empty (fail closed). Mutation checked.
+- Pending: the VM proof (step 11), the security review by someone else, production keys, A2 (see go-live A18).

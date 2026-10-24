@@ -14,12 +14,14 @@
     .\roteiro-vm.ps1 -Passo 6              # lado da VM original
 #>
 param(
-  [Parameter(Mandatory = $true)][ValidateSet(0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10)][int]$Passo,
+  [Parameter(Mandatory = $true)][ValidateSet(0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11)][int]$Passo,
   [string]$Servidor = 'https://192.168.18.19:8443',
   [string]$Codigo = '',
   [switch]$Depois,
-  # Passo 10 only: which of its three phases to run.
+  # Passos 10 e 11: which phase to run.
   [int]$Fase = 1,
+  # Passo 11 only: the scenario of a release (boa, antiga, outra_chave, arquivo_trocado, tamanho_diferente, manifesto_adulterado, nao_inicia, pausada).
+  [string]$Cenario = '',
   # Sem ninguém no teclado (PowerShell Direct): as perguntas sobre a ficha viram 'HOST' e o computador host confere no banco.
   [switch]$SemPerguntas,
   [string]$Pasta = 'C:\teste'
@@ -837,6 +839,263 @@ switch ($Passo) {
       Confere ((HashDoArquivo "$Dados\token.dpapi") -ne $hashTokenAntes) 'o token é outro (a máquina se registrou de novo)'
       $e = EsperarEstado { param($e) $e.inventario -and $e.inventario.ultimoResultado -in 'ok', 'ja_existia', 'igual' } 300
       Confere ($null -ne $e) 'o agente entregou o inventário depois da recuperação'
+    }
+  }
+
+  11 {
+    # Passo 11 (etapa 5, passo 6): a ATUALIZAÇÃO AUTOMÁTICA do agente. O computador host publica as versões (boas e ERRADAS DE
+    # PROPÓSITO) no servidor de teste e escolhe qual é a estável; aqui dentro conferimos o que o agente e o atualizador fazem.
+    # Fase 1: instala o agente 0.5.0 (compilado com a chave de TESTE), confere o segundo serviço e as permissões dele.
+    # Fase 2 (-Cenario X): zera o estado de atualização, reinicia o agente e confere o que aconteceu com aquela versão.
+    # Fase 3 (-Cenario X): o ATUALIZADOR é atacado direto: um administrador deixa uma oferta na pasta de preparo e liga o
+    #   serviço dele, sem passar pelo agente. Ele tem que repetir as verificações e recusar.
+    # Fase 4: um link no lugar do manifesto e uma oferta sem arquivo nenhum: o atualizador ignora os dois.
+    # Fase 5: o instalador ("--atualizar") por cima de uma instalação sem o atualizador recria o serviço e mantém a configuração.
+    # Fase 6: os testes dos pacotes de verificação rodando aqui como administrador (os que precisam criar links rodam de verdade).
+    # Fase 9: a desinstalação remove os dois serviços.
+    $prog = "$env:ProgramFiles\Cybertec\Agente"
+    $preparo = Join-Path $Dados 'atualizacao'
+    $exeBase = Join-Path $Pasta 'agente-atualizacao.exe'
+    $exe06 = Join-Path $Pasta 'agente-0.6.0.exe'
+    $cenarios = if (Test-Path (Join-Path $Pasta 'cenarios.json')) { Get-Content (Join-Path $Pasta 'cenarios.json') -Raw -Encoding UTF8 | ConvertFrom-Json } else { @() }
+    function Mostra([string]$Rotulo, $r) { foreach ($l in ($r.Saida -split "`r?`n" | Where-Object { $_ })) { Diz 'INFO' ($Rotulo + ': ' + $l) } }
+    function ServicoRodando([string]$Nome = 'CybertecAgente') { $s = Get-Service $Nome -ErrorAction SilentlyContinue; [bool]($s -and $s.Status -eq 'Running') }
+    function LerConfig { Get-Content "$Dados\config.json" -Raw -Encoding UTF8 | ConvertFrom-Json }
+    function EventosDoAtualizador([datetime]$Desde) {
+      @(Get-WinEvent -FilterHashtable @{ LogName = 'System'; Id = 7036; StartTime = $Desde } -ErrorAction SilentlyContinue |
+        Where-Object { $_.Message -match 'Cybertec Atualizador' -and $_.Message -match 'execu' }).Count
+    }
+    function PararAgenteAqui {
+      Stop-Service CybertecAgente -Force -ErrorAction SilentlyContinue
+      for ($i = 0; $i -lt 40 -and (ServicoRodando); $i++) { Start-Sleep -Milliseconds 500 }
+    }
+    # Zero the "update" part of the state, empty the staging folder (test harness only) and start the agent again.
+    function ZerarAtualizacao {
+      PararAgenteAqui
+      if (Test-Path "$Dados\estado.json") {
+        $e = Get-Content "$Dados\estado.json" -Raw -Encoding UTF8 | ConvertFrom-Json
+        $e.PSObject.Properties.Remove('atualizacao')
+        $e | ConvertTo-Json -Depth 8 | Set-Content -Encoding UTF8 "$Dados\estado.json"
+      }
+      if (Test-Path $preparo) { Get-ChildItem $preparo -Force -File | Remove-Item -Force -ErrorAction SilentlyContinue }
+      Start-Service CybertecAgente
+    }
+    function PreparoVazio { (-not (Test-Path $preparo)) -or (@(Get-ChildItem $preparo -Force -File | Where-Object { $_.Name -ne 'resultado.json' }).Count -eq 0) }
+    function SobraDoAntigoAgendada {
+      $v = (Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager' -Name PendingFileRenameOperations -ErrorAction SilentlyContinue).PendingFileRenameOperations
+      [bool](($v | Where-Object { $_ -match 'agente\.exe\.antigo' }))
+    }
+
+    if ($Fase -eq 1) {
+      Confere (Test-Path $exeBase) "agente-atualizacao.exe está em $exeBase"
+      Confere (Test-Path $exe06) "agente-0.6.0.exe está em $exe06"
+      Diz 'INFO' ('SHA-256 do agente-atualizacao.exe: ' + (HashDoArquivo $exeBase))
+      Diz 'INFO' ('SHA-256 do agente-0.6.0.exe: ' + (HashDoArquivo $exe06))
+      $r = Rodar $exeBase @('versao')
+      Confere ($r.Saida -match '0\.5\.0' -and $r.Saida -match 'compilação de teste') 'o programa-base é a 0.5.0 e diz que é compilação de teste (aceita a chave de teste)'
+      $r = Rodar (Join-Path $Pasta 'agente.exe') @('versao')
+      Confere ($r.Saida -match '0\.5\.0' -and $r.Saida -notmatch 'teste') 'o agente.exe de produção NÃO tem a chave de teste'
+      Confere (-not (Get-Service CybertecAgente -ErrorAction SilentlyContinue) -and -not (Get-Service CybertecAtualizador -ErrorAction SilentlyContinue)) 'ponto de partida: nenhum dos dois serviços'
+
+      $r = Rodar $exeBase @('instalar', '--servidor', $Servidor, '--codigo', $Codigo)
+      Mostra 'instalar' $r
+      Confere ($r.Codigo -eq 0 -and $r.Saida -match 'Pronto!') 'a instalação com o programa-base terminou sem erro'
+      Confere (ServicoRodando) 'o serviço do agente está em execução'
+
+      # The second service: stopped, start on demand, LocalSystem, and only the AGENT may start it.
+      $u = Get-CimInstance Win32_Service -Filter "Name='CybertecAtualizador'"
+      Confere ($null -ne $u) 'o segundo serviço (CybertecAtualizador) foi criado'
+      Confere ($u.StartMode -eq 'Manual' -and $u.State -eq 'Stopped') ('o atualizador fica PARADO e só liga sob demanda (modo ' + $u.StartMode + ', estado ' + $u.State + ')')
+      Confere ($u.StartName -eq 'LocalSystem') ('o atualizador roda como LocalSystem (' + $u.StartName + ')')
+      Confere ($u.PathName -match 'agente\.exe"? atualizador') ('o atualizador roda o mesmo agente.exe com o argumento "atualizador" (' + $u.PathName + ')')
+      $sid = ((sc.exe showsid CybertecAgente) -join ' ') -replace '.*?(S-1-5-80(?:-\d+)+).*', '$1'
+      Confere ($sid -match '^S-1-5-80(-\d+)+$') ('o SID do serviço do agente foi lido (' + $sid + ')')
+      $sd = (sc.exe sdshow CybertecAtualizador) -join ''
+      Diz 'INFO' ('permissões do atualizador (SDDL): ' + $sd)
+      Confere ($sd -match [regex]::Escape("(A;;RPLCRC;;;$sid)")) 'o SID do agente pode só iniciar o atualizador e perguntar o estado (RPLCRC)'
+      Confere ($sd -notmatch ';;;(WD|BU|AU|IU|NU|LS|NS)\)') 'nenhum grupo amplo (todos, usuários, autenticados, interativos, rede, serviço local/de rede) tem acesso ao atualizador'
+      Confere ($sd -match ';;;SY\)' -and $sd -match ';;;BA\)') 'SYSTEM e administradores têm acesso (para instalar e remover)'
+
+      # The switch is off by default: turn it on, the way an administrator would.
+      $c = LerConfig
+      Confere (-not $c.atualizacaoAutomatica) 'a atualização automática vem DESLIGADA (config.json sem o interruptor)'
+      PararAgenteAqui
+      $c | Add-Member -NotePropertyName atualizacaoAutomatica -NotePropertyValue $true -Force
+      $c | ConvertTo-Json | Set-Content -Encoding UTF8 "$Dados\config.json"
+      Start-Service CybertecAgente
+      $e = EsperarEstado { param($e) $e.atualizacao -and $e.atualizacao.proximaConsultaEm } 180
+      Confere ($null -ne $e) 'com o interruptor ligado e nenhuma versão estável, o agente perguntou e ouviu "nada a oferecer"'
+      if ($e) { Diz 'INFO' ('próxima consulta marcada para ' + $e.atualizacao.proximaConsultaEm) }
+      Confere (-not (Test-Path "$prog\agente.exe.novo") -and (PreparoVazio)) 'nada foi preparado e nada sobrou'
+      Confere ((EventosDoAtualizador (Get-Date).AddMinutes(-10)) -eq 0) 'o atualizador não ligou nenhuma vez'
+    }
+    elseif ($Fase -eq 2) {
+      $hashAntes = HashDoArquivo $ExeInstalado
+      $inicio = Get-Date
+      ZerarAtualizacao
+      Diz 'INFO' ("cenário '$Cenario': programa instalado antes = $hashAntes")
+      switch ($Cenario) {
+        'boa' {
+          $alvo = HashDoArquivo $exe06
+          $trocou = $false
+          for ($i = 0; $i -lt 100 -and -not $trocou; $i++) { Start-Sleep -Seconds 3; $trocou = (HashDoArquivo $ExeInstalado) -eq $alvo }
+          Confere $trocou 'o programa instalado virou a 0.6.0 (mesmo SHA-256 do arquivo publicado)'
+          $e = EsperarEstado { param($e) $e.ultimoBatimentoEm -and ([datetime]$e.ultimoBatimentoEm).ToUniversalTime() -gt $inicio.ToUniversalTime().AddSeconds(30) } 240
+          Confere (ServicoRodando) 'o serviço do agente está em execução com o programa novo'
+          Confere ($null -ne $e) 'o programa novo mandou batimento'
+          $r = Rodar $ExeInstalado @('versao')
+          Confere ($r.Saida -match '0\.6\.0') ('o programa instalado diz que é a 0.6.0: ' + $r.Saida.Trim())
+          for ($i = 0; $i -lt 40 -and (ServicoRodando 'CybertecAtualizador'); $i++) { Start-Sleep -Seconds 3 }
+          Confere (-not (ServicoRodando 'CybertecAtualizador')) 'o atualizador voltou a ficar parado'
+          Confere ((EventosDoAtualizador $inicio) -ge 1) 'o atualizador ligou (evento do gerenciador de serviços)'
+          # The old program is the running image of the updater service: it cannot be deleted at once, so it is scheduled to be
+          # deleted at the next restart (and the next run of the updater deletes it too).
+          Confere ((-not (Test-Path "$ExeInstalado.antigo")) -or (SobraDoAntigoAgendada)) 'o programa antigo foi apagado, ou ficou agendado para ser apagado no próximo reinício'
+          Diz 'INFO' ('programa antigo guardado: ' + (Test-Path "$ExeInstalado.antigo") + '; agendado para o reinício: ' + (SobraDoAntigoAgendada))
+          Start-Sleep -Seconds 40
+          Confere (-not (Test-Path (Join-Path $preparo 'resultado.json'))) 'o resultado foi relatado ao servidor e o arquivo apagado'
+          Confere (PreparoVazio) 'a pasta de preparo ficou vazia'
+        }
+        { $_ -in 'antiga', 'outra_chave', 'arquivo_trocado', 'tamanho_diferente', 'manifesto_adulterado' } {
+          $e = EsperarEstado { param($e) $e.atualizacao -and $e.atualizacao.proximaConsultaEm } 240
+          Confere ($null -ne $e) 'o agente decidiu (consultou, conferiu e marcou a próxima consulta)'
+          Start-Sleep -Seconds 5
+          Confere ((HashDoArquivo $ExeInstalado) -eq $hashAntes) 'o programa instalado NÃO mudou'
+          Confere (ServicoRodando) 'o serviço do agente continua em execução'
+          Confere ((EventosDoAtualizador $inicio) -eq 0) 'o atualizador NÃO foi ligado (o agente recusou antes)'
+          Confere (-not (Test-Path "$prog\agente.exe.novo")) 'nenhum arquivo de preparo ficou na pasta do programa'
+          Confere (PreparoVazio) 'nada ficou na pasta de preparo'
+          if ($Cenario -eq 'antiga') {
+            $log = Get-Content "$Dados\agente.log" -ErrorAction SilentlyContinue
+            Confere ([bool]($log | Where-Object { $_ -match 'atualizacao_versao_nao_maior' })) 'o diário do agente diz que a versão oferecida não é maior (nunca volta atrás)'
+          } else {
+            $log = Get-Content "$Dados\agente.log" -ErrorAction SilentlyContinue
+            Confere ([bool]($log | Where-Object { $_ -match 'atualizacao_recusada' })) 'o diário do agente registra a recusa (só o motivo, em código)'
+            Confere (-not ($log | Where-Object { $_ -match 'C:\\' -and $_ -match 'atualizacao' })) 'o diário não tem caminho de arquivo nas linhas da atualização'
+          }
+        }
+        'nao_inicia' {
+          $voltou = $false
+          for ($i = 0; $i -lt 120 -and -not $voltou; $i++) {
+            Start-Sleep -Seconds 3
+            $voltou = ((EventosDoAtualizador $inicio) -ge 1) -and -not (ServicoRodando 'CybertecAtualizador') -and (ServicoRodando) -and ((HashDoArquivo $ExeInstalado) -eq $hashAntes)
+          }
+          Confere $voltou 'o programa que não inicia foi trocado e o antigo VOLTOU (mesmo SHA-256 de antes), com o serviço do agente rodando'
+          Confere ((HashDoArquivo $ExeInstalado) -eq $hashAntes) 'o programa instalado é o de antes'
+          $e = EsperarEstado { param($e) $e.ultimoBatimentoEm -and ([datetime]$e.ultimoBatimentoEm).ToUniversalTime() -gt $inicio.ToUniversalTime().AddSeconds(30) } 240
+          Confere ($null -ne $e) 'o agente antigo voltou a mandar batimento'
+          Start-Sleep -Seconds 60
+          Confere (-not (Test-Path (Join-Path $preparo 'resultado.json'))) 'o resultado foi relatado e o arquivo apagado'
+          Confere (PreparoVazio) 'a pasta de preparo ficou vazia'
+          Confere (-not (Test-Path "$ExeInstalado.novo") -and -not (Test-Path "$ExeInstalado.antigo")) 'nenhum arquivo .novo ou .antigo sobrou'
+        }
+        'pausada' {
+          Start-Sleep -Seconds 60
+          Confere ((HashDoArquivo $ExeInstalado) -eq $hashAntes) 'com a distribuição pausada o programa não mudou'
+          $e = Estado
+          Confere ($e.atualizacao -and $e.atualizacao.proximaConsultaEm) 'o agente perguntou e ouviu "nada a oferecer"'
+          Confere ((EventosDoAtualizador $inicio) -eq 0 -and (PreparoVazio)) 'o atualizador não ligou e nada foi preparado'
+        }
+        default { Diz 'FALHOU' "cenário desconhecido: $Cenario" }
+      }
+    }
+    elseif ($Fase -eq 3) {
+      # The updater is attacked directly: an administrator leaves an offer and starts the service, without the agent.
+      $hashAntes = HashDoArquivo $ExeInstalado
+      $c = $cenarios | Where-Object { $_.tipo -eq $Cenario } | Select-Object -First 1
+      Confere ($null -ne $c) "o cenário '$Cenario' existe em cenarios.json"
+      PararAgenteAqui
+      New-Item -ItemType Directory -Force -Path $preparo | Out-Null
+      Get-ChildItem $preparo -Force -File | Remove-Item -Force
+      $arquivoDoCenario = Join-Path $Pasta $c.arquivo
+      $conteudo = [IO.File]::ReadAllBytes($arquivoDoCenario)
+      if ($Cenario -eq 'arquivo_trocado') { $conteudo[$conteudo.Length - 1] = $conteudo[$conteudo.Length - 1] -bxor 0xff }
+      if ($Cenario -eq 'tamanho_diferente') { $conteudo = $conteudo + [Text.Encoding]::ASCII.GetBytes('mais') }
+      [IO.File]::WriteAllBytes((Join-Path $preparo 'agente.novo'), $conteudo)
+      [IO.File]::WriteAllText((Join-Path $preparo 'manifesto.json'), [string]$c.manifesto, (New-Object Text.UTF8Encoding($false)))
+      [IO.File]::WriteAllText((Join-Path $preparo 'manifesto.sig'), [string]$c.assinatura, (New-Object Text.UTF8Encoding($false)))
+      if ($Cenario -eq 'link') { Diz 'FALHOU' 'cenário link não usa esta fase' }
+      Remove-Item (Join-Path $preparo 'resultado.json') -Force -ErrorAction SilentlyContinue
+      $inicio = Get-Date
+      Start-Service CybertecAtualizador
+      for ($i = 0; $i -lt 60 -and (ServicoRodando 'CybertecAtualizador'); $i++) { Start-Sleep -Seconds 2 }
+      Confere (-not (ServicoRodando 'CybertecAtualizador')) 'o atualizador terminou sozinho'
+      $res = if (Test-Path (Join-Path $preparo 'resultado.json')) { Get-Content (Join-Path $preparo 'resultado.json') -Raw | ConvertFrom-Json } else { $null }
+      Diz 'INFO' ("resultado do atualizador para '$Cenario': " + $(if ($res) { $res.resultado + '/' + $res.motivo } else { 'nenhum' }))
+      $esperado = switch ($Cenario) {
+        'antiga' { 'versao_nao_maior' } 'outra_chave' { 'assinatura_invalida' } 'manifesto_adulterado' { 'assinatura_invalida' }
+        'arquivo_trocado' { 'hash_diferente' } 'tamanho_diferente' { 'preparo_falhou' } 'boa' { 'versao_nao_maior' } default { '' }
+      }
+      Confere ($res -and $res.resultado -eq 'recusada' -and $res.motivo -eq $esperado) "o atualizador repetiu a verificação e recusou: recusada/$esperado"
+      Confere ((HashDoArquivo $ExeInstalado) -eq $hashAntes) 'o programa instalado NÃO mudou'
+      Confere (-not (Test-Path "$prog\agente.exe.novo") -and -not (Test-Path "$ExeInstalado.antigo")) 'nada sobrou na pasta do programa'
+      Confere (PreparoVazio) 'a oferta foi consumida (a pasta de preparo ficou sem os arquivos dela)'
+      Start-Service CybertecAgente
+    }
+    elseif ($Fase -eq 4) {
+      # A link in the place of the manifest, and an offer with no files at all: both are ignored by the updater.
+      $hashAntes = HashDoArquivo $ExeInstalado
+      PararAgenteAqui
+      New-Item -ItemType Directory -Force -Path $preparo | Out-Null
+      Get-ChildItem $preparo -Force -File | Remove-Item -Force
+      $c = $cenarios | Where-Object { $_.tipo -eq 'boa' } | Select-Object -First 1
+      $fora = Join-Path $Pasta 'fora-do-preparo.json'
+      [IO.File]::WriteAllText($fora, [string]$c.manifesto, (New-Object Text.UTF8Encoding($false)))
+      $ligou = $true
+      try { New-Item -ItemType SymbolicLink -Path (Join-Path $preparo 'manifesto.json') -Target $fora -ErrorAction Stop | Out-Null } catch { $ligou = $false }
+      Confere $ligou 'o administrador da VM conseguiu criar o link no lugar do manifesto'
+      [IO.File]::WriteAllText((Join-Path $preparo 'manifesto.sig'), [string]$c.assinatura, (New-Object Text.UTF8Encoding($false)))
+      [IO.File]::WriteAllBytes((Join-Path $preparo 'agente.novo'), [IO.File]::ReadAllBytes($exe06))
+      Start-Service CybertecAtualizador
+      for ($i = 0; $i -lt 60 -and (ServicoRodando 'CybertecAtualizador'); $i++) { Start-Sleep -Seconds 2 }
+      Confere ((HashDoArquivo $ExeInstalado) -eq $hashAntes) 'com um link no lugar do manifesto o programa instalado NÃO mudou'
+      Confere ((Get-Item (Join-Path $preparo 'manifesto.json') -Force).LinkType -eq 'SymbolicLink' -and (Test-Path $fora)) 'o atualizador não apagou o link nem o arquivo para onde ele aponta'
+      Get-ChildItem $preparo -Force -File | Remove-Item -Force
+      Remove-Item $fora -Force -ErrorAction SilentlyContinue
+      # No offer at all: nothing happens and no result is written.
+      Start-Service CybertecAtualizador
+      for ($i = 0; $i -lt 60 -and (ServicoRodando 'CybertecAtualizador'); $i++) { Start-Sleep -Seconds 2 }
+      Confere ((HashDoArquivo $ExeInstalado) -eq $hashAntes -and -not (Test-Path (Join-Path $preparo 'resultado.json'))) 'sem oferta nenhuma o atualizador não faz nada e não deixa resultado'
+      Start-Service CybertecAgente
+    }
+    elseif ($Fase -eq 5) {
+      # An installation made before the updater existed: the installer in "--atualizar" mode creates the service and keeps the switch.
+      PararAgenteAqui
+      $null = sc.exe delete CybertecAtualizador
+      for ($i = 0; $i -lt 20 -and (Get-Service CybertecAtualizador -ErrorAction SilentlyContinue); $i++) { Start-Sleep -Seconds 1 }
+      Confere (-not (Get-Service CybertecAtualizador -ErrorAction SilentlyContinue)) 'ponto de partida: instalação sem o atualizador (removido à mão)'
+      $r = Rodar $exeBase @('instalar', '--atualizar', '--servidor', $Servidor)
+      Mostra 'atualizar' $r
+      Confere ($r.Codigo -eq 0 -and $r.Saida -match 'continua assim|registro') 'o instalador atualizou por cima, mantendo o registro'
+      Confere ($null -ne (Get-Service CybertecAtualizador -ErrorAction SilentlyContinue)) 'o instalador recriou o serviço do atualizador'
+      $sid = ((sc.exe showsid CybertecAgente) -join ' ') -replace '.*?(S-1-5-80(?:-\d+)+).*', '$1'
+      Confere (((sc.exe sdshow CybertecAtualizador) -join '') -match [regex]::Escape("(A;;RPLCRC;;;$sid)")) 'com as mesmas permissões de antes'
+      Confere ((LerConfig).atualizacaoAutomatica -eq $true) 'o interruptor da atualização automática continua ligado no config.json'
+      Confere (ServicoRodando) 'o serviço do agente está em execução'
+    }
+    elseif ($Fase -eq 9) {
+      $r = Rodar $exeBase @('remover')
+      Mostra 'remover' $r
+      Confere ($r.Codigo -eq 0) 'a desinstalação terminou sem erro'
+      Confere (-not (Get-Service CybertecAgente -ErrorAction SilentlyContinue)) 'o serviço do agente foi removido'
+      Confere (-not (Get-Service CybertecAtualizador -ErrorAction SilentlyContinue)) 'o serviço do atualizador foi removido junto'
+      Confere (-not (Test-Path $Dados)) 'a pasta de dados (e a de preparo) sumiu'
+    }
+    elseif ($Fase -eq 6) {
+      # The tests of the verification and of the updater, here, as administrator (the ones that need to create links run for real).
+      foreach ($t in 'atualizacao.test.exe', 'atualizador.test.exe') {
+        $caminho = Join-Path $Pasta $t
+        Confere (Test-Path $caminho) "$t está em $Pasta"
+        $r = Rodar $caminho @('-test.v', '-test.count=1')
+        $falhou = @($r.Saida -split "`r?`n" | Where-Object { $_ -match '^--- FAIL' }).Count
+        $pulou = @($r.Saida -split "`r?`n" | Where-Object { $_ -match '^--- SKIP|--- SKIP' })
+        $passou = @($r.Saida -split "`r?`n" | Where-Object { $_ -match '^--- PASS' }).Count
+        Confere ($r.Codigo -eq 0 -and $falhou -eq 0) "$t como administrador: $passou passaram, $falhou falharam, $($pulou.Count) pulados"
+        foreach ($p in $pulou) { Diz 'ALERTA' "$t pulou: $p" }
+      }
+    }
+    else {
+      Diz 'FALHOU' "fase desconhecida: $Fase"
     }
   }
 

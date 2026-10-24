@@ -72,6 +72,8 @@ export const ACOES_AUDITORIA = [
   'agente_clone_detectado',
   // Stage 5, step 3: the retention of the inventory ran (total removed, never any inventory value).
   'retencao_executada',
+  // Stage 5, step 6: the administrator chose (or paused) the stable version of the agent.
+  'agente_distribuicao_alterada',
 ] as const;
 export type AcaoAuditoria = (typeof ACOES_AUDITORIA)[number];
 

@@ -11,3 +11,4 @@ export * from './chamados-api.js';
 export * from './portal.js';
 export * from './portal-api.js';
 export * from './agente.js';
+export * from './agente-atualizacao.js';

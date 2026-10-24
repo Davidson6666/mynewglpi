@@ -36,16 +36,29 @@ type Inventario struct {
 	NaFila int `json:"naFila,omitempty"`
 }
 
+// Atualizacao is what the agent remembers about the self-update (stage 5, step 6): when to ask again, the version it refused
+// (and when), and the update that is in course. It holds no file and no content, only versions and times.
+type Atualizacao struct {
+	ProximaConsultaEm *time.Time `json:"proximaConsultaEm,omitempty"`
+	// UltimaRecusa is the version that was refused and when: the same version is not tried again for 24 hours.
+	UltimaRecusaVersao string     `json:"ultimaRecusaVersao,omitempty"`
+	UltimaRecusaEm     *time.Time `json:"ultimaRecusaEm,omitempty"`
+	// EmCursoVersao is the version being swapped in (the updater was started for it) and since when.
+	EmCursoVersao string     `json:"emCursoVersao,omitempty"`
+	EmCursoDesde  *time.Time `json:"emCursoDesde,omitempty"`
+}
+
 // Estado is the content of estado.json.
 type Estado struct {
-	Registrado                 bool        `json:"registrado"`
-	IntervaloBatimentoSegundos int         `json:"intervaloBatimentoSegundos,omitempty"`
-	UltimoBatimentoEm          *time.Time  `json:"ultimoBatimentoEm,omitempty"`
-	UltimoResultado            string      `json:"ultimoResultado,omitempty"`
-	Parado                     *Parado     `json:"parado,omitempty"`
-	Registro                   *Registro   `json:"registro,omitempty"`
-	Situacao                   string      `json:"situacao,omitempty"` // aguardando_registro, ativo, parado, token_ilegivel
-	Inventario                 *Inventario `json:"inventario,omitempty"`
+	Registrado                 bool         `json:"registrado"`
+	IntervaloBatimentoSegundos int          `json:"intervaloBatimentoSegundos,omitempty"`
+	UltimoBatimentoEm          *time.Time   `json:"ultimoBatimentoEm,omitempty"`
+	UltimoResultado            string       `json:"ultimoResultado,omitempty"`
+	Parado                     *Parado      `json:"parado,omitempty"`
+	Registro                   *Registro    `json:"registro,omitempty"`
+	Situacao                   string       `json:"situacao,omitempty"` // aguardando_registro, ativo, parado, token_ilegivel
+	Inventario                 *Inventario  `json:"inventario,omitempty"`
+	Atualizacao                *Atualizacao `json:"atualizacao,omitempty"`
 }
 
 // Carregar reads the state; a missing file is an empty state.

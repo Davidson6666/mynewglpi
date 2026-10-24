@@ -27,6 +27,9 @@ export const TIPOS_EVENTO_MAQUINA = [
   'revogacao_agente',
   // Stage 5, step 3: the collected serial differs from the typed one (once per pair of serials).
   'serial_divergente',
+  // Stage 5, step 6: the agent updated itself, or refused / undid an update (the reason is a code, never a path).
+  'atualizacao_agente',
+  'atualizacao_agente_recusada',
 ] as const;
 export type TipoEventoMaquina = (typeof TIPOS_EVENTO_MAQUINA)[number];
 
@@ -42,6 +45,8 @@ export const ROTULO_EVENTO_MAQUINA: Record<TipoEventoMaquina, string> = {
   instalacao_agente: 'Agente instalado',
   revogacao_agente: 'Agente revogado',
   serial_divergente: 'Serial divergente',
+  atualizacao_agente: 'Agente atualizado',
+  atualizacao_agente_recusada: 'Atualização do agente recusada',
 };
 
 /** Machine fields a user with only `editar_maquinas` may change (also enforced by a DB trigger). */

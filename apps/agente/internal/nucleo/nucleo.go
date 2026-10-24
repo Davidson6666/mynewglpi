@@ -62,6 +62,8 @@ type Agente struct {
 	Coletor inventario.Coletor
 	// CofreFila protects the key of the offline queue (DPAPI in production). nil = a queue in memory only.
 	CofreFila segredo.Cofre
+	// Atualizacao is the self-update (stage 5, step 6). The zero value is off.
+	Atualizacao ConfigAtualizacao
 
 	// Replaceable in tests.
 	Agora     func() time.Time
@@ -285,6 +287,8 @@ func (a *Agente) Executar(ctx context.Context) error {
 			if a.cicloInventario(ctx, token, imp) {
 				return a.ocioso(ctx)
 			}
+			// Then the self-update: report what the updater left and, if the switch is on and it is time, ask for a version.
+			a.cicloAtualizacao(ctx, token, imp)
 			if ctx.Err() != nil {
 				return nil
 			}

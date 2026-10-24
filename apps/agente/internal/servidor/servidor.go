@@ -258,6 +258,124 @@ func (c *Cliente) Inventario(ctx context.Context, token, impressao, chave string
 	}
 }
 
+// ErroSemOferta is not an error of the connection: the server has no version to offer (204, or a distribution that is paused).
+var ErroSemOferta = errors.New("o servidor não tem versão para oferecer")
+
+// OfertaAtualizacao is the 200 answer of the update query: the signed manifest text and its signature, exactly as published.
+type OfertaAtualizacao struct {
+	Manifesto  string `json:"manifesto"`
+	Assinatura string `json:"assinatura"`
+}
+
+// LimiteOfertaBytes bounds the answer of the query (the manifest is a few hundred bytes).
+const LimiteOfertaBytes = 8 << 10
+
+// Atualizacao asks whether there is a version for this agent (GET /api/agente/atualizacao). It only asks: what is offered is
+// checked by internal/atualizacao and never trusted for being on the server.
+func (c *Cliente) Atualizacao(ctx context.Context, token, impressao, plataforma string) (OfertaAtualizacao, error) {
+	var o OfertaAtualizacao
+	resp, err := c.pedir(ctx, http.MethodGet, "/api/agente/atualizacao?plataforma="+url.QueryEscape(plataforma), nil, token, impressao, 60*time.Second)
+	if err != nil {
+		return o, err
+	}
+	defer resp.Body.Close()
+	dados, err := io.ReadAll(io.LimitReader(resp.Body, LimiteOfertaBytes))
+	if err != nil {
+		return o, &ErroRede{Causa: err}
+	}
+	switch {
+	case resp.StatusCode == http.StatusOK:
+		if json.Unmarshal(dados, &o) != nil || o.Manifesto == "" || o.Assinatura == "" {
+			return OfertaAtualizacao{}, &ErroResposta{Motivo: "oferta de atualização fora do contrato"}
+		}
+		return o, nil
+	case resp.StatusCode == http.StatusNoContent:
+		return o, ErroSemOferta
+	default:
+		return o, erroDoStatus(resp.StatusCode, dados)
+	}
+}
+
+// BaixarArquivo downloads the file of the stable version (GET /api/agente/atualizacao/arquivo) and hands the bytes to
+// `consumir`, never more than `limite` of them. The file is verified by the caller, on the bytes it received.
+func (c *Cliente) BaixarArquivo(ctx context.Context, token, impressao, plataforma, versao string, limite int64, consumir func(io.Reader) error) error {
+	caminho := "/api/agente/atualizacao/arquivo?plataforma=" + url.QueryEscape(plataforma) + "&versao=" + url.QueryEscape(versao)
+	resp, err := c.pedir(ctx, http.MethodGet, caminho, nil, token, impressao, 15*time.Minute)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		dados, _ := io.ReadAll(io.LimitReader(resp.Body, 4<<10))
+		return erroDoStatus(resp.StatusCode, dados)
+	}
+	return consumir(io.LimitReader(resp.Body, limite+1))
+}
+
+// RelatarAtualizacao tells the server how an attempt ended (POST /api/agente/atualizacao/resultado). The reason is a code.
+func (c *Cliente) RelatarAtualizacao(ctx context.Context, token, impressao, origem, alvo, resultado, motivo string) error {
+	corpo := map[string]string{"versaoOrigem": origem, "versaoAlvo": alvo, "resultado": resultado, "motivo": motivo}
+	cab := map[string]string{
+		"Authorization":      "Bearer " + token,
+		"X-Agente-Impressao": impressao,
+	}
+	if !formatoImpressao.MatchString(impressao) {
+		return &ErroResposta{Motivo: "impressão digital inválida"}
+	}
+	status, dados, err := c.enviar(ctx, "/api/agente/atualizacao/resultado", corpo, cab)
+	if err != nil {
+		return err
+	}
+	if status == http.StatusOK {
+		return nil
+	}
+	return erroDoStatus(status, dados)
+}
+
+// erroDoStatus turns an unexpected status into the error the caller reacts to.
+func erroDoStatus(status int, dados []byte) error {
+	switch {
+	case status == http.StatusUnauthorized:
+		return ErrNaoAutorizado
+	case status == http.StatusTooManyRequests:
+		return ErrLimite
+	case status == http.StatusBadRequest || status == http.StatusRequestEntityTooLarge || status == http.StatusNotFound:
+		return &ErroRecusado{Status: status, Mensagem: mensagemDe(dados)}
+	case status >= 300 && status < 400:
+		return ErrRedirecionamento
+	default:
+		return &ErroServidor{Status: status}
+	}
+}
+
+// pedir makes a request with the agent's credentials and returns the response (the caller closes it).
+func (c *Cliente) pedir(ctx context.Context, metodo, caminho string, corpo []byte, token, impressao string, limite time.Duration) (*http.Response, error) {
+	if !formatoImpressao.MatchString(impressao) {
+		return nil, &ErroResposta{Motivo: "impressão digital inválida"}
+	}
+	ref, err := url.Parse(caminho)
+	if err != nil {
+		return nil, err
+	}
+	alvo := c.base.JoinPath(ref.Path)
+	alvo.RawQuery = ref.RawQuery
+	req, err := http.NewRequestWithContext(ctx, metodo, alvo.String(), bytes.NewReader(corpo))
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Accept", "application/json, application/octet-stream")
+	req.Header.Set("User-Agent", "cybertec-agente/"+c.versao)
+	req.Header.Set("Authorization", "Bearer "+token)
+	req.Header.Set("X-Agente-Impressao", impressao)
+	cliente := *c.http // same transport (the only allowed destination); only the time limit differs
+	cliente.Timeout = limite
+	resp, err := cliente.Do(req)
+	if err != nil {
+		return nil, &ErroRede{Causa: erroSemURL(err)}
+	}
+	return resp, nil
+}
+
 func (c *Cliente) enviar(ctx context.Context, caminho string, corpo any, cabecalhos map[string]string) (int, []byte, error) {
 	bruto, err := json.Marshal(corpo)
 	if err != nil {

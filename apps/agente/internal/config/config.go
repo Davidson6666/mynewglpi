@@ -19,6 +19,9 @@ import (
 type Config struct {
 	// Servidor is the server's base address: https://host or https://host:port, nothing else.
 	Servidor string `json:"servidor"`
+	// AtualizacaoAutomatica turns the self-update on (stage 5, step 6). Off unless an administrator sets it: it only makes
+	// sense with the release keys inside the program (and, for real customers, with the signed program: docs/go-live.md A3).
+	AtualizacaoAutomatica bool `json:"atualizacaoAutomatica,omitempty"`
 }
 
 // ErrServidorInvalido is returned for an address that the agent refuses to talk to.

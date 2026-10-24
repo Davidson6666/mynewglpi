@@ -5,6 +5,10 @@
 // route here returns anything it could be told to run.
 import {
   INTERVALO_BATIMENTO_SEGUNDOS,
+  arquivoAtualizacaoSchema,
+  consultaAtualizacaoSchema,
+  resultadoAtualizacaoSchema,
+  type OfertaAtualizacao,
   INTERVALO_INVENTARIO_SEGUNDOS,
   LIMITE_INVENTARIO_BYTES,
   batimentoSchema,
@@ -142,6 +146,67 @@ export function rotasAgente(appBase: FastifyInstance): void {
       });
       if (resultado === 'nao_autorizado') throw new ErroHttp(401, MENSAGENS.agenteNaoAutorizado);
       return { gravado: resultado === 'gravado' };
+    },
+  );
+
+  // ---------- Self-update (stage 5, step 6; docs/etapa-5.md, D7) ----------
+  // The system only OFFERS what an administrator marked as stable and an offline tool signed. The agent decides (and the
+  // privileged updater decides again) whether to take it. 204 = nothing to offer (distribution paused, or never set).
+  app.get(
+    '/api/agente/atualizacao',
+    { config: agente, exposeHeadRoute: false, schema: { querystring: consultaAtualizacaoSchema } },
+    async (req, reply): Promise<OfertaAtualizacao | undefined> => {
+      const { tokenHash, impressao } = credencial(req);
+      // The transaction ends (and a clone revocation is kept) BEFORE the 401 is raised.
+      const r = await req.comoUsuario(async (tx) => {
+        const x = await tx.execute<{ estado: string; manifesto: string | null; assinatura: string | null }>(
+          sql`select * from agente_atualizacao_oferta(${tokenHash}, ${impressao}, ${req.query.plataforma})`,
+        );
+        return x.rows[0];
+      });
+      if (!r || r.estado === 'nao_autorizado') throw new ErroHttp(401, MENSAGENS.agenteNaoAutorizado);
+      if (r.estado !== 'oferta' || !r.manifesto || !r.assinatura) {
+        void reply.status(204);
+        return undefined;
+      }
+      return { manifesto: r.manifesto, assinatura: r.assinatura };
+    },
+  );
+
+  app.get(
+    '/api/agente/atualizacao/arquivo',
+    { config: agente, exposeHeadRoute: false, schema: { querystring: arquivoAtualizacaoSchema } },
+    async (req, reply) => {
+      const { tokenHash, impressao } = credencial(req);
+      const r = await req.comoUsuario(async (tx) => {
+        const x = await tx.execute<{ estado: string; conteudo: Buffer | null }>(
+          sql`select * from agente_atualizacao_arquivo(${tokenHash}, ${impressao}, ${req.query.plataforma}, ${req.query.versao})`,
+        );
+        return x.rows[0];
+      });
+      if (!r || r.estado === 'nao_autorizado') throw new ErroHttp(401, MENSAGENS.agenteNaoAutorizado);
+      if (r.estado !== 'ok' || !r.conteudo) throw new ErroHttp(404, 'Essa versão não está disponível.');
+      return reply
+        .header('content-type', 'application/octet-stream')
+        .header('content-length', String(r.conteudo.length))
+        .send(r.conteudo);
+    },
+  );
+
+  app.post(
+    '/api/agente/atualizacao/resultado',
+    { config: agente, schema: { body: resultadoAtualizacaoSchema } },
+    async (req) => {
+      const { tokenHash, impressao } = credencial(req);
+      const { versaoOrigem, versaoAlvo, resultado, motivo } = req.body;
+      const ok = await req.comoUsuario(async (tx) => {
+        const x = await tx.execute<{ ok: boolean }>(
+          sql`select agente_atualizacao_resultado(${tokenHash}, ${impressao}, ${versaoOrigem}, ${versaoAlvo}, ${resultado}, ${motivo}) as ok`,
+        );
+        return x.rows[0]?.ok === true;
+      });
+      if (!ok) throw new ErroHttp(401, MENSAGENS.agenteNaoAutorizado);
+      return { ok: true };
     },
   );
 }

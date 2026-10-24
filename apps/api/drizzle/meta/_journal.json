@@ -176,6 +176,13 @@
       "when": 1792783207491,
       "tag": "0024_inventario_retencao",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1792868991064,
+      "tag": "0025_atualizacao_agente",
+      "breakpoints": true
     }
   ]
 }

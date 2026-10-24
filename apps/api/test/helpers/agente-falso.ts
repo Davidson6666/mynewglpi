@@ -103,6 +103,32 @@ export class AgenteFalso {
     });
   }
 
+  /** Self-update (step 6): is there a version for this agent? */
+  atualizacao(plataforma = 'windows-amd64'): Promise<LightMyRequestResponse> {
+    return this.app.inject({
+      method: 'GET',
+      url: `/api/agente/atualizacao?plataforma=${plataforma}`,
+      headers: this.cabecalhos(),
+    });
+  }
+
+  arquivoDaAtualizacao(versao: string, plataforma = 'windows-amd64'): Promise<LightMyRequestResponse> {
+    return this.app.inject({
+      method: 'GET',
+      url: `/api/agente/atualizacao/arquivo?plataforma=${plataforma}&versao=${versao}`,
+      headers: this.cabecalhos(),
+    });
+  }
+
+  resultadoDaAtualizacao(corpo: object): Promise<LightMyRequestResponse> {
+    return this.app.inject({
+      method: 'POST',
+      url: '/api/agente/atualizacao/resultado',
+      payload: corpo,
+      headers: this.cabecalhos(),
+    });
+  }
+
   inventario(
     dados: unknown = inventarioExemplo(),
     opcoes: { chave?: string; coletadoEm?: string } = {},

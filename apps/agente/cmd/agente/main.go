@@ -27,6 +27,7 @@ import (
 
 	"golang.org/x/sys/windows/svc"
 
+	"cybertec/agente/internal/atualizacao"
 	"cybertec/agente/internal/coleta_windows"
 	"cybertec/agente/internal/config"
 	"cybertec/agente/internal/diario"
@@ -43,6 +44,13 @@ import (
 func main() {
 	// Started by the service manager: no arguments to read, just run.
 	if servico.EhServico() {
+		// The second service (the privileged half of the self-update) is started with the argument "atualizador".
+		if len(os.Args) > 1 && os.Args[1] == "atualizador" {
+			if err := servico.ExecutarAtualizador(); err != nil {
+				os.Exit(1)
+			}
+			os.Exit(0)
+		}
 		os.Exit(rodarComoServico())
 	}
 	if len(os.Args) < 2 {
@@ -74,7 +82,11 @@ func main() {
 	case "executar":
 		err = cmdExecutar(args)
 	case "versao", "--versao", "-v":
-		fmt.Println("agente", versao.Atual)
+		if atualizacao.ComChavesDeTeste() {
+			fmt.Println("agente", versao.Atual, "(compilação de teste: aceita uma chave de teste para atualizações)")
+		} else {
+			fmt.Println("agente", versao.Atual)
+		}
 	default:
 		uso()
 		os.Exit(2)
@@ -127,8 +139,9 @@ func montar(pasta string, servidorURL string) (*nucleo.Agente, *diario.Diario, e
 	if err != nil {
 		return nil, nil, err
 	}
+	cliente := servidor.Novo(base, versao.Atual)
 	return &nucleo.Agente{
-		Servidor:  servidor.Novo(base, versao.Atual),
+		Servidor:  cliente,
 		Token:     segredo.ArquivoToken{Caminho: caminhos.Token, Cofre: segredo.DPAPI{}},
 		Fonte:     impressao.FonteWindows{},
 		Coletor:   coleta_windows.Novo(versao.Atual, time.Now()),
@@ -136,6 +149,13 @@ func montar(pasta string, servidorURL string) (*nucleo.Agente, *diario.Diario, e
 		Caminhos:  caminhos,
 		Diario:    log,
 		Versao:    versao.Atual,
+		Atualizacao: nucleo.ConfigAtualizacao{
+			Ativa:              cfg.AtualizacaoAutomatica,
+			Servidor:           cliente,
+			Chaves:             atualizacao.ChavesEmbutidas(),
+			Plataforma:         atualizacao.PlataformaWindows,
+			IniciarAtualizador: servico.IniciarAtualizador,
+		},
 	}, log, nil
 }
 

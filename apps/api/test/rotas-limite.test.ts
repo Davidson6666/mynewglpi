@@ -44,7 +44,14 @@ describe('every registered route', () => {
     }
     // The machine agent's routes, exactly. A new route here is a decision, not an accident.
     expect((porCategoria.get('agente') ?? []).sort()).toEqual(
-      ['POST /api/agente/batimento', 'POST /api/agente/inventario'].sort(),
+      [
+        'POST /api/agente/batimento',
+        'POST /api/agente/inventario',
+        // Self-update (step 6): the offer, the file of the stable version and the report of the result.
+        'GET /api/agente/atualizacao',
+        'GET /api/agente/atualizacao/arquivo',
+        'POST /api/agente/atualizacao/resultado',
+      ].sort(),
     );
     // Enrollment is public (the machine has no token yet) and is limited like the other public routes.
     expect(porCategoria.get('publico')).toContain('POST /api/agente/registrar');

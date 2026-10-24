@@ -58,6 +58,11 @@ func TestColetaDoSistemaSoNoPacoteDeColeta(t *testing.T) {
 		codigo := semComentarios(a)
 		if !doPacoteDeColeta(a.caminho) {
 			for _, p := range soColeta {
+				// The one exception: the agent starts ITS OWN updater service (a single named service, connect-only; see
+				// TestOAgenteSoAbreOGerenciadorDeServicosParaIniciarOAtualizador).
+				if p == "OpenSCManager" && a.caminho == arquivoDoAtualizador {
+					continue
+				}
 				if strings.Contains(codigo, p) {
 					t.Errorf("%s menciona %q: a coleta do sistema é só do pacote %s", a.caminho, p, pacoteDeColeta)
 				}
@@ -192,4 +197,39 @@ func set(itens ...string) map[string]bool {
 		m[i] = true
 	}
 	return m
+}
+
+const arquivoDoAtualizador = "internal/servico/atualizador_windows.go"
+
+// The agent (low privilege) opens the service manager in ONE place, to start the updater service by its name: connect only, never
+// to list or to change services.
+func TestOAgenteSoAbreOGerenciadorDeServicosParaIniciarOAtualizador(t *testing.T) {
+	achou := false
+	for _, a := range codigoDeProducao(t) {
+		codigo := semComentarios(a)
+		if !strings.Contains(codigo, "windows.OpenSCManager") {
+			continue
+		}
+		if doPacoteDeColeta(a.caminho) {
+			continue // the collector lists services (read only) in its own package
+		}
+		if a.caminho != arquivoDoAtualizador {
+			t.Errorf("%s abre o gerenciador de serviços: só %s pode, para iniciar o atualizador", a.caminho, arquivoDoAtualizador)
+			continue
+		}
+		achou = true
+		if !strings.Contains(codigo, "SC_MANAGER_CONNECT") {
+			t.Errorf("%s: o gerenciador tem que ser aberto só para conectar (SC_MANAGER_CONNECT)", a.caminho)
+		}
+		for _, p := range []string{"SC_MANAGER_ALL_ACCESS", "SC_MANAGER_ENUMERATE_SERVICE", "SC_MANAGER_CREATE_SERVICE", "EnumServicesStatus", "ListServices", "CreateService", "DeleteService"} {
+			// The helpers of this file that run with administrator rights (create and remove the updater) use the mgr package;
+			// the low-privilege path uses none of these.
+			if strings.Contains(codigo, "windows."+p) {
+				t.Errorf("%s usa windows.%s", a.caminho, p)
+			}
+		}
+	}
+	if !achou {
+		t.Error("não achei onde o agente inicia o atualizador")
+	}
 }

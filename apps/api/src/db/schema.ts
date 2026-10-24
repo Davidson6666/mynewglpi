@@ -26,6 +26,7 @@ import { sql, type SQL } from 'drizzle-orm';
 import {
   boolean,
   check,
+  customType,
   date,
   foreignKey,
   index,
@@ -611,6 +612,89 @@ export const inventarioSnapshot = pgTable(
     check('inventario_snapshot_tamanho', sql`octet_length(${t.dados}::text) <= 524288`),
     check('inventario_snapshot_objeto', sql`jsonb_typeof(${t.dados}) = 'object'`),
     index('inventario_snapshot_maquina_idx').on(t.maquinaId, t.coletadoEm),
+  ],
+);
+
+// ---------- Self-update of the agent (stage 5, step 6; docs/etapa-5.md, D7) ----------
+// Global tables (no customer): the versions of the agent program, which one is the stable one, and the file itself. The signing
+// key is NOT in the system: the manifest arrives already signed, and the agent verifies it. The application role can only read
+// the list of versions (administrators); the file and every write go through the functions of drizzle/0025_atualizacao_agente.sql.
+
+const bytea = customType<{ data: Buffer }>({ dataType: () => 'bytea' });
+
+export const agenteVersoes = pgTable(
+  'agente_versoes',
+  {
+    id: id(),
+    plataforma: text('plataforma').notNull(),
+    versao: text('versao').notNull(),
+    // The signed text and its signature, stored exactly as published (the agent verifies them byte for byte).
+    manifesto: text('manifesto').notNull(),
+    assinatura: text('assinatura').notNull(),
+    tamanho: integer('tamanho').notNull(),
+    sha256: text('sha256').notNull(),
+    emitidoEm: ts('emitido_em').notNull(),
+    publicadoEm: agora('publicado_em'),
+    // Free text from the publishing tool (who ran it, from which computer): for the team to know, not for any check.
+    publicadoPor: text('publicado_por').notNull(),
+  },
+  (t) => [
+    unique('agente_versoes_unica').on(t.plataforma, t.versao),
+    check('agente_versoes_plataforma', sql`${t.plataforma} in ('windows-amd64')`),
+    check('agente_versoes_formato', sql`${t.versao} ~ '^(0|[1-9][0-9]{0,3})[.](0|[1-9][0-9]{0,3})[.](0|[1-9][0-9]{0,3})$'`),
+    check('agente_versoes_sha256', sql`${t.sha256} ~ '^[0-9a-f]{64}$'`),
+    check('agente_versoes_tamanho', sql`${t.tamanho} between 1 and 67108864`),
+  ],
+);
+
+export const agenteArquivos = pgTable(
+  'agente_arquivos',
+  {
+    versaoId: uuid('versao_id')
+      .primaryKey()
+      .references(() => agenteVersoes.id),
+    conteudo: bytea('conteudo').notNull(),
+  },
+  (t) => [check('agente_arquivos_tamanho', sql`octet_length(${t.conteudo}) between 1 and 67108864`)],
+);
+
+// One row per platform: the version offered to the agents (null = paused: nothing is offered).
+export const agenteDistribuicao = pgTable(
+  'agente_distribuicao',
+  {
+    plataforma: text('plataforma').primaryKey(),
+    versaoEstavelId: uuid('versao_estavel_id').references(() => agenteVersoes.id),
+    alteradoEm: agora('alterado_em'),
+    alteradoPorId: uuid('alterado_por_id').references(() => usuarios.id),
+    motivo: text('motivo'),
+  },
+  (t) => [check('agente_distribuicao_plataforma', sql`${t.plataforma} in ('windows-amd64')`)],
+);
+
+// History (insert only): how each update attempt of a machine ended. Reason is a code, never a path or a system text.
+export const agenteAtualizacoes = pgTable(
+  'agente_atualizacoes',
+  {
+    id: id(),
+    agenteId: uuid('agente_id')
+      .notNull()
+      .references(() => agentes.id),
+    maquinaId: uuid('maquina_id').notNull(),
+    clienteId: uuid('cliente_id').notNull(),
+    versaoOrigem: text('versao_origem').notNull(),
+    versaoAlvo: text('versao_alvo').notNull(),
+    resultado: text('resultado').notNull(),
+    motivo: text('motivo').notNull(),
+    ocorridaEm: agora('ocorrida_em'),
+  },
+  (t) => [
+    foreignKey({
+      name: 'agente_atualizacoes_maquina_fk',
+      columns: [t.maquinaId, t.clienteId],
+      foreignColumns: [maquinas.id, maquinas.clienteId],
+    }),
+    check('agente_atualizacoes_resultado', sql`${t.resultado} in ('aplicada', 'recusada', 'revertida')`),
+    index('agente_atualizacoes_maquina_idx').on(t.maquinaId, t.ocorridaEm),
   ],
 );
 

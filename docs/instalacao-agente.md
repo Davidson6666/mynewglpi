@@ -155,6 +155,7 @@ O número depois do traço (o `N` da tabela) é do Windows: informe-o junto com 
 | `copiar-N` | Copiando o programa | Arquivo em uso, disco cheio ou antivírus |
 | `criar_servico-N` | Criando o serviço do Windows | Permissão ou antivírus |
 | `limita_servico-N` | Limitando o que o serviço pode fazer | Permissão |
+| `criar_atualizador-N` | Criando o componente de atualização do agente (um segundo serviço, que fica parado) | Permissão ou antivírus |
 | `reinicio-N` | Configurando o reinício automático do serviço | Permissão |
 | `pasta_dados-N` | Criando a pasta de dados | Permissão ou disco cheio |
 | `protege_dados-N` | Protegendo a pasta de dados | Permissão |
@@ -188,6 +189,7 @@ Ele pergunta o código. Para ver a situação da máquina (serviço ligado, últ
 - O agente envia à Cybertec **o que há na máquina** (nome, sistema, programas instalados, serviços, disco, rede) para o atendimento e o inventário. **Não lê o conteúdo dos seus arquivos.**
 - **Não abre portas**, não aceita conexões de fora e **não recebe comandos**: ele só envia.
 - A conexão com a Cybertec é sempre **protegida (HTTPS)**.
+- Na lista de serviços do Windows aparecem **dois** serviços da Cybertec: o **Agente** (sempre ligado) e o **Atualizador do Agente**, que fica **parado** e só liga por alguns minutos quando o agente troca o próprio programa por uma versão nova e assinada pela Cybertec. Nenhum dos dois abre portas.
 - Ele **não guarda senhas** e **não registra quem está usando o computador**.
 - **O nome do computador também é enviado.** Se o nome tiver o de uma pessoa (por exemplo, "PC-Fulano"), sugira ao cliente trocá-lo por um nome sem identificação pessoal (como "RECEPCAO-01"); o nome novo chega ao sistema no inventário seguinte (até 24 horas). A decisão é do cliente.
 - Para o cliente tirar o agente, basta pedir: a desinstalação está na seção 6.

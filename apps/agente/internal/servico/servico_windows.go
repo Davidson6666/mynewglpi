@@ -161,6 +161,15 @@ func Instalar(origemExe, servidor string) (erro error) {
 	if err := s.SetRecoveryActions(acoes, 86400); err != nil {
 		return falha.De("reinicio", "configurar o reinício do serviço", err)
 	}
+	// The second service of the self-update (start on demand; only this service may start it).
+	if err := criarAtualizador(m, destino); err != nil {
+		return falha.De("criar_atualizador", "criar o componente de atualização do agente", err)
+	}
+	defer func() {
+		if erro != nil {
+			_ = removerAtualizador(m)
+		}
+	}()
 
 	if err := os.MkdirAll(pastaDados, 0o700); err != nil {
 		return falha.De("pasta_dados", "criar a pasta de dados", err)
@@ -255,6 +264,8 @@ func Remover() (Relatorio, error) {
 		s.Close()
 		r.ServicoRemovido = true
 	}
+	// The updater goes with it (no error stops the removal of the agent: the agent service is already gone).
+	_ = removerAtualizador(m)
 	if pasta, err := PastaDados(); err == nil {
 		// The token goes first and on its own: if it cannot be erased the removal fails loudly instead of
 		// leaving a token on the disk and printing a success.
@@ -544,9 +555,14 @@ func Atualizar(origemExe, servidor string) (erro error) {
 	}
 	caminhos := config.NovosCaminhos(pastaDados)
 	if atual, err := config.Carregar(caminhos.Config); err != nil || atual.Servidor != servidor {
-		if err := config.Salvar(caminhos.Config, config.Config{Servidor: servidor}); err != nil {
+		// Only the address changes: the other settings (the self-update switch) stay as the administrator left them.
+		atual.Servidor = servidor
+		if err := config.Salvar(caminhos.Config, atual); err != nil {
 			return falha.De("gravar_endereco", "gravar o endereço do servidor", err)
 		}
+	}
+	if err := garantirAtualizador(m, destino); err != nil {
+		return falha.De("criar_atualizador", "criar o componente de atualização do agente", err)
 	}
 	if err := s.Start(); err != nil {
 		return falha.De("iniciar", "iniciar o serviço atualizado", err)
