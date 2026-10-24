@@ -85,3 +85,34 @@ func TestCaminhosFicamDentroDaPasta(t *testing.T) {
 		}
 	}
 }
+
+// A config.json saved by Notepad (or by PowerShell 5, which writes UTF-8 with a byte order mark) has to be read: refusing it
+// would stop the service from starting.
+func TestCarregarAceitaArquivoComMarcaDeOrdemDeBytes(t *testing.T) {
+	caminho := filepath.Join(t.TempDir(), "config.json")
+	bruto := append([]byte{0xEF, 0xBB, 0xBF}, []byte(`{"servidor":"https://chamados.exemplo.com.br","atualizacaoAutomatica":true}`)...)
+	if err := os.WriteFile(caminho, bruto, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	c, err := Carregar(caminho)
+	if err != nil || !c.AtualizacaoAutomatica || c.Servidor != "https://chamados.exemplo.com.br" {
+		t.Fatalf("%+v %v", c, err)
+	}
+}
+
+func TestSalvarGuardaOInterruptorDaAtualizacao(t *testing.T) {
+	caminho := filepath.Join(t.TempDir(), "config.json")
+	if err := Salvar(caminho, Config{Servidor: "https://a.exemplo", AtualizacaoAutomatica: true}); err != nil {
+		t.Fatal(err)
+	}
+	c, err := Carregar(caminho)
+	if err != nil || !c.AtualizacaoAutomatica {
+		t.Fatalf("%+v %v", c, err)
+	}
+	if err := Salvar(caminho, Config{Servidor: "https://a.exemplo"}); err != nil {
+		t.Fatal(err)
+	}
+	if c, _ := Carregar(caminho); c.AtualizacaoAutomatica {
+		t.Fatal("o interruptor desligado não pode aparecer ligado")
+	}
+}

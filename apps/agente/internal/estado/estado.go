@@ -4,6 +4,7 @@
 package estado
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"os"
@@ -71,6 +72,7 @@ func Carregar(caminho string) (Estado, error) {
 	if err != nil {
 		return e, err
 	}
+	dados = bytes.TrimPrefix(dados, []byte{0xEF, 0xBB, 0xBF}) // a file saved by an editor may start with a byte order mark
 	if err := json.Unmarshal(dados, &e); err != nil {
 		// A corrupt state file must not lock the agent: start from an empty state.
 		return Estado{}, nil

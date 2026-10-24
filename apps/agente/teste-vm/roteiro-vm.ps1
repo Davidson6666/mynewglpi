@@ -860,6 +860,7 @@ switch ($Passo) {
     $cenarios = if (Test-Path (Join-Path $Pasta 'cenarios.json')) { Get-Content (Join-Path $Pasta 'cenarios.json') -Raw -Encoding UTF8 | ConvertFrom-Json } else { @() }
     function Mostra([string]$Rotulo, $r) { foreach ($l in ($r.Saida -split "`r?`n" | Where-Object { $_ })) { Diz 'INFO' ($Rotulo + ': ' + $l) } }
     function ServicoRodando([string]$Nome = 'CybertecAgente') { $s = Get-Service $Nome -ErrorAction SilentlyContinue; [bool]($s -and $s.Status -eq 'Running') }
+    function GravarSemBom([string]$Caminho, [string]$Texto) { [IO.File]::WriteAllText($Caminho, $Texto, (New-Object Text.UTF8Encoding($false))) }
     function LerConfig { Get-Content "$Dados\config.json" -Raw -Encoding UTF8 | ConvertFrom-Json }
     function EventosDoAtualizador([datetime]$Desde) {
       @(Get-WinEvent -FilterHashtable @{ LogName = 'System'; Id = 7036; StartTime = $Desde } -ErrorAction SilentlyContinue |
@@ -875,7 +876,7 @@ switch ($Passo) {
       if (Test-Path "$Dados\estado.json") {
         $e = Get-Content "$Dados\estado.json" -Raw -Encoding UTF8 | ConvertFrom-Json
         $e.PSObject.Properties.Remove('atualizacao')
-        $e | ConvertTo-Json -Depth 8 | Set-Content -Encoding UTF8 "$Dados\estado.json"
+        GravarSemBom "$Dados\estado.json" ($e | ConvertTo-Json -Depth 8)
       }
       if (Test-Path $preparo) { Get-ChildItem $preparo -Force -File | Remove-Item -Force -ErrorAction SilentlyContinue }
       Start-Service CybertecAgente
@@ -921,7 +922,7 @@ switch ($Passo) {
       Confere (-not $c.atualizacaoAutomatica) 'a atualização automática vem DESLIGADA (config.json sem o interruptor)'
       PararAgenteAqui
       $c | Add-Member -NotePropertyName atualizacaoAutomatica -NotePropertyValue $true -Force
-      $c | ConvertTo-Json | Set-Content -Encoding UTF8 "$Dados\config.json"
+      GravarSemBom "$Dados\config.json" ($c | ConvertTo-Json)
       Start-Service CybertecAgente
       $e = EsperarEstado { param($e) $e.atualizacao -and $e.atualizacao.proximaConsultaEm } 180
       Confere ($null -ne $e) 'com o interruptor ligado e nenhuma versão estável, o agente perguntou e ouviu "nada a oferecer"'

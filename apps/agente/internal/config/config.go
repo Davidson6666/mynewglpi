@@ -3,6 +3,7 @@
 package config
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -93,6 +94,8 @@ func Carregar(caminho string) (Config, error) {
 	if err != nil {
 		return c, err
 	}
+	// A file saved by Notepad (or by PowerShell 5) starts with a byte order mark: not a reason to refuse it.
+	dados = bytes.TrimPrefix(dados, []byte{0xEF, 0xBB, 0xBF})
 	if err := json.Unmarshal(dados, &c); err != nil {
 		return c, fmt.Errorf("config.json ilegível: %w", err)
 	}

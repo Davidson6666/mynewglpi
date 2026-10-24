@@ -1,6 +1,7 @@
 package estado
 
 import (
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -49,5 +50,16 @@ func TestDescreverUsaAsFrasesQueOGuiaCita(t *testing.T) {
 	texto := strings.Join(Descrever(Estado{Inventario: &Inventario{UltimoEnvioEm: &agora, UltimoResultado: "ok"}}), "\n")
 	if strings.Contains(texto, FraseFila) || strings.Contains(texto, FraseNaoEnviado) {
 		t.Errorf("linhas demais:\n%s", texto)
+	}
+}
+
+func TestCarregarAceitaArquivoComMarcaDeOrdemDeBytes(t *testing.T) {
+	caminho := t.TempDir() + "/estado.json"
+	if err := os.WriteFile(caminho, append([]byte{0xEF, 0xBB, 0xBF}, []byte(`{"registrado":true,"situacao":"ativo"}`)...), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	e, err := Carregar(caminho)
+	if err != nil || !e.Registrado || e.Situacao != "ativo" {
+		t.Fatalf("%+v %v", e, err)
 	}
 }
