@@ -41,6 +41,9 @@ try {
     if ($LASTEXITCODE) { throw 'falhou ao montar o teste do pacote atualizacao' }
     & $Go test -c -trimpath -o (Join-Path $kit 'atualizador.test.exe') ./internal/atualizador
     if ($LASTEXITCODE) { throw 'falhou ao montar o teste do pacote atualizador' }
+    # The verification test reads a release made by the TypeScript tool (testdata): it travels with the test program.
+    Remove-Item (Join-Path $kit 'atualizacao-testdata') -Recurse -Force -ErrorAction SilentlyContinue
+    Copy-Item (Join-Path $modulo 'internal\atualizacao\testdata') (Join-Path $kit 'atualizacao-testdata') -Recurse -Force
   }
 } finally { Pop-Location }
 foreach ($f in 'roteiro-vm.ps1', 'passo5-usuario-comum.ps1', 'roteiro-copia.ps1', 'LEIA-ME.md') { Copy-Item (Join-Path $PSScriptRoot $f) $kit -Force }

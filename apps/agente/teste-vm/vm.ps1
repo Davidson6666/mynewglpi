@@ -18,7 +18,7 @@
     .\vm.ps1 -Acao Finalizar            # resultados, restaura o checkpoint, para API e HTTPS de teste
 #>
 param(
-  [Parameter(Mandatory = $true)][ValidateSet('Verificar', 'Servidor', 'Restaurar', 'Preparar', 'Diagnostico', 'Instalar', 'Passo5Comum', 'CompararInventario', 'DiagTarefa', 'DiagCopia', 'Passo6a', 'Passo', 'Roteiro', 'CriarCopia', 'ExcluirCopia', 'ParaCapturas', 'Passo8Fila', 'Passo9Desinstalar', 'Passo10Instalador', 'Passo11Atualizacao', 'Passo11Diag', 'DiagSessao', 'CopiarRoteiro', 'Finalizar')][string]$Acao,
+  [Parameter(Mandatory = $true)][ValidateSet('Verificar', 'Servidor', 'Restaurar', 'Preparar', 'Diagnostico', 'Instalar', 'Passo5Comum', 'CompararInventario', 'DiagTarefa', 'DiagCopia', 'Passo6a', 'Passo', 'Roteiro', 'CriarCopia', 'ExcluirCopia', 'ParaCapturas', 'Passo8Fila', 'Passo9Desinstalar', 'Passo10Instalador', 'Passo11Atualizacao', 'Passo11Diag', 'Passo11Resto', 'Passo11Fase', 'DiagSessao', 'CopiarRoteiro', 'Finalizar')][string]$Acao,
   [int]$Numero = 0,
   [switch]$Depois,
   [switch]$ConfirmoReemitir,   # only after the David confirms: lets proxytls issue the test certificate (or authority) again
@@ -669,6 +669,8 @@ switch ($Acao) {
           Copy-Item -ToSession $s -Path (Join-Path $Kit $a) -Destination "C:\teste\$a" -Force
         }
         Copy-Item -ToSession $s -Path (Join-Path $Modulo 'dist\chave-teste-atualizacao\cenarios.json') -Destination 'C:\teste\cenarios.json' -Force
+        Invoke-Command -Session $s -ScriptBlock { Remove-Item C:\teste\atualizacao -Recurse -Force -ErrorAction SilentlyContinue; New-Item -ItemType Directory -Force -Path C:\teste\atualizacao | Out-Null }
+        Copy-Item -ToSession $s -Path (Join-Path $Kit 'atualizacao-testdata') -Destination 'C:\teste\atualizacao\testdata' -Recurse -Force
         Copy-Item -ToSession $s -Path (Join-Path $PSScriptRoot 'roteiro-vm.ps1') -Destination 'C:\teste\roteiro-vm.ps1' -Force
         Copy-Item -ToSession $s -Path (Join-Path $Kit 'agente.exe') -Destination 'C:\teste\agente.exe' -Force
       }
@@ -693,6 +695,8 @@ switch ($Acao) {
       nao_inicia           = @('revertida', 'nao_subiu_a_tempo')
     }
     $versaoDe = @{ boa = '0.6.0'; antiga = '0.4.0'; outra_chave = '0.7.0'; arquivo_trocado = '0.7.1'; tamanho_diferente = '0.7.2'; manifesto_adulterado = '0.7.3'; nao_inicia = '0.8.0' }
+    # What the agent writes as the target of the report: the version in the text it received (a tampered text says 0.9.9, while the server stored it as 0.7.3).
+    $alvoRelatado = @{ manifesto_adulterado = '0.9.9' }
     foreach ($cen in $esperado.Keys) {
       DizHost 'INFO' "=== cenário '$cen' (versão $($versaoDe[$cen]) estável) ==="
       Executa 'host' "vm-atualizacao.ts estavel $($versaoDe[$cen])" { RodaTsx @('estavel', $versaoDe[$cen]) } | Out-Null
@@ -705,7 +709,7 @@ switch ($Acao) {
       if ($null -eq $quer) {
         ConfereHost ($novos.Count -eq 0) "servidor: a versão mais antiga não foi relatada como recusa (nunca volta atrás é silencioso) ($($novos.Count) relatos)"
       } else {
-        $achou = @($novos | Where-Object { $_.resultado -eq $quer[0] -and $_.motivo -eq $quer[1] -and $_.versao_alvo -eq $versaoDe[$cen] })
+        $achou = @($novos | Where-Object { $_.resultado -eq $quer[0] -and $_.motivo -eq $quer[1] -and $_.versao_alvo -eq $(if ($alvoRelatado[$cen]) { $alvoRelatado[$cen] } else { $versaoDe[$cen] }) })
         ConfereHost ($achou.Count -ge 1) "servidor: o relato '$($quer[0])/$($quer[1])' para a versão $($versaoDe[$cen]) chegou ($($novos.Count) relatos novos)"
       }
     }
@@ -737,6 +741,25 @@ switch ($Acao) {
     $s = SessaoNaVm $VmLimpa 'admin'
     try { Copy-Item -ToSession $s -Path (Join-Path $PSScriptRoot 'roteiro-vm.ps1') -Destination 'C:\teste\roteiro-vm.ps1' -Force } finally { Remove-PSSession $s -ErrorAction SilentlyContinue }
     RodaPasso 11 $false '' $est.maquinaId 7
+  }
+
+  # Runs only the second half of step 11 (phases 3 to 9) against the state the first half left in the VM: for finding the problems
+  # of the harness quickly. The official proof is always a whole run from a clean checkpoint (-Acao Passo11Atualizacao).
+  'Passo11Resto' {
+    $est = Ler-Estado
+    $m = $est.maquinaId
+    $s = SessaoNaVm $VmLimpa 'admin'
+    try { Copy-Item -ToSession $s -Path (Join-Path $PSScriptRoot 'roteiro-vm.ps1') -Destination 'C:\teste\roteiro-vm.ps1' -Force } finally { Remove-PSSession $s -ErrorAction SilentlyContinue }
+    foreach ($cen in 'antiga', 'outra_chave', 'arquivo_trocado', 'tamanho_diferente', 'manifesto_adulterado', 'boa') { RodaPasso 11 $false '' $m 3 $cen }
+    foreach ($f in 4, 6, 5, 9) { RodaPasso 11 $false '' $m $f '' }
+  }
+
+  # One phase of step 11 on its own (the number goes in -Numero), against the state the VM is in.
+  'Passo11Fase' {
+    $est = Ler-Estado
+    $s = SessaoNaVm $VmLimpa 'admin'
+    try { Copy-Item -ToSession $s -Path (Join-Path $PSScriptRoot 'roteiro-vm.ps1') -Destination 'C:\teste\roteiro-vm.ps1' -Force } finally { Remove-PSSession $s -ErrorAction SilentlyContinue }
+    RodaPasso 11 $false '' $est.maquinaId $Numero ''
   }
 
   'Passo9Desinstalar' {

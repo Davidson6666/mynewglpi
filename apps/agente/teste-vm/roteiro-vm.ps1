@@ -887,6 +887,11 @@ switch ($Passo) {
       if (Test-Path $preparo) { Get-ChildItem $preparo -Force -File | Remove-Item -Force -ErrorAction SilentlyContinue }
       Start-Service CybertecAgente
     }
+    # A service that does its work and ends at once makes Start-Service complain ("failed to start") although it ran: the result
+    # file and the program on disk are what is checked, not the answer of the start.
+    function IniciarAtualizadorAqui {
+      try { Start-Service CybertecAtualizador -ErrorAction Stop } catch { Diz 'INFO' ('Start-Service respondeu: ' + ($_.Exception.Message -replace '\s+', ' ')) }
+    }
     function PreparoVazio { (-not (Test-Path $preparo)) -or (@(Get-ChildItem $preparo -Force -File | Where-Object { $_.Name -ne 'resultado.json' }).Count -eq 0) }
     function SobraDoAntigoAgendada {
       $v = (Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager' -Name PendingFileRenameOperations -ErrorAction SilentlyContinue).PendingFileRenameOperations
@@ -1028,7 +1033,7 @@ switch ($Passo) {
       if ($Cenario -eq 'link') { Diz 'FALHOU' 'cenário link não usa esta fase' }
       Remove-Item (Join-Path $preparo 'resultado.json') -Force -ErrorAction SilentlyContinue
       $inicio = Get-Date
-      Start-Service CybertecAtualizador
+      IniciarAtualizadorAqui
       for ($i = 0; $i -lt 60 -and (ServicoRodando 'CybertecAtualizador'); $i++) { Start-Sleep -Seconds 2 }
       Confere (-not (ServicoRodando 'CybertecAtualizador')) 'o atualizador terminou sozinho'
       $res = if (Test-Path (Join-Path $preparo 'resultado.json')) { Get-Content (Join-Path $preparo 'resultado.json') -Raw | ConvertFrom-Json } else { $null }
@@ -1057,14 +1062,14 @@ switch ($Passo) {
       Confere $ligou 'o administrador da VM conseguiu criar o link no lugar do manifesto'
       [IO.File]::WriteAllText((Join-Path $preparo 'manifesto.sig'), [string]$c.assinatura, (New-Object Text.UTF8Encoding($false)))
       [IO.File]::WriteAllBytes((Join-Path $preparo 'agente.novo'), [IO.File]::ReadAllBytes($exe06))
-      Start-Service CybertecAtualizador
+      IniciarAtualizadorAqui
       for ($i = 0; $i -lt 60 -and (ServicoRodando 'CybertecAtualizador'); $i++) { Start-Sleep -Seconds 2 }
       Confere ((HashDoArquivo $ExeInstalado) -eq $hashAntes) 'com um link no lugar do manifesto o programa instalado NÃO mudou'
       Confere ((Get-Item (Join-Path $preparo 'manifesto.json') -Force).LinkType -eq 'SymbolicLink' -and (Test-Path $fora)) 'o atualizador não apagou o link nem o arquivo para onde ele aponta'
       Get-ChildItem $preparo -Force -File | Remove-Item -Force
       Remove-Item $fora -Force -ErrorAction SilentlyContinue
       # No offer at all: nothing happens and no result is written.
-      Start-Service CybertecAtualizador
+      IniciarAtualizadorAqui
       for ($i = 0; $i -lt 60 -and (ServicoRodando 'CybertecAtualizador'); $i++) { Start-Sleep -Seconds 2 }
       Confere ((HashDoArquivo $ExeInstalado) -eq $hashAntes -and -not (Test-Path (Join-Path $preparo 'resultado.json'))) 'sem oferta nenhuma o atualizador não faz nada e não deixa resultado'
       Start-Service CybertecAgente
@@ -1097,12 +1102,15 @@ switch ($Passo) {
       foreach ($t in 'atualizacao.test.exe', 'atualizador.test.exe') {
         $caminho = Join-Path $Pasta $t
         Confere (Test-Path $caminho) "$t está em $Pasta"
-        $r = Rodar $caminho @('-test.v', '-test.count=1')
+        # The verification test reads its files from ./testdata: run it from the folder that has them.
+        Push-Location (Join-Path $Pasta 'atualizacao')
+        try { $r = Rodar $caminho @('-test.v', '-test.count=1') } finally { Pop-Location }
         $falhou = @($r.Saida -split "`r?`n" | Where-Object { $_ -match '^--- FAIL' }).Count
         $pulou = @($r.Saida -split "`r?`n" | Where-Object { $_ -match '^--- SKIP|--- SKIP' })
         $passou = @($r.Saida -split "`r?`n" | Where-Object { $_ -match '^--- PASS' }).Count
         Confere ($r.Codigo -eq 0 -and $falhou -eq 0) "$t como administrador: $passou passaram, $falhou falharam, $($pulou.Count) pulados"
         foreach ($p in $pulou) { Diz 'ALERTA' "$t pulou: $p" }
+        if ($falhou -gt 0) { foreach ($l in ($r.Saida -split "`r?`n" | Where-Object { $_ -match 'FAIL|_test.go|erro|esperado' } | Select-Object -First 12)) { Diz 'INFO' ("$t -> " + $l) } }
       }
     }
     elseif ($Fase -eq 7) {
