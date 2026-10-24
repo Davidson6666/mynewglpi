@@ -242,8 +242,8 @@ function PassoNoveDesinstalar([string]$maquina) {
 
 # Step 10 (stage 5, step 5, part 2): the installer. Three phases, one installation code each. The session of the common user
 # must be open in the VM console BEFORE (it proves the "Usuário atual"). After each phase the host checks what the server holds.
-# $fases: which phases to run (1, 2 and 3 by default; "-Numero 1" runs only the first, and so on).
-function PassoDezInstalador([string]$maquina, [int[]]$fases = @(1, 2, 3)) {
+# $fases: which phases to run (1, 2, 3 and 4 by default; "-Numero 1" runs only the first, and so on).
+function PassoDezInstalador([string]$maquina, [int[]]$fases = @(1, 2, 3, 4)) {
   $dest = Join-Path $Modulo 'dist\resultados-vm'
   New-Item -ItemType Directory -Force -Path $dest | Out-Null
   foreach ($fase in $fases) {
@@ -633,7 +633,7 @@ switch ($Acao) {
   'Passo10Instalador' {
     $est = Ler-Estado
     if (-not $est.maquinaId) { throw 'Rode -Acao Preparar antes.' }
-    PassoDezInstalador $est.maquinaId $(if ($Numero -gt 0) { @($Numero) } else { @(1, 2, 3) })
+    PassoDezInstalador $est.maquinaId $(if ($Numero -gt 0) { @($Numero) } else { @(1, 2, 3, 4) })
   }
 
   'Passo9Desinstalar' {
