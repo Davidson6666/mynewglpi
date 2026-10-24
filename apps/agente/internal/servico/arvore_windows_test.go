@@ -3,11 +3,15 @@
 package servico
 
 import (
+	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"golang.org/x/sys/windows"
 )
 
 // The real Windows behavior: a file that is open (the running program) cannot be deleted, everything else goes, and
@@ -118,5 +122,24 @@ func TestOAgendamentoUsaABandeiraDoReinicio(t *testing.T) {
 	i := strings.Index(src, "func agendarParaOReinicio")
 	if i < 0 || !strings.Contains(src[i:], "windows.MoveFileEx(p, nil, windows.MOVEFILE_DELAY_UNTIL_REBOOT)") {
 		t.Fatal("agendarParaOReinicio deve chamar MoveFileEx sem destino e com MOVEFILE_DELAY_UNTIL_REBOOT")
+	}
+}
+
+// "Acesso negado" from the service manager (a reduced token of an administrator looks elevated and is still refused)
+// must become the same clear message as the plain "not elevated" case.
+func TestAcessoNegadoViraAMensagemClaraDeAdministrador(t *testing.T) {
+	if got := comoErroDeAdministrador(windows.ERROR_ACCESS_DENIED); got != errPrecisaDeAdministrador {
+		t.Fatalf("acesso negado devia virar a mensagem de administrador: %v", got)
+	}
+	embrulhado := fmt.Errorf("remover o serviço: %w", windows.ERROR_ACCESS_DENIED)
+	if got := comoErroDeAdministrador(embrulhado); got != errPrecisaDeAdministrador {
+		t.Fatalf("o erro embrulhado também: %v", got)
+	}
+	outro := errors.New("outro erro")
+	if got := comoErroDeAdministrador(outro); got != outro {
+		t.Fatalf("outro erro não pode ser trocado: %v", got)
+	}
+	if !strings.Contains(errPrecisaDeAdministrador.Error(), "Executar como administrador") {
+		t.Fatal("a mensagem tem que dizer como abrir como administrador")
 	}
 }

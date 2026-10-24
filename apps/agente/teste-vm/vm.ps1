@@ -18,7 +18,7 @@
     .\vm.ps1 -Acao Finalizar            # resultados, restaura o checkpoint, para API e HTTPS de teste
 #>
 param(
-  [Parameter(Mandatory = $true)][ValidateSet('Verificar', 'Servidor', 'Restaurar', 'Preparar', 'Diagnostico', 'Instalar', 'Passo5Comum', 'CompararInventario', 'DiagTarefa', 'DiagCopia', 'Passo6a', 'Passo', 'Roteiro', 'CriarCopia', 'ExcluirCopia', 'ParaCapturas', 'Passo8Fila', 'Finalizar')][string]$Acao,
+  [Parameter(Mandatory = $true)][ValidateSet('Verificar', 'Servidor', 'Restaurar', 'Preparar', 'Diagnostico', 'Instalar', 'Passo5Comum', 'CompararInventario', 'DiagTarefa', 'DiagCopia', 'Passo6a', 'Passo', 'Roteiro', 'CriarCopia', 'ExcluirCopia', 'ParaCapturas', 'Passo8Fila', 'Passo9Desinstalar', 'CopiarRoteiro', 'Finalizar')][string]$Acao,
   [int]$Numero = 0,
   [switch]$Depois,
   [string]$Servidor = 'https://192.168.18.4:8443'
@@ -201,6 +201,42 @@ function PassoOitoFila([string]$maquina) {
   $tabela = Executa 'host' 'host.mjs fila-tabela (a tabela bruta do que o servidor recebeu)' { RodaNode @('fila-tabela', $maquina, (Join-Path $dest 'fatos-fila.json')) }
   $tabela | ForEach-Object { Write-Host $_ }
   $tabela | Set-Content -Encoding UTF8 (Join-Path $dest 'passo-8-tabela.txt')
+}
+
+# Step 9 (stage 5, step 5, A13): the uninstaller. The clock of the VM is measured against the host's at the start (the
+# question left open by the step 8 table), the agent is installed with a full queue, the uninstaller is run without and
+# with administrator, the VM is restarted for real and the leftovers are checked. Run Servidor, Restaurar and Preparar
+# first and Finalizar after.
+function MedeRelogio {
+  $s = SessaoNaVm $VmLimpa 'admin'
+  try {
+    $linhas = @()
+    foreach ($i in 1..3) {
+      $antes = [DateTime]::UtcNow
+      $daVm = Invoke-Command -Session $s -ScriptBlock { [DateTime]::UtcNow }
+      $depois = [DateTime]::UtcNow
+      $meio = $antes.AddTicks([int64](($depois - $antes).Ticks / 2))
+      $dif = ($daVm - $meio).TotalSeconds
+      $linhas += ('medida {0}: relógio da VM menos o do host = {1:N1} s (ida e volta de {2:N0} ms)' -f $i, $dif, ($depois - $antes).TotalMilliseconds)
+    }
+  } finally { Remove-PSSession $s -ErrorAction SilentlyContinue }
+  $dest = Join-Path $Modulo 'dist\resultados-vm'
+  New-Item -ItemType Directory -Force -Path $dest | Out-Null
+  $linhas | Set-Content -Encoding UTF8 (Join-Path $dest 'relogio-vm-host.txt')
+  $linhas | ForEach-Object { Write-Host $_ }
+  Log 'host' 'medida do relógio da VM contra o do host (PowerShell Direct, 3 medidas)' ($linhas -join ' | ')
+}
+
+function PassoNoveDesinstalar([string]$maquina) {
+  MedeRelogio
+  $codigo = (Executa 'host' 'host.mjs novo-codigo (gera o código de instalação da máquina de teste)' { RodaNode @('novo-codigo', $maquina) } | ConvertFrom-Json).codigo
+  RodaPasso 1 $false $codigo $maquina
+  $codigo = $null
+  # The first part ends with a real restart of the VM: the session drops, as in step 2.
+  try { RodaPasso 9 $false '' $maquina } catch { Log "vm:$VmLimpa" 'roteiro-vm.ps1 -Passo 9 (a sessão cai com o reinício, esperado)' $_.Exception.Message }
+  Start-Sleep 20
+  if (-not (EsperarVm $VmLimpa 420)) { throw 'A VM não voltou do reinício em 7 minutos.' }
+  RodaPasso 9 $true '' $maquina
 }
 
 function PassoCincoUsuarioComum {
@@ -513,6 +549,23 @@ switch ($Acao) {
   }
 
   'Passo5Comum' { PassoCincoUsuarioComum }
+
+  # Copies the current roteiro scripts into the running VM (after a fix of the script, without preparing everything again).
+  'CopiarRoteiro' {
+    ConfirmaCredenciais 'CopiarRoteiro'
+    $s = SessaoNaVm $VmLimpa 'admin'
+    try {
+      foreach ($a in 'roteiro-vm.ps1', 'passo5-usuario-comum.ps1') {
+        Executa 'host' "Copy-Item -ToSession $a (a versão atual do roteiro) para C:\teste" { Copy-Item -ToSession $s -Path (Join-Path $PSScriptRoot $a) -Destination "C:\teste\$a" -Force }
+      }
+    } finally { Remove-PSSession $s -ErrorAction SilentlyContinue }
+  }
+
+  'Passo9Desinstalar' {
+    $est = Ler-Estado
+    if (-not $est.maquinaId) { throw 'Rode -Acao Preparar antes.' }
+    PassoNoveDesinstalar $est.maquinaId
+  }
 
   'Passo8Fila' {
     $est = Ler-Estado

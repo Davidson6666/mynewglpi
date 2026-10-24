@@ -217,18 +217,18 @@ func copiarArquivo(origem, destino string) error {
 func Remover() (Relatorio, error) {
 	var r Relatorio
 	if !EhAdministrador() {
-		return r, errors.New("o desinstalador precisa de administrador: abra o Prompt de Comando (ou o Terminal do Windows) com o botão direito, escolha \"Executar como administrador\" e rode de novo")
+		return r, errPrecisaDeAdministrador
 	}
 	m, err := mgr.Connect()
 	if err != nil {
-		return r, err
+		return r, comoErroDeAdministrador(err)
 	}
 	defer m.Disconnect()
 	if s, err := m.OpenService(Nome); err == nil {
 		_ = pararEEsperar(s, 30*time.Second)
 		if err := s.Delete(); err != nil {
 			s.Close()
-			return r, fmt.Errorf("remover o serviço: %w", err)
+			return r, comoErroDeAdministrador(fmt.Errorf("remover o serviço: %w", err))
 		}
 		s.Close()
 		r.ServicoRemovido = true
@@ -257,6 +257,19 @@ func Remover() (Relatorio, error) {
 		}
 	}
 	return r, nil
+}
+
+// errPrecisaDeAdministrador is what the technician reads when the uninstaller is not run as administrator.
+var errPrecisaDeAdministrador = errors.New("o desinstalador precisa de administrador: abra o Prompt de Comando (ou o Terminal do Windows) com o botão direito, escolha \"Executar como administrador\" e rode de novo")
+
+// comoErroDeAdministrador turns a Windows "access denied" into the same clear message: the process can look elevated and
+// still be refused by the service manager (a reduced token of an administrator), and "Acesso negado" alone tells the
+// technician nothing.
+func comoErroDeAdministrador(err error) error {
+	if errors.Is(err, windows.ERROR_ACCESS_DENIED) {
+		return errPrecisaDeAdministrador
+	}
+	return err
 }
 
 // agendarParaOReinicio marks a file or an empty folder to be deleted by Windows at the next restart (MoveFileEx with

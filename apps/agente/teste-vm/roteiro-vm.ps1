@@ -14,7 +14,7 @@
     .\roteiro-vm.ps1 -Passo 6              # lado da VM original
 #>
 param(
-  [Parameter(Mandatory = $true)][ValidateSet(0, 1, 2, 3, 4, 5, 6, 7, 8)][int]$Passo,
+  [Parameter(Mandatory = $true)][ValidateSet(0, 1, 2, 3, 4, 5, 6, 7, 8, 9)][int]$Passo,
   [string]$Servidor = 'https://192.168.18.4:8443',
   [string]$Codigo = '',
   [switch]$Depois,
@@ -464,6 +464,157 @@ switch ($Passo) {
     Diz 'INFO' 'fatos da queda gravados em resultados\fatos-fila.json (o computador host confere no banco o que o servidor recebeu)'
     Remove-Item -Recurse -Force $pasta -ErrorAction SilentlyContinue
     Confere (-not (Test-Path $pasta)) 'a pasta AnyDesk de mentira foi removida'
+  }
+
+  9 {
+    # Passo 9 (etapa 5, passo 5, A13): o DESINSTALADOR (agente remover). Provas: sem administrador ele recusa e não mexe em nada;
+    # com administrador, a partir da pasta instalada (o programa em uso), apaga serviço, token, fila, chave e dados e marca o
+    # que sobrou para o próximo reinício; a lista de pendências do Windows tem só o que é nosso, na ordem certa; depois de um
+    # reinício REAL a pasta do programa some; o que é de OUTRO programa (plantado aqui) continua intacto; a segunda execução não
+    # dá erro. A regra de firewall que corta a saída do agente é temporária e é removida no fim da primeira parte.
+    $prog = "$env:ProgramFiles\Cybertec\Agente"
+    $paiProg = "$env:ProgramFiles\Cybertec"
+    $paiDados = "$env:ProgramData\Cybertec"
+    $outroProg = "$paiProg\OutroProduto"
+    $outroDados = "$paiDados\OutroProduto"
+    $regra = 'TESTE agente sem rede (desinstalar)'
+    $marca = Join-Path $Saida 'passo9-plantados.json'
+    $pendencias = Join-Path $Saida 'pendencias-do-windows.txt'
+    $pastaAnyDesk = "$env:ProgramData\AnyDesk"
+    function PendenciasDoWindows {
+      $v = (Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager' -Name PendingFileRenameOperations -ErrorAction SilentlyContinue).PendingFileRenameOperations
+      # The value is a list of pairs (source, destination); an empty destination means "delete".
+      # After the restart Windows has cleared the value: $null, which must not be indexed.
+      $lista = @(); if ($null -ne $v) { $lista = @($v) }
+      # Windows 11 writes each source with a prefix like '*1' before the path: it is not part of the path.
+      $fontes = @(); for ($i = 0; $i -lt $lista.Count; $i += 2) { if ($lista[$i]) { $fontes += ([string]$lista[$i] -replace '^\*\d+', '') } }
+      , $fontes
+    }
+
+    if (-not $Depois) {
+      # (a) coisas de OUTRO programa, plantadas ao lado da pasta do agente (a guarda do código e este teste têm que deixá-las em paz)
+      New-Item -ItemType Directory -Force -Path "$outroProg\sub", $outroDados | Out-Null
+      Set-Content -Path "$outroProg\leia-me.txt" -Encoding ASCII -Value 'arquivo de OUTRO programa: o desinstalador do agente nao pode tocar aqui'
+      $aleatorio = New-Object byte[] 4096; (New-Object Random).NextBytes($aleatorio)
+      [IO.File]::WriteAllBytes("$outroProg\sub\dados.bin", $aleatorio)
+      Set-Content -Path "$outroDados\config.txt" -Encoding ASCII -Value 'config de OUTRO programa'
+      $plantados = @{}
+      foreach ($p in "$outroProg\leia-me.txt", "$outroProg\sub\dados.bin", "$outroDados\config.txt") { $plantados[$p] = HashDoArquivo $p }
+      $plantados | ConvertTo-Json | Set-Content -Encoding UTF8 $marca
+      Confere ($plantados.Count -eq 3) 'plantei 3 arquivos de OUTRO programa em Program Files\Cybertec\OutroProduto e ProgramData\Cybertec\OutroProduto (guardei o SHA-256 de cada um)'
+      # uma subpasta dentro da pasta do agente, como terá um instalador futuro: prova a ordem das pastas
+      New-Item -ItemType Directory -Force -Path "$prog\subpasta-de-teste\funda" | Out-Null
+      Set-Content -Path "$prog\subpasta-de-teste\funda\arquivo.txt" -Encoding ASCII -Value 'x'
+      Set-Content -Path "$prog\subpasta-de-teste\outro.txt" -Encoding ASCII -Value 'x'
+
+      # (b) a fila precisa ter itens: corta a saída SÓ do agente.exe (regra temporária) e muda o ID do AnyDesk
+      $null = New-NetFirewallRule -DisplayName $regra -Direction Outbound -Program $ExeInstalado -Action Block -Profile Any
+      Diz 'INFO' "regra de firewall temporária criada ('$regra'): corta só a saída do agente.exe; ela é removida no fim desta parte"
+      try {
+        Restart-Service CybertecAgente -Force
+        $e = EsperarEstado { param($e) $e.ultimoResultado -eq 'falha' } 300
+        Confere ($null -ne $e) 'sem rede: o agente registrou falha de batimento e continua vivo'
+        $base = [int](Estado).inventario.naFila
+        New-Item -ItemType Directory -Force -Path $pastaAnyDesk | Out-Null
+        Set-Content -Path "$pastaAnyDesk\system.conf" -Encoding ASCII -Value @('ad.anynet.id=333333333')
+        $e1 = EsperarEstado { param($e) $e.inventario -and [int]$e.inventario.naFila -ge ($base + 1) } 480
+        Confere ($null -ne $e1) 'sem rede: uma mudança entrou na fila (naFila subiu)'
+        Confere ((Test-Path "$Dados\fila.bin") -and (Test-Path "$Dados\fila.chave") -and (Test-Path "$Dados\token.dpapi") -and (Test-Path "$Dados\estado.json")) 'antes de desinstalar existem token, estado, fila e chave da fila'
+        $hashToken = HashDoArquivo "$Dados\token.dpapi"
+        $hashFila = HashDoArquivo "$Dados\fila.bin"
+
+        # (c) SEM administrador: o mesmo usuário com o token reduzido (runas /trustlevel). Tem que recusar e não mexer em nada.
+        $saidaSem = Join-Path $env:TEMP 'remover-sem-admin.txt'
+        Remove-Item $saidaSem -ErrorAction SilentlyContinue
+        $cmd = Join-Path $Pasta 'remover-sem-admin.cmd'
+        Set-Content -Path $cmd -Encoding ASCII -Value ('@"' + $ExeInstalado + '" remover > "' + $saidaSem + '" 2>&1')
+        $null = & runas.exe /trustlevel:0x20000 $cmd 2>&1
+        $fim = (Get-Date).AddSeconds(40)
+        while ((Get-Date) -lt $fim -and -not ((Test-Path $saidaSem) -and ((Get-Item $saidaSem).Length -gt 0))) { Start-Sleep -Seconds 2 }
+        if ((Test-Path $saidaSem) -and ((Get-Item $saidaSem).Length -gt 0)) {
+          $textoSem = (Get-Content $saidaSem -Raw)
+          Diz 'INFO' ('saída sem administrador: ' + (($textoSem -split "`r?`n" | Where-Object { $_ }) -join ' | '))
+          Confere ($textoSem -match 'precisa de administrador' -and $textoSem -match 'Executar como administrador') 'sem administrador o desinstalador recusa e diz, em português, como abrir como administrador'
+          Confere ($null -ne (Get-Service CybertecAgente -ErrorAction SilentlyContinue)) 'sem administrador o serviço continua instalado'
+          Confere ((HashDoArquivo "$Dados\token.dpapi") -eq $hashToken) 'sem administrador o token continua o mesmo'
+          Confere ((Test-Path "$Dados\fila.bin") -and (Test-Path "$Dados\fila.chave") -and (Test-Path $ExeInstalado) -and (Test-Path "$prog\subpasta-de-teste\funda\arquivo.txt")) 'sem administrador a fila, a chave e o programa continuam no lugar'
+        } else {
+          Diz 'ALERTA' 'não consegui rodar o desinstalador com o token reduzido (runas não deu saída); a recusa sem administrador fica coberta só pelo teste automático'
+        }
+
+        # (d) COM administrador, a partir da pasta instalada (o programa em uso)
+        $r = Rodar $ExeInstalado @('remover')
+        foreach ($l in ($r.Saida -split "`r?`n" | Where-Object { $_ })) { Diz 'INFO' ('remover: ' + $l) }
+        Confere ($r.Codigo -eq 0) "o desinstalador terminou sem erro (código $($r.Codigo))"
+        Confere ($r.Saida -match 'Serviço removido: sim') 'saída: "Serviço removido: sim"'
+        Confere ($r.Saida -match 'Token e segredo local apagados: sim') 'saída: "Token e segredo local apagados: sim"'
+        Confere ($r.Saida -match 'Dados apagados: sim') 'saída: "Dados apagados: sim"'
+        Confere ($r.Saida -match 'Programa apagado: não') 'saída: "Programa apagado: não" (o programa em uso fica para o reinício)'
+        Confere ($r.Saida -match 'só vai sumir depois que o Windows for reiniciado') 'saída: o aviso ao técnico diz que a pasta só some depois de reiniciar'
+        Confere ($r.Saida -notmatch '(?i)MoveFileEx|PendingFileRename|exit status|erro:') 'o aviso não tem jargão (nada de MoveFileEx, PendingFileRename, "exit status")'
+      } finally {
+        Remove-NetFirewallRule -DisplayName $regra -ErrorAction SilentlyContinue
+        Remove-Item -Recurse -Force $pastaAnyDesk -ErrorAction SilentlyContinue
+        Remove-Item (Join-Path $Pasta 'remover-sem-admin.cmd') -ErrorAction SilentlyContinue
+      }
+      Confere (-not (Get-NetFirewallRule -DisplayName $regra -ErrorAction SilentlyContinue)) 'a regra de firewall temporária foi removida'
+
+      # (e) antes de reiniciar
+      Confere (-not (Get-Service CybertecAgente -ErrorAction SilentlyContinue) -or ((Get-Service CybertecAgente).Status -eq 'Stopped')) 'o serviço não existe mais (ou está só marcado para sair)'
+      Confere (-not (Test-Path "$Dados")) 'a pasta de dados do agente sumiu (token, estado, log, fila e chave)'
+      Confere (-not (Test-Path "$Dados\token.dpapi") -and -not (Test-Path "$Dados\fila.bin") -and -not (Test-Path "$Dados\fila.chave")) 'nem token, nem fila, nem chave da fila existem'
+      $restam = @(Get-ChildItem -Path $prog -Recurse -Force -ErrorAction SilentlyContinue)
+      Confere ($restam.Count -eq 1 -and $restam[0].Name -eq 'agente.exe') ('na pasta do programa só ficou o agente.exe (em uso): ' + (($restam | ForEach-Object { $_.FullName.Substring($prog.Length) }) -join ', '))
+      $intactos = $true
+      $plantadosAgora = Get-Content $marca -Raw | ConvertFrom-Json
+      foreach ($p in $plantadosAgora.PSObject.Properties) { if (-not (Test-Path $p.Name) -or (HashDoArquivo $p.Name) -ne $p.Value) { $intactos = $false } }
+      Confere $intactos 'os 3 arquivos do OUTRO programa continuam intactos (mesmo SHA-256)'
+      Confere ((Test-Path $paiProg) -and (Test-Path $paiDados)) 'as pastas Cybertec com outro conteúdo dentro não foram removidas'
+
+      # (f) a lista de pendências do Windows: só o que é nosso, na ordem certa
+      $fontes = PendenciasDoWindows
+      $nossas = @($fontes | Where-Object { $_ -match '\\Cybertec(\\|$)' })
+      $fontes | Set-Content -Encoding UTF8 $pendencias
+      Diz 'INFO' ("pendências de exclusão do Windows (PendingFileRenameOperations): " + @($fontes).Count + ' no total; as da pasta Cybertec:')
+      foreach ($n in $nossas) { Diz 'INFO' ('   ' + $n) }
+      $esperadas = @("\??\$prog\agente.exe", "\??\$prog", "\??\$paiProg")
+      Confere (($nossas -join '|') -eq ($esperadas -join '|')) 'as pendências da pasta Cybertec são exatamente: o agente.exe, a pasta do agente e a pasta Cybertec, nessa ordem'
+      Confere (@($fontes | Where-Object { $_ -match 'OutroProduto' }).Count -eq 0) 'nenhuma pendência toca o OUTRO programa'
+
+      # (g) reinício real
+      Diz 'INFO' 'Reiniciando a VM em 10 segundos. Quando voltar: .\roteiro-vm.ps1 -Passo 9 -Depois'
+      Diz 'INFO' ('boot anterior: ' + (Get-CimInstance Win32_OperatingSystem).LastBootUpTime.ToString('s'))
+      Salvar
+      Start-Sleep 10
+      Restart-Computer -Force
+      return
+    }
+
+    # ---- depois do reinício ----
+    $boot = (Get-CimInstance Win32_OperatingSystem).LastBootUpTime
+    Diz 'INFO' ('boot atual: ' + $boot.ToString('s'))
+    Confere (-not (Test-Path $prog)) 'depois do reinício a pasta do programa sumiu (Program Files\Cybertec\Agente)'
+    Confere (-not (Get-Service CybertecAgente -ErrorAction SilentlyContinue)) 'o serviço não existe'
+    Confere (-not (Test-Path "$Dados")) 'não há pasta de dados do agente'
+    $depoisFontes = PendenciasDoWindows
+    Confere (@($depoisFontes | Where-Object { $_ -match '\\Cybertec(\\|$)' }).Count -eq 0) 'o Windows já cumpriu as pendências: nenhuma ficou na lista'
+    Confere (Test-Path $paiProg) 'a pasta Program Files\Cybertec continua (tem o OUTRO programa dentro); só a do agente saiu'
+    $plantadosAgora = Get-Content $marca -Raw | ConvertFrom-Json
+    $intactos = $true
+    foreach ($p in $plantadosAgora.PSObject.Properties) { if (-not (Test-Path $p.Name) -or (HashDoArquivo $p.Name) -ne $p.Value) { $intactos = $false } }
+    Confere $intactos 'depois do reinício os 3 arquivos do OUTRO programa continuam intactos (mesmo SHA-256)'
+    $r2 = Rodar (Join-Path $Pasta 'agente.exe') @('remover')
+    foreach ($l in ($r2.Saida -split "`r?`n" | Where-Object { $_ })) { Diz 'INFO' ('remover (2ª vez): ' + $l) }
+    Confere ($r2.Codigo -eq 0) 'a segunda execução, sem nada para apagar, termina sem erro'
+    Confere ($r2.Saida -match 'Programa apagado: sim') 'a segunda execução diz que não há programa a apagar (já apagado)'
+    $intactos = $true
+    foreach ($p in $plantadosAgora.PSObject.Properties) { if (-not (Test-Path $p.Name) -or (HashDoArquivo $p.Name) -ne $p.Value) { $intactos = $false } }
+    Confere $intactos 'depois da segunda execução o OUTRO programa continua intacto'
+    # limpa o que plantei; a terceira execução tira as pastas Cybertec que ficaram vazias
+    Remove-Item -Recurse -Force $outroProg, $outroDados -ErrorAction SilentlyContinue
+    $r3 = Rodar (Join-Path $Pasta 'agente.exe') @('remover')
+    Confere ($r3.Codigo -eq 0) 'a terceira execução termina sem erro'
+    Confere (-not (Test-Path $paiProg) -and -not (Test-Path $paiDados)) 'com o que plantei retirado, as pastas Cybertec vazias saíram sozinhas (Program Files e ProgramData)'
   }
 
 }
