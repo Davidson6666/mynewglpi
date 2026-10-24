@@ -245,3 +245,8 @@ David approved `docs/etapa-5.md` with answers (24-hour code, the field list, man
 
 - Full step 10 (phases 1, 2, 3) in the VM with agent 0.5.0, from the clean checkpoint: 0 failed. One server check was corrected after seeing the result (after "do zero" the new agent has no snapshot of its own when the content is equal: the server records nothing twice); disclosed in `docs/etapa-5.md`, and the whole run was repeated with the corrected rule (commit dafcfff).
 - Guide written: `docs/instalacao-agente.md`. Open: blind review by Cowork, test by a store technician, and the David's choice of the channel that carries the SHA-256 (separate from the file).
+
+## 2026-10-24 — Blind review of the technician guide
+
+- Seven points handled (`f7640de`): reboot note, "Online but no inventory" case, installer log cleaned of code/address/computer name/user folder (`guiado.Limpar`, mutation-checked), computer name remark, antivirus line, closed list of codes (checked by `internal/regras/guia_test.go`), who passes the SHA-256. Step 10 repeated in the VM from the clean checkpoint: 0 failed.
+- Open: the store technician's test (the David schedules it), the SHA-256 channel decision, signing (A2).
