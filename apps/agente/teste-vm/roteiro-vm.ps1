@@ -47,11 +47,12 @@ function Manual([string]$Pergunta) {
   Confere ($r -match '^[sS]') $Pergunta
 }
 # Runs a program and returns its exit code and output, without PowerShell turning stderr into errors.
-function Rodar([string]$Programa, [string[]]$Argumentos, [hashtable]$Ambiente = @{}) {
+function Rodar([string]$Programa, [string[]]$Argumentos, [hashtable]$Ambiente = @{}, [string]$PastaDeTrabalho = '') {
   $psi = New-Object System.Diagnostics.ProcessStartInfo
   $psi.FileName = $Programa
   $psi.Arguments = ($Argumentos | ForEach-Object { if ($_ -match '\s') { '"' + $_ + '"' } else { $_ } }) -join ' '
   $psi.UseShellExecute = $false
+  if ($PastaDeTrabalho) { $psi.WorkingDirectory = $PastaDeTrabalho }
   $psi.RedirectStandardOutput = $true
   $psi.RedirectStandardError = $true
   $psi.StandardOutputEncoding = [Text.Encoding]::UTF8
@@ -958,9 +959,11 @@ switch ($Passo) {
           $trocou = $false
           for ($i = 0; $i -lt 100 -and -not $trocou; $i++) { Start-Sleep -Seconds 3; $trocou = (HashDoArquivo $ExeInstalado) -eq $alvo }
           Confere $trocou 'o programa instalado virou a 0.6.0 (mesmo SHA-256 do arquivo publicado)'
-          $e = EsperarEstado { param($e) $e.ultimoBatimentoEm -and ([datetime]$e.ultimoBatimentoEm).ToUniversalTime() -gt $inicio.ToUniversalTime().AddSeconds(30) } 240
+          # The heartbeat has to come AFTER the new file was put in place (the moment it was created, not an arbitrary delay).
+          $colocadoEm = (Get-Item $ExeInstalado).CreationTimeUtc
+          $e = EsperarEstado { param($e) $e.ultimoBatimentoEm -and ([datetime]$e.ultimoBatimentoEm).ToUniversalTime() -gt $colocadoEm } 240
           Confere (ServicoRodando) 'o serviço do agente está em execução com o programa novo'
-          Confere ($null -ne $e) 'o programa novo mandou batimento'
+          Confere ($null -ne $e) 'o programa novo mandou batimento (depois de colocado no lugar)'
           $r = Rodar $ExeInstalado @('versao')
           Confere ($r.Saida -match '0\.6\.0') ('o programa instalado diz que é a 0.6.0: ' + $r.Saida.Trim())
           for ($i = 0; $i -lt 40 -and (ServicoRodando 'CybertecAtualizador'); $i++) { Start-Sleep -Seconds 3 }
@@ -999,8 +1002,8 @@ switch ($Passo) {
           }
           Confere $voltou 'o programa que não inicia foi trocado e o antigo VOLTOU (mesmo SHA-256 de antes), com o serviço do agente rodando'
           Confere ((HashDoArquivo $ExeInstalado) -eq $hashAntes) 'o programa instalado é o de antes'
-          $e = EsperarEstado { param($e) $e.ultimoBatimentoEm -and ([datetime]$e.ultimoBatimentoEm).ToUniversalTime() -gt $inicio.ToUniversalTime().AddSeconds(30) } 240
-          Confere ($null -ne $e) 'o agente antigo voltou a mandar batimento'
+          $e = EsperarEstado { param($e) $e.ultimoBatimentoEm -and ([datetime]$e.ultimoBatimentoEm).ToUniversalTime() -gt (Get-Date).ToUniversalTime().AddSeconds(-330) } 240
+          Confere ($null -ne $e) 'o agente antigo voltou a mandar batimento (nos últimos minutos)'
           Confere (EsperarRelato) 'o resultado "revertida" foi relatado ao servidor (no batimento seguinte) e o arquivo apagado'
           Confere (PreparoVazio) 'a pasta de preparo ficou vazia'
           Confere (-not (Test-Path "$ExeInstalado.novo") -and -not (Test-Path "$ExeInstalado.antigo")) 'nenhum arquivo .novo ou .antigo sobrou'
@@ -1103,8 +1106,7 @@ switch ($Passo) {
         $caminho = Join-Path $Pasta $t
         Confere (Test-Path $caminho) "$t está em $Pasta"
         # The verification test reads its files from ./testdata: run it from the folder that has them.
-        Push-Location (Join-Path $Pasta 'atualizacao')
-        try { $r = Rodar $caminho @('-test.v', '-test.count=1') } finally { Pop-Location }
+        $r = Rodar $caminho @('-test.v', '-test.count=1') @{} (Join-Path $Pasta 'atualizacao')
         $falhou = @($r.Saida -split "`r?`n" | Where-Object { $_ -match '^--- FAIL' }).Count
         $pulou = @($r.Saida -split "`r?`n" | Where-Object { $_ -match '^--- SKIP|--- SKIP' })
         $passou = @($r.Saida -split "`r?`n" | Where-Object { $_ -match '^--- PASS' }).Count
@@ -1115,6 +1117,7 @@ switch ($Passo) {
     }
     elseif ($Fase -eq 7) {
       # Diagnosis only (reads, changes nothing): what is in the staging folder, the log, the services and the service events.
+      Diz 'INFO' ('arquivos de teste do pacote de verificação: ' + ((Get-ChildItem (Join-Path $Pasta 'atualizacao') -Recurse -Force -ErrorAction SilentlyContinue | ForEach-Object { $_.Name }) -join ', '))
       Diz 'INFO' ('pasta de preparo: ' + ((Get-ChildItem $preparo -Force -ErrorAction SilentlyContinue | ForEach-Object { $_.Name + '(' + $_.Length + ')' }) -join ', '))
       if (Test-Path (Join-Path $preparo 'resultado.json')) { Diz 'INFO' ('resultado.json: ' + (Get-Content (Join-Path $preparo 'resultado.json') -Raw)) }
       Diz 'INFO' ('serviços: ' + ((Get-Service Cybertec* | ForEach-Object { $_.Name + '=' + $_.Status }) -join ', '))
