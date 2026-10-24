@@ -1,0 +1,94 @@
+//go:build windows
+
+package main
+
+import (
+	"bufio"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"strings"
+	"time"
+
+	"golang.org/x/sys/windows"
+
+	"cybertec/agente/internal/guiado"
+	"cybertec/agente/internal/nucleo"
+	"cybertec/agente/internal/servico"
+	"cybertec/agente/internal/versao"
+)
+
+// sistemaWindows is what the guided installation does to this machine.
+type sistemaWindows struct{ exe string }
+
+func (sistemaWindows) EhAdministrador() bool { return servico.EhAdministrador() }
+
+func (sistemaWindows) Situacao() (guiado.Situacao, error) {
+	instalado, servidor, registrado, err := servico.Situacao()
+	return guiado.Situacao{Instalado: instalado, Servidor: servidor, Registrado: registrado}, err
+}
+
+func (sistemaWindows) NormalizarCodigo(bruto string) (string, error) {
+	return nucleo.NormalizarCodigo(bruto)
+}
+
+func (s sistemaWindows) Instalar(servidor string) error  { return servico.Instalar(s.exe, servidor) }
+func (s sistemaWindows) Atualizar(servidor string) error { return servico.Atualizar(s.exe, servidor) }
+func (s sistemaWindows) DoZero(servidor string) error    { return servico.DoZero(s.exe, servidor) }
+
+func (sistemaWindows) Registrar(codigo string) (string, error) {
+	r, err := servico.Registrar(codigo, 90*time.Second)
+	if err != nil {
+		return "erro", err
+	}
+	return r.Resultado, nil
+}
+
+// console is the conversation with the technician: questions on the screen, answers from the keyboard.
+type console struct {
+	entrada *bufio.Reader
+	saida   io.Writer
+}
+
+func (c console) Ler(pergunta string) (string, error) {
+	fmt.Fprint(c.saida, pergunta)
+	linha, err := c.entrada.ReadString('\n')
+	if err != nil && linha == "" {
+		return "", err
+	}
+	return strings.TrimRight(linha, "\r\n"), nil
+}
+
+func (c console) Dizer(texto string) { fmt.Fprintln(c.saida, texto) }
+
+// stdinEhConsole says whether a person is at the keyboard (a console), as opposed to a pipe or a scheduled task.
+func stdinEhConsole() bool {
+	var modo uint32
+	return windows.GetConsoleMode(windows.Handle(os.Stdin.Fd()), &modo) == nil
+}
+
+// rodarInstalacao runs the guided installation. `pausa` keeps the window open at the end (the program was started by a double
+// click and the window would close before the technician reads the result).
+func rodarInstalacao(op guiado.Opcoes, pausa bool) error {
+	exe, err := os.Executable()
+	if err != nil {
+		return err
+	}
+	c := console{entrada: bufio.NewReader(os.Stdin), saida: os.Stdout}
+	if op.Interativo {
+		c.Dizer("Instalação do agente Cybertec (versão " + versao.Atual + ")")
+		c.Dizer("O agente avisa a Cybertec que esta máquina está ligada e, de tempos em tempos, envia a lista do que há nela (programas, serviços, disco, rede). Ele não abre portas, não recebe comandos e não lê arquivos pessoais.")
+		c.Dizer("")
+	}
+	err = guiado.Executar(sistemaWindows{exe: exe}, c, op)
+	if errors.Is(err, guiado.ErrCancelado) {
+		c.Dizer(err.Error())
+		err = nil
+	}
+	if pausa {
+		fmt.Fprint(os.Stdout, "\nAperte Enter para fechar esta janela.")
+		_, _ = bufio.NewReader(os.Stdin).ReadString('\n')
+	}
+	return err
+}

@@ -2,6 +2,7 @@
 
 // Command agente is the Cybertec collection agent (stage 5, step 2: Windows, heartbeat only).
 //
+//	agente                                        (double click) guided installation
 //	agente instalar --servidor https://servidor   (administrator) installs and starts the service
 //	agente registrar [--codigo XXXX-XXXX-XXXX-XXXX] (administrator) enrolls with an installation code
 //	agente status                                  shows the service and the agent state
@@ -30,6 +31,7 @@ import (
 	"cybertec/agente/internal/config"
 	"cybertec/agente/internal/diario"
 	"cybertec/agente/internal/estado"
+	"cybertec/agente/internal/guiado"
 	"cybertec/agente/internal/impressao"
 	"cybertec/agente/internal/nucleo"
 	"cybertec/agente/internal/segredo"
@@ -44,6 +46,14 @@ func main() {
 		os.Exit(rodarComoServico())
 	}
 	if len(os.Args) < 2 {
+		// Started by a double click (or by hand with no arguments) on a console: the guided installation.
+		if stdinEhConsole() {
+			if err := rodarInstalacao(guiado.Opcoes{Interativo: true}, true); err != nil {
+				fmt.Fprintln(os.Stderr, "Erro:", err)
+				os.Exit(1)
+			}
+			os.Exit(0)
+		}
 		uso()
 		os.Exit(2)
 	}
@@ -78,7 +88,12 @@ func main() {
 func uso() {
 	fmt.Fprint(os.Stderr, `Agente de coleta Cybertec
 
-  agente instalar --servidor https://endereço    instala e inicia o serviço (administrador)
+  agente                                         (clicar duas vezes) instalação guiada: pergunta o endereço e o código
+  agente instalar --servidor https://endereço [--codigo XXXX-XXXX-XXXX-XXXX]
+                                                 instala e inicia o serviço, sem perguntas (administrador)
+  agente instalar --atualizar [--servidor ...]   atualiza o programa e mantém o registro (administrador)
+  agente instalar --do-zero --confirmo-apagar --servidor ... [--codigo ...]
+                                                 apaga a instalação e o registro e instala de novo (administrador)
   agente registrar [--codigo XXXX-XXXX-XXXX-XXXX] registra com o código de instalação (administrador)
   agente status                                  mostra o serviço e a situação do agente
   agente remover                                 remove o serviço e apaga os dados (administrador)
@@ -156,22 +171,17 @@ func rodarComoServico() int {
 func cmdInstalar(args []string) error {
 	fs := flag.NewFlagSet("instalar", flag.ContinueOnError)
 	srv := fs.String("servidor", "", "endereço do servidor, https://...")
+	cod := fs.String("codigo", "", "código de instalação (registra a máquina na mesma hora)")
+	atualizar := fs.Bool("atualizar", false, "atualiza o programa de uma instalação existente e mantém o registro")
+	doZero := fs.Bool("do-zero", false, "apaga a instalação existente (e o registro) e instala de novo")
+	confirmo := fs.Bool("confirmo-apagar", false, "confirma que --do-zero pode apagar o registro desta máquina")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
-	if *srv == "" {
-		return errors.New("informe --servidor https://endereço")
-	}
-	exe, err := os.Executable()
-	if err != nil {
-		return err
-	}
-	if err := servico.Instalar(exe, *srv); err != nil {
-		return err
-	}
-	fmt.Println("Serviço instalado e iniciado. Ele ainda não envia nada: falta registrar.")
-	fmt.Println("Gere o código na ficha da máquina e rode: agente registrar")
-	return nil
+	// With no option at all and a person at the keyboard, the program asks; with options it asks nothing.
+	op := guiado.Opcoes{Servidor: *srv, Codigo: *cod, Atualizar: *atualizar, DoZero: *doZero, ConfirmoApagar: *confirmo}
+	op.Interativo = len(args) == 0 && stdinEhConsole()
+	return rodarInstalacao(op, false)
 }
 
 func cmdRegistrar(args []string) error {

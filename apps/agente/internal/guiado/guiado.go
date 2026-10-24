@@ -1,0 +1,305 @@
+// Package guiado is the guided installation (stage 5, step 5, part 2): the technician runs agente.exe, answers two or three
+// questions in plain Portuguese and the machine is installed and registered. It has no Windows details: everything it does to
+// the machine goes through Sistema, so the whole conversation is tested with a fake one.
+//
+// The same flow serves the automation: with --servidor and --codigo it asks nothing and never waits for the keyboard.
+//
+// What it promises: it never installs without being an administrator, it never overwrites an existing registration without
+// an explicit "yes" typed in full, it validates the address (HTTPS only) and the code BEFORE touching the machine, and when
+// the registration is refused the program stays installed and the technician is told, in words, what to do next.
+package guiado
+
+import (
+	"errors"
+	"fmt"
+	"strings"
+
+	"cybertec/agente/internal/config"
+)
+
+// Situacao is what is already on the machine.
+type Situacao struct {
+	Instalado  bool   // the service exists
+	Servidor   string // the address in the config of the existing installation ("" if unknown)
+	Registrado bool   // there is a token (the machine was registered)
+}
+
+// Registro results (the same words as estado.Registro.Resultado).
+const (
+	RegistroOK        = "ok"
+	RegistroRecusado  = "recusado"
+	RegistroBloqueado = "bloqueado"
+)
+
+// Sistema is everything the guided installation does to the machine.
+type Sistema interface {
+	EhAdministrador() bool
+	Situacao() (Situacao, error)
+	// NormalizarCodigo accepts the code as a person types it and says what is wrong with it, in Portuguese.
+	NormalizarCodigo(bruto string) (string, error)
+	// Instalar is the fresh installation (program, service, folders, address). It undoes what it did if it fails.
+	Instalar(servidor string) error
+	// Atualizar replaces the program of an existing installation and keeps the registration, the queue and the state.
+	Atualizar(servidor string) error
+	// DoZero removes the existing installation completely (token, queue, data) and installs again.
+	DoZero(servidor string) error
+	// Registrar sends the code. It returns one of the Registro* words, or "erro" with the error.
+	Registrar(codigo string) (string, error)
+}
+
+// ES is the conversation: Ler asks and waits for a line, Dizer shows a line.
+type ES interface {
+	Ler(pergunta string) (string, error)
+	Dizer(texto string)
+}
+
+// Opcoes are the answers that come from the command line.
+type Opcoes struct {
+	Servidor       string
+	Codigo         string
+	Atualizar      bool // --atualizar: keep the registration
+	DoZero         bool // --do-zero: erase the registration (needs ConfirmoApagar)
+	ConfirmoApagar bool // --confirmo-apagar
+	Interativo     bool // a person is at the keyboard: ask what is missing
+}
+
+// Errors the caller shows as they are.
+var (
+	ErrPrecisaDeAdministrador = errors.New("o instalador precisa de administrador: abra o Prompt de Comando (ou o Terminal do Windows) com o botão direito, escolha \"Executar como administrador\" e rode de novo")
+	// ErrCancelado is not a failure: the technician chose to stop and nothing was changed.
+	ErrCancelado = errors.New("cancelado: nada foi alterado neste computador")
+	// ErrRegistroPendente: the program is installed but the registration did not work.
+	ErrRegistroPendente = errors.New("o programa ficou instalado, mas esta máquina ainda não foi registrada")
+)
+
+const tentativas = 3
+
+// Executar runs the whole flow.
+func Executar(sys Sistema, es ES, op Opcoes) error {
+	if !sys.EhAdministrador() {
+		return ErrPrecisaDeAdministrador
+	}
+	sit, err := sys.Situacao()
+	if err != nil {
+		return fmt.Errorf("não consegui ver o que já existe neste computador: %w", err)
+	}
+
+	// 1. What to do about an existing installation.
+	modo := "novo"
+	if sit.Instalado {
+		modo, err = escolherModo(es, op, sit)
+		if err != nil {
+			return err
+		}
+	}
+
+	// 2. The address and the code, validated BEFORE the machine is touched.
+	servidor, err := obterServidor(es, op, sit, modo)
+	if err != nil {
+		return err
+	}
+	precisaCodigo := modo != "atualizar" || !sit.Registrado
+	codigo := ""
+	if precisaCodigo {
+		codigo, err = obterCodigo(sys, es, op)
+		if err != nil {
+			return err
+		}
+	}
+
+	// 3. Do it.
+	switch modo {
+	case "novo":
+		es.Dizer("Instalando o programa...")
+		err = sys.Instalar(servidor)
+	case "atualizar":
+		es.Dizer("Atualizando o programa (o registro desta máquina é mantido)...")
+		err = sys.Atualizar(servidor)
+	case "do-zero":
+		es.Dizer("Apagando a instalação antiga e instalando de novo...")
+		err = sys.DoZero(servidor)
+	}
+	if err != nil {
+		return fmt.Errorf("a instalação não foi concluída e o computador foi deixado como estava: %w", err)
+	}
+	es.Dizer("Programa instalado e funcionando.")
+
+	// 4. Register.
+	if !precisaCodigo {
+		es.Dizer("Esta máquina já estava registrada e continua assim. Nada mais a fazer.")
+		return nil
+	}
+	return registrar(sys, es, op, codigo)
+}
+
+func escolherModo(es ES, op Opcoes, sit Situacao) (string, error) {
+	registro := "ainda não foi registrada"
+	if sit.Registrado {
+		registro = "está registrada"
+	}
+	switch {
+	case op.DoZero && op.Atualizar:
+		return "", errors.New("use só uma das opções: --atualizar ou --do-zero")
+	case op.DoZero:
+		if !op.ConfirmoApagar {
+			return "", errors.New("--do-zero apaga o registro desta máquina e exige a confirmação explícita: acrescente --confirmo-apagar")
+		}
+		return "do-zero", nil
+	case op.Atualizar:
+		return "atualizar", nil
+	}
+	if !op.Interativo {
+		return "", errors.New("já existe uma instalação do agente neste computador. Para atualizar o programa mantendo o registro, use --atualizar. Para começar do zero (apaga o registro), use --do-zero --confirmo-apagar")
+	}
+	es.Dizer("Já existe uma instalação do agente Cybertec neste computador (esta máquina " + registro + ").")
+	es.Dizer("")
+	es.Dizer("  1) Atualizar o programa e manter o registro (recomendado)")
+	es.Dizer("  2) Começar do zero (apaga o registro desta máquina: será preciso um código novo)")
+	es.Dizer("  3) Cancelar, sem mudar nada")
+	for i := 0; i < tentativas; i++ {
+		r, err := es.Ler("Escolha 1, 2 ou 3: ")
+		if err != nil {
+			return "", ErrCancelado
+		}
+		switch strings.TrimSpace(r) {
+		case "1":
+			return "atualizar", nil
+		case "2":
+			conf, err := es.Ler("Isto apaga o registro desta máquina. Para continuar, digite SIM (em maiúsculas) e Enter: ")
+			if err != nil || strings.TrimSpace(conf) != "SIM" {
+				es.Dizer("Não foi digitado SIM: nada foi alterado.")
+				return "", ErrCancelado
+			}
+			return "do-zero", nil
+		case "3":
+			return "", ErrCancelado
+		}
+		es.Dizer("Não entendi. Digite apenas 1, 2 ou 3.")
+	}
+	return "", ErrCancelado
+}
+
+func obterServidor(es ES, op Opcoes, sit Situacao, modo string) (string, error) {
+	servidor := strings.TrimSpace(op.Servidor)
+	if servidor == "" && modo != "novo" && sit.Servidor != "" && !op.Interativo {
+		servidor = sit.Servidor // updating or starting over without asking: keep the address that is already there
+	}
+	if servidor != "" {
+		if _, err := config.ValidarServidor(servidor); err != nil {
+			return "", fmt.Errorf("endereço do servidor não aceito: %w", err)
+		}
+		return servidor, nil
+	}
+	if !op.Interativo {
+		return "", errors.New("informe o endereço do servidor com --servidor https://endereço")
+	}
+	padrao := ""
+	if modo != "novo" && sit.Servidor != "" {
+		padrao = sit.Servidor
+		es.Dizer("O endereço atual do servidor é " + padrao + ". Aperte só Enter para manter.")
+	}
+	for i := 0; i < tentativas; i++ {
+		r, err := es.Ler("Endereço do servidor (começa com https://): ")
+		if err != nil {
+			return "", ErrCancelado
+		}
+		r = strings.TrimSpace(r)
+		if r == "" && padrao != "" {
+			return padrao, nil
+		}
+		if _, err := config.ValidarServidor(r); err != nil {
+			es.Dizer("Esse endereço não serve: " + limpaMensagem(err) + ". Exemplo: https://chamados.suaempresa.com.br")
+			continue
+		}
+		return r, nil
+	}
+	return "", errors.New("o endereço do servidor não foi aceito depois de 3 tentativas: confira com o responsável e rode de novo")
+}
+
+func obterCodigo(sys Sistema, es ES, op Opcoes) (string, error) {
+	if strings.TrimSpace(op.Codigo) != "" {
+		c, err := sys.NormalizarCodigo(op.Codigo)
+		if err != nil {
+			return "", fmt.Errorf("código de instalação não aceito: %w", err)
+		}
+		return c, nil
+	}
+	if !op.Interativo {
+		return "", nil // without a code the program is installed and the registration is left for later
+	}
+	es.Dizer("")
+	es.Dizer("Agora o código de instalação. Ele aparece na ficha da máquina, no botão \"Gerar código de instalação\", e vale 24 horas e uma só vez.")
+	for i := 0; i < tentativas; i++ {
+		r, err := es.Ler("Código de instalação: ")
+		if err != nil {
+			return "", ErrCancelado
+		}
+		c, err := sys.NormalizarCodigo(r)
+		if err != nil {
+			es.Dizer(limpaMensagem(err))
+			continue
+		}
+		return c, nil
+	}
+	return "", errors.New("o código não foi aceito depois de 3 tentativas: gere um código novo na ficha da máquina e rode de novo")
+}
+
+func registrar(sys Sistema, es ES, op Opcoes, codigo string) error {
+	if codigo == "" {
+		es.Dizer("")
+		// Automation without a code: installing and registering are two steps by design; this is not a failure.
+		es.Dizer("O programa está instalado, mas falta registrar esta máquina. Gere o código na ficha da máquina e rode: agente registrar")
+		return nil
+	}
+	for tentativa := 1; ; tentativa++ {
+		es.Dizer("Registrando esta máquina...")
+		r, err := sys.Registrar(codigo)
+		switch {
+		case err == nil && r == RegistroOK:
+			es.Dizer("")
+			es.Dizer("Pronto! A máquina deve aparecer como Online na ficha em alguns instantes.")
+			es.Dizer("Para conferir aqui, rode: agente status")
+			return nil
+		case err == nil && r == RegistroBloqueado:
+			es.Dizer("Houve muitas tentativas com código errado. Aguarde 15 minutos e rode: agente registrar")
+			return ErrRegistroPendente
+		case err == nil && r == RegistroRecusado:
+			es.Dizer("O código foi recusado: está errado, venceu ou já foi usado. Cada código só vale uma vez.")
+		default:
+			es.Dizer("O registro não funcionou. Confira a internet e o endereço do servidor; os detalhes ficam no arquivo agente.log da pasta de dados do agente.")
+			return ErrRegistroPendente
+		}
+		// Refused: with a person at the keyboard, one more try with a new code.
+		if !op.Interativo || tentativa >= tentativas {
+			es.Dizer("Gere um código novo na ficha da máquina e rode: agente registrar")
+			return ErrRegistroPendente
+		}
+		novo, err := obterCodigoNovo(sys, es)
+		if err != nil {
+			es.Dizer("Quando tiver um código novo, rode: agente registrar")
+			return ErrRegistroPendente
+		}
+		codigo = novo
+	}
+}
+
+func obterCodigoNovo(sys Sistema, es ES) (string, error) {
+	for i := 0; i < tentativas; i++ {
+		r, err := es.Ler("Digite um código novo (ou só Enter para deixar para depois): ")
+		if err != nil || strings.TrimSpace(r) == "" {
+			return "", ErrCancelado
+		}
+		c, err := sys.NormalizarCodigo(r)
+		if err != nil {
+			es.Dizer(limpaMensagem(err))
+			continue
+		}
+		return c, nil
+	}
+	return "", ErrCancelado
+}
+
+// limpaMensagem takes the technical prefix of the address error out of what the technician reads.
+func limpaMensagem(err error) string {
+	return strings.TrimPrefix(err.Error(), config.ErrServidorInvalido.Error()+": ")
+}

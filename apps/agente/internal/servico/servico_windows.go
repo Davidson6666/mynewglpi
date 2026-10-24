@@ -9,6 +9,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 	"unsafe"
 
@@ -72,7 +73,7 @@ func DACLDe(caminho string) (string, error) {
 //  3. creates the data folder with permission only for SYSTEM, the Administrators and the service;
 //  4. writes config.json (the server address) and starts the service, which then waits for an
 //     enrollment (`agente registrar`) and sends nothing until it has a token.
-func Instalar(origemExe, servidor string) error {
+func Instalar(origemExe, servidor string) (erro error) {
 	if !EhAdministrador() {
 		return errors.New("execute como administrador")
 	}
@@ -97,6 +98,30 @@ func Instalar(origemExe, servidor string) error {
 		return errors.New("o serviço já está instalado: use 'agente remover' antes")
 	}
 
+	// From here on, if anything fails nothing of this installation stays behind: the service, the data folder and the
+	// program folder that THIS run created are removed (what already existed before is not touched).
+	_, errP := os.Stat(pastaPrograma)
+	criouPrograma := errors.Is(errP, os.ErrNotExist)
+	_, errD := os.Stat(pastaDados)
+	criouDados := errors.Is(errD, os.ErrNotExist)
+	var servicoCriado *mgr.Service
+	defer func() {
+		if erro == nil {
+			return
+		}
+		if servicoCriado != nil {
+			_ = servicoCriado.Delete()
+		}
+		if criouDados {
+			_ = os.RemoveAll(pastaDados)
+			RemoverPaiSeVazio(pastaDados, nil, false)
+		}
+		if criouPrograma {
+			_ = os.RemoveAll(pastaPrograma)
+			RemoverPaiSeVazio(pastaPrograma, nil, false)
+		}
+	}()
+
 	if err := os.MkdirAll(pastaPrograma, 0o755); err != nil {
 		return err
 	}
@@ -120,6 +145,7 @@ func Instalar(origemExe, servidor string) error {
 		return fmt.Errorf("criar o serviço: %w", err)
 	}
 	defer s.Close()
+	servicoCriado = s
 	limpar := func() { _ = s.Delete(); _ = os.RemoveAll(pastaDados) }
 
 	if err := privilegiosMinimos(s); err != nil {
@@ -420,4 +446,126 @@ func SituacaoDoServico() (estadoDoServico svc.State, instalado bool, err error) 
 		return 0, true, err
 	}
 	return st.State, true, nil
+}
+
+// Situacao says what is already on the machine, for the guided installation: whether the service exists, which address is in
+// its config and whether the machine has a token (was registered).
+func Situacao() (instalado bool, servidor string, registrado bool, err error) {
+	_, instalado, err = SituacaoDoServico()
+	if err != nil {
+		return false, "", false, err
+	}
+	if !instalado {
+		return false, "", false, nil
+	}
+	pasta, err := PastaDados()
+	if err != nil {
+		return true, "", false, nil
+	}
+	caminhos := config.NovosCaminhos(pasta)
+	if c, err := config.Carregar(caminhos.Config); err == nil {
+		servidor = c.Servidor
+	}
+	_, errToken := os.Stat(caminhos.Token)
+	return true, servidor, errToken == nil, nil
+}
+
+// Atualizar replaces the program of an existing installation and keeps everything else: the registration (token), the queue
+// and the state stay where they are. The service is stopped, the old program is kept aside, the new one is copied and the
+// service started; if anything fails the old program comes back and the service is started again, so the machine is left
+// as it was.
+func Atualizar(origemExe, servidor string) (erro error) {
+	if !EhAdministrador() {
+		return errors.New("execute como administrador")
+	}
+	if _, err := config.ValidarServidor(servidor); err != nil {
+		return err
+	}
+	pastaPrograma, err := PastaPrograma()
+	if err != nil {
+		return err
+	}
+	pastaDados, err := PastaDados()
+	if err != nil {
+		return err
+	}
+	m, err := mgr.Connect()
+	if err != nil {
+		return fmt.Errorf("não foi possível falar com o gerenciador de serviços: %w", err)
+	}
+	defer m.Disconnect()
+	s, err := m.OpenService(Nome)
+	if err != nil {
+		return errors.New("não há instalação para atualizar neste computador")
+	}
+	defer s.Close()
+	destino := filepath.Join(pastaPrograma, "agente.exe")
+	guardado := destino + ".antigo"
+
+	if err := pararEEsperar(s, 30*time.Second); err != nil {
+		return fmt.Errorf("não consegui parar o serviço para atualizar: %w", err)
+	}
+	temAntigo := false
+	if err := os.Rename(destino, guardado); err == nil {
+		temAntigo = true
+	}
+	defer func() {
+		if erro == nil {
+			_ = os.Remove(guardado)
+			return
+		}
+		// Put the old program back and start the service again: the machine stays as it was.
+		if temAntigo {
+			_ = os.Remove(destino)
+			_ = os.Rename(guardado, destino)
+		}
+		_ = s.Start()
+	}()
+	if filepath.Clean(origemExe) == filepath.Clean(destino) {
+		// The installer was started from the installed program itself: it is already the program that is there.
+		if temAntigo {
+			_ = os.Rename(guardado, destino)
+			temAntigo = false
+		}
+	} else if err := copiarArquivo(origemExe, destino); err != nil {
+		return fmt.Errorf("copiar o programa novo: %w", err)
+	}
+	caminhos := config.NovosCaminhos(pastaDados)
+	if atual, err := config.Carregar(caminhos.Config); err != nil || atual.Servidor != servidor {
+		if err := config.Salvar(caminhos.Config, config.Config{Servidor: servidor}); err != nil {
+			return fmt.Errorf("gravar o endereço do servidor: %w", err)
+		}
+	}
+	if err := s.Start(); err != nil {
+		return fmt.Errorf("iniciar o serviço atualizado: %w", err)
+	}
+	fim := time.Now().Add(20 * time.Second)
+	for time.Now().Before(fim) {
+		st, err := s.Query()
+		if err == nil && st.State == svc.Running {
+			return nil
+		}
+		time.Sleep(300 * time.Millisecond)
+	}
+	return errors.New("o serviço atualizado não ficou em execução a tempo")
+}
+
+// DoZero removes the existing installation completely (token, queue and data included) and installs again. It refuses to run
+// from inside the installed folder: the program that is running cannot erase itself.
+func DoZero(origemExe, servidor string) error {
+	pastaPrograma, err := PastaPrograma()
+	if err != nil {
+		return err
+	}
+	if rel, err := filepath.Rel(pastaPrograma, filepath.Clean(origemExe)); err == nil && !strings.HasPrefix(rel, "..") {
+		return errors.New("para começar do zero, rode o instalador a partir de outra pasta (por exemplo, a que veio com o arquivo), não de dentro de Arquivos de Programas")
+	}
+	r, err := Remover()
+	if err != nil {
+		return err
+	}
+	if !r.ProgramaRemovido {
+		return errors.New("a instalação antiga não pôde ser apagada por inteiro: reinicie o computador e rode de novo")
+	}
+	return Instalar(origemExe, servidor)
 }
