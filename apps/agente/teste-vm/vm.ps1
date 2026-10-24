@@ -18,7 +18,7 @@
     .\vm.ps1 -Acao Finalizar            # resultados, restaura o checkpoint, para API e HTTPS de teste
 #>
 param(
-  [Parameter(Mandatory = $true)][ValidateSet('Verificar', 'Servidor', 'Restaurar', 'Preparar', 'Diagnostico', 'Instalar', 'Passo5Comum', 'CompararInventario', 'DiagTarefa', 'DiagCopia', 'Passo6a', 'Passo', 'Roteiro', 'CriarCopia', 'ExcluirCopia', 'ParaCapturas', 'Passo8Fila', 'Passo9Desinstalar', 'Passo10Instalador', 'CopiarRoteiro', 'Finalizar')][string]$Acao,
+  [Parameter(Mandatory = $true)][ValidateSet('Verificar', 'Servidor', 'Restaurar', 'Preparar', 'Diagnostico', 'Instalar', 'Passo5Comum', 'CompararInventario', 'DiagTarefa', 'DiagCopia', 'Passo6a', 'Passo', 'Roteiro', 'CriarCopia', 'ExcluirCopia', 'ParaCapturas', 'Passo8Fila', 'Passo9Desinstalar', 'Passo10Instalador', 'DiagSessao', 'CopiarRoteiro', 'Finalizar')][string]$Acao,
   [int]$Numero = 0,
   [switch]$Depois,
   [string]$Servidor = 'https://192.168.18.4:8443'
@@ -581,6 +581,39 @@ switch ($Acao) {
       foreach ($a in 'roteiro-vm.ps1', 'passo5-usuario-comum.ps1') {
         Executa 'host' "Copy-Item -ToSession $a (a versão atual do roteiro) para C:\teste" { Copy-Item -ToSession $s -Path (Join-Path $PSScriptRoot $a) -Destination "C:\teste\$a" -Force }
       }
+    } finally { Remove-PSSession $s -ErrorAction SilentlyContinue }
+  }
+
+  # Why is the session user not read by the service account? Installs the agent with a code, waits for the first inventory and
+  # shows ONLY the problem codes of the agent's log (numbers) and the sessions as the Windows tools list them. Nothing is
+  # changed in the security of the service. Run Servidor, Restaurar (with the session of the common user open in the console) and
+  # Preparar first.
+  'DiagSessao' {
+    ConfirmaCredenciais 'DiagSessao'
+    $est = Ler-Estado
+    if (-not $est.maquinaId) { throw 'Rode -Acao Preparar antes.' }
+    $codigo = (Executa 'host' 'host.mjs novo-codigo (gera o código de instalação da máquina de teste)' { RodaNode @('novo-codigo', $est.maquinaId) } | ConvertFrom-Json).codigo
+    $s = SessaoNaVm $VmLimpa 'admin'
+    try {
+      $saida = Executa "vm:$VmLimpa" 'agente.exe instalar --servidor --codigo e leitura do log do agente (só os códigos de leitura)' {
+        Invoke-Command -Session $s -ArgumentList @($Servidor, $codigo) -ScriptBlock {
+          param($srv, $cod)
+          'sessões (qwinsta): ' + ((qwinsta 2>&1) -join ' | ')
+          'sessão pelo CIM: ' + (Get-CimInstance Win32_ComputerSystem).UserName
+          $r = & C:\teste\agente.exe instalar --servidor $srv --codigo $cod 2>&1 | Out-String
+          'instalar: ' + ($r -replace '\s+', ' ')
+          $log = "$env:ProgramData\Cybertec\Agente\agente.log"
+          $fim = (Get-Date).AddSeconds(240)
+          while ((Get-Date) -lt $fim -and -not (Select-String -Path $log -Pattern 'inventario_(enviado|coletado)' -Quiet -ErrorAction SilentlyContinue)) { Start-Sleep -Seconds 3 }
+          '--- log do agente (linhas de leitura e de inventário)'
+          Get-Content $log -ErrorAction SilentlyContinue | Select-String -Pattern 'leitura_falhou|inventario_' | ForEach-Object { $_.Line }
+          'tipo de SID do serviço: ' + ((sc.exe qsidtype CybertecAgente) -join ' ' -replace '\s+', ' ')
+          & C:\teste\agente.exe remover 2>&1 | Out-Null
+          'depois de remover: serviço existe = ' + [bool](Get-Service CybertecAgente -ErrorAction SilentlyContinue)
+        }
+      }
+      $saida | ForEach-Object { Write-Host $_ }
+      $saida | Set-Content -Encoding UTF8 (Join-Path $Modulo 'dist\diag-sessao.txt')
     } finally { Remove-PSSession $s -ErrorAction SilentlyContinue }
   }
 

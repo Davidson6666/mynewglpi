@@ -4,6 +4,7 @@ package coleta_windows
 
 import (
 	"errors"
+	"runtime"
 	"strconv"
 	"unsafe"
 
@@ -15,6 +16,7 @@ import (
 var (
 	wtsapi32                        = windows.NewLazySystemDLL("wtsapi32.dll")
 	procWTSQuerySessionInfoW        = wtsapi32.NewProc("WTSQuerySessionInformationW")
+	procWTSEnumerateSessions        = wtsapi32.NewProc("WTSEnumerateSessionsW")
 	classeNomeDeUsuario             = uintptr(5) // WTSUserName
 	sessaoAtiva              uint32 = 0          // WTSActive
 )
@@ -30,7 +32,7 @@ func usuarioDaSessao() (*string, string) {
 	var info *windows.WTS_SESSION_INFO
 	var n uint32
 	if err := windows.WTSEnumerateSessions(0, 0, 1, &info, &n); err != nil {
-		return nil, "usuario_sessoes_nao_lidas_" + numeroDoErro(err)
+		return nil, "usuario_sessoes_nao_lidas_" + numeroDoErro(err) + diagnosticoDasSessoes()
 	}
 	if info == nil {
 		return nil, ""
@@ -94,4 +96,30 @@ func numeroDoErro(err error) string {
 		return strconv.Itoa(int(e))
 	}
 	return "x"
+}
+
+// diagnosticoDasSessoes runs ONLY after the normal call failed. It repeats the call raw and reads, right after it, what it
+// returned: the BOOL (0 = failed, 1 = worked), the last error number and how many sessions came back, so that "Windows
+// refused" (return 0 with an error), "the call worked and the list is empty" (return 1, zero sessions) and "an old error was
+// read by mistake" can be told apart. A known error (6, invalid handle) is planted first: if the number read afterwards is
+// still 6, the call itself did not set any error. Numbers only, on one thread, nothing about who is logged in.
+func diagnosticoDasSessoes() string {
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
+	_ = windows.CloseHandle(0)
+	var info *windows.WTS_SESSION_INFO
+	var n uint32
+	r1, _, e1 := procWTSEnumerateSessions.Call(0, 0, 1, uintptr(unsafe.Pointer(&info)), uintptr(unsafe.Pointer(&n)))
+	if r1 != 0 && info != nil {
+		windows.WTSFreeMemory(uintptr(unsafe.Pointer(info)))
+	}
+	return "_retorno" + strconv.FormatUint(uint64(r1), 10) + "_erro" + strconv.FormatUint(uint64(numeroDoErroBruto(e1)), 10) + "_sessoes" + strconv.FormatUint(uint64(n), 10)
+}
+
+func numeroDoErroBruto(e error) uint32 {
+	var n windows.Errno
+	if errors.As(e, &n) {
+		return uint32(n)
+	}
+	return 0
 }

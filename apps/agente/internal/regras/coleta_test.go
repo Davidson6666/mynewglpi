@@ -102,7 +102,7 @@ func TestColetaWindowsSoUsaAsFuncoesPermitidas(t *testing.T) {
 		"unsafe":  set("Pointer", "Sizeof", "Slice"),
 	}
 	procs := set("GetLogicalProcessorInformationEx", "GetNativeSystemInfo", "GetPhysicallyInstalledSystemMemory",
-		"GlobalMemoryStatusEx", "WTSQuerySessionInformationW")
+		"GlobalMemoryStatusEx", "WTSQuerySessionInformationW", "WTSEnumerateSessionsW")
 	bibliotecas := set("kernel32.dll", "wtsapi32.dll")
 	chaves := set(`HARDWARE\DESCRIPTION\System\BIOS`, `HARDWARE\DESCRIPTION\System\CentralProcessor\0`,
 		`SOFTWARE\Microsoft\Windows NT\CurrentVersion`,
