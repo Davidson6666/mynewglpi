@@ -14,7 +14,7 @@
     .\roteiro-vm.ps1 -Passo 6              # lado da VM original
 #>
 param(
-  [Parameter(Mandatory = $true)][ValidateSet(0, 1, 2, 3, 4, 5, 6, 7)][int]$Passo,
+  [Parameter(Mandatory = $true)][ValidateSet(0, 1, 2, 3, 4, 5, 6, 7, 8)][int]$Passo,
   [string]$Servidor = 'https://192.168.18.4:8443',
   [string]$Codigo = '',
   [switch]$Depois,
@@ -151,7 +151,7 @@ switch ($Passo) {
     $ipsOk = @([Net.Dns]::GetHostAddresses($u.Host) | ForEach-Object { $_.ToString() })
     $fora = @($con | Where-Object { ($ipsOk -notcontains $_.RemoteAddress) -or ($_.RemotePort -ne $u.Port) })
     Confere ($fora.Count -eq 0) "toda conexão do serviço vai para $($u.Host):$($u.Port) (vistas agora: $($con.Count); fora do servidor: $($fora.Count))"
-    Manual 'Na ficha da máquina, a aba Agente mostra "Online" e a versão 0.3.0?'
+    Manual 'Na ficha da máquina, a aba Agente mostra "Online" e a versão 0.4.0?'
     Diz 'INFO' ("SHA-256 do binário instalado: " + (HashDoArquivo $ExeInstalado))
   }
 
@@ -374,6 +374,96 @@ switch ($Passo) {
     Remove-Item -Recurse -Force $pasta -ErrorAction SilentlyContinue
     Confere (-not (Test-Path $pasta)) 'a pasta AnyDesk de mentira foi removida'
     Manual 'Na ficha da máquina, as abas Resumo, Dados técnicos e Agente mostram os valores "Coletado pelo agente" e o inventário completo em "Ver inventário"?'
+  }
+
+  8 {
+    # Passo 8 (etapa 5, passo 4): a FILA OFFLINE. Sem rede, a máquina continua sendo lida e o que mudou vai para a fila, no
+    # disco e cifrada. A fila sobrevive a uma morte súbita do serviço e, com a rede de volta, tudo chega, do mais antigo ao
+    # mais novo, sem duplicar. A única coisa que muda na VM é uma regra de saída só do agente.exe, removida no fim (a VM
+    # também volta ao checkpoint). O computador host confere no banco o que o servidor recebeu.
+    $pasta = "$env:ProgramData\AnyDesk"
+    $regra = 'TESTE agente sem rede (fila)'
+    $arq = "$Dados\fila.bin"
+    $inventario0 = (Estado).inventario
+    Confere ($null -ne $inventario0) 'antes de começar: o agente já tem estado de inventário (o passo 7 rodou antes)'
+
+    $bloqueioEm = (Get-Date).ToUniversalTime()
+    $null = New-NetFirewallRule -DisplayName $regra -Direction Outbound -Program $ExeInstalado -Action Block -Profile Any
+    Diz 'INFO' 'saída do agente bloqueada (só dele; o console da VM segue funcionando). Reiniciando o serviço para o batimento falhar já.'
+    $base = 0
+    try {
+      Restart-Service CybertecAgente -Force
+      $e = EsperarEstado { param($e) $e.ultimoResultado -eq 'falha' } 300
+      Confere ($null -ne $e) 'sem rede: o agente registrou falha de batimento e continua vivo'
+      $base = [int](Estado).inventario.naFila
+
+      # (a) mudanças DURANTE a queda: o ID do AnyDesk muda duas vezes; cada uma tem que entrar na fila (verificação a cada tentativa)
+      New-Item -ItemType Directory -Force -Path $pasta | Out-Null
+      Set-Content -Path "$pasta\system.conf" -Encoding ASCII -Value @('ad.anynet.id=111111111')
+      $e1 = EsperarEstado { param($e) $e.inventario -and [int]$e.inventario.naFila -ge ($base + 1) } 480
+      Confere ($null -ne $e1) 'sem rede: a mudança 1 (ID do AnyDesk) entrou na fila (estado.json: naFila subiu)'
+      Set-Content -Path "$pasta\system.conf" -Encoding ASCII -Value @('ad.anynet.id=222222222')
+      $e2 = EsperarEstado { param($e) $e.inventario -and [int]$e.inventario.naFila -ge ($base + 2) } 480
+      Confere ($null -ne $e2) 'sem rede: a mudança 2 entrou na fila (naFila subiu de novo)'
+
+      # (b) o arquivo da fila: existe, é cifrado, não tem dado nem token em texto puro, e a chave não está em claro
+      Confere (Test-Path $arq) 'a fila está no disco (fila.bin)'
+      Confere (Test-Path "$Dados\fila.chave") 'a chave da fila está no disco (fila.chave), protegida pela conta do serviço'
+      $latin1 = [Text.Encoding]::GetEncoding('ISO-8859-1')
+      $texto = $latin1.GetString([IO.File]::ReadAllBytes($arq))
+      $textoChave = $latin1.GetString([IO.File]::ReadAllBytes("$Dados\fila.chave"))
+      $achados = @('111111111', '222222222', $env:COMPUTERNAME, 'Microsoft', 'software', 'servicos', 'anydesk', 'Bearer', 'agente.exe') | Where-Object { $texto.Contains($_) }
+      Confere (@($achados).Count -eq 0) ('o arquivo da fila não tem nenhum dado do inventário nem token em texto puro' + $(if (@($achados).Count) { ' (achei: ' + ($achados -join ', ') + ')' } else { '' }))
+      Confere ($texto.StartsWith('CBAQ1') -and $textoChave.StartsWith('CBAK1')) 'os dois arquivos têm o cabeçalho do formato (CBAQ1 e CBAK1)'
+      $conteudo = (Get-Content "$Dados\estado.json" -Raw) + ((Get-Content "$Dados\agente.log") -join "`n")
+      Confere (($conteudo -notmatch '111111111') -and ($conteudo -notmatch '222222222')) 'nem o estado nem o log têm o ID do AnyDesk'
+      $st = Rodar $ExeInstalado @('status')
+      Confere ($st.Saida -match 'esperando na fila') ('agente status mostra quantos esperam: ' + (($st.Saida -split "`r?`n" | Where-Object { $_ -match 'fila' }) -join ' | '))
+
+      # (c) morte súbita do serviço com a fila cheia (como uma queda de energia): o serviço volta sozinho e a fila continua
+      $pidAntes = (Get-CimInstance Win32_Service -Filter "Name='CybertecAgente'").ProcessId
+      Stop-Process -Id $pidAntes -Force
+      Diz 'INFO' "processo do serviço (PID $pidAntes) encerrado à força; esperando o Windows reiniciar o serviço (ação de falha: 60 s)..."
+      $fim = (Get-Date).AddSeconds(240)
+      $pidDepois = 0
+      while ((Get-Date) -lt $fim) {
+        Start-Sleep -Seconds 3
+        $s = Get-CimInstance Win32_Service -Filter "Name='CybertecAgente'"
+        if ($s.State -eq 'Running' -and $s.ProcessId -ne 0 -and $s.ProcessId -ne $pidAntes) { $pidDepois = $s.ProcessId; break }
+      }
+      Confere ($pidDepois -ne 0) 'o serviço voltou sozinho depois da morte súbita (outro PID)'
+      Confere (Test-Path $arq) 'a fila continua no disco depois da morte súbita'
+      Start-Sleep -Seconds 20
+      $e3 = Estado
+      Confere ([int]$e3.inventario.naFila -ge ($base + 2)) ('depois da morte súbita a fila ainda tem o que tinha: naFila = ' + [int]$e3.inventario.naFila)
+      $log = Get-Content "$Dados\agente.log" -ErrorAction SilentlyContinue
+      Confere (@($log | Where-Object { $_ -match 'fila_descartada' }).Count -eq 0) 'o agente não descartou a fila ao reabrir (nenhum fila_descartada no log)'
+    } finally {
+      Remove-NetFirewallRule -DisplayName $regra -ErrorAction SilentlyContinue
+    }
+    $desbloqueioEm = (Get-Date).ToUniversalTime()
+    Diz 'INFO' 'bloqueio removido. Esperando a fila esvaziar (o recuo do batimento chega a 5 minutos)...'
+
+    # (d) a rede volta: a fila esvazia, do mais antigo ao mais novo
+    $volta = EsperarEstado { param($e) $e.ultimoResultado -eq 'ok' -and $e.inventario -and [int]$e.inventario.naFila -eq 0 -and $e.inventario.ultimoResultado -in 'ok', 'ja_existia' } 700
+    Confere ($null -ne $volta) 'com a rede de volta, a fila esvaziou (naFila = 0) e a última entrega deu certo'
+    Confere (-not (Test-Path $arq)) 'fila vazia: o arquivo da fila saiu do disco'
+    $log = Get-Content "$Dados\agente.log" -ErrorAction SilentlyContinue
+    Confere (@($log | Where-Object { $_ -match 'inventario_enviado' }).Count -ge 2) 'o log registra as entregas (inventario_enviado)'
+    $negadas = @($log | Where-Object { $_ -match 'inventario_leitura_falhou' })
+    Confere ($negadas.Count -eq 0) 'nenhuma leitura foi negada ao serviço durante o passo (nenhum inventario_leitura_falhou)'
+    $conteudo = (Get-Content "$Dados\estado.json" -Raw) + (($log) -join "`n")
+    Confere (($conteudo -notmatch '111111111') -and ($conteudo -notmatch '222222222')) 'depois da entrega, nem o estado nem o log têm o ID do AnyDesk'
+
+    [pscustomobject]@{
+      bloqueioEm = $bloqueioEm.ToString('o')
+      desbloqueioEm = $desbloqueioEm.ToString('o')
+      ids = @('111111111', '222222222')
+      naFilaBase = $base
+    } | ConvertTo-Json | Set-Content -Encoding UTF8 (Join-Path $Saida 'fatos-fila.json')
+    Diz 'INFO' 'fatos da queda gravados em resultados\fatos-fila.json (o computador host confere no banco o que o servidor recebeu)'
+    Remove-Item -Recurse -Force $pasta -ErrorAction SilentlyContinue
+    Confere (-not (Test-Path $pasta)) 'a pasta AnyDesk de mentira foi removida'
   }
 
 }

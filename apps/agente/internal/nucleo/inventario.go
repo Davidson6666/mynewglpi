@@ -80,6 +80,27 @@ func (a *Agente) cicloInventario(ctx context.Context, token, imp string) (parar 
 	if parar {
 		return true
 	}
+	if !a.coletarParaFila(q) || falhou {
+		// Nothing new, or the server just failed to take the older ones: the next cycle tries everything again.
+		return false
+	}
+	parar, _ = a.entregarFila(ctx, q, token, imp)
+	return parar
+}
+
+// cicloSemRede runs after a heartbeat that FAILED (no network, server down). The machine is still read when it is
+// due or has changed, and what is new goes to the queue, so that a user who logs in and out, or an IP or AnyDesk ID
+// that changes during the outage, is not lost. Nothing is sent: the delivery waits for a heartbeat that works.
+func (a *Agente) cicloSemRede() {
+	if a.Coletor == nil {
+		return
+	}
+	a.coletarParaFila(a.abrirFila())
+}
+
+// coletarParaFila reads the machine when it is due and, if it changed since the last thing known, writes the new
+// inventory to the queue BEFORE any try to send it. It returns true when something was queued.
+func (a *Agente) coletarParaFila(q *fila.Fila) (enfileirou bool) {
 	motivo := a.motivoParaColetar()
 	if motivo == "" {
 		return false
@@ -126,11 +147,7 @@ func (a *Agente) cicloInventario(ctx context.Context, token, imp string) (parar 
 	}
 	a.registrarTamanhoDaFila(q)
 	a.Diario.Evento("inventario_coletado", "motivo", motivo)
-	if falhou {
-		return false // the server just failed to take the older ones: the next cycle tries everything again
-	}
-	parar, _ = a.entregarFila(ctx, q, token, imp)
-	return parar
+	return true
 }
 
 // motivoParaColetar says why a full reading is due now, or "" if none is.

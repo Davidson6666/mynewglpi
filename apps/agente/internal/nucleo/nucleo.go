@@ -308,6 +308,8 @@ func (a *Agente) Executar(ctx context.Context) error {
 			espera = comJitter(recuo(falhas, intervalo), 0.2, a.aleatorio())
 			a.atualizarEstado(func(e *estado.Estado) { e.UltimoResultado = "falha" })
 			a.Diario.Evento("batimento_falhou", "tipo", tipoDoErro(err), "tentativa", fmt.Sprint(falhas))
+			// The machine is still read while the server cannot be reached (nothing is sent): see cicloSemRede.
+			a.cicloSemRede()
 		}
 		if err := a.esperar(ctx, espera); err != nil {
 			return nil

@@ -408,7 +408,7 @@ async function compararCmd(maquinaId, arquivo) {
         : norm(fatos.usuario).endsWith(norm(d.usuario.contaAtual)),
       `usuário atual: ${d.usuario.contaAtual === null ? 'nenhuma sessão ativa' : 'lido (e igual ao da sessão)'}`,
     );
-    confere(d.agente.versao === '0.3.0', `versão do agente no inventário: ${d.agente.versao}`);
+    confere(d.agente.versao === '0.4.0', `versão do agente no inventário: ${d.agente.versao}`);
     const {
       rows: [m],
     } = await bd.query(
@@ -437,6 +437,85 @@ async function compararCmd(maquinaId, arquivo) {
   }
 }
 
+// Step 8 (offline queue): what the server received after the outage. The VM wrote when the outage started and ended and the two
+// AnyDesk IDs it set while it lasted; here the database says whether each version arrived once, after the network came back,
+// oldest first, and that the content of each is what was collected during the outage.
+async function filaCmd(maquinaId, arquivo) {
+  const bd = owner();
+  try {
+    const fatos = JSON.parse(readFileSync(arquivo, 'utf8').replace(/^﻿/, ''));
+    const resultados = [];
+    const confere = (ok, texto) => {
+      resultados.push(ok);
+      saida(`${ok ? 'PASSOU' : 'FALHOU'} ${texto}`);
+    };
+    const info = (texto) => saida(`INFO   ${texto}`);
+    const { rows } = await bd.query(
+      `select id, chave_envio, agente_id, dados, dados_hash, coletado_em, recebido_em
+         from inventario_snapshot where maquina_id = $1 order by recebido_em, id`,
+      [maquinaId],
+    );
+    info(`o servidor tem ${rows.length} versões do inventário desta máquina`);
+    const bloqueio = Date.parse(fatos.bloqueioEm);
+    const desbloqueio = Date.parse(fatos.desbloqueioEm);
+    // The clocks of the VM and of the host are kept together by the Hyper-V time service; two minutes of margin.
+    const folga = 120_000;
+    const [primeiro, segundo] = fatos.ids.map((id) =>
+      rows.filter((r) => r.dados?.anydesk?.id === id),
+    );
+    confere(
+      primeiro.length === 1,
+      `a versão com o ID ${fatos.ids[0]} (mudança 1, durante a queda) chegou exatamente 1 vez: ${primeiro.length}`,
+    );
+    confere(
+      segundo.length === 1,
+      `a versão com o ID ${fatos.ids[1]} (mudança 2, durante a queda) chegou exatamente 1 vez: ${segundo.length}`,
+    );
+    if (primeiro.length === 1 && segundo.length === 1) {
+      const [a, b] = [primeiro[0], segundo[0]];
+      const coletadoA = a.coletado_em.getTime();
+      const coletadoB = b.coletado_em.getTime();
+      confere(
+        coletadoA >= bloqueio - folga && coletadoB <= desbloqueio + folga,
+        'as duas foram COLETADAS durante a queda (entre o bloqueio e a volta da rede), pela hora da coleta que o agente mandou',
+      );
+      confere(coletadoA < coletadoB, 'a hora da coleta da mudança 1 é anterior à da mudança 2');
+      confere(
+        a.recebido_em.getTime() >= desbloqueio - folga &&
+          b.recebido_em.getTime() >= desbloqueio - folga,
+        'as duas só foram RECEBIDAS depois que a rede voltou (nada saiu durante a queda)',
+      );
+      confere(
+        a.recebido_em.getTime() <= b.recebido_em.getTime(),
+        'foram entregues do mais antigo ao mais novo (a mudança 1 antes da 2)',
+      );
+      confere(a.chave_envio !== b.chave_envio, 'cada versão tem a sua chave de envio');
+      confere(a.agente_id === b.agente_id, 'as duas vêm do mesmo agente');
+    }
+    const chaves = new Set(rows.map((r) => r.chave_envio));
+    const hashes = rows.map((r) => r.dados_hash);
+    confere(
+      chaves.size === rows.length,
+      'nenhuma chave de envio repetida (o servidor não guardou nada duas vezes)',
+    );
+    confere(
+      new Set(hashes).size === hashes.length,
+      'nenhuma versão igual a outra (o servidor não guarda inventário repetido)',
+    );
+    const { rows: ev } = await bd.query(
+      `select count(*)::int as n from eventos_maquina where maquina_id = $1 and tipo = 'troca_anydesk'`,
+      [maquinaId],
+    );
+    confere(
+      ev[0].n >= 2,
+      `o histórico da ficha tem as trocas de AnyDesk escritas pelo servidor (${ev[0].n})`,
+    );
+    if (resultados.includes(false)) process.exitCode = 1;
+  } finally {
+    await bd.end();
+  }
+}
+
 const [cmd, arg, arg2] = process.argv.slice(2);
 try {
   if (cmd === 'api-subir') await apiSubir();
@@ -446,6 +525,7 @@ try {
   else if (cmd === 'estado') await estado(arg);
   else if (cmd === 'inventario') await inventarioCmd(arg);
   else if (cmd === 'comparar') await compararCmd(arg, arg2);
+  else if (cmd === 'fila') await filaCmd(arg, arg2);
   else {
     process.stderr.write(
       'uso: api-subir | api-parar | preparar | novo-codigo <id> | estado <id>\n',

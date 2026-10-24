@@ -363,3 +363,51 @@ func TestMaquinaIgualNaoEncheAFilaComCopias(t *testing.T) {
 		t.Error("a leitura sem mudança tem que ser registrada como igual")
 	}
 }
+
+// The point of an OFFLINE queue: while the network is down the machine is still read, and what changed is kept.
+func TestDuranteUmaQuedaDeRedeAMaquinaContinuaSendoLidaENadaSaiAteARedeVoltar(t *testing.T) {
+	c, ctx := cenarioComFila(t, t.TempDir(), 9)
+	c.srv.mu.Lock()
+	c.srv.respostasBat = []error{semRede, semRede, semRede, semRede}
+	c.srv.mu.Unlock()
+	naFilaNaQueda := -1
+	c.gancho = func(n int) {
+		switch n {
+		case 2:
+			mudaAnyDesk(c, "111111111") // somebody changes the AnyDesk ID while the network is down
+		case 3:
+			mudaAnyDesk(c, "222222222")
+		case 5: // still down: the three versions must be waiting on disk
+			if s := c.estado(t); s.Inventario != nil {
+				naFilaNaQueda = s.Inventario.NaFila
+			}
+		}
+	}
+	c.executa(t, ctx)
+	if naFilaNaQueda != 3 {
+		t.Errorf("durante a queda a fila devia ter as 3 versões (início e duas mudanças): %d", naFilaNaQueda)
+	}
+	// Nothing was sent before a heartbeat worked.
+	c.srv.mu.Lock()
+	ordem := append([]string(nil), c.srv.ordem...)
+	c.srv.mu.Unlock()
+	if len(ordem) < 6 || strings.Join(ordem[:5], ",") != "bat,bat,bat,bat,bat" || ordem[5] != "inv" {
+		t.Fatalf("nenhum inventário pode sair antes de um batimento que deu certo: %v", ordem)
+	}
+	aceitas := chavesAceitas(c)
+	if len(aceitas) != 3 {
+		t.Fatalf("as 3 versões tinham que chegar quando a rede voltou: %d", len(aceitas))
+	}
+	var ids []string
+	for _, k := range aceitas {
+		for _, e := range c.srv.enviosDeInventario() {
+			if e.chave == k {
+				ids = append(ids, string(e.dados))
+				break
+			}
+		}
+	}
+	if !strings.Contains(ids[0], "123456789") || !strings.Contains(ids[1], "111111111") || !strings.Contains(ids[2], "222222222") {
+		t.Error("as versões têm que chegar na ordem em que foram coletadas")
+	}
+}

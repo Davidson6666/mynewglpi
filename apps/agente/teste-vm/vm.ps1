@@ -18,7 +18,7 @@
     .\vm.ps1 -Acao Finalizar            # resultados, restaura o checkpoint, para API e HTTPS de teste
 #>
 param(
-  [Parameter(Mandatory = $true)][ValidateSet('Verificar', 'Servidor', 'Restaurar', 'Preparar', 'Diagnostico', 'Instalar', 'Passo5Comum', 'CompararInventario', 'DiagTarefa', 'DiagCopia', 'Passo6a', 'Passo', 'Roteiro', 'CriarCopia', 'ExcluirCopia', 'ParaCapturas', 'Finalizar')][string]$Acao,
+  [Parameter(Mandatory = $true)][ValidateSet('Verificar', 'Servidor', 'Restaurar', 'Preparar', 'Diagnostico', 'Instalar', 'Passo5Comum', 'CompararInventario', 'DiagTarefa', 'DiagCopia', 'Passo6a', 'Passo', 'Roteiro', 'CriarCopia', 'ExcluirCopia', 'ParaCapturas', 'Passo8Fila', 'Finalizar')][string]$Acao,
   [int]$Numero = 0,
   [switch]$Depois,
   [string]$Servidor = 'https://192.168.18.4:8443'
@@ -178,6 +178,25 @@ function PassoSeteInventario([string]$maquina) {
     }
   } finally { Remove-PSSession $s -ErrorAction SilentlyContinue }
   CompararInventarioNoHost $maquina
+}
+
+# Step 8 (stage 5, step 4): the offline queue. In the VM the network of the agent is cut, the machine changes twice, the
+# service is killed and comes back, the network returns; then the host checks in the database what the server received
+# (each version once, after the network came back, oldest first). Run it after step 7 (-Acao Passo8Fila re-runs only this).
+function PassoOitoFila([string]$maquina) {
+  RodaPasso 8 $false '' $maquina
+  $dest = Join-Path $Modulo 'dist\resultados-vm'
+  New-Item -ItemType Directory -Force -Path $dest | Out-Null
+  $s = SessaoNaVm $VmLimpa 'admin'
+  try {
+    Executa 'host' 'Copy-Item -FromSession fatos-fila.json (as horas da queda e os dois IDs de mentira, sem segredo)' {
+      Copy-Item -FromSession $s -Path 'C:\teste\resultados\fatos-fila.json' -Destination $dest -Force
+    }
+  } finally { Remove-PSSession $s -ErrorAction SilentlyContinue }
+  Write-Host '--- o que o servidor recebeu depois da queda (conferência no host):'
+  $linhas = Executa 'host' 'host.mjs fila (banco de testes x fatos da queda)' { RodaNode @('fila', $maquina, (Join-Path $dest 'fatos-fila.json')) }
+  $linhas | ForEach-Object { Write-Host $_ }
+  $linhas | Set-Content -Encoding UTF8 (Join-Path $dest 'passo-8-comparacao.txt')
 }
 
 function PassoCincoUsuarioComum {
@@ -491,6 +510,12 @@ switch ($Acao) {
 
   'Passo5Comum' { PassoCincoUsuarioComum }
 
+  'Passo8Fila' {
+    $est = Ler-Estado
+    if (-not $est.maquinaId) { throw 'Rode -Acao Preparar antes.' }
+    PassoOitoFila $est.maquinaId
+  }
+
   'Passo6a' { PassoSeisCopia }
 
   'CompararInventario' {
@@ -645,6 +670,7 @@ switch ($Acao) {
     RodaPasso 4 $false $codigo $m
     $codigo = $null
     PassoSeteInventario $m
+    PassoOitoFila $m
     RodaPasso 5 $false '' $m
     PassoCincoUsuarioComum
     RodaPasso 6 $false '' $m
