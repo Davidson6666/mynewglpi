@@ -240,3 +240,8 @@ David approved `docs/etapa-5.md` with answers (24-hour code, the field list, man
 - Technician-facing failure messages are now plain Portuguese with a short code (new package `internal/falha`); the technical detail goes to `cybertec-instalador.log` in the temp folder. VM phase 1 again: 39 checks (33 + 6 new about the message and the log), 0 failed.
 - Rule recorded: `proxytls` never re-issues the test certificate in silence (keeps `servidor.pem`, stops with code 3 and `AVISO-REEMISSAO.txt`, continues only with `--confirmo-reemitir`; `vm.ps1` does not pass it by itself). Mutation-checked.
 - Next: phases 2 and 3 of step 10, then the technician guide (last, with the SHA-256 explained through a separate channel).
+
+## 2026-10-24 — Installer phases 2 and 3 and the technician guide
+
+- Full step 10 (phases 1, 2, 3) in the VM with agent 0.5.0, from the clean checkpoint: 0 failed. One server check was corrected after seeing the result (after "do zero" the new agent has no snapshot of its own when the content is equal: the server records nothing twice); disclosed in `docs/etapa-5.md`, and the whole run was repeated with the corrected rule (commit dafcfff).
+- Guide written: `docs/instalacao-agente.md`. Open: blind review by Cowork, test by a store technician, and the David's choice of the channel that carries the SHA-256 (separate from the file).
