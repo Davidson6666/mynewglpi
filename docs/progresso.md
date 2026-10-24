@@ -188,3 +188,8 @@ David approved `docs/etapa-5.md` with answers (24-hour code, the field list, man
 - Step 3 stays "concluded with caveat": it closes only when David says "bate" for each of the four screenshots. Nothing else changed in the code.
 - Retention: the 365-day period stays provisional and the rule was not changed. Today the system only holds the store's own computers; **no real customer machine or user is registered before an accountant or lawyer confirms the periods** (go-live item 8 and A4). The questions, what is already ready and the references are in `docs/retencao.md`, "Escopo de hoje e o que fica pronto".
 - Migrations `0022`–`0024` in the development database: not applied, left for later. Real-phone check: David, later.
+
+## 2026-10-24 — Stage 5, step 3 CLOSED by David
+
+- David checked the four screenshots (Resumo, Dados técnicos, Agente, "Ver inventário"): "bate". Step 3 is closed, with caveats that do not block step 4 and stay in `docs/go-live.md`: real-phone check (A12), retention periods still provisional and mandatory before any real customer (item 8, A4, `docs/retencao.md`), migrations `0022`–`0024` not applied to the development database (A14, a separate decision), `eventos_maquina` retention not fulfilled (A4).
+- Next: step 4 (offline queue, D6). Plan to be shown to David before any code.

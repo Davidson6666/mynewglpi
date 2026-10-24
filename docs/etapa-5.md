@@ -1022,11 +1022,15 @@ O spec do passo 3 tinha uma tabela mais curta que a D4. **O David resolveu os co
 
 **Pendências que bloqueiam o go-live (não o fechamento do passo 3):** migração no banco de desenvolvimento (só com autorização); conferência no celular real; prazo de 1 ano a confirmar com contador ou advogado; as já registradas em `docs/go-live.md` (medição mais longa de conexões, remoção completa do programa).
 
-### Situação do passo 3 em 2026-10-24: ABERTO ("concluído com ressalva", não fechado)
+### Passo 3 FECHADO pelo David em 2026-10-24 (concluído com ressalvas)
+
+**O David conferiu as quatro capturas (Resumo, Dados técnicos, Agente e "Ver inventário") e disse que batem com o que a VM mostrou.** O passo está **fechado**. As ressalvas abaixo continuam abertas, **não bloqueiam o passo 4** e ficam no go-live (A4, A12, A14 e o item 8).
+
+Situação anterior (2026-10-24, antes da conferência), mantida como registro do que faltava:
 
 Funcional e testado (suíte completa verde, provas de isolamento do 0.3.0 repetidas na VM). **O passo só fecha quando o David disser "bate" para cada captura.** O que falta, em ordem:
 
-1. **Capturas das quatro abas** (Resumo, Dados técnicos, Agente, "Ver inventário") em `docs/capturas/etapa-5-passo-3-vm/`: **não conferidas**; o David diz "bate" ou "não bate" para cada uma. Se alguma não bater com o que a VM mostrou, o passo não fecha.
+1. **Capturas das quatro abas** (Resumo, Dados técnicos, Agente, "Ver inventário") em `docs/capturas/etapa-5-passo-3-vm/`: **FEITO: o David disse "as imagens batem" (2026-10-24).** Se alguma não bater com o que a VM mostrou, o passo não fecha.
 2. **Conferência no celular real** (go-live A12): pendente, o David faz depois.
 3. **Prazo de retenção (365 dias, provisório):** não bloqueia o passo nem o uso interno, mas é **pendência obrigatória antes de cadastrar qualquer cliente real** (`docs/retencao.md`, "Escopo de hoje"; go-live item 8 e A4). **A regra de retenção não foi alterada**, inclusive a do último snapshot de máquina revogada.
 4. **Migrações `0022`, `0023` e `0024` no banco de desenvolvimento:** **não aplicadas**; decisão separada do David, depois do item 1, com o diff revisado e a comparação de esquema antes e depois.
