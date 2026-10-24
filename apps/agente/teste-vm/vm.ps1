@@ -18,7 +18,7 @@
     .\vm.ps1 -Acao Finalizar            # resultados, restaura o checkpoint, para API e HTTPS de teste
 #>
 param(
-  [Parameter(Mandatory = $true)][ValidateSet('Verificar', 'Servidor', 'Restaurar', 'Preparar', 'Diagnostico', 'Instalar', 'Passo5Comum', 'CompararInventario', 'DiagTarefa', 'DiagCopia', 'Passo6a', 'Passo', 'Roteiro', 'CriarCopia', 'ExcluirCopia', 'ParaCapturas', 'Passo8Fila', 'Passo9Desinstalar', 'Passo10Instalador', 'Passo11Atualizacao', 'DiagSessao', 'CopiarRoteiro', 'Finalizar')][string]$Acao,
+  [Parameter(Mandatory = $true)][ValidateSet('Verificar', 'Servidor', 'Restaurar', 'Preparar', 'Diagnostico', 'Instalar', 'Passo5Comum', 'CompararInventario', 'DiagTarefa', 'DiagCopia', 'Passo6a', 'Passo', 'Roteiro', 'CriarCopia', 'ExcluirCopia', 'ParaCapturas', 'Passo8Fila', 'Passo9Desinstalar', 'Passo10Instalador', 'Passo11Atualizacao', 'Passo11Diag', 'DiagSessao', 'CopiarRoteiro', 'Finalizar')][string]$Acao,
   [int]$Numero = 0,
   [switch]$Depois,
   [switch]$ConfirmoReemitir,   # only after the David confirms: lets proxytls issue the test certificate (or authority) again
@@ -699,8 +699,8 @@ switch ($Acao) {
       $antes = @((Estado-Servidor).atualizacoes).Count
       Roda 2 $cen
       Start-Sleep -Seconds 15
-      $depois = (Estado-Servidor)
-      $novos = @($depois.atualizacoes | Select-Object -Skip $antes)
+      $apos = (Estado-Servidor)
+      $novos = @($apos.atualizacoes | Select-Object -Skip $antes)
       $quer = $esperado[$cen]
       if ($null -eq $quer) {
         ConfereHost ($novos.Count -eq 0) "servidor: a versão mais antiga não foi relatada como recusa (nunca volta atrás é silencioso) ($($novos.Count) relatos)"
@@ -729,6 +729,14 @@ switch ($Acao) {
     Roda 9
     $linhasHost | Set-Content -Encoding UTF8 (Join-Path $dest 'passo-11-host.txt')
     if ($linhasHost -match '^FALHOU') { Write-Host 'Houve falha na conferência do servidor.' }
+  }
+
+  # Reads the state of step 11 inside the VM (changes nothing): the staging folder, the log, the services and their events.
+  'Passo11Diag' {
+    $est = Ler-Estado
+    $s = SessaoNaVm $VmLimpa 'admin'
+    try { Copy-Item -ToSession $s -Path (Join-Path $PSScriptRoot 'roteiro-vm.ps1') -Destination 'C:\teste\roteiro-vm.ps1' -Force } finally { Remove-PSSession $s -ErrorAction SilentlyContinue }
+    RodaPasso 11 $false '' $est.maquinaId 7
   }
 
   'Passo9Desinstalar' {

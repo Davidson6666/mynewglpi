@@ -862,9 +862,15 @@ switch ($Passo) {
     function ServicoRodando([string]$Nome = 'CybertecAgente') { $s = Get-Service $Nome -ErrorAction SilentlyContinue; [bool]($s -and $s.Status -eq 'Running') }
     function GravarSemBom([string]$Caminho, [string]$Texto) { [IO.File]::WriteAllText($Caminho, $Texto, (New-Object Text.UTF8Encoding($false))) }
     function LerConfig { Get-Content "$Dados\config.json" -Raw -Encoding UTF8 | ConvertFrom-Json }
-    function EventosDoAtualizador([datetime]$Desde) {
-      @(Get-WinEvent -FilterHashtable @{ LogName = 'System'; Id = 7036; StartTime = $Desde } -ErrorAction SilentlyContinue |
-        Where-Object { $_.Message -match 'Cybertec Atualizador' -and $_.Message -match 'execu' }).Count
+    # How many times the agent logged that it started the updater (the System log of this Windows does not record every
+    # state change of a service, so the agent's own diary is the evidence).
+    function IniciosRegistrados { @(Get-Content "$Dados\agente.log" -ErrorAction SilentlyContinue | Where-Object { $_ -match 'atualizacao_iniciada' }).Count }
+    # Waits until the updater's result file was reported (the new or the returned agent reports it at its next heartbeat, at most
+    # about 5 minutes later) and deleted.
+    function EsperarRelato([int]$Segundos = 480) {
+      $fim = (Get-Date).AddSeconds($Segundos)
+      while ((Get-Date) -lt $fim -and (Test-Path (Join-Path $preparo 'resultado.json'))) { Start-Sleep -Seconds 5 }
+      -not (Test-Path (Join-Path $preparo 'resultado.json'))
     }
     function PararAgenteAqui {
       Stop-Service CybertecAgente -Force -ErrorAction SilentlyContinue
@@ -913,8 +919,13 @@ switch ($Passo) {
       Confere ($sid -match '^S-1-5-80(-\d+)+$') ('o SID do serviço do agente foi lido (' + $sid + ')')
       $sd = (sc.exe sdshow CybertecAtualizador) -join ''
       Diz 'INFO' ('permissões do atualizador (SDDL): ' + $sd)
-      Confere ($sd -match [regex]::Escape("(A;;RPLCRC;;;$sid)")) 'o SID do agente pode só iniciar o atualizador e perguntar o estado (RPLCRC)'
-      Confere ($sd -notmatch ';;;(WD|BU|AU|IU|NU|LS|NS)\)') 'nenhum grupo amplo (todos, usuários, autenticados, interativos, rede, serviço local/de rede) tem acesso ao atualizador'
+      # The system writes the rights in its own order (LCRPRC) and adds an audit entry (S:) for Everyone: compare the SET of rights of
+      # the agent entry and look at the permission part (D:) only.
+      $dacl = ($sd -split 'S:')[0]
+      $doAgente = [regex]::Match($dacl, '\(A;;([A-Z]+);;;' + [regex]::Escape($sid) + '\)')
+      $direitos = if ($doAgente.Success) { @([regex]::Matches($doAgente.Groups[1].Value, '..') | ForEach-Object { $_.Value } | Sort-Object) } else { @() }
+      Confere (($direitos -join ',') -eq 'LC,RC,RP') ('o SID do agente pode só iniciar o atualizador, perguntar o estado e ler as permissões (LC, RC, RP): ' + ($direitos -join ','))
+      Confere ($dacl -notmatch ';;;(WD|BU|AU|IU|NU|LS|NS)\)') 'nenhum grupo amplo (todos, usuários, autenticados, interativos, rede, serviço local/de rede) tem acesso ao atualizador'
       Confere ($sd -match ';;;SY\)' -and $sd -match ';;;BA\)') 'SYSTEM e administradores têm acesso (para instalar e remover)'
 
       # The switch is off by default: turn it on, the way an administrator would.
@@ -928,11 +939,12 @@ switch ($Passo) {
       Confere ($null -ne $e) 'com o interruptor ligado e nenhuma versão estável, o agente perguntou e ouviu "nada a oferecer"'
       if ($e) { Diz 'INFO' ('próxima consulta marcada para ' + $e.atualizacao.proximaConsultaEm) }
       Confere (-not (Test-Path "$prog\agente.exe.novo") -and (PreparoVazio)) 'nada foi preparado e nada sobrou'
-      Confere ((EventosDoAtualizador (Get-Date).AddMinutes(-10)) -eq 0) 'o atualizador não ligou nenhuma vez'
+      Confere ((IniciosRegistrados) -eq 0) 'o agente não ligou o atualizador nenhuma vez'
     }
     elseif ($Fase -eq 2) {
       $hashAntes = HashDoArquivo $ExeInstalado
       $inicio = Get-Date
+      $iniciosAntes = IniciosRegistrados
       ZerarAtualizacao
       Diz 'INFO' ("cenário '$Cenario': programa instalado antes = $hashAntes")
       switch ($Cenario) {
@@ -948,13 +960,12 @@ switch ($Passo) {
           Confere ($r.Saida -match '0\.6\.0') ('o programa instalado diz que é a 0.6.0: ' + $r.Saida.Trim())
           for ($i = 0; $i -lt 40 -and (ServicoRodando 'CybertecAtualizador'); $i++) { Start-Sleep -Seconds 3 }
           Confere (-not (ServicoRodando 'CybertecAtualizador')) 'o atualizador voltou a ficar parado'
-          Confere ((EventosDoAtualizador $inicio) -ge 1) 'o atualizador ligou (evento do gerenciador de serviços)'
+          Confere ((IniciosRegistrados) -gt $iniciosAntes) 'o agente ligou o atualizador (registrado no diário do agente)'
           # The old program is the running image of the updater service: it cannot be deleted at once, so it is scheduled to be
           # deleted at the next restart (and the next run of the updater deletes it too).
           Confere ((-not (Test-Path "$ExeInstalado.antigo")) -or (SobraDoAntigoAgendada)) 'o programa antigo foi apagado, ou ficou agendado para ser apagado no próximo reinício'
           Diz 'INFO' ('programa antigo guardado: ' + (Test-Path "$ExeInstalado.antigo") + '; agendado para o reinício: ' + (SobraDoAntigoAgendada))
-          Start-Sleep -Seconds 40
-          Confere (-not (Test-Path (Join-Path $preparo 'resultado.json'))) 'o resultado foi relatado ao servidor e o arquivo apagado'
+          Confere (EsperarRelato) 'o resultado "aplicada" foi relatado ao servidor (no batimento seguinte) e o arquivo apagado'
           Confere (PreparoVazio) 'a pasta de preparo ficou vazia'
         }
         { $_ -in 'antiga', 'outra_chave', 'arquivo_trocado', 'tamanho_diferente', 'manifesto_adulterado' } {
@@ -963,7 +974,7 @@ switch ($Passo) {
           Start-Sleep -Seconds 5
           Confere ((HashDoArquivo $ExeInstalado) -eq $hashAntes) 'o programa instalado NÃO mudou'
           Confere (ServicoRodando) 'o serviço do agente continua em execução'
-          Confere ((EventosDoAtualizador $inicio) -eq 0) 'o atualizador NÃO foi ligado (o agente recusou antes)'
+          Confere ((IniciosRegistrados) -eq $iniciosAntes) 'o atualizador NÃO foi ligado (o agente recusou antes)'
           Confere (-not (Test-Path "$prog\agente.exe.novo")) 'nenhum arquivo de preparo ficou na pasta do programa'
           Confere (PreparoVazio) 'nada ficou na pasta de preparo'
           if ($Cenario -eq 'antiga') {
@@ -979,14 +990,13 @@ switch ($Passo) {
           $voltou = $false
           for ($i = 0; $i -lt 120 -and -not $voltou; $i++) {
             Start-Sleep -Seconds 3
-            $voltou = ((EventosDoAtualizador $inicio) -ge 1) -and -not (ServicoRodando 'CybertecAtualizador') -and (ServicoRodando) -and ((HashDoArquivo $ExeInstalado) -eq $hashAntes)
+            $voltou = ((IniciosRegistrados) -gt $iniciosAntes) -and -not (ServicoRodando 'CybertecAtualizador') -and (ServicoRodando) -and ((HashDoArquivo $ExeInstalado) -eq $hashAntes)
           }
           Confere $voltou 'o programa que não inicia foi trocado e o antigo VOLTOU (mesmo SHA-256 de antes), com o serviço do agente rodando'
           Confere ((HashDoArquivo $ExeInstalado) -eq $hashAntes) 'o programa instalado é o de antes'
           $e = EsperarEstado { param($e) $e.ultimoBatimentoEm -and ([datetime]$e.ultimoBatimentoEm).ToUniversalTime() -gt $inicio.ToUniversalTime().AddSeconds(30) } 240
           Confere ($null -ne $e) 'o agente antigo voltou a mandar batimento'
-          Start-Sleep -Seconds 60
-          Confere (-not (Test-Path (Join-Path $preparo 'resultado.json'))) 'o resultado foi relatado e o arquivo apagado'
+          Confere (EsperarRelato) 'o resultado "revertida" foi relatado ao servidor (no batimento seguinte) e o arquivo apagado'
           Confere (PreparoVazio) 'a pasta de preparo ficou vazia'
           Confere (-not (Test-Path "$ExeInstalado.novo") -and -not (Test-Path "$ExeInstalado.antigo")) 'nenhum arquivo .novo ou .antigo sobrou'
         }
@@ -995,7 +1005,7 @@ switch ($Passo) {
           Confere ((HashDoArquivo $ExeInstalado) -eq $hashAntes) 'com a distribuição pausada o programa não mudou'
           $e = Estado
           Confere ($e.atualizacao -and $e.atualizacao.proximaConsultaEm) 'o agente perguntou e ouviu "nada a oferecer"'
-          Confere ((EventosDoAtualizador $inicio) -eq 0 -and (PreparoVazio)) 'o atualizador não ligou e nada foi preparado'
+          Confere (((IniciosRegistrados) -eq $iniciosAntes) -and (PreparoVazio)) 'o atualizador não ligou e nada foi preparado'
         }
         default { Diz 'FALHOU' "cenário desconhecido: $Cenario" }
       }
@@ -1070,7 +1080,7 @@ switch ($Passo) {
       Confere ($r.Codigo -eq 0 -and $r.Saida -match 'continua assim|registro') 'o instalador atualizou por cima, mantendo o registro'
       Confere ($null -ne (Get-Service CybertecAtualizador -ErrorAction SilentlyContinue)) 'o instalador recriou o serviço do atualizador'
       $sid = ((sc.exe showsid CybertecAgente) -join ' ') -replace '.*?(S-1-5-80(?:-\d+)+).*', '$1'
-      Confere (((sc.exe sdshow CybertecAtualizador) -join '') -match [regex]::Escape("(A;;RPLCRC;;;$sid)")) 'com as mesmas permissões de antes'
+      Confere (((((sc.exe sdshow CybertecAtualizador) -join '') -split 'S:')[0]) -match ('\(A;;(LCRPRC|RPLCRC|LCRCRP|RCLCRP|RPRCLC|RCRPLC);;;' + [regex]::Escape($sid) + '\)')) 'com as mesmas permissões de antes'
       Confere ((LerConfig).atualizacaoAutomatica -eq $true) 'o interruptor da atualização automática continua ligado no config.json'
       Confere (ServicoRodando) 'o serviço do agente está em execução'
     }
@@ -1093,6 +1103,17 @@ switch ($Passo) {
         $passou = @($r.Saida -split "`r?`n" | Where-Object { $_ -match '^--- PASS' }).Count
         Confere ($r.Codigo -eq 0 -and $falhou -eq 0) "$t como administrador: $passou passaram, $falhou falharam, $($pulou.Count) pulados"
         foreach ($p in $pulou) { Diz 'ALERTA' "$t pulou: $p" }
+      }
+    }
+    elseif ($Fase -eq 7) {
+      # Diagnosis only (reads, changes nothing): what is in the staging folder, the log, the services and the service events.
+      Diz 'INFO' ('pasta de preparo: ' + ((Get-ChildItem $preparo -Force -ErrorAction SilentlyContinue | ForEach-Object { $_.Name + '(' + $_.Length + ')' }) -join ', '))
+      if (Test-Path (Join-Path $preparo 'resultado.json')) { Diz 'INFO' ('resultado.json: ' + (Get-Content (Join-Path $preparo 'resultado.json') -Raw)) }
+      Diz 'INFO' ('serviços: ' + ((Get-Service Cybertec* | ForEach-Object { $_.Name + '=' + $_.Status }) -join ', '))
+      Diz 'INFO' ('estado.json: ' + (Get-Content "$Dados\estado.json" -Raw -ErrorAction SilentlyContinue) -replace '\s+', ' ')
+      foreach ($l in (Get-Content "$Dados\agente.log" -Tail 40 -ErrorAction SilentlyContinue)) { Diz 'INFO' ('log: ' + $l) }
+      foreach ($e in (Get-WinEvent -FilterHashtable @{ LogName = 'System'; StartTime = (Get-Date).AddHours(-2) } -ErrorAction SilentlyContinue | Where-Object { $_.Message -match 'Cybertec' } | Select-Object -First 14)) {
+        Diz 'INFO' ('evento ' + $e.Id + ' ' + $e.TimeCreated.ToString('s') + ': ' + ($e.Message -replace '\s+', ' '))
       }
     }
     else {
