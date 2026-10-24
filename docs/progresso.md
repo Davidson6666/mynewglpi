@@ -163,3 +163,9 @@ David approved `docs/etapa-5.md` with answers (24-hour code, the field list, man
 - Not repeated with 0.3.0 in the VM: the common-user part of roteiro step 5 and step 6a (the copy VM `agente-teste-copia` no longer exists, it was deleted on 2026-10-23, and an earlier version of this note wrongly blamed host memory; the `usuario-comum` session was not open). Pending in the go-live list.
 - Development database untouched: migrations `0022`, `0023` and `0024` are still pending there and only in the test database.
 - Still open for David: check the screens on a real phone (A12), confirm the retention period with the accountant or lawyer, authorize `0022`–`0024` on the development and production databases, full removal of the program folder (A13).
+
+## 2026-10-24 — Stage 5, step 3: isolation proofs repeated with 0.3.0 (still "concluded with caveat")
+
+- Round 3 in the VMs with the 0.3.0 binary: steps 0–4 and 7 passed again with no failure; step 5 (administrator part) and step 6 (401 + revocation of a copied agent) passed; **6a passed** (the copied token cannot be decrypted on another machine); **step 5 as `usuario-comum` passed 12 of 12** (session opened by David at the VM console).
+- `agente-teste-copia` was recreated with David's authorization from the checkpoint `base-limpa-23-10-2026` (new folder `C:\Hyper-V Exportacao 3`, new unique ID, no ISO). New `vm.ps1 -Acao CriarCopia` logs every command. After `Finalizar` both VMs are off and neither has the agent, the token or `C:\teste`.
+- **Waiting for David:** (1) check the four tabs of the machine record on screen (Resumo, Dados técnicos, Agente, "Ver inventário"); (2) confirm before the copy VM and `C:\Hyper-V Exportacao 3` are deleted; (3) real-phone check; (4) retention period with the accountant or lawyer; (5) a separate decision on applying migrations `0022`–`0024` to the development database (not applied; nothing touched there).

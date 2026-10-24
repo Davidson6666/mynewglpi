@@ -18,7 +18,7 @@
     .\vm.ps1 -Acao Finalizar            # resultados, restaura o checkpoint, para API e HTTPS de teste
 #>
 param(
-  [Parameter(Mandatory = $true)][ValidateSet('Verificar', 'Servidor', 'Restaurar', 'Preparar', 'Diagnostico', 'Instalar', 'Passo5Comum', 'CompararInventario', 'DiagTarefa', 'DiagCopia', 'Passo6a', 'Passo', 'Roteiro', 'Finalizar')][string]$Acao,
+  [Parameter(Mandatory = $true)][ValidateSet('Verificar', 'Servidor', 'Restaurar', 'Preparar', 'Diagnostico', 'Instalar', 'Passo5Comum', 'CompararInventario', 'DiagTarefa', 'DiagCopia', 'Passo6a', 'Passo', 'Roteiro', 'CriarCopia', 'Finalizar')][string]$Acao,
   [int]$Numero = 0,
   [switch]$Depois,
   [string]$Servidor = 'https://192.168.18.4:8443'
@@ -497,6 +497,51 @@ switch ($Acao) {
     $est = Ler-Estado
     if (-not $est.maquinaId) { throw 'Rode -Acao Preparar antes.' }
     CompararInventarioNoHost $est.maquinaId
+  }
+
+  # Makes agente-teste-copia from the checkpoint of the clean VM (authorized by David on 2026-10-23, with conditions):
+  # the source VM is OFF; the destination is a NEW folder with at least 60 GB free; the import creates a new unique ID
+  # (copy), with the disk in its own "Discos" folder; the DVD is removed BEFORE the first start; the copy is renamed at once
+  # (by object, never by name, because the import has the same name as the source); nothing of the source or of its
+  # checkpoints is deleted or changed. The copy is not started here. Deleting the copy and the export folder needs David's OK.
+  'CriarCopia' {
+    SoVmDeTeste $VmLimpa
+    if (TemVm $VmCopia) { throw "A VM $VmCopia já existe: nada foi feito." }
+    $pastaExp = 'C:\Hyper-V Exportacao 3'
+    if (Test-Path $pastaExp) { throw "A pasta $pastaExp já existe: parei, não vou misturar com o que já está lá." }
+    if ((Get-VM -Name $VmLimpa).State -ne 'Off') {
+      Executa 'host' "Stop-VM -Name $VmLimpa (desligamento normal, antes de exportar)" { Stop-VM -Name $VmLimpa -Force }
+      for ($i = 0; $i -lt 60 -and (Get-VM -Name $VmLimpa).State -ne 'Off'; $i++) { Start-Sleep 3 }
+    }
+    if ((Get-VM -Name $VmLimpa).State -ne 'Off') { throw "$VmLimpa não desligou: parei." }
+    $livre = Executa 'host' 'espaço livre em C: (precisa de pelo menos 60 GB)' { [math]::Round((Get-PSDrive C).Free / 1GB, 1) }
+    Write-Host "Espaço livre em C: $livre GB"
+    if ($livre -lt 60) { throw "Só $livre GB livres em C: (mínimo 60 GB). Parei." }
+    New-Item -ItemType Directory -Path $pastaExp | Out-Null
+    Log 'host' "New-Item -ItemType Directory '$pastaExp'" 'ok'
+    Executa 'host' "Export-VMSnapshot -VMName $VmLimpa -Name $Checkpoint -Path '$pastaExp'" { Export-VMSnapshot -VMName $VmLimpa -Name $Checkpoint -Path $pastaExp }
+    $vmcx = Get-ChildItem -Path (Join-Path $pastaExp $VmLimpa) -Recurse -Filter '*.vmcx' | Select-Object -First 1
+    if (-not $vmcx) { throw 'Não achei o arquivo .vmcx da exportação: parei.' }
+    $discos = Join-Path $pastaExp 'Discos'
+    $config = Join-Path $pastaExp 'agente-teste-copia'
+    New-Item -ItemType Directory -Path $discos, $config | Out-Null
+    $nova = Executa 'host' "Import-VM -Path '<exportação>.vmcx' -Copy -GenerateNewId -VhdDestinationPath '$discos' -VirtualMachinePath '$config' -SnapshotFilePath '$config' -SmartPagingFilePath '$config'" {
+      Import-VM -Path $vmcx.FullName -Copy -GenerateNewId -VhdDestinationPath $discos -VirtualMachinePath $config -SnapshotFilePath $config -SmartPagingFilePath $config
+    }
+    # By object (the import is still called agente-teste-limpa): rename it at once.
+    Executa 'host' "Rename-VM (a VM importada, pelo objeto) -NewName $VmCopia" { Rename-VM -VM $nova -NewName $VmCopia }
+    Executa 'host' "Set-VMDvdDrive -VMName $VmCopia -Path `$null (sem ISO anexada, antes da primeira inicialização)" {
+      Get-VMDvdDrive -VMName $VmCopia | Set-VMDvdDrive -Path $null
+    }
+    Executa 'host' "Checkpoint-VM -Name $VmCopia -SnapshotName $CheckpointCopia (VM desligada)" { Checkpoint-VM -Name $VmCopia -SnapshotName $CheckpointCopia }
+    $v = Get-VM -Name $VmCopia
+    $dvd = @(Get-VMDvdDrive -VMName $VmCopia | Where-Object { -not [string]::IsNullOrEmpty([string]$_.Path) })
+    $disco = (Get-VMHardDiskDrive -VMName $VmCopia).Path
+    $sw = (Get-VMNetworkAdapter -VMName $VmCopia).SwitchName
+    Log 'host' 'conferência da cópia (só leitura)' ("estado=$($v.State); id novo=" + ($v.Id -ne (Get-VM -Name $VmLimpa).Id) + "; DVD com ISO=$($dvd.Count); disco=$disco; switch=$sw")
+    Write-Host "Cópia criada: $($v.Name), estado $($v.State), ID diferente da limpa: $($v.Id -ne (Get-VM -Name $VmLimpa).Id), DVD com ISO: $($dvd.Count), switch: $sw"
+    Write-Host "Disco: $disco"
+    Write-Host "A limpa continua com os mesmos checkpoints: $((Get-VMSnapshot -VMName $VmLimpa).Name -join ', ')"
   }
 
   'Restaurar' {
