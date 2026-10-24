@@ -18,7 +18,7 @@
     .\vm.ps1 -Acao Finalizar            # resultados, restaura o checkpoint, para API e HTTPS de teste
 #>
 param(
-  [Parameter(Mandatory = $true)][ValidateSet('Verificar', 'Servidor', 'Restaurar', 'Preparar', 'Diagnostico', 'Instalar', 'Passo5Comum', 'CompararInventario', 'DiagTarefa', 'DiagCopia', 'Passo6a', 'Passo', 'Roteiro', 'CriarCopia', 'Finalizar')][string]$Acao,
+  [Parameter(Mandatory = $true)][ValidateSet('Verificar', 'Servidor', 'Restaurar', 'Preparar', 'Diagnostico', 'Instalar', 'Passo5Comum', 'CompararInventario', 'DiagTarefa', 'DiagCopia', 'Passo6a', 'Passo', 'Roteiro', 'CriarCopia', 'ExcluirCopia', 'ParaCapturas', 'Finalizar')][string]$Acao,
   [int]$Numero = 0,
   [switch]$Depois,
   [string]$Servidor = 'https://192.168.18.4:8443'
@@ -542,6 +542,46 @@ switch ($Acao) {
     Write-Host "Cópia criada: $($v.Name), estado $($v.State), ID diferente da limpa: $($v.Id -ne (Get-VM -Name $VmLimpa).Id), DVD com ISO: $($dvd.Count), switch: $sw"
     Write-Host "Disco: $disco"
     Write-Host "A limpa continua com os mesmos checkpoints: $((Get-VMSnapshot -VMName $VmLimpa).Name -join ', ')"
+  }
+
+  # Deletes agente-teste-copia and its export folder (authorized by David on 2026-10-24). Looks before deleting: the copy must be
+  # OFF, every file of the copy (disks, configuration, checkpoint) must be inside the export folder, and NOTHING of
+  # agente-teste-limpa (disk, configuration, checkpoints) may be inside it.
+  'ExcluirCopia' {
+    SoVmDeTeste $VmCopia
+    $bs = [string][char]92
+    $pastaExp = 'C:' + $bs + 'Hyper-V Exportacao 3'
+    if ($pastaExp -ne 'C:\Hyper-V Exportacao 3') { throw "Pasta inesperada: $pastaExp" }
+    if (-not (TemVm $VmCopia)) { throw "A VM $VmCopia não existe." }
+    if ((Get-VM -Name $VmCopia).State -ne 'Off') { throw "$VmCopia não está desligada: parei." }
+    $raizExp = (Resolve-Path -LiteralPath $pastaExp).Path.TrimEnd($bs) + $bs
+    $arquivosCopia = @((Get-VMHardDiskDrive -VMName $VmCopia).Path) + @((Get-VMSnapshot -VMName $VmCopia | ForEach-Object { (Get-VMHardDiskDrive -VMSnapshot $_).Path }))
+    $fora = @($arquivosCopia | Where-Object { $_ -and -not $_.StartsWith($raizExp, [StringComparison]::OrdinalIgnoreCase) })
+    if ($fora.Count -gt 0) { throw "Há discos da cópia fora da pasta de exportação ($($fora.Count)): parei." }
+    $arquivosLimpa = @((Get-VMHardDiskDrive -VMName $VmLimpa).Path) + @((Get-VMSnapshot -VMName $VmLimpa | ForEach-Object { (Get-VMHardDiskDrive -VMSnapshot $_).Path }))
+    $dentro = @($arquivosLimpa | Where-Object { $_ -and $_.StartsWith($raizExp, [StringComparison]::OrdinalIgnoreCase) })
+    if ($dentro.Count -gt 0) { throw "A VM $VmLimpa usa arquivos dentro da pasta de exportação ($($dentro.Count)): parei." }
+    $tamanho = [math]::Round((Get-ChildItem $pastaExp -Recurse -File | Measure-Object Length -Sum).Sum / 1GB, 1)
+    Log 'host' 'conferência antes de excluir (só leitura)' "pasta $pastaExp com $tamanho GB; discos da cópia todos dentro dela; nenhum arquivo da limpa dentro dela"
+    Executa 'host' "Remove-VM -Name $VmCopia -Force (a VM e os checkpoints dela)" { Remove-VM -Name $VmCopia -Force }
+    Executa 'host' "Remove-Item -Recurse -Force '$pastaExp' (a exportação e os discos da cópia)" { Remove-Item -LiteralPath $pastaExp -Recurse -Force }
+    Log 'host' 'conferência depois de excluir (só leitura)' ("VM copia existe: " + (TemVm $VmCopia) + "; pasta existe: " + (Test-Path $pastaExp) + "; limpa existe: " + (TemVm $VmLimpa) + "; checkpoints da limpa: " + ((Get-VMSnapshot -VMName $VmLimpa).Name -join ', '))
+    Write-Host ("Cópia existe: {0}; pasta existe: {1}; limpa existe: {2}; checkpoints da limpa: {3}" -f (TemVm $VmCopia), (Test-Path $pastaExp), (TemVm $VmLimpa), ((Get-VMSnapshot -VMName $VmLimpa).Name -join ', '))
+    Write-Host ("Liberados cerca de {0} GB" -f $tamanho)
+  }
+
+  # Steps 1 and 7 only (install, register, first inventory, AnyDesk change, comparison) and then STOP, with the agent Online,
+  # so the machine record can be photographed with real data (the full roteiro revokes the agent in step 6, and a revoked
+  # agent hides the inventory section). Run Servidor, Restaurar and Preparar first; finish with Finalizar.
+  'ParaCapturas' {
+    $est = Ler-Estado
+    if (-not $est.maquinaId) { throw 'Rode -Acao Preparar antes.' }
+    $m = $est.maquinaId
+    $codigo = (Executa 'host' 'host.mjs novo-codigo (gera o código de instalação da máquina de teste)' { RodaNode @('novo-codigo', $m) } | ConvertFrom-Json).codigo
+    RodaPasso 1 $false $codigo $m
+    $codigo = $null
+    PassoSeteInventario $m
+    Write-Host "PRONTO PARA CAPTURAS: agente Online na máquina $m. Rode as capturas e depois -Acao Finalizar."
   }
 
   'Restaurar' {

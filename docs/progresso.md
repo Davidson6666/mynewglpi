@@ -169,3 +169,10 @@ David approved `docs/etapa-5.md` with answers (24-hour code, the field list, man
 - Round 3 in the VMs with the 0.3.0 binary: steps 0–4 and 7 passed again with no failure; step 5 (administrator part) and step 6 (401 + revocation of a copied agent) passed; **6a passed** (the copied token cannot be decrypted on another machine); **step 5 as `usuario-comum` passed 12 of 12** (session opened by David at the VM console).
 - `agente-teste-copia` was recreated with David's authorization from the checkpoint `base-limpa-23-10-2026` (new folder `C:\Hyper-V Exportacao 3`, new unique ID, no ISO). New `vm.ps1 -Acao CriarCopia` logs every command. After `Finalizar` both VMs are off and neither has the agent, the token or `C:\teste`.
 - **Waiting for David:** (1) check the four tabs of the machine record on screen (Resumo, Dados técnicos, Agente, "Ver inventário"); (2) confirm before the copy VM and `C:\Hyper-V Exportacao 3` are deleted; (3) real-phone check; (4) retention period with the accountant or lawyer; (5) a separate decision on applying migrations `0022`–`0024` to the development database (not applied; nothing touched there).
+
+## 2026-10-24 — Stage 5, step 3: screens checked with real VM data; copy VM deleted
+
+- With David's authorization: `agente-teste-copia` and `C:\Hyper-V Exportacao 3` were deleted after a read-only check (new `vm.ps1 -Acao ExcluirCopia`); `agente-teste-limpa` and its two checkpoints are intact, both VMs are off.
+- Screenshots of the four tabs (Resumo, Dados técnicos, Agente, "Ver inventário") plus the history, taken with the agent Online on the VM machine (new `-Acao ParaCapturas`), are in `docs/capturas/etapa-5-passo-3-vm/`; the values match what the VM showed. **David still has to look at them and say whether they match.**
+- Finding for David's decision: after an agent is revoked, the machine record hides "Inventário coletado" (no "Ver inventário"), so the stored inventories cannot be seen on screen. Not changed.
+- Still open: David's check of the screens; real-phone check; retention period with the accountant or lawyer; a separate decision on migrations `0022`–`0024` in the development database (not applied).
