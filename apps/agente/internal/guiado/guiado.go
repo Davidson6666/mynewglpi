@@ -12,6 +12,9 @@ package guiado
 import (
 	"errors"
 	"fmt"
+	"net/url"
+	"os"
+	"regexp"
 	"strings"
 
 	"cybertec/agente/internal/config"
@@ -79,6 +82,14 @@ const tentativas = 3
 
 // Executar runs the whole flow.
 func Executar(sys Sistema, es ES, op Opcoes) error {
+	// Whatever goes to the installer's log passes through here first: the installation code, the address of the server and the
+	// name of this computer never reach the file.
+	seguro := &sistemaSeguro{Sistema: sys}
+	seguro.lembrar(op.Servidor, op.Codigo)
+	if nome, err := os.Hostname(); err == nil {
+		seguro.lembrar(nome)
+	}
+	sys = seguro
 	if !sys.EhAdministrador() {
 		return ErrPrecisaDeAdministrador
 	}
@@ -104,6 +115,7 @@ func Executar(sys Sistema, es ES, op Opcoes) error {
 	if err != nil {
 		return err
 	}
+	seguro.lembrar(servidor)
 	precisaCodigo := modo != "atualizar" || !sit.Registrado
 	codigo := ""
 	if precisaCodigo {
@@ -111,6 +123,7 @@ func Executar(sys Sistema, es ES, op Opcoes) error {
 		if err != nil {
 			return err
 		}
+		seguro.lembrar(codigo)
 	}
 
 	// 3. Do it.
@@ -290,6 +303,9 @@ func registrar(sys Sistema, es ES, op Opcoes, codigo string) error {
 			return ErrRegistroPendente
 		}
 		codigo = novo
+		if s, ok := sys.(*sistemaSeguro); ok {
+			s.lembrar(novo)
+		}
 	}
 }
 
@@ -333,4 +349,46 @@ func falhaParaOTecnico(sys Sistema, oQue, id string, desfeito bool, err error) e
 		fim = "; o computador foi deixado como estava."
 	}
 	return fmt.Errorf("não foi possível %s%s Se precisar de ajuda, informe este código à Cybertec: %s (o detalhe ficou no registro do instalador)", texto, fim, codigo)
+}
+
+// sistemaSeguro is the Sistema whose log never receives a secret: the installation code (as typed or normalized), the address of
+// the server, the name of this computer and the user folder in a path are taken out of every line before it is written.
+type sistemaSeguro struct {
+	Sistema
+	segredos []string
+}
+
+func (s *sistemaSeguro) lembrar(valores ...string) {
+	for _, v := range valores {
+		if v = strings.TrimSpace(v); len(v) >= 3 {
+			s.segredos = append(s.segredos, v)
+		}
+	}
+}
+
+func (s *sistemaSeguro) Anotar(detalhe string) { s.Sistema.Anotar(Limpar(detalhe, s.segredos)) }
+
+var pastaDeUsuario = regexp.MustCompile(`(?i)([a-z]:\\users\\)[^\\/\s"']+`)
+
+// Limpar takes the secrets out of a log line: each one is replaced by a mark. For an installation code both the typed form and
+// the form without dashes and spaces are covered; for an address, the whole address, the host and the host:port.
+func Limpar(texto string, segredos []string) string {
+	var alvos []string
+	for _, s := range segredos {
+		alvos = append(alvos, s)
+		compacto := strings.NewReplacer("-", "", " ", "").Replace(s)
+		if len(compacto) == 16 {
+			alvos = append(alvos, compacto, compacto[0:4]+"-"+compacto[4:8]+"-"+compacto[8:12]+"-"+compacto[12:16])
+		}
+		if u, err := url.Parse(s); err == nil && u.Host != "" {
+			alvos = append(alvos, u.Host, u.Hostname())
+		}
+	}
+	for _, a := range alvos {
+		if len(a) < 3 {
+			continue
+		}
+		texto = regexp.MustCompile(`(?i)`+regexp.QuoteMeta(a)).ReplaceAllString(texto, "[removido]")
+	}
+	return pastaDeUsuario.ReplaceAllString(texto, "${1}[usuário]")
 }

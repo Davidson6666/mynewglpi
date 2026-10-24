@@ -3,6 +3,7 @@ package guiado
 import (
 	"errors"
 	"fmt"
+	"os"
 	"strings"
 	"syscall"
 	"testing"
@@ -22,6 +23,7 @@ type sistemaFalso struct {
 	codigos   []string // the codes that arrived at Registrar
 	respostas []string // scripted results of Registrar (the last one repeats)
 	notas     []string // what went to the installer's log
+	errosReg  []error  // scripted errors of Registrar, one per call (when empty, errReg is used)
 }
 
 func novoSistema() *sistemaFalso {
@@ -53,14 +55,18 @@ func (s *sistemaFalso) DoZero(srv string) error {
 func (s *sistemaFalso) Registrar(c string) (string, error) {
 	s.chamadas = append(s.chamadas, "registrar")
 	s.codigos = append(s.codigos, c)
+	erro := s.errReg
+	if len(s.errosReg) > 0 {
+		erro, s.errosReg = s.errosReg[0], s.errosReg[1:]
+	}
 	if len(s.respostas) > 0 {
 		r := s.respostas[0]
 		if len(s.respostas) > 1 {
 			s.respostas = s.respostas[1:]
 		}
-		return r, s.errReg
+		return r, erro
 	}
-	return s.resultado, s.errReg
+	return s.resultado, erro
 }
 
 // conversaFalsa answers the questions in order and keeps everything that was said and asked.
@@ -568,5 +574,66 @@ func TestFalhaAoVerOQueJaExisteNaoMostraOSistemaNemDizQueDesfez(t *testing.T) {
 	if err == nil || strings.Contains(err.Error(), "OpenSCManager") || strings.Contains(err.Error(), "deixado como estava") ||
 		!strings.Contains(err.Error(), "ver o que já existe") {
 		t.Fatalf("err=%v", err)
+	}
+}
+
+// ---------- the installer's log is clean of secrets ----------
+
+func TestLimparTiraCodigoEnderecoEPastaDeUsuario(t *testing.T) {
+	segredos := []string{"abcd-efgh-jkmn-pqrs", "https://servidor.cybertec.exemplo:8443"}
+	linha := `registro: Post "https://servidor.cybertec.exemplo:8443/api/x": dial servidor.cybertec.exemplo:8443; codigo ABCDEFGHJKMNPQRS; de novo ABCD-EFGH-JKMN-PQRS; copiar C:\Users\Maria Souza\Desktop\agente.exe`
+	// "Maria Souza" has a space: the folder name stops at the space, the rest of the path is not a name of a person we can know
+	out := Limpar(linha, segredos)
+	for _, proibido := range []string{"servidor.cybertec.exemplo", "8443", "ABCDEFGH", "ABCD-EFGH", "Maria"} {
+		if strings.Contains(out, proibido) {
+			t.Errorf("sobrou %q: %s", proibido, out)
+		}
+	}
+	if !strings.Contains(out, `C:\Users\[usuário]`) {
+		t.Errorf("a pasta do usuário tem que ser trocada: %s", out)
+	}
+}
+
+func TestLimparNaoMexeNoQueNaoESegredo(t *testing.T) {
+	linha := "gravar_endereco: open arquivo.tmp: Acesso negado."
+	if got := Limpar(linha, []string{"ab", "https://x.exemplo"}); got != linha {
+		t.Fatalf("%q", got)
+	}
+}
+
+// What really reaches the log of a failed installation: the address typed, the code typed and the name of the computer are gone.
+func TestRegistroDoInstaladorNuncaRecebeCodigoEnderecoNemNomeDoComputador(t *testing.T) {
+	nome, _ := os.Hostname()
+	s := novoSistema()
+	s.errAcao = fmt.Errorf("copiar para %s do servidor %s com o código %s: %w", nome, servidorBom, codigoBom, errors.New("disco cheio"))
+	c := &conversaFalsa{respostas: []string{servidorBom, codigoBom}}
+	_ = Executar(s, c, Opcoes{Interativo: true})
+	if len(s.notas) != 1 {
+		t.Fatalf("notas: %v", s.notas)
+	}
+	quase := strings.NewReplacer("-", "", " ", "").Replace(codigoBom)
+	for _, proibido := range []string{servidorBom, "cybertec", strings.ToUpper(codigoBom), strings.ToUpper(quase), nome} {
+		if len(proibido) >= 3 && strings.Contains(strings.ToLower(s.notas[0]), strings.ToLower(proibido)) {
+			t.Errorf("o registro tem %q: %s", proibido, s.notas[0])
+		}
+	}
+	if !strings.Contains(s.notas[0], "disco cheio") {
+		t.Errorf("o resto do detalhe tem que ficar: %s", s.notas[0])
+	}
+}
+
+func TestRegistroDoInstaladorTiraOCodigoNovoDigitadoDepoisDeUmRecusado(t *testing.T) {
+	s := novoSistema()
+	s.respostas = []string{RegistroRecusado, "erro"}
+	s.errosReg = []error{nil, errors.New("falha com o código NOVA-NOVA-NOVA-NOVA")}
+	c := &conversaFalsa{respostas: []string{servidorBom, codigoBom, "NOVANOVANOVANOVA"}}
+	_ = Executar(s, c, Opcoes{Interativo: true})
+	if len(s.notas) == 0 {
+		t.Fatal("o teste precisa de ao menos uma nota para valer")
+	}
+	for _, n := range s.notas {
+		if strings.Contains(strings.ReplaceAll(strings.ToUpper(n), "-", ""), "NOVANOVA") {
+			t.Errorf("o código novo digitado foi para o registro: %s", n)
+		}
 	}
 }

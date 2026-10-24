@@ -754,6 +754,9 @@ switch ($Passo) {
       Confere ($r.Saida -match 'não foi possível gravar o endereço do servidor; o computador foi deixado como estava' -and $r.Saida -match 'informe este código à Cybertec: gravar_endereco-5') 'a mensagem da atualização que falha é em português simples e traz o código (gravar_endereco-5)'
       Confere ($r.Saida -notmatch 'ProgramData|Program Files|Arquivos de Programas|config\.json|[A-Z]:\\|Acesso negado|Access is denied|O sistema não pode|cannot find') 'a mensagem da atualização que falha não mostra caminho de arquivo nem frase do sistema'
       Confere ((Test-Path $logInst) -and ((Get-Content $logInst -Raw) -match 'config\.json\.tmp')) 'o detalhe técnico da atualização que falha (o caminho) foi para o registro do instalador'
+      $conteudoLog = Get-Content $logInst -Raw
+      $semEsquema = $Servidor -replace '^https://', ''
+      Confere (($conteudoLog -notmatch [regex]::Escape($semEsquema)) -and ($conteudoLog -notmatch [regex]::Escape(($semEsquema -replace ':\d+$', ''))) -and ($conteudoLog -notmatch ($codigoFalso -replace '-', '')) -and ($conteudoLog -notmatch [regex]::Escape($env:COMPUTERNAME))) 'o registro do instalador não tem o endereço do servidor, o código de instalação nem o nome do computador'
       Confere ((HashDoArquivo $ExeInstalado) -eq $hashV2) 'o programa de antes (v2) voltou (mesmo hash), não ficou o v3'
       Confere (-not (Test-Path ($ExeInstalado + '.antigo'))) 'não sobrou arquivo guardado'
       Confere ((Get-Content "$Dados\config.json" -Raw) -match ':8443' -and (Get-Content "$Dados\config.json" -Raw) -notmatch ':9443') 'o endereço do servidor continua o de antes'
