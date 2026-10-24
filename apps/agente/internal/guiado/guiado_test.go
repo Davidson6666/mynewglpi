@@ -637,3 +637,34 @@ func TestRegistroDoInstaladorTiraOCodigoNovoDigitadoDepoisDeUmRecusado(t *testin
 		}
 	}
 }
+
+// "Começar do zero" removes the old installation on purpose, so a failure cannot promise that the computer is as it was.
+func TestFalhaNoComecarDoZeroNaoPrometeDeixarComoEstava(t *testing.T) {
+	for nome, falhaDoPasso := range map[string]error{
+		"apagar":   falha.De("apagar_antigo", "apagar a instalação antiga", errors.New("o token local não pôde ser apagado")),
+		"instalar": falha.De("copiar", "copiar o programa", errors.New("disco cheio")),
+	} {
+		s := novoSistema()
+		s.situacao = Situacao{Instalado: true, Servidor: servidorBom, Registrado: true}
+		s.errAcao = falhaDoPasso
+		err := Executar(s, &conversaFalsa{}, Opcoes{DoZero: true, ConfirmoApagar: true, Servidor: servidorBom, Codigo: codigoBom})
+		if err == nil {
+			t.Fatalf("%s: esperava erro", nome)
+		}
+		msg := err.Error()
+		if strings.Contains(msg, "deixado como estava") || !strings.Contains(msg, "começar do zero") ||
+			!strings.Contains(msg, "pode já ter sido apagada") || !strings.Contains(msg, "Gere um código novo") {
+			t.Errorf("%s: %s", nome, msg)
+		}
+	}
+	// The other modes keep the promise.
+	for _, op := range []Opcoes{{Atualizar: true, Servidor: servidorBom, Codigo: codigoBom}} {
+		s := novoSistema()
+		s.situacao = Situacao{Instalado: true, Servidor: servidorBom, Registrado: true}
+		s.errAcao = falha.De("copiar", "copiar o programa novo", errors.New("x"))
+		err := Executar(s, &conversaFalsa{}, op)
+		if err == nil || !strings.Contains(err.Error(), "o computador foi deixado como estava") || strings.Contains(err.Error(), "começar do zero") {
+			t.Errorf("atualizar: %v", err)
+		}
+	}
+}

@@ -1,6 +1,7 @@
 package regras
 
 import (
+	"cybertec/agente/internal/estado"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -58,5 +59,18 @@ func TestTodoCodigoDeFalhaDoInstaladorEstaNoGuiaDoTecnico(t *testing.T) {
 	}
 	if len(sobram) > 0 {
 		t.Errorf("códigos do guia que o programa não tem: %v", sobram)
+	}
+}
+
+// The guide quotes the lines of `agente status`; they have to be the real ones (internal/estado prints them).
+func TestOGuiaCitaAsFrasesReaisDoStatus(t *testing.T) {
+	guia, err := os.ReadFile(filepath.Join(raiz, "..", "..", "docs", "instalacao-agente.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, frase := range []string{estado.FraseFila, estado.FraseNaoEnviado, estado.FraseUltimoEnvio} {
+		if !strings.Contains(string(guia), frase) {
+			t.Errorf("o guia não cita a frase real do status: %q", frase)
+		}
 	}
 }

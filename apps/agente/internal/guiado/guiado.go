@@ -98,7 +98,7 @@ func Executar(sys Sistema, es ES, op Opcoes) error {
 		return ErrPrecisaDeAdministrador
 	}
 	if err != nil {
-		return falhaParaOTecnico(sys, "ver o que já existe neste computador", "situacao", false, err)
+		return falhaParaOTecnico(sys, "ver o que já existe neste computador", "situacao", desfechoNada, err)
 	}
 
 	// 1. What to do about an existing installation.
@@ -139,7 +139,11 @@ func Executar(sys Sistema, es ES, op Opcoes) error {
 		err = sys.DoZero(servidor)
 	}
 	if err != nil {
-		return falhaParaOTecnico(sys, "concluir a instalação", "instalar", true, err)
+		desfecho := desfechoDesfeito
+		if modo == "do-zero" {
+			desfecho = desfechoDoZero // the old installation is removed ON PURPOSE before the new one is made: nothing goes back
+		}
+		return falhaParaOTecnico(sys, "concluir a instalação", "instalar", desfecho, err)
 	}
 	es.Dizer("Programa instalado e funcionando.")
 
@@ -330,10 +334,19 @@ func limpaMensagem(err error) string {
 	return strings.TrimPrefix(err.Error(), config.ErrServidorInvalido.Error()+": ")
 }
 
+// desfecho says what the technician can count on after a failure.
+type desfecho int
+
+const (
+	desfechoNada     desfecho = iota // nothing was changed (the failure came before any change)
+	desfechoDesfeito                 // the step changed the machine and was undone: the computer is as it was
+	desfechoDoZero                   // "começar do zero": the old installation is gone on purpose, nothing is put back
+)
+
 // falhaParaOTecnico is what the technician reads when a step fails: plain Portuguese, the step in words and a short code to read
 // out, with no file path and no sentence of the system. The detail goes to the installer's log. `desfeito` says the machine was
 // put back as it was (true only for the steps that change the machine).
-func falhaParaOTecnico(sys Sistema, oQue, id string, desfeito bool, err error) error {
+func falhaParaOTecnico(sys Sistema, oQue, id string, desfecho desfecho, err error) error {
 	sys.Anotar(id + ": " + err.Error())
 	var aviso *falha.Aviso
 	if errors.As(err, &aviso) {
@@ -345,8 +358,11 @@ func falhaParaOTecnico(sys Sistema, oQue, id string, desfeito bool, err error) e
 		codigo = id
 	}
 	fim := "."
-	if desfeito {
+	switch desfecho {
+	case desfechoDesfeito:
 		fim = "; o computador foi deixado como estava."
+	case desfechoDoZero:
+		fim = ". Como você escolheu começar do zero, a instalação antiga pode já ter sido apagada: este computador pode estar sem o agente (e sem o registro antigo). Gere um código novo na ficha da máquina e rode o instalador de novo."
 	}
 	return fmt.Errorf("não foi possível %s%s Se precisar de ajuda, informe este código à Cybertec: %s (o detalhe ficou no registro do instalador)", texto, fim, codigo)
 }

@@ -812,6 +812,20 @@ switch ($Passo) {
       Mostra 'conversa: do zero sem SIM' $r
       Confere ($r.Saida -match 'digite SIM' -and $r.Saida -match 'nada foi alterado') 'a conversa pediu SIM e, sem ele, não alterou nada'
       Confere ((HashDoArquivo "$Dados\token.dpapi") -eq $hashToken3 -and (ServicoRodando)) 'o registro continua'
+      # (d) "do zero" que falha no meio: o arquivo do token fica aberto sem compartilhamento e a remoção não consegue apagá-lo. A
+      # mensagem NÃO pode prometer "deixado como estava" (o serviço antigo é removido de propósito antes). O que sobra é medido e
+      # registrado como INFO (o guia do técnico descreve o resultado).
+      $trava = [IO.File]::Open("$Dados\token.dpapi", 'Open', 'Read', 'None')
+      try {
+        $r = Rodar $exeNovo @('instalar', '--do-zero', '--confirmo-apagar', '--servidor', $Servidor, '--codigo', $codigoFalso)
+      } finally { $trava.Close() }
+      Mostra 'do zero que falha' $r
+      Confere ($r.Codigo -ne 0 -and $r.Saida -match 'começar do zero' -and $r.Saida -match 'pode já ter sido apagada' -and $r.Saida -match 'apagar_antigo') 'o "começar do zero" que falha avisa que a instalação antiga pode ter sido apagada e traz o código'
+      Confere ($r.Saida -notmatch 'deixado como estava') 'o "começar do zero" que falha NÃO diz que o computador ficou como estava'
+      Confere ($r.Saida -notmatch 'ProgramData|Program Files|Arquivos de Programas|[A-Z]:\\|Acesso negado|Access is denied|O sistema não pode|sharing violation|processo não pode acessar') 'a mensagem do "começar do zero" que falha não mostra caminho nem frase do sistema'
+      Diz 'INFO' ('depois do "do zero" que falhou: serviço existe=' + [bool](Get-Service CybertecAgente -ErrorAction SilentlyContinue) + '; serviço rodando=' + (ServicoRodando) + '; token existe=' + (Test-Path "$Dados\token.dpapi") + '; token igual ao de antes=' + ((Test-Path "$Dados\token.dpapi") -and (HashDoArquivo "$Dados\token.dpapi") -eq $hashToken3) + '; programa existe=' + (Test-Path $ExeInstalado))
+      $r = Rodar $exeNovo @('remover')
+      Confere (SemNada) 'depois de limpar o cenário, não sobrou nada'
       Remove-Item -Force (Join-Path $Pasta 'agente-v2.exe'), (Join-Path $Pasta 'agente-v3.exe') -ErrorAction SilentlyContinue
     }
   }

@@ -102,7 +102,7 @@ Abra a ficha da máquina. Em poucos instantes ela deve aparecer como **Online**,
 Se você rodar o `agente.exe` em uma máquina que já tem o agente instalado, a conversa mostra três opções:
 
 1. **Atualizar o programa e manter o registro** (recomendado). Troca o programa e **não pede código novo**: a máquina continua registrada.
-2. **Começar do zero.** Apaga o registro da máquina e instala de novo; será preciso um **código novo**. Por segurança, o programa pede que você digite `SIM` (em maiúsculas). Qualquer outra resposta cancela, sem mudar nada.
+2. **Começar do zero.** Apaga o registro da máquina e instala de novo; será preciso um **código novo**. Por segurança, o programa pede que você digite `SIM` (em maiúsculas). Qualquer outra resposta cancela, sem mudar nada. **Atenção:** a instalação antiga é apagada de propósito, antes de a nova ser feita. Se algo falhar no meio, o programa **não consegue devolver a instalação antiga**: a tela avisa que o computador pode ficar sem o agente, e você deve gerar um código novo e rodar o instalador de novo.
 3. **Cancelar**, sem mudar nada.
 
 Use a opção 1 na grande maioria dos casos. A opção 2 é para quando a máquina foi trocada, formatada ou o registro deu problema.
@@ -139,11 +139,11 @@ O programa explica o problema em português. Os casos mais comuns:
 | **"Houve muitas tentativas com código errado. Aguarde 15 minutos..."** | Espere 15 minutos, gere um código novo e registre de novo (veja abaixo). |
 | **"O registro não funcionou. Confira a internet e o endereço do servidor."** | O programa ficou **instalado**, mas a máquina ainda não foi registrada. Confira a internet do cliente e tente o registro de novo (veja abaixo). Se continuar, informe o código `registro` ao gestor. |
 | **"não foi possível ...; o computador foi deixado como estava. ... informe este código à Cybertec: gravar_endereco-5"** | A instalação falhou e o programa **desfez tudo**, sem deixar lixo. Procure o código na lista abaixo, anote-o (a palavra e o número) e avise o gestor. Pode tentar de novo. |
-| **A ficha mostra "Online", mas o inventário não aparece depois de 10 minutos** | A máquina está registrada e falando com o sistema; só o inventário atrasou. Abra o Prompt de Comando como administrador e rode o `status` (veja abaixo). Se a tela mostrar **"Inventários esperando na fila"**, é a internet do cliente: confira a conexão e espere. Se mostrar **"ainda não enviado"** com resultado `falha` ou `recusado`, ou se nada mudar em mais 30 minutos, copie as linhas do `status` (a foto da tela serve) e avise o gestor. |
+| **A ficha mostra "Online", mas o inventário não aparece depois de 10 minutos** | A máquina está registrada e falando com o sistema; só o inventário atrasou. Abra o Prompt de Comando como administrador e rode o `status` (veja abaixo). Leia as linhas sobre o inventário: se aparecer **"Inventários esperando na fila para entregar:"** com um número, os inventários estão prontos e esperando a internet do cliente: confira a conexão e espere. Se aparecer **"Inventário: ainda não enviado (último resultado: falha)"** ou **"(último resultado: recusado)"**, ou se a linha **"Último inventário enviado:"** terminar com **"(resultado: falha)"** ou **"(resultado: recusado)"**, copie as linhas do `status` (a foto da tela serve) e avise o gestor. `ok`, `igual` e `ja_existia` no resultado significam que está tudo certo. Se nada mudar em mais 30 minutos, avise o gestor do mesmo jeito. |
 
 ### Códigos que aparecem na tela
 
-O número depois do traço (o `N` da tabela) é do Windows: informe-o junto com a palavra. Em todos os casos abaixo, **exceto `registro`**, o programa desfez o que tinha feito e o computador ficou como estava. O que fazer é sempre o mesmo: **anote o código, avise o gestor e, se ele mandar, tente de novo.** A coluna da direita diz onde costuma estar o problema.
+O número depois do traço (o `N` da tabela) é do Windows: informe-o junto com a palavra. Quando você instala ou atualiza, em todos os casos abaixo **exceto `registro`**, o programa desfez o que tinha feito e o computador ficou como estava. **Há duas exceções:** `registro` (o programa fica instalado, só falta registrar) e **qualquer falha quando você escolheu "começar do zero"**: nesse caso a instalação antiga é apagada de propósito antes da nova, então o programa **não** diz que o computador ficou como estava; ele avisa que a instalação antiga pode já ter sido apagada, e o computador pode estar sem o agente até você gerar um código novo e rodar o instalador de novo. Nos outros casos, o que fazer é o mesmo: **anote o código, avise o gestor e, se ele mandar, tente de novo.** A coluna da direita diz onde costuma estar o problema.
 
 | Código | O que o programa estava fazendo | Costuma ser |
 | --- | --- | --- |
@@ -162,7 +162,7 @@ O número depois do traço (o `N` da tabela) é do Windows: informe-o junto com 
 | `iniciar-N` | Iniciando o serviço | Antivírus ou configuração do Windows |
 | `parar-N` | Parando o serviço antigo para atualizar | Serviço travado: reiniciar o computador costuma resolver |
 | `nao_subiu` | Esperando o serviço atualizado ligar | O programa antigo voltou sozinho; pode ser antivírus |
-| `apagar_antigo-N` | Apagando a instalação antiga ("começar do zero") | Arquivo em uso: reiniciar o computador e tentar de novo |
+| `apagar_antigo-N` | Apagando a instalação antiga ("começar do zero") | Arquivo em uso. **Aqui o computador pode ficar sem o agente** (veja acima): reinicie o computador, gere um código novo e rode o instalador de novo |
 | `instalar` | Instalando (falha que o programa não soube nomear) | Avise o gestor com a foto da tela |
 | `registro` | Registrando a máquina | Internet do cliente ou endereço do servidor; o programa **ficou instalado** |
 
@@ -173,7 +173,7 @@ abra o Prompt de Comando como administrador, gere um código novo na ficha e dig
 "C:\Program Files\Cybertec\Agente\agente.exe" registrar
 ```
 
-Ele pergunta o código. Para ver a situação da máquina (serviço ligado, último contato, último inventário):
+Ele pergunta o código. Para ver a situação da máquina (serviço ligado, último contato, último inventário), rode o `status`. As linhas que importam são **"Serviço:"** (deve dizer "em execução"), **"Último batimento:"** (a hora do último contato com o sistema) e as linhas do inventário citadas acima:
 
 ```text
 "C:\Program Files\Cybertec\Agente\agente.exe" status

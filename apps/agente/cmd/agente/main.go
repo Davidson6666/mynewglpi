@@ -239,23 +239,8 @@ func cmdStatus() error {
 		fmt.Println("Situação do agente: sem permissão para ler os dados (execute como administrador)")
 		return nil
 	}
-	fmt.Println("Situação do agente:", valorOu(e.Situacao, "desconhecida"))
-	if e.UltimoBatimentoEm != nil {
-		fmt.Println("Último batimento:", e.UltimoBatimentoEm.Local().Format("02/01/2006 15:04:05"))
-	}
-	if e.Inventario != nil {
-		if e.Inventario.UltimoEnvioEm != nil {
-			fmt.Println("Último inventário enviado:", e.Inventario.UltimoEnvioEm.Local().Format("02/01/2006 15:04:05"), "(resultado:", valorOu(e.Inventario.UltimoResultado, "desconhecido")+")")
-		} else {
-			fmt.Println("Inventário: ainda não enviado (último resultado:", valorOu(e.Inventario.UltimoResultado, "nenhum")+")")
-		}
-		if e.Inventario.NaFila > 0 {
-			fmt.Println("Inventários esperando na fila para entregar:", e.Inventario.NaFila)
-		}
-	}
-	if e.Parado != nil {
-		fmt.Println("Parado desde", e.Parado.Em.Local().Format("02/01/2006 15:04:05"),
-			"(o servidor não reconheceu o agente). Gere um código novo e rode: agente registrar")
+	for _, linha := range estado.Descrever(e) {
+		fmt.Println(linha)
 	}
 	return nil
 }
@@ -333,13 +318,6 @@ func nomeDoEstado(s svc.State) string {
 	default:
 		return fmt.Sprintf("estado %d", s)
 	}
-}
-
-func valorOu(v, padrao string) string {
-	if v == "" {
-		return padrao
-	}
-	return v
 }
 
 func simNao(b bool) string {
