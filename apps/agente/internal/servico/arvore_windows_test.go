@@ -143,3 +143,12 @@ func TestAcessoNegadoViraAMensagemClaraDeAdministrador(t *testing.T) {
 		t.Fatal("a mensagem tem que dizer como abrir como administrador")
 	}
 }
+
+func TestEhAcessoNegadoReconheceOErroDoWindowsMesmoEmbrulhado(t *testing.T) {
+	if !EhAcessoNegado(windows.ERROR_ACCESS_DENIED) || !EhAcessoNegado(fmt.Errorf("x: %w", windows.ERROR_ACCESS_DENIED)) {
+		t.Fatal("acesso negado tem que ser reconhecido, também embrulhado")
+	}
+	if EhAcessoNegado(errors.New("outro")) || EhAcessoNegado(nil) {
+		t.Fatal("outros erros não são acesso negado")
+	}
+}

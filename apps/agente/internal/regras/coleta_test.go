@@ -91,7 +91,9 @@ func TestColetaWindowsSoUsaAsFuncoesPermitidas(t *testing.T) {
 			"FILE_SHARE_READ", "FILE_SHARE_WRITE", "FOLDERID_ProgramData", "GetAdaptersAddresses", "GetDiskFreeSpaceEx",
 			"GetDriveType", "GetLogicalDrives", "Handle", "IpAdapterAddresses", "KnownFolderPath", "NewLazySystemDLL",
 			"OPEN_EXISTING", "OpenSCManager", "UTF16PtrFromString", "UTF16PtrToString", "WTSEnumerateSessions",
-			"WTSFreeMemory", "WTSGetActiveConsoleSessionId", "WTS_SESSION_INFO"),
+			"WTSFreeMemory", "WTSGetActiveConsoleSessionId", "WTS_SESSION_INFO",
+			// Only the TYPE of a Windows error number, to put the number (never a name) in the log when the session is refused.
+			"Errno"),
 		// Only the machine's hive, and only to read (no CURRENT_USER, no write access).
 		"registry": set("ENUMERATE_SUB_KEYS", "Key", "LOCAL_MACHINE", "OpenKey", "QUERY_VALUE"),
 		// A file is opened ONLY to read the AnyDesk line; nothing is created, written, renamed or removed.

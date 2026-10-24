@@ -283,6 +283,9 @@ func Remover() (Relatorio, error) {
 // errPrecisaDeAdministrador is what the technician reads when the uninstaller is not run as administrator.
 var errPrecisaDeAdministrador = errors.New("o desinstalador precisa de administrador: abra o Prompt de Comando (ou o Terminal do Windows) com o botão direito, escolha \"Executar como administrador\" e rode de novo")
 
+// EhAcessoNegado says whether an error is Windows' "access denied" (also when wrapped).
+func EhAcessoNegado(err error) bool { return errors.Is(err, windows.ERROR_ACCESS_DENIED) }
+
 // comoErroDeAdministrador turns a Windows "access denied" into the same clear message: the process can look elevated and
 // still be refused by the service manager (a reduced token of an administrator), and "Acesso negado" alone tells the
 // technician nothing.

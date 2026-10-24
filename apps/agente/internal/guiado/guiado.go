@@ -80,6 +80,9 @@ func Executar(sys Sistema, es ES, op Opcoes) error {
 		return ErrPrecisaDeAdministrador
 	}
 	sit, err := sys.Situacao()
+	if errors.Is(err, ErrPrecisaDeAdministrador) {
+		return ErrPrecisaDeAdministrador
+	}
 	if err != nil {
 		return fmt.Errorf("não consegui ver o que já existe neste computador: %w", err)
 	}
@@ -118,6 +121,9 @@ func Executar(sys Sistema, es ES, op Opcoes) error {
 	case "do-zero":
 		es.Dizer("Apagando a instalação antiga e instalando de novo...")
 		err = sys.DoZero(servidor)
+	}
+	if errors.Is(err, ErrPrecisaDeAdministrador) {
+		return ErrPrecisaDeAdministrador
 	}
 	if err != nil {
 		return fmt.Errorf("a instalação não foi concluída e o computador foi deixado como estava: %w", err)

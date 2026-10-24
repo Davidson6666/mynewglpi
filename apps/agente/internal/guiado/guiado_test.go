@@ -2,6 +2,7 @@ package guiado
 
 import (
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 )
@@ -472,5 +473,22 @@ func TestFalhaNoRegistroMostraODetalheDoErroParaOTecnico(t *testing.T) {
 	_ = Executar(s, c, Opcoes{Interativo: true})
 	if !strings.Contains(c.tudo(), "Detalhe: o serviço não respondeu a tempo") {
 		t.Fatalf("o detalhe do erro tem que aparecer:\n%s", c.tudo())
+	}
+}
+
+// A token that looks elevated can still be refused by Windows; the adapter turns that into ErrPrecisaDeAdministrador and the
+// flow must show exactly that message (not "não consegui ver o que já existe...").
+func TestAcessoNegadoDoWindowsViraAMensagemDeAdministrador(t *testing.T) {
+	s := novoSistema()
+	s.errSit = fmt.Errorf("falou com o gerenciador: %w", ErrPrecisaDeAdministrador)
+	err := Executar(s, &conversaFalsa{}, Opcoes{Servidor: servidorBom, Codigo: codigoBom})
+	if !errors.Is(err, ErrPrecisaDeAdministrador) || err.Error() != ErrPrecisaDeAdministrador.Error() || len(s.chamadas) != 0 {
+		t.Fatalf("err=%v chamadas=%s", err, chamadas(s))
+	}
+	s = novoSistema()
+	s.errAcao = ErrPrecisaDeAdministrador
+	err = Executar(s, &conversaFalsa{}, Opcoes{Servidor: servidorBom, Codigo: codigoBom})
+	if err == nil || err.Error() != ErrPrecisaDeAdministrador.Error() {
+		t.Fatalf("a falha por falta de administrador na hora de instalar também tem que mostrar a mensagem clara: %v", err)
 	}
 }
