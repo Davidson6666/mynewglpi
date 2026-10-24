@@ -736,15 +736,28 @@ switch ($Passo) {
       $e = EsperarEstado { param($e) $e.ultimoBatimentoEm -and (([datetime]$e.ultimoBatimentoEm).ToLocalTime() -gt $antes) } 400
       Confere ($null -ne $e) 'depois de atualizar há um batimento ok (a máquina continua Online com o mesmo registro)'
 
-      # (h) uma atualização que falha volta atrás: o "programa novo" é um arquivo vazio (o serviço não consegue subir com ele)
-      $vazio = Join-Path $Pasta 'vazio.exe'
-      New-Item -ItemType File -Force -Path $vazio | Out-Null
-      $r = Rodar $vazio @('instalar', '--atualizar')
-      Mostra 'atualizar com arquivo vazio' $r
+      # (h) uma atualização que falha DEPOIS de trocar o programa volta atrás. Um terceiro programa "novo" (v3, 2 bytes a mais) tenta
+      # gravar um endereço de servidor novo, mas a pasta de dados recusa novos arquivos por uma negação temporária (removida logo depois):
+      # a troca já foi feita quando o erro vem, e o programa de antes (v2) tem que voltar e o serviço tem que rodar de novo.
+      $v3 = Join-Path $Pasta 'agente-v3.exe'
+      Copy-Item $exeNovo $v3 -Force
+      $fs = [IO.File]::Open($v3, 'Append'); $fs.WriteByte(0); $fs.WriteByte(0); $fs.Close()
+      $hashV3 = HashDoArquivo $v3
+      Confere (($hashV3 -ne $hashV2) -and ($hashV3 -ne $hashExe1)) 'o terceiro programa de teste é diferente dos outros dois'
+      $null = icacls $Dados /deny '*S-1-1-0:(WD)'
+      try {
+        $r = Rodar $v3 @('instalar', '--atualizar', '--servidor', 'https://192.168.18.4:9443')
+      } finally {
+        $null = icacls $Dados /remove:d '*S-1-1-0'
+      }
+      Mostra 'atualizar que falha depois da troca' $r
       Confere ($r.Codigo -ne 0 -and $r.Saida -match 'deixado como estava') 'a atualização que falha diz que deixou o computador como estava'
-      Confere ((HashDoArquivo $ExeInstalado) -eq $hashV2) 'o programa de antes voltou (mesmo hash)'
+      Confere ((HashDoArquivo $ExeInstalado) -eq $hashV2) 'o programa de antes (v2) voltou (mesmo hash), não ficou o v3'
       Confere (-not (Test-Path ($ExeInstalado + '.antigo'))) 'não sobrou arquivo guardado'
+      Confere ((Get-Content "$Dados\config.json" -Raw) -match ':8443' -and (Get-Content "$Dados\config.json" -Raw) -notmatch ':9443') 'o endereço do servidor continua o de antes'
       Confere ((ServicoRodando) -and ((HashDoArquivo "$Dados\token.dpapi") -eq $hashToken1)) 'o serviço voltou a rodar e o token continua o mesmo'
+      $e = EsperarEstado { param($e) $e.ultimoBatimentoEm -and (([datetime]$e.ultimoBatimentoEm).ToLocalTime() -gt (Get-Date).AddMinutes(-1)) } 400
+      Confere ($null -ne $e) 'depois da falha e da volta atrás a máquina continua mandando batimentos'
 
       # (i) "do zero" sem a confirmação explícita: recusa
       $r = Rodar $exeNovo @('instalar', '--do-zero', '--servidor', $Servidor, '--codigo', $codigoFalso)
@@ -794,7 +807,7 @@ switch ($Passo) {
       Mostra 'conversa: do zero sem SIM' $r
       Confere ($r.Saida -match 'digite SIM' -and $r.Saida -match 'nada foi alterado') 'a conversa pediu SIM e, sem ele, não alterou nada'
       Confere ((HashDoArquivo "$Dados\token.dpapi") -eq $hashToken3 -and (ServicoRodando)) 'o registro continua'
-      Remove-Item -Force (Join-Path $Pasta 'agente-v2.exe'), (Join-Path $Pasta 'vazio.exe') -ErrorAction SilentlyContinue
+      Remove-Item -Force (Join-Path $Pasta 'agente-v2.exe'), (Join-Path $Pasta 'agente-v3.exe') -ErrorAction SilentlyContinue
     }
   }
 
