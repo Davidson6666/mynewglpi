@@ -443,7 +443,7 @@ async function compararCmd(maquinaId, arquivo) {
 async function filaCmd(maquinaId, arquivo) {
   const bd = owner();
   try {
-    const fatos = JSON.parse(readFileSync(arquivo, 'utf8').replace(/^﻿/, ''));
+    const fatos = JSON.parse(readFileSync(arquivo, 'utf8').replace(/^\uFEFF/, ''));
     const resultados = [];
     const confere = (ok, texto) => {
       resultados.push(ok);
