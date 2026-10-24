@@ -1376,6 +1376,12 @@ _(atualizado a cada etapa da ordem acima)_
 - **Fica como está, e quero que o David confirme:** o **"Usuário atual" digitado à mão** no cadastro da máquina (formulário, importação de planilha, busca, portal do cliente e histórico `troca_usuario`) é um recurso **das etapas 2 a 4** e **não foi tocado**: o agente apenas não o preenche mais. Se o David quiser **retirar também esse campo manual** (e o "—" que aparece quando ninguém o preenche), é uma mudança de produto maior, que passa por banco, importação, busca e portal, e eu só faço com a decisão dele.
 - **Limite honesto:** o agente 0.5.0 e esta mudança **ainda não foram provados na VM** (a fase 1 do instalador será repetida agora, sem a conferência do usuário, e sem precisar de sessão aberta no console).
 
+### Fase 1 do instalador repetida com o agente 0.5.0 (2026-10-24)
+
+- **Primeira rodada: 38 passaram, 1 falhou.** A conferência "a atualização que falha diz que deixou o computador como estava" mostrou a mensagem de "precisa de administrador". A volta atrás funcionava (programa antigo de volta com o mesmo hash, sem arquivo guardado, endereço e token iguais, batimentos continuando); só a **mensagem** estava errada. **Causa:** o adaptador do Windows convertia qualquer "acesso negado" em "precisa de administrador", inclusive o de um passo posterior (gravar a configuração, travada de propósito na VM). **Correção (commit 8fb02f9):** a conversão só vale na primeira conversa com o gerenciador de serviços (`Situacao`); depois disso, o erro é mostrado com o detalhe e "o computador foi deixado como estava". Teste novo com mutação (o mutante que devolve o aviso de administrador depois da ação é pego). A conferência da VM **não foi alterada**.
+- **Segunda rodada (agente reconstruído, VM restaurada do ponto limpo): 33 conferências da VM + 6 do servidor passaram, 0 falharam, 0 alertas.** Saída da atualização que falha: "a instalação não foi concluída e o computador foi deixado como estava: gravar o endereço do servidor: open ...config.json.tmp: Acesso negado."
+- Sem a conferência do usuário (campo retirado). Fases 2 e 3 e o guia **aguardam a revisão do David**.
+
 ## Perguntas originais (respondidas acima)
 
 | #   | Decisão                                                                                                                                                                           | Minha recomendação                                                                                                                                                            |

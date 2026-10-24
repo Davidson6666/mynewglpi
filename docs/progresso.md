@@ -229,3 +229,7 @@ David approved `docs/etapa-5.md` with answers (24-hour code, the field list, man
 
 - Removed from the agent (0.5.0: no session query, no diagnostic code, no log noise, contract with 8 groups, out of the cheap check; a new rule test forbids any session code), from the shared contract and from the "Ver inventário" screen. No migration: without the group the database function keeps the value already on the machine. The typed "Usuário atual" of the record (stages 2 to 4) stays; asked David to confirm.
 - A16 closed in code and tests; the proof in the VM comes with the repetition of phase 1 of step 10 (no session needed now).
+
+## 2026-10-24 — Installer phase 1 repeated with agent 0.5.0
+
+- First run 38/39: a failed update showed the "administrator" text (access denied of a later step was mapped to it). Fixed (8fb02f9: the mapping only applies at the first contact with the service manager), with a mutation-checked test. Second run in the VM: 33 VM checks + 6 server checks, 0 failed. Phases 2 and 3 and the technician guide wait for the David's review.
