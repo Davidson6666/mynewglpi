@@ -18,7 +18,7 @@
     .\vm.ps1 -Acao Finalizar            # resultados, restaura o checkpoint, para API e HTTPS de teste
 #>
 param(
-  [Parameter(Mandatory = $true)][ValidateSet('Verificar', 'Servidor', 'Restaurar', 'Preparar', 'Diagnostico', 'Instalar', 'Passo5Comum', 'CompararInventario', 'DiagTarefa', 'DiagCopia', 'Passo6a', 'Passo', 'Roteiro', 'CriarCopia', 'ExcluirCopia', 'ParaCapturas', 'Passo8Fila', 'Passo9Desinstalar', 'CopiarRoteiro', 'Finalizar')][string]$Acao,
+  [Parameter(Mandatory = $true)][ValidateSet('Verificar', 'Servidor', 'Restaurar', 'Preparar', 'Diagnostico', 'Instalar', 'Passo5Comum', 'CompararInventario', 'DiagTarefa', 'DiagCopia', 'Passo6a', 'Passo', 'Roteiro', 'CriarCopia', 'ExcluirCopia', 'ParaCapturas', 'Passo8Fila', 'Passo9Desinstalar', 'Passo10Instalador', 'CopiarRoteiro', 'Finalizar')][string]$Acao,
   [int]$Numero = 0,
   [switch]$Depois,
   [string]$Servidor = 'https://192.168.18.4:8443'
@@ -126,16 +126,16 @@ function Ler-Estado { if (Test-Path $Estado) { Get-Content $Estado -Raw | Conver
 
 # Runs one step of the roteiro inside the VM (no questions: the host checks the database) and then
 # shows what the server recorded.
-function RodaPasso([int]$n, [bool]$dep, [string]$cod, [string]$maquina) {
+function RodaPasso([int]$n, [bool]$dep, [string]$cod, [string]$maquina, [int]$fase = 1) {
   ConfirmaCredenciais ("passo $n" + $(if ($dep) { ' (depois do reinício)' } else { '' }))
   $s = SessaoNaVm $VmLimpa 'admin'
   try {
     $descricao = "roteiro-vm.ps1 -Passo $n" + $(if ($dep) { ' -Depois' } else { '' })
     $saida = Executa "vm:$VmLimpa" $descricao {
-      Invoke-Command -Session $s -ArgumentList @($n, $Servidor, $cod, $dep) -ScriptBlock {
-        param($n, $srv, $cod, $dep)
+      Invoke-Command -Session $s -ArgumentList @($n, $Servidor, $cod, $dep, $fase) -ScriptBlock {
+        param($n, $srv, $cod, $dep, $fase)
         Set-Location C:\teste
-        $a = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', '.\roteiro-vm.ps1', '-Passo', $n, '-Servidor', $srv, '-SemPerguntas')
+        $a = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', '.\roteiro-vm.ps1', '-Passo', $n, '-Servidor', $srv, '-SemPerguntas', '-Fase', $fase)
         if ($cod) { $a += @('-Codigo', $cod) }
         if ($dep) { $a += '-Depois' }
         & powershell @a
@@ -237,6 +237,29 @@ function PassoNoveDesinstalar([string]$maquina) {
   Start-Sleep 20
   if (-not (EsperarVm $VmLimpa 420)) { throw 'A VM não voltou do reinício em 7 minutos.' }
   RodaPasso 9 $true '' $maquina
+}
+
+# Step 10 (stage 5, step 5, part 2): the installer. Three phases, one installation code each. The session of the common user
+# must be open in the VM console BEFORE (it proves the "Usuário atual"). After each phase the host checks what the server holds.
+function PassoDezInstalador([string]$maquina) {
+  $dest = Join-Path $Modulo 'dist\resultados-vm'
+  New-Item -ItemType Directory -Force -Path $dest | Out-Null
+  foreach ($fase in 1, 2, 3) {
+    $codigo = (Executa 'host' "host.mjs novo-codigo (código de instalação da fase $fase)" { RodaNode @('novo-codigo', $maquina) } | ConvertFrom-Json).codigo
+    RodaPasso 10 $false $codigo $maquina $fase
+    $codigo = $null
+    $s = SessaoNaVm $VmLimpa 'admin'
+    try {
+      Executa 'host' 'Copy-Item -FromSession fatos-instalador.json (a conta da sessão e o hash do token, sem segredo)' {
+        Copy-Item -FromSession $s -Path 'C:\teste\resultados\fatos-instalador.json' -Destination $dest -Force
+      }
+    } finally { Remove-PSSession $s -ErrorAction SilentlyContinue }
+    Write-Host "--- o que o servidor guardou depois da fase $fase (conferência no host):"
+    $linhas = Executa 'host' "host.mjs instalador (fase $fase)" { RodaNode @('instalador', $maquina, (Join-Path $dest 'fatos-instalador.json'), "$fase") }
+    $linhas | ForEach-Object { Write-Host $_ }
+    $linhas | Set-Content -Encoding UTF8 (Join-Path $dest "passo-10-fase-$fase-servidor.txt")
+    if ($linhas -match '^FALHOU') { Write-Host "A fase $fase teve falha na conferência do servidor: parei aqui."; return }
+  }
 }
 
 function PassoCincoUsuarioComum {
@@ -559,6 +582,12 @@ switch ($Acao) {
         Executa 'host' "Copy-Item -ToSession $a (a versão atual do roteiro) para C:\teste" { Copy-Item -ToSession $s -Path (Join-Path $PSScriptRoot $a) -Destination "C:\teste\$a" -Force }
       }
     } finally { Remove-PSSession $s -ErrorAction SilentlyContinue }
+  }
+
+  'Passo10Instalador' {
+    $est = Ler-Estado
+    if (-not $est.maquinaId) { throw 'Rode -Acao Preparar antes.' }
+    PassoDezInstalador $est.maquinaId
   }
 
   'Passo9Desinstalar' {

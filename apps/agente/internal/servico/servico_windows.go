@@ -104,14 +104,12 @@ func Instalar(origemExe, servidor string) (erro error) {
 	criouPrograma := errors.Is(errP, os.ErrNotExist)
 	_, errD := os.Stat(pastaDados)
 	criouDados := errors.Is(errD, os.ErrNotExist)
-	var servicoCriado *mgr.Service
 	defer func() {
 		if erro == nil {
 			return
 		}
-		if servicoCriado != nil {
-			_ = servicoCriado.Delete()
-		}
+		// (The service is deleted by the deferred function registered after it was created, which runs BEFORE this one
+		// and while the service handle is still open.)
 		if criouDados {
 			_ = os.RemoveAll(pastaDados)
 			RemoverPaiSeVazio(pastaDados, nil, false)
@@ -145,11 +143,13 @@ func Instalar(origemExe, servidor string) (erro error) {
 		return fmt.Errorf("criar o serviço: %w", err)
 	}
 	defer s.Close()
-	servicoCriado = s
-	limpar := func() { _ = s.Delete(); _ = os.RemoveAll(pastaDados) }
+	defer func() {
+		if erro != nil {
+			_ = s.Delete()
+		}
+	}()
 
 	if err := privilegiosMinimos(s); err != nil {
-		limpar()
 		return fmt.Errorf("limitar os privilégios do serviço: %w", err)
 	}
 	acoes := []mgr.RecoveryAction{
@@ -158,25 +158,20 @@ func Instalar(origemExe, servidor string) (erro error) {
 		{Type: mgr.ServiceRestart, Delay: 5 * time.Minute},
 	}
 	if err := s.SetRecoveryActions(acoes, 86400); err != nil {
-		limpar()
 		return fmt.Errorf("reinício em falha: %w", err)
 	}
 
 	if err := os.MkdirAll(pastaDados, 0o700); err != nil {
-		limpar()
 		return err
 	}
 	if err := aplicarDACL(pastaDados, SDDLDados(SIDDoServico(Nome))); err != nil {
-		limpar()
 		return fmt.Errorf("permissões da pasta de dados: %w", err)
 	}
 	caminhos := config.NovosCaminhos(pastaDados)
 	if err := config.Salvar(caminhos.Config, config.Config{Servidor: servidor}); err != nil {
-		limpar()
 		return err
 	}
 	if err := s.Start(); err != nil {
-		limpar()
 		return fmt.Errorf("iniciar o serviço: %w", err)
 	}
 	return nil

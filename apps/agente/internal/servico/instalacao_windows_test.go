@@ -60,10 +60,15 @@ func TestAtualizarNuncaApagaOsDadosNemOServico(t *testing.T) {
 // A failed fresh installation leaves nothing behind: the rollback removes only what THIS run created.
 func TestInstalarDesfazSoOQueCriouQuandoFalha(t *testing.T) {
 	corpo := corpoDe(t, "func Instalar(")
-	for _, preciso := range []string{"if criouPrograma {", "if criouDados {", "servicoCriado.Delete()", "if erro == nil", "RemoverPaiSeVazio(pastaDados", "RemoverPaiSeVazio(pastaPrograma"} {
+	for _, preciso := range []string{"if criouPrograma {", "if criouDados {", "_ = s.Delete()", "if erro == nil", "if erro != nil", "RemoverPaiSeVazio(pastaDados", "RemoverPaiSeVazio(pastaPrograma"} {
 		if !strings.Contains(corpo, preciso) {
 			t.Errorf("Instalar tem que ter %q no desfazer", preciso)
 		}
+	}
+	fecha := strings.Index(corpo, "defer s.Close()")
+	apaga := strings.Index(corpo, "_ = s.Delete()")
+	if fecha < 0 || apaga < 0 || apaga < fecha {
+		t.Error("o Delete do serviço tem que estar num defer registrado DEPOIS de defer s.Close(), para rodar antes de o handle fechar")
 	}
 	i := strings.Index(corpo, "os.MkdirAll(pastaPrograma")
 	j := strings.Index(corpo, "if erro == nil")

@@ -14,10 +14,12 @@
     .\roteiro-vm.ps1 -Passo 6              # lado da VM original
 #>
 param(
-  [Parameter(Mandatory = $true)][ValidateSet(0, 1, 2, 3, 4, 5, 6, 7, 8, 9)][int]$Passo,
+  [Parameter(Mandatory = $true)][ValidateSet(0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10)][int]$Passo,
   [string]$Servidor = 'https://192.168.18.4:8443',
   [string]$Codigo = '',
   [switch]$Depois,
+  # Passo 10 only: which of its three phases to run.
+  [int]$Fase = 1,
   # Sem ninguém no teclado (PowerShell Direct): as perguntas sobre a ficha viram 'HOST' e o computador host confere no banco.
   [switch]$SemPerguntas,
   [string]$Pasta = 'C:\teste'
@@ -615,6 +617,185 @@ switch ($Passo) {
     $r3 = Rodar (Join-Path $Pasta 'agente.exe') @('remover')
     Confere ($r3.Codigo -eq 0) 'a terceira execução termina sem erro'
     Confere (-not (Test-Path $paiProg) -and -not (Test-Path $paiDados)) 'com o que plantei retirado, as pastas Cybertec vazias saíram sozinhas (Program Files e ProgramData)'
+  }
+
+  10 {
+    # Passo 10 (etapa 5, passo 5, parte 2): o INSTALADOR. Fase 1 (código 1): recusas sem administrador e com endereço http, falha no
+    # meio sem lixo, instalação nova com código, reinstalar recusado sem opção, atualizar por cima mantendo o registro, atualização
+    # que falha volta atrás, "do zero" recusado sem confirmação. Fase 2 (código 2): "do zero" com confirmação. Fase 3 (código 3):
+    # desinstala e refaz pela conversa guiada (as respostas vêm de um arquivo), atualizar e cancelar pela conversa.
+    # A sessão do usuário comum precisa estar aberta no console ANTES da fase 1 (a prova do "Usuário atual").
+    $prog = "$env:ProgramFiles\Cybertec\Agente"
+    $paiProg = "$env:ProgramFiles\Cybertec"
+    $paiDados = Split-Path $Dados
+    $exeNovo = Join-Path $Pasta 'agente.exe'
+    $fatos = Join-Path $Saida 'fatos-instalador.json'
+    $codigoFalso = 'ABCD-EFGH-JKMN-PQRS'
+    function RodarComEntrada([string]$Programa, [string[]]$Argumentos, [string[]]$Linhas) {
+      $psi = New-Object System.Diagnostics.ProcessStartInfo
+      $psi.FileName = $Programa
+      $psi.Arguments = ($Argumentos | ForEach-Object { if ($_ -match '\s') { '"' + $_ + '"' } else { $_ } }) -join ' '
+      $psi.UseShellExecute = $false
+      $psi.RedirectStandardInput = $true
+      $psi.RedirectStandardOutput = $true
+      $psi.RedirectStandardError = $true
+      $psi.StandardOutputEncoding = [Text.Encoding]::UTF8
+      $psi.StandardErrorEncoding = [Text.Encoding]::UTF8
+      $p = [System.Diagnostics.Process]::Start($psi)
+      foreach ($l in $Linhas) { $p.StandardInput.WriteLine($l) }
+      $p.StandardInput.Close()
+      $out = $p.StandardOutput.ReadToEnd()
+      $err = $p.StandardError.ReadToEnd()
+      $p.WaitForExit()
+      [pscustomobject]@{ Codigo = $p.ExitCode; Saida = ($out + $err) }
+    }
+    function SemNada { (-not (Get-Service CybertecAgente -ErrorAction SilentlyContinue)) -and (-not (Test-Path $prog)) -and (-not (Test-Path $Dados)) }
+    function Mostra([string]$Rotulo, $r) { foreach ($l in ($r.Saida -split "`r?`n" | Where-Object { $_ })) { Diz 'INFO' ($Rotulo + ': ' + $l) } }
+    function ServicoRodando { $s = Get-Service CybertecAgente -ErrorAction SilentlyContinue; [bool]($s -and $s.Status -eq 'Running') }
+    function Ficha { if (Test-Path $fatos) { Get-Content $fatos -Raw | ConvertFrom-Json } else { [pscustomobject]@{} } }
+    function GuardaFicha($f) { $f | ConvertTo-Json | Set-Content -Encoding UTF8 $fatos }
+
+    if ($Fase -eq 1) {
+      # (a) a sessão do usuário comum, para a prova do "Usuário atual"
+      $cs = Get-CimInstance Win32_ComputerSystem
+      $conta = if ($cs.UserName) { ([string]$cs.UserName -split '\\')[-1] } else { $null }
+      Confere ($null -ne $conta) ('há uma sessão aberta no console antes do primeiro inventário (conta: ' + $conta + ')')
+      Confere (SemNada) 'ponto de partida: nada do agente instalado'
+
+      # (b) sem administrador: o mesmo usuário com o token reduzido; tem que recusar sem instalar nada
+      $saidaSem = Join-Path $env:TEMP 'instalar-sem-admin.txt'
+      Remove-Item $saidaSem -ErrorAction SilentlyContinue
+      $cmd = Join-Path $Pasta 'instalar-sem-admin.cmd'
+      Set-Content -Path $cmd -Encoding ASCII -Value ('@"' + $exeNovo + '" instalar --servidor ' + $Servidor + ' --codigo ' + $codigoFalso + ' > "' + $saidaSem + '" 2>&1')
+      $null = & runas.exe /trustlevel:0x20000 $cmd 2>&1
+      $fim = (Get-Date).AddSeconds(40)
+      while ((Get-Date) -lt $fim -and -not ((Test-Path $saidaSem) -and ((Get-Item $saidaSem).Length -gt 0))) { Start-Sleep -Seconds 2 }
+      Remove-Item $cmd -ErrorAction SilentlyContinue
+      if ((Test-Path $saidaSem) -and ((Get-Item $saidaSem).Length -gt 0)) {
+        $textoSem = Get-Content $saidaSem -Raw
+        Diz 'INFO' ('sem administrador: ' + (($textoSem -split "`r?`n" | Where-Object { $_ }) -join ' | '))
+        Confere ($textoSem -match 'precisa de administrador' -and $textoSem -match 'Executar como administrador') 'sem administrador o instalador recusa e diz, em português, como abrir como administrador'
+        Confere (SemNada) 'sem administrador nada foi instalado'
+      } else {
+        Diz 'ALERTA' 'não consegui rodar o instalador com o token reduzido (runas não deu saída); a recusa fica coberta só pelo teste automático'
+      }
+
+      # (c) endereço sem https: recusa antes de mexer em qualquer coisa
+      $r = Rodar $exeNovo @('instalar', '--servidor', 'http://192.168.18.4:8443', '--codigo', $codigoFalso)
+      Mostra 'http' $r
+      Confere ($r.Codigo -ne 0 -and $r.Saida -match 'https') 'endereço sem https é recusado, com a explicação'
+      Confere (SemNada) 'com endereço recusado nada foi instalado'
+
+      # (d) falha no meio da instalação: um ARQUIVO no lugar da pasta de dados. O instalador cria o programa e o serviço, não
+      # consegue criar a pasta de dados e tem que desfazer o que fez, sem apagar o que já existia.
+      New-Item -ItemType Directory -Force -Path $paiDados | Out-Null
+      Set-Content -Path $Dados -Encoding ASCII -Value 'obstaculo-que-ja-existia'
+      $r = Rodar $exeNovo @('instalar', '--servidor', $Servidor, '--codigo', $codigoFalso)
+      Mostra 'falha no meio' $r
+      Confere ($r.Codigo -ne 0 -and $r.Saida -match 'deixado como estava') 'a instalação que falha no meio diz que deixou o computador como estava'
+      Confere (-not (Get-Service CybertecAgente -ErrorAction SilentlyContinue)) 'depois da falha não ficou serviço'
+      Confere (-not (Test-Path $prog)) 'depois da falha não ficou a pasta do programa'
+      Confere ((Test-Path $Dados -PathType Leaf) -and ((Get-Content $Dados -Raw).Trim() -eq 'obstaculo-que-ja-existia')) 'o que já existia (o obstáculo) não foi apagado'
+      Confere (-not (Test-Path $paiProg)) 'a pasta Cybertec vazia de Program Files também saiu'
+      Remove-Item -Force $Dados
+      Remove-Item -Force $paiDados -ErrorAction SilentlyContinue
+
+      # (e) instalação nova, sem perguntas, com o código 1
+      $r = Rodar $exeNovo @('instalar', '--servidor', $Servidor, '--codigo', $Codigo)
+      Mostra 'instalar' $r
+      Confere ($r.Codigo -eq 0 -and $r.Saida -match 'Pronto!') 'instalação nova com código: terminou sem erro e disse "Pronto!"'
+      Confere ($r.Saida -notmatch ($Codigo -replace '-', '') -and $r.Saida -notmatch $Codigo) 'a saída não repete o código de instalação'
+      Confere (ServicoRodando) 'o serviço está em execução'
+      Confere (Test-Path "$Dados\token.dpapi") 'a máquina ficou registrada (há token)'
+      $e = EsperarEstado { param($e) $e.inventario -and $e.inventario.ultimoResultado -eq 'ok' } 300
+      Confere ($null -ne $e) 'o primeiro inventário foi entregue'
+      $hashToken1 = HashDoArquivo "$Dados\token.dpapi"
+      $hashExe1 = HashDoArquivo $ExeInstalado
+      GuardaFicha ([pscustomobject]@{ conta = $conta; hashToken1 = $hashToken1 })
+
+      # (f) instalar de novo sem dizer o que fazer: recusa e não muda nada
+      $r = Rodar $exeNovo @('instalar', '--servidor', $Servidor, '--codigo', $codigoFalso)
+      Mostra 'reinstalar sem opção' $r
+      Confere ($r.Codigo -ne 0 -and $r.Saida -match '--atualizar' -and $r.Saida -match '--confirmo-apagar') 'reinstalar sem escolher recusa e explica as duas opções'
+      Confere ((HashDoArquivo "$Dados\token.dpapi") -eq $hashToken1 -and (ServicoRodando)) 'a recusa não mudou nada (mesmo token, serviço rodando)'
+
+      # (g) atualizar por cima: um programa "novo" (o mesmo com 1 byte a mais) para o hash mudar; o registro tem que ficar
+      $v2 = Join-Path $Pasta 'agente-v2.exe'
+      Copy-Item $exeNovo $v2 -Force
+      $fs = [IO.File]::Open($v2, 'Append'); $fs.WriteByte(0); $fs.Close()
+      $hashV2 = HashDoArquivo $v2
+      Confere ($hashV2 -ne $hashExe1) 'o programa de teste "novo" é mesmo diferente do instalado'
+      $antes = Get-Date
+      $r = Rodar $v2 @('instalar', '--atualizar')
+      Mostra 'atualizar' $r
+      Confere ($r.Codigo -eq 0 -and $r.Saida -match 'continua assim') 'atualizar por cima terminou sem erro e disse que o registro continua'
+      Confere ((HashDoArquivo $ExeInstalado) -eq $hashV2) 'o programa instalado agora é o novo'
+      Confere (-not (Test-Path ($ExeInstalado + '.antigo'))) 'não sobrou o programa antigo guardado'
+      Confere ((HashDoArquivo "$Dados\token.dpapi") -eq $hashToken1) 'o token é o MESMO (o registro foi mantido, sem código novo)'
+      Confere (ServicoRodando) 'o serviço voltou a rodar com o programa novo'
+      $e = EsperarEstado { param($e) $e.ultimoBatimentoEm -and (([datetime]$e.ultimoBatimentoEm).ToLocalTime() -gt $antes) } 400
+      Confere ($null -ne $e) 'depois de atualizar há um batimento ok (a máquina continua Online com o mesmo registro)'
+
+      # (h) uma atualização que falha volta atrás: o "programa novo" é um arquivo vazio (o serviço não consegue subir com ele)
+      $vazio = Join-Path $Pasta 'vazio.exe'
+      New-Item -ItemType File -Force -Path $vazio | Out-Null
+      $r = Rodar $vazio @('instalar', '--atualizar')
+      Mostra 'atualizar com arquivo vazio' $r
+      Confere ($r.Codigo -ne 0 -and $r.Saida -match 'deixado como estava') 'a atualização que falha diz que deixou o computador como estava'
+      Confere ((HashDoArquivo $ExeInstalado) -eq $hashV2) 'o programa de antes voltou (mesmo hash)'
+      Confere (-not (Test-Path ($ExeInstalado + '.antigo'))) 'não sobrou arquivo guardado'
+      Confere ((ServicoRodando) -and ((HashDoArquivo "$Dados\token.dpapi") -eq $hashToken1)) 'o serviço voltou a rodar e o token continua o mesmo'
+
+      # (i) "do zero" sem a confirmação explícita: recusa
+      $r = Rodar $exeNovo @('instalar', '--do-zero', '--servidor', $Servidor, '--codigo', $codigoFalso)
+      Mostra 'do zero sem confirmar' $r
+      Confere ($r.Codigo -ne 0 -and $r.Saida -match '--confirmo-apagar') '"do zero" sem --confirmo-apagar é recusado'
+      Confere ((HashDoArquivo "$Dados\token.dpapi") -eq $hashToken1 -and (ServicoRodando)) 'a recusa não apagou o registro'
+    }
+    elseif ($Fase -eq 2) {
+      $f = Ficha
+      $r = Rodar $exeNovo @('instalar', '--do-zero', '--confirmo-apagar', '--servidor', $Servidor, '--codigo', $Codigo)
+      Mostra 'do zero' $r
+      Confere ($r.Codigo -eq 0 -and $r.Saida -match 'Pronto!') '"do zero" com confirmação e código novo terminou sem erro'
+      Confere (ServicoRodando) 'o serviço está em execução'
+      $hashToken2 = HashDoArquivo "$Dados\token.dpapi"
+      Confere ($hashToken2 -ne $f.hashToken1) 'o token é OUTRO (o registro antigo foi apagado e a máquina se registrou de novo)'
+      Confere ((HashDoArquivo $ExeInstalado) -eq (HashDoArquivo $exeNovo)) 'o programa instalado é o do instalador'
+      $e = EsperarEstado { param($e) $e.inventario -and $e.inventario.ultimoResultado -in 'ok', 'ja_existia', 'igual' } 300
+      Confere ($null -ne $e) 'o agente novo entregou o inventário'
+      $f | Add-Member -NotePropertyName hashToken2 -NotePropertyValue $hashToken2 -Force
+      GuardaFicha $f
+    }
+    else {
+      $f = Ficha
+      # (a) desinstala (a pasta do programa sai na hora: quem roda é a cópia de C:\teste) e refaz pela conversa
+      $r = Rodar $exeNovo @('remover')
+      Mostra 'remover' $r
+      Confere ($r.Codigo -eq 0 -and $r.Saida -match 'Programa apagado: sim') 'a desinstalação apagou tudo, inclusive a pasta do programa'
+      Confere (SemNada) 'depois de desinstalar não sobrou nada'
+      $r = RodarComEntrada $exeNovo @('instalar', '--perguntar') @($Servidor, $Codigo)
+      Mostra 'conversa guiada' $r
+      Confere ($r.Codigo -eq 0 -and $r.Saida -match 'Pronto!') 'a conversa guiada (endereço e código por entrada) instalou e registrou'
+      Confere ($r.Saida -match 'Endereço do servidor' -and $r.Saida -match 'Código de instalação') 'a conversa perguntou o endereço e o código'
+      Confere ($r.Saida -notmatch ($Codigo -replace '-', '') -and $r.Saida -notmatch $Codigo) 'a conversa não repete o código na tela'
+      Confere ($r.Saida -notmatch '(?i)DPAPI|token|MoveFileEx|exit status|panic|SID ') 'a conversa não tem jargão'
+      Confere (ServicoRodando) 'o serviço está em execução'
+      $hashToken3 = HashDoArquivo "$Dados\token.dpapi"
+      $e = EsperarEstado { param($e) $e.inventario -and $e.inventario.ultimoResultado -in 'ok', 'ja_existia', 'igual' } 300
+      Confere ($null -ne $e) 'o agente entregou o inventário'
+      # (b) pela conversa: instalação existente, opção 1 (atualizar) e Enter para manter o endereço
+      $r = RodarComEntrada $exeNovo @('instalar', '--perguntar') @('1', '')
+      Mostra 'conversa: atualizar' $r
+      Confere ($r.Codigo -eq 0 -and $r.Saida -match 'continua assim') 'pela conversa, atualizar mantém o registro e não pede código'
+      Confere ($r.Saida -notmatch 'Código de instalação:') 'a conversa de atualizar não perguntou o código'
+      Confere ((HashDoArquivo "$Dados\token.dpapi") -eq $hashToken3 -and (ServicoRodando)) 'o token é o mesmo e o serviço roda'
+      # (c) pela conversa: "do zero" sem digitar SIM cancela sem mudar nada
+      $r = RodarComEntrada $exeNovo @('instalar', '--perguntar') @('2', 'nao')
+      Mostra 'conversa: do zero sem SIM' $r
+      Confere ($r.Saida -match 'digite SIM' -and $r.Saida -match 'nada foi alterado') 'a conversa pediu SIM e, sem ele, não alterou nada'
+      Confere ((HashDoArquivo "$Dados\token.dpapi") -eq $hashToken3 -and (ServicoRodando)) 'o registro continua'
+      Remove-Item -Force (Join-Path $Pasta 'agente-v2.exe'), (Join-Path $Pasta 'vazio.exe') -ErrorAction SilentlyContinue
+    }
   }
 
 }

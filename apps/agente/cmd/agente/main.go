@@ -175,12 +175,13 @@ func cmdInstalar(args []string) error {
 	atualizar := fs.Bool("atualizar", false, "atualiza o programa de uma instalação existente e mantém o registro")
 	doZero := fs.Bool("do-zero", false, "apaga a instalação existente (e o registro) e instala de novo")
 	confirmo := fs.Bool("confirmo-apagar", false, "confirma que --do-zero pode apagar o registro desta máquina")
+	perguntar := fs.Bool("perguntar", false, "faz a conversa guiada mesmo sem console (as respostas vêm da entrada padrão): para testes")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
 	// With no option at all and a person at the keyboard, the program asks; with options it asks nothing.
 	op := guiado.Opcoes{Servidor: *srv, Codigo: *cod, Atualizar: *atualizar, DoZero: *doZero, ConfirmoApagar: *confirmo}
-	op.Interativo = len(args) == 0 && stdinEhConsole()
+	op.Interativo = *perguntar || (len(args) == 0 && stdinEhConsole())
 	return rodarInstalacao(op, false)
 }
 

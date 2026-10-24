@@ -552,7 +552,58 @@ async function filaTabelaCmd(maquinaId, arquivo) {
   }
 }
 
-const [cmd, arg, arg2] = process.argv.slice(2);
+// Step 10 (installer): what the server holds after each phase. Phase 1: one active agent, whose first inventory carries the
+// account of the open session. Phase 2: two agents, the first revoked as "substituido". Phase 3: three agents, the two
+// first revoked as "substituido", one active. The rule is fixed before the run (committed first).
+async function instaladorCmd(maquinaId, arquivo, fase) {
+  const bd = owner();
+  try {
+    const f = JSON.parse(readFileSync(arquivo, 'utf8').replace(/^\uFEFF/, ''));
+    const n = Number(fase);
+    const resultados = [];
+    const confere = (ok, texto) => {
+      resultados.push(ok);
+      saida(`${ok ? 'PASSOU' : 'FALHOU'} ${texto}`);
+    };
+    const { rows: ag } = await bd.query(
+      `select id, revogado_em, motivo_revogacao from agentes where maquina_id = $1 order by registrado_em`,
+      [maquinaId],
+    );
+    const {
+      rows: [cod],
+    } = await bd.query(
+      `select count(*) filter (where usado_em is not null)::int as usados from codigos_registro where maquina_id = $1`,
+      [maquinaId],
+    );
+    confere(ag.length === n, `o servidor tem ${n} agente(s) desta máquina: ${ag.length}`);
+    const ativos = ag.filter((a) => !a.revogado_em);
+    confere(ativos.length === 1, `exatamente um agente ativo: ${ativos.length}`);
+    confere(
+      ag.slice(0, -1).every((a) => a.revogado_em && a.motivo_revogacao === 'substituido'),
+      'os agentes anteriores foram revogados como "substituido" (o registro novo trocou o antigo)',
+    );
+    confere(cod.usados === n, `${n} código(s) de instalação usado(s): ${cod.usados}`);
+    if (ativos.length === 1) {
+      const { rows } = await bd.query(
+        `select dados from inventario_snapshot where maquina_id = $1 and agente_id = $2 order by recebido_em desc, id desc limit 1`,
+        [maquinaId, ativos[0].id],
+      );
+      confere(rows.length === 1, 'o agente ativo entregou inventário');
+      if (rows.length === 1 && f.conta) {
+        const lido = rows[0].dados?.usuario?.contaAtual ?? null;
+        confere(
+          lido !== null && lido.toLowerCase() === String(f.conta).toLowerCase(),
+          `o inventário do agente ativo tem a conta da sessão aberta (esperada "${f.conta}", o servidor guardou ${lido === null ? 'nada' : '"' + lido + '"'})`,
+        );
+      }
+    }
+    if (resultados.includes(false)) process.exitCode = 1;
+  } finally {
+    await bd.end();
+  }
+}
+
+const [cmd, arg, arg2, arg3] = process.argv.slice(2);
 try {
   if (cmd === 'api-subir') await apiSubir();
   else if (cmd === 'api-parar') apiParar();
@@ -562,6 +613,7 @@ try {
   else if (cmd === 'inventario') await inventarioCmd(arg);
   else if (cmd === 'comparar') await compararCmd(arg, arg2);
   else if (cmd === 'fila') await filaCmd(arg, arg2);
+  else if (cmd === 'instalador') await instaladorCmd(arg, arg2, arg3);
   else if (cmd === 'fila-tabela') await filaTabelaCmd(arg, arg2);
   else {
     process.stderr.write(
