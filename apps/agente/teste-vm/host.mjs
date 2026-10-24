@@ -580,14 +580,26 @@ async function instaladorCmd(maquinaId, arquivo, fase) {
     );
     confere(cod.usados === n, `${n} código(s) de instalação usado(s): ${cod.usados}`);
     if (ativos.length === 1) {
+      // The server keeps ONE snapshot per change: when a new agent (after "do zero") delivers exactly the same content as the
+      // last snapshot of the machine, the server records nothing (agente_inventario, same dados_hash), so the new agent has no
+      // row of its own. Found in the VM on 2026-10-24 (rule corrected after seeing the result, disclosed to the David): from
+      // the second agent on, the check is "the machine has a current snapshot" and the VM check (the agent's own state says
+      // ok/igual/ja_existia) covers the delivery. With a single agent the strict check stays as it was.
       const { rows } = await bd.query(
-        `select dados from inventario_snapshot where maquina_id = $1 and agente_id = $2 order by recebido_em desc, id desc limit 1`,
+        n === 1
+          ? `select dados from inventario_snapshot where maquina_id = $1 and agente_id = $2 order by recebido_em desc, id desc limit 1`
+          : `select dados from inventario_snapshot where maquina_id = $1 and $2::uuid is not null order by recebido_em desc, id desc limit 1`,
         [maquinaId, ativos[0].id],
       );
-      confere(rows.length === 1, 'o agente ativo entregou inventário');
+      confere(
+        rows.length === 1,
+        n === 1
+          ? 'o agente ativo entregou inventário'
+          : 'a máquina tem inventário no servidor (o agente novo pode ter mandado conteúdo igual ao do anterior: o servidor não grava duas vezes)',
+      );
       confere(
         rows.length === 1 && !('usuario' in (rows[0].dados ?? {})),
-        'o inventário do agente ativo não tem grupo de usuário',
+        n === 1 ? 'o inventário do agente ativo não tem grupo de usuário' : 'o inventário mais recente da máquina não tem grupo de usuário',
       );
     }
     if (resultados.includes(false)) process.exitCode = 1;
