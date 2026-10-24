@@ -8,6 +8,33 @@ import (
 	"cybertec/agente/internal/config"
 )
 
+// Relatorio says what Remover did.
+type Relatorio struct {
+	ServicoRemovido  bool
+	SegredosApagados bool
+	DadosRemovidos   bool
+	ProgramaRemovido bool
+	// ProgramaAgendado: part of the program folder is in use (the running program cannot delete itself) and was marked
+	// for deletion at the next restart of Windows.
+	ProgramaAgendado bool
+	Avisos           []string
+}
+
+// RegistrarPrograma turns what happened to the program folder into the report: gone now, marked for the restart, or a
+// warning that tells the technician to delete it by hand.
+func (r *Relatorio) RegistrarPrograma(pasta string, res ResultadoArvore, err error) {
+	switch {
+	case err != nil:
+		r.Avisos = append(r.Avisos, "não consegui apagar a pasta do programa ("+pasta+"): "+err.Error())
+	case res.Apagada:
+		r.ProgramaRemovido = true
+	case len(res.Falhas) == 0:
+		r.ProgramaAgendado = true
+	default:
+		r.Avisos = append(r.Avisos, fmt.Sprintf("%d item(ns) da pasta do programa (%s) não puderam ser apagados nem marcados para o reinício; apague a pasta à mão", len(res.Falhas), pasta))
+	}
+}
+
 // ApagarSegredosLocais erases the token (and what could hold a copy of it) and the offline queue with its key from the data folder,
 // BEFORE the rest of the folder and the program are touched. Removing the program can fail (the
 // running program is the one doing it), and then what must never stay behind is the secret. It

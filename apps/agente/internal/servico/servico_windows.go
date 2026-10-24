@@ -213,20 +213,11 @@ func copiarArquivo(origem, destino string) error {
 	return os.Rename(tmp, destino)
 }
 
-// Relatorio says what Remover did.
-type Relatorio struct {
-	ServicoRemovido  bool
-	SegredosApagados bool
-	DadosRemovidos   bool
-	ProgramaRemovido bool
-	Avisos           []string
-}
-
 // Remover stops and deletes the service and erases the data folder (token, state, log).
 func Remover() (Relatorio, error) {
 	var r Relatorio
 	if !EhAdministrador() {
-		return r, errors.New("execute como administrador")
+		return r, errors.New("o desinstalador precisa de administrador: abra o Prompt de Comando (ou o Terminal do Windows) com o botão direito, escolha \"Executar como administrador\" e rode de novo")
 	}
 	m, err := mgr.Connect()
 	if err != nil {
@@ -253,16 +244,29 @@ func Remover() (Relatorio, error) {
 			r.Avisos = append(r.Avisos, "a pasta de dados não pôde ser apagada: "+err.Error())
 		} else {
 			r.DadosRemovidos = true
+			RemoverPaiSeVazio(pasta, nil, false)
 		}
 	}
 	if pasta, err := PastaPrograma(); err == nil {
-		if err := os.RemoveAll(pasta); err != nil {
-			r.Avisos = append(r.Avisos, "o programa continua em "+pasta+" (em uso, ou sem permissão); apague-o depois")
-		} else {
-			r.ProgramaRemovido = true
+		// What is in use (this very program, when it is run from its own folder) cannot be deleted now: it is marked
+		// for deletion at the next restart of Windows (needs the administrator, which this function already requires).
+		res, err := ApagarPastaDoProgramaDeVerdade(pasta, agendarParaOReinicio)
+		r.RegistrarPrograma(pasta, res, err)
+		if err == nil {
+			RemoverPaiSeVazio(pasta, agendarParaOReinicio, !res.Apagada)
 		}
 	}
 	return r, nil
+}
+
+// agendarParaOReinicio marks a file or an empty folder to be deleted by Windows at the next restart (MoveFileEx with
+// no destination and MOVEFILE_DELAY_UNTIL_REBOOT). It needs the administrator.
+func agendarParaOReinicio(caminho string) error {
+	p, err := windows.UTF16PtrFromString(caminho)
+	if err != nil {
+		return err
+	}
+	return windows.MoveFileEx(p, nil, windows.MOVEFILE_DELAY_UNTIL_REBOOT)
 }
 
 func pararEEsperar(s *mgr.Service, limite time.Duration) error {

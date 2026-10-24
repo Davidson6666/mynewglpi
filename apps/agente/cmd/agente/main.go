@@ -261,6 +261,13 @@ func cmdRemover() error {
 	for _, a := range r.Avisos {
 		fmt.Println("Aviso:", a)
 	}
+	if r.ProgramaAgendado {
+		fmt.Println()
+		fmt.Println("ATENÇÃO: a pasta do programa só vai sumir depois que o Windows for reiniciado.")
+		fmt.Println("Isso é normal: o programa que está rodando agora não consegue se apagar sozinho, então o")
+		fmt.Println("Windows termina o serviço no próximo reinício. Não sobrou nada funcionando: o agente já")
+		fmt.Println("foi desligado e não envia mais nada. Reinicie o computador quando for conveniente.")
+	}
 	return nil
 }
 
