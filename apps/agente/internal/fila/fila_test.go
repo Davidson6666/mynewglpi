@@ -430,3 +430,51 @@ func TestOutraVersaoDoFormatoNaoELida(t *testing.T) {
 		t.Fatalf("problema=%q tamanho=%d", problema, g.Tamanho())
 	}
 }
+
+func TestUltimoEEsvaziar(t *testing.T) {
+	a := novoAmbiente(t)
+	f, _ := a.abrir(t, cofreFalso{})
+	if _, ok := f.Ultimo(); ok {
+		t.Fatal("fila vazia não tem último")
+	}
+	_, _ = f.Enfileirar(item(1, 10, t0))
+	_, _ = f.Enfileirar(item(2, 10, t0))
+	if u, ok := f.Ultimo(); !ok || u.Hash != "h2" {
+		t.Fatalf("último = %+v", u)
+	}
+	if err := f.Esvaziar(); err != nil || f.Tamanho() != 0 {
+		t.Fatalf("esvaziar: %v tamanho=%d", err, f.Tamanho())
+	}
+	if _, err := os.Stat(a.caminho); !errors.Is(err, os.ErrNotExist) {
+		t.Fatal("esvaziar tem que tirar o arquivo dos itens")
+	}
+	if _, err := os.Stat(a.chave); err != nil {
+		t.Fatal("esvaziar mantém a chave")
+	}
+}
+
+func TestFilaEmMemoriaTemOsMesmosLimitesESemDisco(t *testing.T) {
+	a := novoAmbiente(t)
+	f := EmMemoria(func() time.Time { return a.agora })
+	for n := 1; n <= MaxItens+3; n++ {
+		if _, err := f.Enfileirar(item(n, 10, t0)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if f.Tamanho() != MaxItens {
+		t.Fatalf("tamanho=%d", f.Tamanho())
+	}
+	if p, _ := f.Primeiro(); p.Hash != "h4" {
+		t.Fatalf("primeiro=%s", p.Hash)
+	}
+	if err := f.Remover(); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.Apagar(); err != nil {
+		t.Fatal(err)
+	}
+	entradas, _ := os.ReadDir(filepath.Dir(a.caminho))
+	if len(entradas) != 0 {
+		t.Fatalf("a fila em memória não pode criar arquivo: %d", len(entradas))
+	}
+}

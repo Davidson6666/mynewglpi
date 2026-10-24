@@ -170,6 +170,7 @@ func novoAmbiente(t *testing.T, srv *servidorFalso, pasta string, paradaApos int
 		Caminhos:  caminhos,
 		Diario:    diario.Novo(buf),
 		Versao:    "0.2.0",
+		CofreFila: cofreFalso{}, // every test runs with the real offline queue on disk
 		Agora:     func() time.Time { return time.Date(2026, 10, 22, 12, 0, 0, 0, time.UTC) },
 		Aleatorio: func() float64 { return 0.5 }, // no jitter: factor exactly 1
 		Esperar: func(ctx context.Context, d time.Duration) error {

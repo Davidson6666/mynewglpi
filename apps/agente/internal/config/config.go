@@ -65,16 +65,21 @@ type Caminhos struct {
 	Token  string
 	Estado string
 	Log    string
+	// Fila and FilaChave are the offline queue (encrypted) and its key (protected by the service account).
+	Fila      string
+	FilaChave string
 }
 
 // NovosCaminhos lays out the files inside `pasta`.
 func NovosCaminhos(pasta string) Caminhos {
 	return Caminhos{
-		Pasta:  pasta,
-		Config: filepath.Join(pasta, "config.json"),
-		Token:  filepath.Join(pasta, "token.dpapi"),
-		Estado: filepath.Join(pasta, "estado.json"),
-		Log:    filepath.Join(pasta, "agente.log"),
+		Pasta:     pasta,
+		Config:    filepath.Join(pasta, "config.json"),
+		Token:     filepath.Join(pasta, "token.dpapi"),
+		Estado:    filepath.Join(pasta, "estado.json"),
+		Log:       filepath.Join(pasta, "agente.log"),
+		Fila:      filepath.Join(pasta, "fila.bin"),
+		FilaChave: filepath.Join(pasta, "fila.chave"),
 	}
 }
 

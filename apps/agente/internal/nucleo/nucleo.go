@@ -19,6 +19,7 @@ import (
 	"cybertec/agente/internal/config"
 	"cybertec/agente/internal/diario"
 	"cybertec/agente/internal/estado"
+	"cybertec/agente/internal/fila"
 	"cybertec/agente/internal/impressao"
 	"cybertec/agente/internal/inventario"
 	"cybertec/agente/internal/segredo"
@@ -59,6 +60,8 @@ type Agente struct {
 	Versao   string
 	// Coletor reads the machine. nil = no inventory (the heartbeat still works).
 	Coletor inventario.Coletor
+	// CofreFila protects the key of the offline queue (DPAPI in production). nil = a queue in memory only.
+	CofreFila segredo.Cofre
 
 	// Replaceable in tests.
 	Agora     func() time.Time
@@ -69,7 +72,7 @@ type Agente struct {
 	mu sync.Mutex
 
 	// State of the inventory cycle (in memory; what must survive a restart is in estado.json).
-	pendente          *envioPendente
+	fila              *fila.Fila
 	ultimaColeta      time.Time
 	ultimaVerificacao inventario.Verificacao
 	temVerificacao    bool
@@ -179,6 +182,8 @@ func (a *Agente) Registrar(ctx context.Context, bruto string) error {
 		return fmt.Errorf("o servidor aceitou o código, mas o token não pôde ser guardado: %w", err)
 	}
 	intervalo := limitarIntervalo(time.Duration(resp.IntervaloBatimentoSegundos) * time.Second)
+	// What waited in the queue belongs to the old agent: it is not sent under the new one.
+	a.limparFila()
 	a.atualizarEstado(func(e *estado.Estado) {
 		e.Registrado = true
 		e.IntervaloBatimentoSegundos = int(intervalo / time.Second)

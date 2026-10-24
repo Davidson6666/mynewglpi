@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"regexp"
 	"strings"
@@ -105,7 +106,7 @@ func novoCenario(t *testing.T, pasta string, ciclos int) (*cenario, context.Cont
 	n := 0
 	a.ag.NovaChave = func() string {
 		n++
-		return "7b1e2d6e-1111-4222-8333-00000000000" + string(rune('a'+n%6))
+		return fmt.Sprintf("7b1e2d6e-1111-4222-8333-%012d", n)
 	}
 	a.esperas = nil
 	a.ag.Esperar = func(ctx context.Context, d time.Duration) error {

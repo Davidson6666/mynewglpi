@@ -113,13 +113,14 @@ func montar(pasta string, servidorURL string) (*nucleo.Agente, *diario.Diario, e
 		return nil, nil, err
 	}
 	return &nucleo.Agente{
-		Servidor: servidor.Novo(base, versao.Atual),
-		Token:    segredo.ArquivoToken{Caminho: caminhos.Token, Cofre: segredo.DPAPI{}},
-		Fonte:    impressao.FonteWindows{},
-		Coletor:  coleta_windows.Novo(versao.Atual, time.Now()),
-		Caminhos: caminhos,
-		Diario:   log,
-		Versao:   versao.Atual,
+		Servidor:  servidor.Novo(base, versao.Atual),
+		Token:     segredo.ArquivoToken{Caminho: caminhos.Token, Cofre: segredo.DPAPI{}},
+		Fonte:     impressao.FonteWindows{},
+		Coletor:   coleta_windows.Novo(versao.Atual, time.Now()),
+		CofreFila: segredo.DPAPI{},
+		Caminhos:  caminhos,
+		Diario:    log,
+		Versao:    versao.Atual,
 	}, log, nil
 }
 
@@ -236,6 +237,9 @@ func cmdStatus() error {
 			fmt.Println("Último inventário enviado:", e.Inventario.UltimoEnvioEm.Local().Format("02/01/2006 15:04:05"), "(resultado:", valorOu(e.Inventario.UltimoResultado, "desconhecido")+")")
 		} else {
 			fmt.Println("Inventário: ainda não enviado (último resultado:", valorOu(e.Inventario.UltimoResultado, "nenhum")+")")
+		}
+		if e.Inventario.NaFila > 0 {
+			fmt.Println("Inventários esperando na fila para entregar:", e.Inventario.NaFila)
 		}
 	}
 	if e.Parado != nil {

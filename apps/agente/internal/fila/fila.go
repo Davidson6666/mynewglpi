@@ -170,8 +170,20 @@ func (f *Fila) aead() (cipher.AEAD, error) {
 	return cipher.NewGCM(bloco)
 }
 
+// EmMemoria is a queue that never touches the disk: the fallback when the disk queue cannot be opened,
+// so that the agent still keeps what it collected until the next cycle (a restart loses it).
+func EmMemoria(agora func() time.Time) *Fila {
+	if agora == nil {
+		agora = time.Now
+	}
+	return &Fila{agora: agora}
+}
+
 // gravar writes the whole queue, encrypted, atomically (it is small: at most 2 MB).
 func (f *Fila) gravar() error {
+	if f.caminho == "" {
+		return nil // memory only
+	}
 	if len(f.itens) == 0 {
 		err := os.Remove(f.caminho)
 		if err != nil && !errors.Is(err, os.ErrNotExist) {
@@ -249,6 +261,22 @@ func (f *Fila) Primeiro() (Item, bool) {
 	return f.itens[0], true
 }
 
+// Ultimo is the newest item, or false when the queue is empty (the cycle compares the machine with it
+// to know whether something changed since the last thing that was collected).
+func (f *Fila) Ultimo() (Item, bool) {
+	if len(f.itens) == 0 {
+		return Item{}, false
+	}
+	return f.itens[len(f.itens)-1], true
+}
+
+// Esvaziar drops every item (the server no longer knows this agent: nothing in the queue can be
+// delivered). The key stays.
+func (f *Fila) Esvaziar() error {
+	f.itens = nil
+	return f.gravar()
+}
+
 // Remover drops the oldest item (it was delivered, or the server refused it for good).
 func (f *Fila) Remover() error {
 	if len(f.itens) == 0 {
@@ -265,6 +293,9 @@ func (f *Fila) Tamanho() int { return len(f.itens) }
 func (f *Fila) Apagar() error {
 	f.itens = nil
 	var falha error
+	if f.caminho == "" {
+		return nil
+	}
 	for _, c := range []string{f.caminho, f.caminhoChave} {
 		if err := os.Remove(c); err != nil && !errors.Is(err, os.ErrNotExist) {
 			falha = err

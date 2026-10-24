@@ -32,6 +32,8 @@ type Inventario struct {
 	UltimoHash      string     `json:"ultimoHash,omitempty"`
 	UltimoEnvioEm   *time.Time `json:"ultimoEnvioEm,omitempty"`
 	UltimoResultado string     `json:"ultimoResultado,omitempty"` // ok, ja_existia, igual, recusado, falha
+	// NaFila is how many inventories wait in the offline queue (a number only, never their content).
+	NaFila int `json:"naFila,omitempty"`
 }
 
 // Estado is the content of estado.json.

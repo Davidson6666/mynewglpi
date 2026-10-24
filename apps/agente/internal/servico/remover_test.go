@@ -27,13 +27,16 @@ func TestApagarSegredosLocaisApagaOTokenEOQueGuardaCopiaDele(t *testing.T) {
 	criar(t, c.Token, "blob-protegido")
 	criar(t, c.Token+".tmp", "meia-gravacao-do-token")
 	criar(t, c.Estado, "{}")
+	criar(t, c.Fila, "inventarios-cifrados")
+	criar(t, c.Fila+".tmp", "meia-gravacao-da-fila")
+	criar(t, c.FilaChave, "chave-protegida")
 	criar(t, c.Config, `{"servidor":"https://exemplo.invalid"}`)
 	criar(t, c.Log, "log")
 
 	if err := ApagarSegredosLocais(pasta); err != nil {
 		t.Fatalf("apagar: %v", err)
 	}
-	for _, f := range []string{c.Token, c.Token + ".tmp", c.Estado} {
+	for _, f := range []string{c.Token, c.Token + ".tmp", c.Estado, c.Fila, c.Fila + ".tmp", c.FilaChave} {
 		if existe(f) {
 			t.Errorf("%s continua no disco", f)
 		}
@@ -70,5 +73,19 @@ func TestApagarSegredosLocaisFalhaAltoSeOTokenNaoSai(t *testing.T) {
 	}
 	if !strings.Contains(err.Error(), "token") {
 		t.Errorf("a mensagem deveria falar do token: %v", err)
+	}
+}
+
+// A queue that cannot be erased is reported too: it holds inventories, and the file next to it holds their key.
+func TestApagarSegredosLocaisFalhaAltoSeAFilaNaoSai(t *testing.T) {
+	pasta := t.TempDir()
+	c := config.NovosCaminhos(pasta)
+	if err := os.Mkdir(c.Fila, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	criar(t, filepath.Join(c.Fila, "preso"), "x")
+	err := ApagarSegredosLocais(pasta)
+	if err == nil || !strings.Contains(err.Error(), "fila") {
+		t.Fatalf("a fila continua no disco e a função não reclamou: %v", err)
 	}
 }
