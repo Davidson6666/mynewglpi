@@ -200,3 +200,8 @@ David approved `docs/etapa-5.md` with answers (24-hour code, the field list, man
 - Go: 190 tests pass, 4 skipped; 24/24 mutations of the queue package and 22/22 of the cycle caught; the 4 rule tests of the queue fail when violated. Full suite: shared 64, web 89, API 837; `agente:verificar`, `agente:vuln`, `agente:integracao` clean. No server, database or migration change; development database untouched.
 - VM round 4 with 0.4.0: steps 0–4, 5 (administrator and `usuario-comum`, 12/12), 6 and 7 (30/30) passed again; new step 8: two changes during the outage queued, file encrypted with no plaintext, service killed with a full queue and restarted, network back, queue emptied; the host checked in the database: received only after the network came back, in the order collected, no duplicates. 6a not repeated (copy VM deleted).
 - Waiting for David: check of the step 4 doc (`docs/etapa-5.md`, "Passo 4: fila offline"); open items in `docs/go-live.md` (A15 and the older ones).
+
+## 2026-10-24 — Stage 5, step 4 accepted by David (A15 open); step 5 plan comes next
+
+- David accepted step 4 with A15 (go-live) open; the copy VM is NOT recreated now (6a with 0.4.0 and a real outage on a real machine stay for the final check before any real customer). Before step 5 he wants the plan with the state of D1 (service account) and D2 (signing certificate).
+- Disclosure recorded in `docs/etapa-5.md`: the step 8 server check was adjusted twice after seeing results (not pre-registered), and its raw data were lost when the full test suite recreated the test database. The check is now frozen in a commit and saves the raw table; the step can be repeated with `-Acao Passo8Fila`.
