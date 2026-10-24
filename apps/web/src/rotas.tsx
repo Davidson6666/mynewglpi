@@ -16,6 +16,7 @@ import { Convites } from './paginas/convites';
 import { Entrar } from './paginas/entrar';
 import { Emergencia } from './paginas/emergencia';
 import { Chamado } from './paginas/chamado';
+import { AgenteVersoes } from './paginas/agente-versoes';
 import { Expediente } from './paginas/expediente';
 import { Fila } from './paginas/fila';
 import { Painel, SemAcesso } from './paginas/placeholders';
@@ -281,6 +282,14 @@ export const roteador = createBrowserRouter([
         element: (
           <ExigePermissao permissoes={['gerenciar_expediente']}>
             <Expediente />
+          </ExigePermissao>
+        ),
+      },
+      {
+        path: '/configuracoes/agente',
+        element: (
+          <ExigePermissao permissoes={['gerenciar_configuracoes']}>
+            <AgenteVersoes />
           </ExigePermissao>
         ),
       },

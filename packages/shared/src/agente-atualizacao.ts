@@ -143,6 +143,13 @@ export interface DistribuicaoDoAgente {
 }
 
 export const definirEstavelSchema = z
-  .object({ versaoId: z.string().uuid().nullable(), motivo: z.string().trim().min(3).max(300) })
+  .object({
+    versaoId: z.string().uuid('Escolha uma das versões da lista.').nullable(),
+    motivo: z
+      .string()
+      .trim()
+      .min(3, 'Explique o motivo em poucas palavras (pelo menos 3 letras).')
+      .max(300, 'O motivo pode ter no máximo 300 letras.'),
+  })
   .strict();
 export type DefinirEstavel = z.infer<typeof definirEstavelSchema>;

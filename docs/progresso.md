@@ -263,3 +263,9 @@ David approved `docs/etapa-5.md` with answers (24-hour code, the field list, man
 - Server: 3 agent routes + 2 administrator routes, 17 API tests and 9 isolation tests. Release tools (keys, sign, publish) run on the David's computer; the server never holds the key.
 - Agent: new packages `atualizacao`, `atualizador`; the agent core asks, verifies, downloads and stages; the updater repeats every check with its own keys and swaps with rollback. Key list is empty (fail closed). Mutation checked.
 - Pending: the VM proof (step 11), the security review by someone else, production keys, A2 (see go-live A18).
+
+## 2026-10-24 — Self-update proven in the VM (step 11): 140 checks, 0 failed
+
+- A whole run from the clean checkpoint, after the last change: good update, four wrong releases refused by the agent, an older release ignored, a signed non-program swapped and put back, paused distribution, the updater attacked directly (it repeats every check), a link in the staging folder ignored, installer over an install without the updater, uninstall. The tests of the two packages also ran as administrator inside the VM with none skipped.
+- Found and fixed: a `config.json` saved with a byte order mark stopped the service from starting (the agent now reads it either way).
+- Administrator screen "Versões do agente" done, with browser tests (celular and desktop). Still open: the review by someone else, production keys, A2, the Authenticode check, real machines.

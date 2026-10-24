@@ -1,6 +1,6 @@
 import { ROTULO_VISAO, type SessaoUsuario } from '@glpi/shared';
 import { useQueryClient } from '@tanstack/react-query';
-import { ChevronDown, Clock, LogOut, Mail } from 'lucide-react';
+import { ChevronDown, Clock, LogOut, Mail, RefreshCw } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, NavLink, useNavigate } from 'react-router';
 import { BannerInstalacao } from '@/components/portal/banner-instalacao';
@@ -241,6 +241,18 @@ function MenuUsuario({ usuario }: { usuario: SessaoUsuario }) {
           >
             <Clock className="size-4" aria-hidden />
             Expediente e prazos
+          </Link>
+        )}
+        {tem(usuario, 'gerenciar_configuracoes') && (
+          <Link
+            to="/configuracoes/agente"
+            className="flex items-center gap-2 rounded-control px-2 py-2 no-underline hover:bg-surface"
+            onClick={() => {
+              if (detalhes.current) detalhes.current.open = false;
+            }}
+          >
+            <RefreshCw className="size-4" aria-hidden />
+            Versões do agente
           </Link>
         )}
         <fieldset className="mt-1 border-t border-border px-2 pt-2">
