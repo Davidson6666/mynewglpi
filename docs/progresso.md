@@ -182,3 +182,9 @@ David approved `docs/etapa-5.md` with answers (24-hour code, the field list, man
 - `GET /api/maquinas/:id/inventario` only reads snapshots of a non-revoked agent of the machine and answers 200 with `{ inventario: null }` when there is none (never 404 for this case). A new agent does not inherit the old agent's inventory. The data stays stored (insert-only history). No migration, no history table touched, development database untouched.
 - 3 new API tests (all fail with the old route) and 1 browser test (desktop and phone) with the captures `docs/capturas/etapa-5-passo-3/ficha-agente-revogado-sem-inventario-*.png`. Full suite: shared 64, web 89, API 837.
 - **Not applied, waiting for the accountant or lawyer:** letting the latest snapshot of a revoked machine expire at the normal period (the retention keeps the latest snapshot of every machine).
+
+## 2026-10-24 — Stage 5, step 3: status kept OPEN; retention scope written down
+
+- Step 3 stays "concluded with caveat": it closes only when David says "bate" for each of the four screenshots. Nothing else changed in the code.
+- Retention: the 365-day period stays provisional and the rule was not changed. Today the system only holds the store's own computers; **no real customer machine or user is registered before an accountant or lawyer confirms the periods** (go-live item 8 and A4). The questions, what is already ready and the references are in `docs/retencao.md`, "Escopo de hoje e o que fica pronto".
+- Migrations `0022`–`0024` in the development database: not applied, left for later. Real-phone check: David, later.
