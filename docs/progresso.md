@@ -250,3 +250,9 @@ David approved `docs/etapa-5.md` with answers (24-hour code, the field list, man
 
 - Seven points handled (`f7640de`): reboot note, "Online but no inventory" case, installer log cleaned of code/address/computer name/user folder (`guiado.Limpar`, mutation-checked), computer name remark, antivirus line, closed list of codes (checked by `internal/regras/guia_test.go`), who passes the SHA-256. Step 10 repeated in the VM from the clean checkpoint: 0 failed.
 - Open: the store technician's test (the David schedules it), the SHA-256 channel decision, signing (A2).
+
+## 2026-10-24 — Second guide review: status phrases and a failed "start from scratch"
+
+- `agente status` text now comes from `estado.Descrever`; the guide quotes the real phrases and a test keeps them in sync.
+- Found and fixed a false promise: after a failed "start from scratch" the program said the computer was left as it was. Now it says the old installation may be gone and tells the technician to generate a new code and run the installer again. Measured in the VM (new phase 4): service removed, token still on disk, and installing again with a new code works.
+- Step 10 phases 1-4 in the VM: 0 failed. Full suite green.
