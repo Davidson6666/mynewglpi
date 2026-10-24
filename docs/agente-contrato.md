@@ -98,7 +98,6 @@ Todos os grupos são obrigatórios; todos os objetos são estritos. Texto vazio 
   "rede": { "macPrincipal": "AA:BB:CC:DD:EE:01", "ipv4": ["192.168.1.25"] },
   "software": [{ "nome": "Google Chrome", "versao": "130.0.0.0", "editor": "Google LLC" }],
   "servicos": [{ "nome": "Spooler", "estado": "rodando" }],
-  "usuario": { "contaAtual": "maria.financeiro" },
   "anydesk": { "id": "123456789" }
 }
 ```
@@ -114,7 +113,6 @@ Todos os grupos são obrigatórios; todos os objetos são estritos. Texto vazio 
 | `rede.ipv4`                           | até 8 endereços IPv4; **o da interface principal primeiro** (vira `ip_interno`)          |
 | `software`                            | até 3000; `nome` 1 a 255; `versao` até 100; `editor` até 200                             |
 | `servicos`                            | até 1500; `nome` 1 a 256; `estado` é `rodando` ou `parado`                               |
-| `usuario.contaAtual`                  | só o nome de conta da sessão ativa (até 120) ou `null`                                   |
 | `anydesk.id`                          | **8 a 12 dígitos** ou `null`. Qualquer outro valor é recusado.                           |
 
 **Nunca enviar** (e o servidor recusa por chave desconhecida): conteúdo ou nome de arquivo, histórico/cookies/senhas de navegador, e-mail, lista de usuários, processos, variáveis de ambiente, redes Wi-Fi, conexões abertas, documentos recentes, qualquer senha, chave ou token (inclusive do AnyDesk), caminho de executável ou linha de comando de serviço.

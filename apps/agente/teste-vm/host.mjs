@@ -231,7 +231,6 @@ async function inventarioCmd(maquinaId) {
         ipv4: d.rede.ipv4.length,
         programas: d.software.length,
         servicos: d.servicos.length,
-        usuarioLido: d.usuario.contaAtual !== null,
         anydeskLido: d.anydesk.id !== null,
       }),
     );
@@ -284,8 +283,8 @@ async function compararCmd(maquinaId, arquivo) {
     );
     confere(
       Object.keys(d).sort().join(',') ===
-        'agente,anydesk,hardware,maquina,rede,servicos,sistema,software,usuario',
-      'o inventário tem exatamente os 9 grupos do contrato',
+        'agente,anydesk,hardware,maquina,rede,servicos,sistema,software',
+      'o inventário tem exatamente os 8 grupos do contrato (sem usuário: o agente não lê a sessão)',
     );
     confere(
       Buffer.byteLength(JSON.stringify(d)) < 512 * 1024,
@@ -403,12 +402,10 @@ async function compararCmd(maquinaId, arquivo) {
       'o estado de um serviço de referência (Winmgmt) confere',
     );
     confere(
-      d.usuario.contaAtual === null
-        ? !fatos.usuario
-        : norm(fatos.usuario).endsWith(norm(d.usuario.contaAtual)),
-      `usuário atual: ${d.usuario.contaAtual === null ? 'nenhuma sessão ativa' : 'lido (e igual ao da sessão)'}`,
+      !('usuario' in d),
+      'o inventário não tem grupo de usuário (campo retirado em 2026-10-24)',
     );
-    confere(d.agente.versao === '0.4.0', `versão do agente no inventário: ${d.agente.versao}`);
+    confere(d.agente.versao === '0.5.0', `versão do agente no inventário: ${d.agente.versao}`);
     const {
       rows: [m],
     } = await bd.query(
@@ -558,7 +555,6 @@ async function filaTabelaCmd(maquinaId, arquivo) {
 async function instaladorCmd(maquinaId, arquivo, fase) {
   const bd = owner();
   try {
-    const f = JSON.parse(readFileSync(arquivo, 'utf8').replace(/^\uFEFF/, ''));
     const n = Number(fase);
     const resultados = [];
     const confere = (ok, texto) => {
@@ -589,13 +585,10 @@ async function instaladorCmd(maquinaId, arquivo, fase) {
         [maquinaId, ativos[0].id],
       );
       confere(rows.length === 1, 'o agente ativo entregou inventário');
-      if (rows.length === 1 && f.conta) {
-        const lido = rows[0].dados?.usuario?.contaAtual ?? null;
-        confere(
-          lido !== null && lido.toLowerCase() === String(f.conta).toLowerCase(),
-          `o inventário do agente ativo tem a conta da sessão aberta (esperada "${f.conta}", o servidor guardou ${lido === null ? 'nada' : '"' + lido + '"'})`,
-        );
-      }
+      confere(
+        rows.length === 1 && !('usuario' in (rows[0].dados ?? {})),
+        'o inventário do agente ativo não tem grupo de usuário',
+      );
     }
     if (resultados.includes(false)) process.exitCode = 1;
   } finally {

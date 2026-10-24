@@ -22,7 +22,6 @@ var camposAprovados = []string{
 	"rede.macPrincipal", "rede.ipv4",
 	"software[].nome", "software[].versao", "software[].editor",
 	"servicos[].nome", "servicos[].estado",
-	"usuario.contaAtual",
 	"anydesk.id",
 }
 
@@ -80,7 +79,6 @@ func completo() Inventario {
 		Rede:     Rede{MacPrincipal: s("AA:BB:CC:DD:EE:01"), IPv4: []string{"192.168.1.25", "10.0.0.4"}},
 		Software: []Program{{Nome: "Google Chrome", Versao: s("130.0.0.0"), Editor: s("Google LLC")}},
 		Servicos: []Servico{{Nome: "Spooler", Estado: "rodando"}},
-		Usuario:  Usuario{ContaAtual: s("maria.financeiro")},
 		AnyDesk:  AnyDesk{ID: s("123456789")},
 	}
 }
@@ -223,7 +221,6 @@ func TestEstavelMudaComMudancaReal(t *testing.T) {
 			i.Software = append(i.Software, Program{Nome: "Novo"})
 		},
 		"serviço parou": func(i *Inventario) { i.Servicos[0].Estado = "parado" },
-		"usuário":       func(i *Inventario) { s := "joao"; i.Usuario.ContaAtual = &s },
 		"anydesk":       func(i *Inventario) { s := "987654321"; i.AnyDesk.ID = &s },
 		"ip":            func(i *Inventario) { i.Rede.IPv4 = []string{"192.168.1.99"} },
 		"ordem do ip (a interface principal mudou)": func(i *Inventario) { i.Rede.IPv4 = []string{"10.0.0.4", "192.168.1.25"} },
@@ -243,17 +240,16 @@ func TestEstavelMudaComMudancaReal(t *testing.T) {
 
 func TestVerificacaoMudou(t *testing.T) {
 	s := func(v string) *string { return &v }
-	a := Verificacao{Usuario: s("maria"), AnyDesk: s("123456789"), IPv4: []string{"192.168.1.2"}}
+	a := Verificacao{AnyDesk: s("123456789"), IPv4: []string{"192.168.1.2"}}
 	if a.Mudou(a) {
 		t.Error("igual não é mudança")
 	}
 	for nome, b := range map[string]Verificacao{
-		"usuário":      {Usuario: s("joao"), AnyDesk: s("123456789"), IPv4: []string{"192.168.1.2"}},
-		"sem usuário":  {AnyDesk: s("123456789"), IPv4: []string{"192.168.1.2"}},
-		"anydesk":      {Usuario: s("maria"), AnyDesk: s("111111111"), IPv4: []string{"192.168.1.2"}},
-		"ip":           {Usuario: s("maria"), AnyDesk: s("123456789"), IPv4: []string{"192.168.1.3"}},
-		"mais um ip":   {Usuario: s("maria"), AnyDesk: s("123456789"), IPv4: []string{"192.168.1.2", "10.0.0.1"}},
-		"ordem dos ip": {Usuario: s("maria"), AnyDesk: s("123456789"), IPv4: []string{}},
+		"sem anydesk":  {IPv4: []string{"192.168.1.2"}},
+		"anydesk":      {AnyDesk: s("111111111"), IPv4: []string{"192.168.1.2"}},
+		"ip":           {AnyDesk: s("123456789"), IPv4: []string{"192.168.1.3"}},
+		"mais um ip":   {AnyDesk: s("123456789"), IPv4: []string{"192.168.1.2", "10.0.0.1"}},
+		"ordem dos ip": {AnyDesk: s("123456789"), IPv4: []string{}},
 	} {
 		if !b.Mudou(a) {
 			t.Errorf("deveria ter mudado: %s", nome)

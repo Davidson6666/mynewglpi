@@ -4,6 +4,9 @@ export interface DadosAgente {
   empresa: string;
   maquinaId: string;
   maquinaNome: string;
+  /** A second machine, only for the step 3 specs (agente-passo3.spec.ts), so that they do not change the state the agente.spec.ts specs expect. */
+  maquinaPasso3Id: string;
+  maquinaPasso3Nome: string;
   /** A customer user of the company: sees only Online/Offline. */
   clienteEmail: string;
 }

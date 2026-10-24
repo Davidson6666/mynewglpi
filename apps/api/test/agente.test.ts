@@ -297,7 +297,7 @@ describe('inventory', () => {
     expect(r.json()).toEqual({ gravado: true });
     const m = await maquinaAtual();
     expect(m.serial).toBe('SN-EXEMPLO-001');
-    expect(m.usuarioAtual).toBe('maria.financeiro');
+    expect(m.usuarioAtual).toBeNull(); // the agent no longer sends the user
     expect(m.sistemaOperacional).toBe('Windows 11 Pro 23H2 (build 22631.4317)');
     expect(m.ipInterno).toBe('192.168.1.25');
     expect(m.anydeskId).toBe('123456789');
@@ -306,7 +306,6 @@ describe('inventory', () => {
       'ip_interno',
       'serial',
       'sistema_operacional',
-      'usuario_atual',
     ]);
     const [snap] = (await owner.pool.query('select dados, cliente_id from inventario_snapshot'))
       .rows;
@@ -321,13 +320,13 @@ describe('inventory', () => {
       .where(eq(maquinas.id, maquina.id));
     const agente = await agenteRegistrado();
     await agente.inventario();
-    // The fixture's own change (by the owner) is in the history too: look at the agent's.
-    const troca = (await eventos('troca_usuario')).find(
-      (e) => (e.dadosNovos as { usuario_atual: string }).usuario_atual === 'maria.financeiro',
-    );
-    expect(troca?.autorId).toBeNull();
-    expect(troca?.dadosAnteriores).toEqual({ usuario_atual: 'antigo' });
-    expect(troca?.dadosNovos).toEqual({ usuario_atual: 'maria.financeiro' });
+    // The agent no longer sends the user: the typed value stays and the agent writes no user change.
+    expect((await maquinaAtual()).usuarioAtual).toBe('antigo');
+    expect(
+      (await eventos('troca_usuario')).filter(
+        (e) => (e.dadosNovos as { usuario_atual: string | null }).usuario_atual !== 'antigo',
+      ),
+    ).toEqual([]);
     expect((await eventos('troca_ip')).map((e) => e.dadosNovos)).toContainEqual({
       ip_interno: '192.168.1.25',
     });
@@ -339,9 +338,7 @@ describe('inventory', () => {
       .set({ serial: 'DIGITADO-A-MAO', usuarioAtual: 'manual' })
       .where(eq(maquinas.id, maquina.id));
     const agente = await agenteRegistrado();
-    await agente.inventario(
-      inventarioExemplo({ anydesk: { id: null }, usuario: { contaAtual: null } }),
-    );
+    await agente.inventario(inventarioExemplo({ anydesk: { id: null } }));
     const m = await maquinaAtual();
     expect(m.serial).toBe('DIGITADO-A-MAO');
     expect(m.usuarioAtual).toBe('manual');
@@ -415,7 +412,7 @@ describe('inventory', () => {
     const base = inventarioExemplo();
     const casos: unknown[] = [
       { ...base, processos: [{ nome: 'chrome.exe', linhaDeComando: 'x' }] },
-      { ...base, usuario: { contaAtual: 'a', contas: ['b', 'c'] } },
+      { ...base, usuario: { contaAtual: 'a' } },
       { ...base, servicos: [{ nome: 'Spooler', estado: 'rodando', caminho: 'C:\\x.exe' }] },
       { ...base, software: [{ nome: 'A', versao: null, editor: null, caminho: 'C:\\A' }] },
       { ...base, rede: { macPrincipal: 'AA:BB:CC:DD:EE:01', ipv4: [], macs: ['x'] } },

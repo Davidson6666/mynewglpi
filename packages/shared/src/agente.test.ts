@@ -24,7 +24,6 @@ const inventario = () => ({
   rede: { macPrincipal: null, ipv4: [] },
   software: [],
   servicos: [],
-  usuario: { contaAtual: null },
   anydesk: { id: null },
 });
 
@@ -70,7 +69,6 @@ describe('inventory', () => {
       'rede',
       'software',
       'servicos',
-      'usuario',
       'anydesk',
     ]);
     expect(inventarioSchema.safeParse(inventario()).success).toBe(true);
@@ -107,8 +105,8 @@ describe('inventory', () => {
       }),
     ],
     [
-      'a list of accounts',
-      (i: Record<string, unknown>) => ({ ...i, usuario: { contaAtual: 'a', contas: ['b'] } }),
+      'a user group (the agent does not send users any more)',
+      (i: Record<string, unknown>) => ({ ...i, usuario: { contaAtual: null } }),
     ],
     [
       'an AnyDesk password',

@@ -128,8 +128,7 @@ export const inventarioSchema = z
     servicos: z
       .array(z.object({ nome: texto(256), estado: z.enum(['rodando', 'parado']) }).strict())
       .max(1500),
-    // Account name of the active session, and nothing else about users.
-    usuario: z.object({ contaAtual: textoOuNulo(120) }).strict(),
+    // No user: the agent does not read who is logged in (decision of 2026-10-24; the service account cannot query the sessions).
     // The ID only. The agent never reads a password of unattended access.
     anydesk: z.object({ id: anydeskColetadoSchema.nullable() }).strict(),
   })

@@ -41,7 +41,6 @@ func novoColetor() *coletorFalso {
 		Rede:     inventario.Rede{MacPrincipal: str("AA:BB:CC:DD:EE:01"), IPv4: []string{"192.168.1.10"}},
 		Software: []inventario.Program{{Nome: "Programa Reservado Ltda", Versao: str("1.0"), Editor: str("Editora X")}},
 		Servicos: []inventario.Servico{{Nome: "Spooler", Estado: "rodando"}},
-		Usuario:  inventario.Usuario{ContaAtual: str("maria.financeiro")},
 		AnyDesk:  inventario.AnyDesk{ID: str("123456789")},
 	}}
 }
@@ -151,10 +150,10 @@ func TestPrimeiraExecucaoEnviaOInventarioCompleto(t *testing.T) {
 	if err := json.Unmarshal(e.dados, &corpo); err != nil {
 		t.Fatal(err)
 	}
-	if len(corpo) != 9 {
+	if len(corpo) != 8 {
 		t.Errorf("grupos enviados: %d", len(corpo))
 	}
-	for _, g := range []string{"agente", "maquina", "sistema", "hardware", "rede", "software", "servicos", "usuario", "anydesk"} {
+	for _, g := range []string{"agente", "maquina", "sistema", "hardware", "rede", "software", "servicos", "anydesk"} {
 		if _, ok := corpo[g]; !ok {
 			t.Errorf("falta o grupo %q", g)
 		}
@@ -206,9 +205,8 @@ func TestMudancaSoEmEspacoLivreOuTempoAtivoNaoGeraEnvio(t *testing.T) {
 	}
 }
 
-func TestMudarUsuarioIPOuAnyDeskEnviaNoCicloSeguinteSemEsperarVinteEQuatroHoras(t *testing.T) {
+func TestMudarIPOuAnyDeskEnviaNoCicloSeguinteSemEsperarVinteEQuatroHoras(t *testing.T) {
 	casos := map[string]func(*inventario.Inventario){
-		"usuário": func(i *inventario.Inventario) { i.Usuario.ContaAtual = str("joao.recepcao") },
 		"ip":      func(i *inventario.Inventario) { i.Rede.IPv4 = []string{"192.168.1.99"} },
 		"anydesk": func(i *inventario.Inventario) { i.AnyDesk.ID = str("987654321") },
 	}
@@ -447,7 +445,7 @@ func TestLogEEstadoNuncaTemOsDadosDoInventario(t *testing.T) {
 	c.executa(t, ctx)
 	bruto, _ := os.ReadFile(c.caminhos.Estado)
 	log := c.log.String()
-	for _, dado := range []string{"PC-DO-TESTE", "SERIE-SECRETA-123", "Programa Reservado Ltda", "maria.financeiro", "123456789", "192.168.1.10", "AA:BB:CC:DD:EE:01", "Spooler"} {
+	for _, dado := range []string{"PC-DO-TESTE", "SERIE-SECRETA-123", "Programa Reservado Ltda", "123456789", "192.168.1.10", "AA:BB:CC:DD:EE:01", "Spooler"} {
 		if strings.Contains(log, dado) {
 			t.Errorf("o log tem dado do inventário: %q", dado)
 		}

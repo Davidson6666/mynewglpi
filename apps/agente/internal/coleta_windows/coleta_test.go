@@ -66,7 +66,7 @@ func TestColetaRealDessaMaquinaFicaDentroDoContrato(t *testing.T) {
 			t.Errorf("o envio contém %q", p)
 		}
 	}
-	t.Logf("resumo: %s | %s | build %v | %v | %d núcleos | %d MB | discos %d | %d programas | %d serviços | %d IPv4 | MAC %v | usuário lido: %v | AnyDesk lido: %v | %d bytes", inv.Maquina.Nome, inv.Sistema.Nome, texto(inv.Sistema.Build), texto(inv.Sistema.Arquitetura), nucleos(inv), memoriaMB(inv), len(inv.Hardware.Discos), len(inv.Software), len(inv.Servicos), len(inv.Rede.IPv4), inv.Rede.MacPrincipal != nil, inv.Usuario.ContaAtual != nil, inv.AnyDesk.ID != nil, len(bruto))
+	t.Logf("resumo: %s | %s | build %v | %v | %d núcleos | %d MB | discos %d | %d programas | %d serviços | %d IPv4 | MAC %v | AnyDesk lido: %v | %d bytes", inv.Maquina.Nome, inv.Sistema.Nome, texto(inv.Sistema.Build), texto(inv.Sistema.Arquitetura), nucleos(inv), memoriaMB(inv), len(inv.Hardware.Discos), len(inv.Software), len(inv.Servicos), len(inv.Rede.IPv4), inv.Rede.MacPrincipal != nil, inv.AnyDesk.ID != nil, len(bruto))
 	for _, d := range inv.Hardware.Discos {
 		t.Logf("disco %s tipo %s tamanho %d GB serial lido: %v", d.Nome, d.Tipo, d.Tamanho>>30, d.NumeroSerie != nil)
 	}

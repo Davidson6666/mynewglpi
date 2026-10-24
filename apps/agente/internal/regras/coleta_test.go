@@ -48,7 +48,7 @@ func TestNuncaColetado(t *testing.T) {
 func TestColetaDoSistemaSoNoPacoteDeColeta(t *testing.T) {
 	soColeta := []string{
 		"GetLogicalDrives", "GetDiskFreeSpace", "GlobalMemoryStatus", "EnumServicesStatus", "ListServices",
-		`CurrentVersion\Uninstall`, "GetAdaptersAddresses", "WTSEnumerate", "WTSQuery", "GetPhysicallyInstalledSystemMemory",
+		`CurrentVersion\Uninstall`, "GetAdaptersAddresses", "GetPhysicallyInstalledSystemMemory",
 		"GetLogicalProcessorInformation", "GetNativeSystemInfo", "DeviceIoControl", "OpenSCManager", "system.conf",
 		"SystemManufacturer", "ProcessorNameString", "CentralProcessor",
 	}
@@ -90,10 +90,7 @@ func TestColetaWindowsSoUsaAsFuncoesPermitidas(t *testing.T) {
 		"windows": set("CloseHandle", "CloseServiceHandle", "CreateFile", "DRIVE_FIXED", "DeviceIoControl", "EnumServicesStatusEx",
 			"FILE_SHARE_READ", "FILE_SHARE_WRITE", "FOLDERID_ProgramData", "GetAdaptersAddresses", "GetDiskFreeSpaceEx",
 			"GetDriveType", "GetLogicalDrives", "Handle", "IpAdapterAddresses", "KnownFolderPath", "NewLazySystemDLL",
-			"OPEN_EXISTING", "OpenSCManager", "UTF16PtrFromString", "UTF16PtrToString", "WTSEnumerateSessions",
-			"WTSFreeMemory", "WTSGetActiveConsoleSessionId", "WTS_SESSION_INFO",
-			// Only the TYPE of a Windows error number, to put the number (never a name) in the log when the session is refused.
-			"Errno"),
+			"OPEN_EXISTING", "OpenSCManager", "UTF16PtrFromString", "UTF16PtrToString"),
 		// Only the machine's hive, and only to read (no CURRENT_USER, no write access).
 		"registry": set("ENUMERATE_SUB_KEYS", "Key", "LOCAL_MACHINE", "OpenKey", "QUERY_VALUE"),
 		// A file is opened ONLY to read the AnyDesk line; nothing is created, written, renamed or removed.
@@ -102,8 +99,8 @@ func TestColetaWindowsSoUsaAsFuncoesPermitidas(t *testing.T) {
 		"unsafe":  set("Pointer", "Sizeof", "Slice"),
 	}
 	procs := set("GetLogicalProcessorInformationEx", "GetNativeSystemInfo", "GetPhysicallyInstalledSystemMemory",
-		"GlobalMemoryStatusEx", "WTSQuerySessionInformationW", "WTSEnumerateSessionsW")
-	bibliotecas := set("kernel32.dll", "wtsapi32.dll")
+		"GlobalMemoryStatusEx")
+	bibliotecas := set("kernel32.dll")
 	chaves := set(`HARDWARE\DESCRIPTION\System\BIOS`, `HARDWARE\DESCRIPTION\System\CentralProcessor\0`,
 		`SOFTWARE\Microsoft\Windows NT\CurrentVersion`,
 		`SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall`, `SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall`)

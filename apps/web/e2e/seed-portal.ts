@@ -684,6 +684,10 @@ for (const projeto of ['celular', 'desktop']) {
     { id: empresa.id, unidadeId: empresa.unidadeId },
     { nome: `AGENTE-${projeto}`, usuarioAtual: 'usuario-digitado-a-mao', serial: null },
   );
+  const maquinaPasso3 = await criarMaquina(
+    { id: empresa.id, unidadeId: empresa.unidadeId },
+    { nome: `AGENTE3-${projeto}`, serial: null },
+  );
   const pessoaAgente = await criarUsuario({
     perfis: ['cliente'],
     email: `cliente-agente-${projeto}@e2e.local`,
@@ -695,6 +699,8 @@ for (const projeto of ['celular', 'desktop']) {
     empresa: empresa.razaoSocial,
     maquinaId: maquina.id,
     maquinaNome: maquina.nome,
+    maquinaPasso3Id: maquinaPasso3.id,
+    maquinaPasso3Nome: maquinaPasso3.nome,
     clienteEmail: pessoaAgente.email,
   };
 }

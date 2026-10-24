@@ -45,7 +45,6 @@ export function inventarioExemplo(mudancas: Partial<Inventario> = {}): Inventari
       { nome: 'Spooler', estado: 'rodando' },
       { nome: 'wuauserv', estado: 'parado' },
     ],
-    usuario: { contaAtual: 'maria.financeiro' },
     anydesk: { id: '123456789' },
     ...mudancas,
   };

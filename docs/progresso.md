@@ -224,3 +224,8 @@ David approved `docs/etapa-5.md` with answers (24-hour code, the field list, man
 - Confirmed with the raw return read right after the call (error 6 planted first): the session list call FAILS (return 0, error 259 set by the call, 0 sessions), and asking the console session directly is REFUSED with error 5 (access denied). It is a permission, not an empty list.
 - Experiment authorized by David only after that verdict, in his conditions (throwaway VM only, SID back to restricted and checked, nothing in the delivered code): with the SID type unrestricted the result is the same, so the SID type is not the cause and option C is discarded. SID restored (`RESTRITO` in the output), service removed, VM restored; git unchanged by the experiment.
 - The field stays empty as a known limitation (go-live A16) until David decides between A (accept, recommended), D (another source, needs his approval of a new registry read) and E (grant the session query right, invasive, not recommended). Phase 1 of step 10 is NOT repeated until he approves the path.
+
+## 2026-10-24 — "Usuário atual" taken out of the collection (David approved option A)
+
+- Removed from the agent (0.5.0: no session query, no diagnostic code, no log noise, contract with 8 groups, out of the cheap check; a new rule test forbids any session code), from the shared contract and from the "Ver inventário" screen. No migration: without the group the database function keeps the value already on the machine. The typed "Usuário atual" of the record (stages 2 to 4) stays; asked David to confirm.
+- A16 closed in code and tests; the proof in the VM comes with the repetition of phase 1 of step 10 (no session needed now).

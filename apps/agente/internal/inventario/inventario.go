@@ -29,7 +29,6 @@ type Inventario struct {
 	Rede     Rede      `json:"rede"`
 	Software []Program `json:"software"`
 	Servicos []Servico `json:"servicos"`
-	Usuario  Usuario   `json:"usuario"`
 	AnyDesk  AnyDesk   `json:"anydesk"`
 }
 
@@ -99,11 +98,6 @@ type Servico struct {
 	Estado string `json:"estado"` // rodando | parado
 }
 
-// Usuario: the account name of the active session and nothing else about users.
-type Usuario struct {
-	ContaAtual *string `json:"contaAtual"`
-}
-
 // AnyDesk: the ID only (8 to 12 digits). Never a password.
 type AnyDesk struct {
 	ID *string `json:"id"`
@@ -128,7 +122,6 @@ const (
 	maxNomeServico   = 256
 	maxSistemaNome   = 120
 	maxVersaoAgente  = 40
-	maxContaAtual    = 120
 	maxNucleos       = 1024
 	maxBytes         = int64(1) << 50
 	minDigitosAnydes = 8
@@ -284,7 +277,6 @@ func (inv *Inventario) Normalizar() {
 	}
 	inv.Servicos = servs
 
-	inv.Usuario.ContaAtual = refTexto(inv.Usuario.ContaAtual, maxContaAtual)
 	if id := inv.AnyDesk.ID; id != nil && !AnyDeskValido(*id) {
 		inv.AnyDesk.ID = nil
 	}
@@ -344,10 +336,9 @@ func (inv Inventario) Estavel() string {
 }
 
 // Verificacao is the cheap look the agent takes every 5 minutes: the three things that, when they
-// change, make a full collection go out at once (David, 2026-10-23: the current user, the IP and the
-// AnyDesk ID).
+// change, make a full collection go out at once (David, 2026-10-23: the IP and the AnyDesk ID; the current user was
+// taken out on 2026-10-24, because the service account is not allowed to read the sessions).
 type Verificacao struct {
-	Usuario *string
 	AnyDesk *string
 	IPv4    []string
 }
@@ -355,7 +346,7 @@ type Verificacao struct {
 // Mudou says whether the cheap look differs from the last one that was sent. The order of the IPv4
 // list matters (the first is the main interface).
 func (v Verificacao) Mudou(antes Verificacao) bool {
-	if valor(v.Usuario) != valor(antes.Usuario) || valor(v.AnyDesk) != valor(antes.AnyDesk) {
+	if valor(v.AnyDesk) != valor(antes.AnyDesk) {
 		return true
 	}
 	if len(v.IPv4) != len(antes.IPv4) {
@@ -371,7 +362,7 @@ func (v Verificacao) Mudou(antes Verificacao) bool {
 
 // DaVerificacao extracts the cheap look from a full inventory.
 func (inv Inventario) DaVerificacao() Verificacao {
-	return Verificacao{Usuario: inv.Usuario.ContaAtual, AnyDesk: inv.AnyDesk.ID, IPv4: inv.Rede.IPv4}
+	return Verificacao{AnyDesk: inv.AnyDesk.ID, IPv4: inv.Rede.IPv4}
 }
 
 // Coletor reads the machine. The Windows one is internal/coleta_windows; the tests use a fake.

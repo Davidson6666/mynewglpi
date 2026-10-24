@@ -119,11 +119,6 @@ func (w *Windows) Coletar() (inventario.Inventario, []string) {
 	// Software (the uninstall keys of the system), services (name and state) and the session user.
 	inv.Software = programas(falha)
 	inv.Servicos = servicos(falha)
-	usuario, problemaDoUsuario := usuarioDaSessao()
-	inv.Usuario.ContaAtual = usuario
-	if problemaDoUsuario != "" {
-		falha(problemaDoUsuario)
-	}
 
 	inv.AnyDesk.ID = w.anydesk()
 
@@ -134,11 +129,9 @@ func (w *Windows) Coletar() (inventario.Inventario, []string) {
 // Verificar is the cheap look (current user, AnyDesk ID, IPv4 addresses) taken every 5 minutes.
 func (w *Windows) Verificar() inventario.Verificacao {
 	_, ips := rede(func(string) {})
-	usuario, _ := usuarioDaSessao()
-	v := inventario.Verificacao{Usuario: usuario, AnyDesk: w.anydesk(), IPv4: ips}
+	v := inventario.Verificacao{AnyDesk: w.anydesk(), IPv4: ips}
 	// Same cleaning as the full inventory, so that the two compare equal when nothing changed.
 	var parcial inventario.Inventario
-	parcial.Usuario.ContaAtual = v.Usuario
 	parcial.AnyDesk.ID = v.AnyDesk
 	parcial.Rede.IPv4 = v.IPv4
 	parcial.Normalizar()

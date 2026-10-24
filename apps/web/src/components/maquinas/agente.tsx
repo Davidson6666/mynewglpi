@@ -345,7 +345,6 @@ function Inventario({ maquinaId }: { maquinaId: string }) {
         <Linha rotulo="Memória">{formatarBytes(d.hardware.memoriaTotalBytes)}</Linha>
         <Linha rotulo="Endereço físico (MAC) da placa principal">{d.rede.macPrincipal}</Linha>
         <Linha rotulo="IPs internos">{d.rede.ipv4.join(', ') || null}</Linha>
-        <Linha rotulo="Conta do usuário atual">{d.usuario.contaAtual}</Linha>
         <Linha rotulo="Versão do agente">{d.agente.versao}</Linha>
       </dl>
 

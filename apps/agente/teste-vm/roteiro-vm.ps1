@@ -365,7 +365,6 @@ switch ($Passo) {
       tiposDeDisco = $tipos
       programas = $programas
       servicos = $servicos
-      usuario = if ($cs.UserName) { [string]$cs.UserName } else { $null }
       anydesk = '123456789'
     }
     $fatos | ConvertTo-Json -Depth 5 | Set-Content -Encoding UTF8 (Join-Path $Saida 'fatos-vm.json')
@@ -624,7 +623,6 @@ switch ($Passo) {
     # meio sem lixo, instalação nova com código, reinstalar recusado sem opção, atualizar por cima mantendo o registro, atualização
     # que falha volta atrás, "do zero" recusado sem confirmação. Fase 2 (código 2): "do zero" com confirmação. Fase 3 (código 3):
     # desinstala e refaz pela conversa guiada (as respostas vêm de um arquivo), atualizar e cancelar pela conversa.
-    # A sessão do usuário comum precisa estar aberta no console ANTES da fase 1 (a prova do "Usuário atual").
     $prog = "$env:ProgramFiles\Cybertec\Agente"
     $paiProg = "$env:ProgramFiles\Cybertec"
     $paiDados = Split-Path $Dados
@@ -656,10 +654,7 @@ switch ($Passo) {
     function GuardaFicha($f) { $f | ConvertTo-Json | Set-Content -Encoding UTF8 $fatos }
 
     if ($Fase -eq 1) {
-      # (a) a sessão do usuário comum, para a prova do "Usuário atual"
-      $cs = Get-CimInstance Win32_ComputerSystem
-      $conta = if ($cs.UserName) { ([string]$cs.UserName -split '\\')[-1] } else { $null }
-      Confere ($null -ne $conta) ('há uma sessão aberta no console antes do primeiro inventário (conta: ' + $conta + ')')
+      # (a) ponto de partida (o "Usuário atual" saiu da coleta em 2026-10-24: não há mais sessão a abrir)
       Confere (SemNada) 'ponto de partida: nada do agente instalado'
 
       # (b) sem administrador: o mesmo usuário com o token reduzido; tem que recusar sem instalar nada
@@ -711,7 +706,7 @@ switch ($Passo) {
       Confere ($null -ne $e) 'o primeiro inventário foi entregue'
       $hashToken1 = HashDoArquivo "$Dados\token.dpapi"
       $hashExe1 = HashDoArquivo $ExeInstalado
-      GuardaFicha ([pscustomobject]@{ conta = $conta; hashToken1 = $hashToken1 })
+      GuardaFicha ([pscustomobject]@{ hashToken1 = $hashToken1 })
 
       # (f) instalar de novo sem dizer o que fazer: recusa e não muda nada
       $r = Rodar $exeNovo @('instalar', '--servidor', $Servidor, '--codigo', $codigoFalso)

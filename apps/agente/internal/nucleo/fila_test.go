@@ -179,7 +179,7 @@ func TestOQueEstaNaFilaNaoVaiParaOLogNemParaOEstadoNemTemOTokenNoArquivo(t *test
 	chave, _ := os.ReadFile(c.caminhos.FilaChave)
 	estadoJSON, _ := os.ReadFile(c.caminhos.Estado)
 	for nome, conteudo := range map[string][]byte{"fila": arq, "chave": chave, "estado": estadoJSON, "log": c.log.Bytes()} {
-		for _, segredoDeTeste := range []string{"PC-DO-TESTE", "SERIE-SECRETA-123", "Programa Reservado Ltda", "maria.financeiro", "123456789", "AA:BB:CC:DD:EE:01"} {
+		for _, segredoDeTeste := range []string{"PC-DO-TESTE", "SERIE-SECRETA-123", "Programa Reservado Ltda", "123456789", "AA:BB:CC:DD:EE:01"} {
 			if bytes.Contains(conteudo, []byte(segredoDeTeste)) {
 				t.Errorf("%s tem %q em texto puro", nome, segredoDeTeste)
 			}

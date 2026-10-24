@@ -46,7 +46,6 @@ function inventario(numeroSerie: string, programas = 0) {
       })),
     ],
     servicos: [{ nome: 'Spooler', estado: 'rodando' }],
-    usuario: { contaAtual: 'maria.financeiro' },
     anydesk: { id: '555666777' },
   };
 }
@@ -134,9 +133,9 @@ test.describe('the divergent serial', () => {
     const digitado = unico('DIGITADO');
     const coletado = unico('COLETADO');
     await entrarComo(page, 'gestor');
-    await prepararDivergencia(page, request, dados.maquinaId, digitado, coletado);
+    await prepararDivergencia(page, request, dados.maquinaPasso3Id, digitado, coletado);
 
-    await page.goto(`/maquinas/${dados.maquinaId}`);
+    await page.goto(`/maquinas/${dados.maquinaPasso3Id}`);
     await expect(page.getByText(NOME_BANNER)).toBeVisible();
     await expect(page.getByText(digitado, { exact: true })).toBeVisible();
     await expect(page.getByText(coletado, { exact: true })).toBeVisible();
@@ -147,7 +146,9 @@ test.describe('the divergent serial', () => {
     await page.getByRole('button', { name: 'Manter o digitado' }).click();
     await expect(page.getByText(NOME_BANNER)).toHaveCount(0);
     await page.reload();
-    await expect(page.getByRole('heading', { level: 1, name: dados.maquinaNome })).toBeVisible();
+    await expect(
+      page.getByRole('heading', { level: 1, name: dados.maquinaPasso3Nome }),
+    ).toBeVisible();
     await expect(page.getByText(NOME_BANNER)).toHaveCount(0);
 
     // The serial of the record is still the typed one, and it says "Digitado".
@@ -178,8 +179,8 @@ test.describe('the divergent serial', () => {
     const dados = dadosAgente(testInfo.project.name);
     const coletado = unico('COLETADO');
     await entrarComo(page, 'gestor');
-    await prepararDivergencia(page, request, dados.maquinaId, unico('DIGITADO'), coletado);
-    await page.goto(`/maquinas/${dados.maquinaId}`);
+    await prepararDivergencia(page, request, dados.maquinaPasso3Id, unico('DIGITADO'), coletado);
+    await page.goto(`/maquinas/${dados.maquinaPasso3Id}`);
     await expect(page.getByText(NOME_BANNER)).toBeVisible();
     await page.getByRole('button', { name: 'Usar o coletado' }).click();
     await expect(page.getByText(NOME_BANNER)).toHaveCount(0);
@@ -196,11 +197,11 @@ test.describe('the divergent serial', () => {
     const agente = await prepararDivergencia(
       page,
       request,
-      dados.maquinaId,
+      dados.maquinaPasso3Id,
       unico('DIGITADO'),
       unico('COLETADO'),
     );
-    await page.goto(`/maquinas/${dados.maquinaId}`);
+    await page.goto(`/maquinas/${dados.maquinaPasso3Id}`);
     await page.getByRole('button', { name: 'Manter o digitado' }).click();
     await expect(page.getByText(NOME_BANNER)).toHaveCount(0);
     const outro = unico('TERCEIRO');
@@ -218,11 +219,11 @@ test.describe('the divergent serial', () => {
     const digitado = unico('DIGITADO');
     const coletado = unico('COLETADO');
     await entrarComo(page, 'gestor');
-    await prepararDivergencia(page, request, dados.maquinaId, digitado, coletado);
+    await prepararDivergencia(page, request, dados.maquinaPasso3Id, digitado, coletado);
     await page.goto('/painel');
     const cartao = page.getByRole('region', { name: /Seriais divergentes/ });
     await expect(cartao).toBeVisible();
-    const item = cartao.getByRole('link', { name: new RegExp(dados.maquinaNome) });
+    const item = cartao.getByRole('link', { name: new RegExp(dados.maquinaPasso3Nome) });
     await expect(item).toBeVisible();
     await expect(item).toContainText(digitado);
     await expect(item).toContainText(coletado);
@@ -234,7 +235,9 @@ test.describe('the divergent serial', () => {
     await page.getByRole('button', { name: 'Manter o digitado' }).click();
     await expect(page.getByText(NOME_BANNER)).toHaveCount(0);
     await page.goto('/painel');
-    await expect(cartao.getByRole('link', { name: new RegExp(dados.maquinaNome) })).toHaveCount(0);
+    await expect(
+      cartao.getByRole('link', { name: new RegExp(dados.maquinaPasso3Nome) }),
+    ).toHaveCount(0);
   });
 
   test('a customer user sees nothing of it: no serial, no alert, no button, no technical data', async ({
@@ -246,7 +249,7 @@ test.describe('the divergent serial', () => {
     const digitado = unico('DIGITADO');
     const coletado = unico('COLETADO');
     await entrarComo(page, 'gestor');
-    await prepararDivergencia(page, request, dados.maquinaId, digitado, coletado);
+    await prepararDivergencia(page, request, dados.maquinaPasso3Id, digitado, coletado);
 
     const contexto = await browser.newContext({
       baseURL: testInfo.project.use.baseURL,
@@ -256,7 +259,7 @@ test.describe('the divergent serial', () => {
     const cliente = await contexto.newPage();
     try {
       await entrarComEmail(cliente, dados.clienteEmail);
-      for (const url of ['/minhas-maquinas', `/minhas-maquinas/${dados.maquinaId}`]) {
+      for (const url of ['/minhas-maquinas', `/minhas-maquinas/${dados.maquinaPasso3Id}`]) {
         await cliente.goto(url);
         await cliente.waitForLoadState('networkidle');
         const corpo = await cliente.locator('body').innerText();
@@ -276,7 +279,7 @@ test.describe('the divergent serial', () => {
         }
         await semRolagemHorizontal(cliente);
       }
-      await cliente.goto(`/minhas-maquinas/${dados.maquinaId}`);
+      await cliente.goto(`/minhas-maquinas/${dados.maquinaPasso3Id}`);
       await captura(cliente, 'cliente-ficha-sem-inventario', testInfo);
       // The routes of the alert and of the retention do not exist for a customer.
       const rotas = await cliente.evaluate(async (id) => {
@@ -295,7 +298,7 @@ test.describe('the divergent serial', () => {
           await status('GET', '/api/inventario/retencao'),
           await status('POST', '/api/inventario/retencao'),
         ];
-      }, dados.maquinaId);
+      }, dados.maquinaPasso3Id);
       for (const s of rotas) expect([403, 404]).toContain(s);
     } finally {
       await contexto.close();
@@ -334,13 +337,13 @@ test.describe('the retention of the inventory', () => {
     const agente = await prepararDivergencia(
       page,
       request,
-      dados.maquinaId,
+      dados.maquinaPasso3Id,
       unico('DIGITADO'),
       unico('COLETADO'),
     );
     await agente.enviar(inventario(unico('S'), 2));
     await agente.enviar(inventario(unico('S'), 3));
-    await envelhecer(dados.maquinaId, 800);
+    await envelhecer(dados.maquinaPasso3Id, 800);
 
     // The manager sees the card but cannot run it.
     await page.goto('/painel');
@@ -373,7 +376,7 @@ test.describe('the retention of the inventory', () => {
     await captura(page, 'painel-retencao-executada', testInfo);
 
     // The latest inventory is still on the record.
-    await page.goto(`/maquinas/${dados.maquinaId}`);
+    await page.goto(`/maquinas/${dados.maquinaPasso3Id}`);
     await page.getByRole('tab', { name: 'Agente' }).click();
     await page.getByRole('button', { name: 'Ver inventário' }).click();
     await expect(page.getByText('Google Chrome')).toBeVisible();
@@ -390,12 +393,18 @@ test.describe('after a revocation', () => {
   }, testInfo) => {
     const dados = dadosAgente(testInfo.project.name);
     await entrarComo(page, 'gestor');
-    await prepararDivergencia(page, request, dados.maquinaId, unico('DIGITADO'), unico('COLETADO'));
-    await page.goto(`/maquinas/${dados.maquinaId}`);
+    await prepararDivergencia(
+      page,
+      request,
+      dados.maquinaPasso3Id,
+      unico('DIGITADO'),
+      unico('COLETADO'),
+    );
+    await page.goto(`/maquinas/${dados.maquinaPasso3Id}`);
     await page.getByRole('tab', { name: 'Agente' }).click();
     await page.getByRole('button', { name: 'Ver inventário' }).click();
     await expect(page.getByText('Google Chrome')).toBeVisible();
-    const antes = await chamar(page, 'GET', `/api/maquinas/${dados.maquinaId}/inventario`);
+    const antes = await chamar(page, 'GET', `/api/maquinas/${dados.maquinaPasso3Id}/inventario`);
     expect(antes.status).toBe(200);
     expect((antes.corpo as { inventario: unknown }).inventario).not.toBeNull();
 
@@ -412,7 +421,7 @@ test.describe('after a revocation', () => {
     await semRolagemHorizontal(page);
     await captura(page, 'ficha-agente-revogado-sem-inventario', testInfo);
 
-    const depois = await chamar(page, 'GET', `/api/maquinas/${dados.maquinaId}/inventario`);
+    const depois = await chamar(page, 'GET', `/api/maquinas/${dados.maquinaPasso3Id}/inventario`);
     expect(depois.status).toBe(200);
     expect(depois.corpo).toEqual({ inventario: null });
   });

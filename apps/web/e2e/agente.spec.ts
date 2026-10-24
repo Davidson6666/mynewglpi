@@ -48,7 +48,6 @@ function inventario(extra: { memoria?: number } = {}) {
       { nome: 'Spooler', estado: 'rodando' },
       { nome: 'wuauserv', estado: 'parado' },
     ],
-    usuario: { contaAtual: 'maria.financeiro' },
     anydesk: { id: '555666777' },
   };
 }
@@ -157,8 +156,8 @@ test('the team generates the code, the agent reports, and the record shows state
   await expect(valorDe(page, 'Serial')).toContainText('SN-AGENTE-E2E');
   await expect(valorDe(page, 'Serial')).toContainText('Coletado pelo agente');
   await page.getByRole('tab', { name: 'Resumo' }).click();
-  await expect(valorDe(page, 'Usuário atual').last()).toContainText('maria.financeiro');
-  await expect(valorDe(page, 'Usuário atual').last()).toContainText('Coletado pelo agente');
+  // The agent does not send the user any more: the "Usuário atual" of the record is only what a person typed, with no "Coletado pelo agente" mark.
+  await expect(valorDe(page, 'Usuário atual').last()).not.toContainText('Coletado pelo agente');
   await semRolagemHorizontal(page);
 
   // The history tells what happened, with "Sistema" as the author of the agent's changes.
