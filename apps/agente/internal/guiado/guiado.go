@@ -122,9 +122,6 @@ func Executar(sys Sistema, es ES, op Opcoes) error {
 		es.Dizer("Apagando a instalação antiga e instalando de novo...")
 		err = sys.DoZero(servidor)
 	}
-	if errors.Is(err, ErrPrecisaDeAdministrador) {
-		return ErrPrecisaDeAdministrador
-	}
 	if err != nil {
 		return fmt.Errorf("a instalação não foi concluída e o computador foi deixado como estava: %w", err)
 	}

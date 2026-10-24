@@ -25,7 +25,9 @@ type sistemaWindows struct{ exe string }
 func (sistemaWindows) EhAdministrador() bool { return servico.EhAdministrador() }
 
 // administrador turns Windows' "access denied" into the clear "run as administrator" message: a reduced token of an
-// administrator can look elevated and still be refused by the service manager.
+// administrator can look elevated and still be refused by the service manager. It is applied ONLY where the service manager is
+// first opened (Situacao): once that works, an "access denied" in a later step (writing the configuration, replacing the
+// file...) is a real failure of that step and must be reported as such, with the computer left as it was.
 func administrador(err error) error {
 	if err != nil && servico.EhAcessoNegado(err) {
 		return guiado.ErrPrecisaDeAdministrador
@@ -43,13 +45,13 @@ func (sistemaWindows) NormalizarCodigo(bruto string) (string, error) {
 }
 
 func (s sistemaWindows) Instalar(servidor string) error {
-	return administrador(servico.Instalar(s.exe, servidor))
+	return servico.Instalar(s.exe, servidor)
 }
 func (s sistemaWindows) Atualizar(servidor string) error {
-	return administrador(servico.Atualizar(s.exe, servidor))
+	return servico.Atualizar(s.exe, servidor)
 }
 func (s sistemaWindows) DoZero(servidor string) error {
-	return administrador(servico.DoZero(s.exe, servidor))
+	return servico.DoZero(s.exe, servidor)
 }
 
 func (sistemaWindows) Registrar(codigo string) (string, error) {

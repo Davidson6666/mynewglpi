@@ -485,10 +485,21 @@ func TestAcessoNegadoDoWindowsViraAMensagemDeAdministrador(t *testing.T) {
 	if !errors.Is(err, ErrPrecisaDeAdministrador) || err.Error() != ErrPrecisaDeAdministrador.Error() || len(s.chamadas) != 0 {
 		t.Fatalf("err=%v chamadas=%s", err, chamadas(s))
 	}
-	s = novoSistema()
-	s.errAcao = ErrPrecisaDeAdministrador
-	err = Executar(s, &conversaFalsa{}, Opcoes{Servidor: servidorBom, Codigo: codigoBom})
-	if err == nil || err.Error() != ErrPrecisaDeAdministrador.Error() {
-		t.Fatalf("a falha por falta de administrador na hora de instalar também tem que mostrar a mensagem clara: %v", err)
+}
+
+// An "access denied" AFTER the service manager was opened is a failure of that step, not a missing administrator: the message
+// says the computer was left as it was and carries the detail (found in the VM: a failed update showed the administrator text).
+func TestFalhaDaAcaoNaoViraMensagemDeAdministrador(t *testing.T) {
+	s := novoSistema()
+	for nome, falha := range map[string]error{
+		"erro comum":      errors.New("gravar a configuração: Access is denied."),
+		"já classificado": fmt.Errorf("gravar a configuração: %w", ErrPrecisaDeAdministrador),
+	} {
+		s.errAcao = falha
+		err := Executar(s, &conversaFalsa{}, Opcoes{Servidor: servidorBom, Codigo: codigoBom})
+		if err == nil || err.Error() == ErrPrecisaDeAdministrador.Error() ||
+			!strings.Contains(err.Error(), "o computador foi deixado como estava") || !strings.Contains(err.Error(), "gravar a configuração") {
+			t.Fatalf("%s: err=%v", nome, err)
+		}
 	}
 }
