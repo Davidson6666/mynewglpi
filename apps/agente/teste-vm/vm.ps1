@@ -197,6 +197,10 @@ function PassoOitoFila([string]$maquina) {
   $linhas = Executa 'host' 'host.mjs fila (banco de testes x fatos da queda)' { RodaNode @('fila', $maquina, (Join-Path $dest 'fatos-fila.json')) }
   $linhas | ForEach-Object { Write-Host $_ }
   $linhas | Set-Content -Encoding UTF8 (Join-Path $dest 'passo-8-comparacao.txt')
+  # The raw table (times and order, no content) is saved next to the verdict, so the verdict can be audited without trusting its rules.
+  $tabela = Executa 'host' 'host.mjs fila-tabela (a tabela bruta do que o servidor recebeu)' { RodaNode @('fila-tabela', $maquina, (Join-Path $dest 'fatos-fila.json')) }
+  $tabela | ForEach-Object { Write-Host $_ }
+  $tabela | Set-Content -Encoding UTF8 (Join-Path $dest 'passo-8-tabela.txt')
 }
 
 function PassoCincoUsuarioComum {

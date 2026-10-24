@@ -522,6 +522,36 @@ async function filaCmd(maquinaId, arquivo) {
   }
 }
 
+// The raw table behind the check of step 8: for every version the server holds, when it was collected (seconds after the
+// block, VM clock) and when it was received (seconds after the network came back, host clock), the AnyDesk ID and the
+// short hash. No inventory content other than the fake AnyDesk IDs of the test. Anyone can read the order and the
+// timing from it without trusting the rules of filaCmd.
+async function filaTabelaCmd(maquinaId, arquivo) {
+  const bd = owner();
+  try {
+    const fatos = JSON.parse(readFileSync(arquivo, 'utf8').replace(/^\uFEFF/, ''));
+    const bloqueio = Date.parse(fatos.bloqueioEm);
+    const desbloqueio = Date.parse(fatos.desbloqueioEm);
+    const { rows } = await bd.query(
+      `select id, chave_envio, dados_hash, dados->'anydesk'->>'id' as anydesk, coletado_em, recebido_em
+         from inventario_snapshot where maquina_id = $1 order by recebido_em, id`,
+      [maquinaId],
+    );
+    saida(
+      'ordem de recebimento | coletado (s depois do bloqueio) | recebido (s depois da volta da rede) | AnyDesk | hash | chave',
+    );
+    rows.forEach((r, i) => {
+      const c = Math.round((r.coletado_em.getTime() - bloqueio) / 1000);
+      const v = Math.round((r.recebido_em.getTime() - desbloqueio) / 1000);
+      saida(
+        `${i + 1} | ${c} | ${v} | ${r.anydesk ?? '-'} | ${r.dados_hash.slice(0, 8)} | ${r.chave_envio.slice(-6)}`,
+      );
+    });
+  } finally {
+    await bd.end();
+  }
+}
+
 const [cmd, arg, arg2] = process.argv.slice(2);
 try {
   if (cmd === 'api-subir') await apiSubir();
@@ -532,6 +562,7 @@ try {
   else if (cmd === 'inventario') await inventarioCmd(arg);
   else if (cmd === 'comparar') await compararCmd(arg, arg2);
   else if (cmd === 'fila') await filaCmd(arg, arg2);
+  else if (cmd === 'fila-tabela') await filaTabelaCmd(arg, arg2);
   else {
     process.stderr.write(
       'uso: api-subir | api-parar | preparar | novo-codigo <id> | estado <id>\n',
