@@ -688,6 +688,10 @@ switch ($Passo) {
       $r = Rodar $exeNovo @('instalar', '--servidor', $Servidor, '--codigo', $codigoFalso)
       Mostra 'falha no meio' $r
       Confere ($r.Codigo -ne 0 -and $r.Saida -match 'deixado como estava') 'a instalação que falha no meio diz que deixou o computador como estava'
+      Confere ($r.Saida -match 'não foi possível .+; o computador foi deixado como estava' -and $r.Saida -match 'informe este código à Cybertec: [a-z_]+') 'a mensagem da falha é em português simples e traz um código para informar'
+      Confere ($r.Saida -notmatch 'ProgramData|Program Files|Arquivos de Programas|config\.json|[A-Z]:\\|Acesso negado|Access is denied|O sistema não pode|cannot find') 'a mensagem da falha não mostra caminho de arquivo nem frase do sistema'
+      $logInst = Join-Path $env:TEMP 'cybertec-instalador.log'
+      Confere ((Test-Path $logInst) -and ((Get-Content $logInst -Raw) -match 'instalar: .*Cybertec')) 'o detalhe técnico da falha foi para o registro do instalador (com o caminho)'
       Confere (-not (Get-Service CybertecAgente -ErrorAction SilentlyContinue)) 'depois da falha não ficou serviço'
       Confere (-not (Test-Path $prog)) 'depois da falha não ficou a pasta do programa'
       Confere ((Test-Path $Dados -PathType Leaf) -and ((Get-Content $Dados -Raw).Trim() -eq 'obstaculo-que-ja-existia')) 'o que já existia (o obstáculo) não foi apagado'
@@ -747,6 +751,9 @@ switch ($Passo) {
       }
       Mostra 'atualizar que falha depois da troca' $r
       Confere ($r.Codigo -ne 0 -and $r.Saida -match 'deixado como estava') 'a atualização que falha diz que deixou o computador como estava'
+      Confere ($r.Saida -match 'não foi possível gravar o endereço do servidor; o computador foi deixado como estava' -and $r.Saida -match 'informe este código à Cybertec: gravar_endereco-5') 'a mensagem da atualização que falha é em português simples e traz o código (gravar_endereco-5)'
+      Confere ($r.Saida -notmatch 'ProgramData|Program Files|Arquivos de Programas|config\.json|[A-Z]:\\|Acesso negado|Access is denied|O sistema não pode|cannot find') 'a mensagem da atualização que falha não mostra caminho de arquivo nem frase do sistema'
+      Confere ((Test-Path $logInst) -and ((Get-Content $logInst -Raw) -match 'config\.json\.tmp')) 'o detalhe técnico da atualização que falha (o caminho) foi para o registro do instalador'
       Confere ((HashDoArquivo $ExeInstalado) -eq $hashV2) 'o programa de antes (v2) voltou (mesmo hash), não ficou o v3'
       Confere (-not (Test-Path ($ExeInstalado + '.antigo'))) 'não sobrou arquivo guardado'
       Confere ((Get-Content "$Dados\config.json" -Raw) -match ':8443' -and (Get-Content "$Dados\config.json" -Raw) -notmatch ':9443') 'o endereço do servidor continua o de antes'

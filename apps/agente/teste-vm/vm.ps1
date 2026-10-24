@@ -21,6 +21,7 @@ param(
   [Parameter(Mandatory = $true)][ValidateSet('Verificar', 'Servidor', 'Restaurar', 'Preparar', 'Diagnostico', 'Instalar', 'Passo5Comum', 'CompararInventario', 'DiagTarefa', 'DiagCopia', 'Passo6a', 'Passo', 'Roteiro', 'CriarCopia', 'ExcluirCopia', 'ParaCapturas', 'Passo8Fila', 'Passo9Desinstalar', 'Passo10Instalador', 'DiagSessao', 'CopiarRoteiro', 'Finalizar')][string]$Acao,
   [int]$Numero = 0,
   [switch]$Depois,
+  [switch]$ConfirmoReemitir,   # only after the David confirms: lets proxytls issue the test certificate (or authority) again
   [string]$Servidor = 'https://192.168.18.19:8443'
 )
 $ErrorActionPreference = 'Stop'
@@ -450,10 +451,21 @@ switch ($Acao) {
     if (-not $apiNoAr) { Executa 'host' 'host.mjs api-subir (API de teste em 127.0.0.1:3300, banco de testes)' { RodaNode @('api-subir') | Out-Null } } else { Log 'host' 'host.mjs api-subir' 'PULADO: a API de teste já responde em 127.0.0.1:3300' }
     $escuta = "${EnderecoHost}:${PortaTls}"
     $p = Executa 'host' "proxytls.exe --escutar $escuta --destino http://127.0.0.1:3300 --nomes $EnderecoHost" {
-      Start-Process -FilePath (Join-Path $Kit 'proxytls.exe') -ArgumentList @('--escutar', $escuta, '--destino', 'http://127.0.0.1:3300', '--nomes', $EnderecoHost, '--pasta', $PastaTls) -WindowStyle Hidden -PassThru
+      $argumentos = @('--escutar', $escuta, '--destino', 'http://127.0.0.1:3300', '--nomes', $EnderecoHost, '--pasta', $PastaTls)
+      if ($ConfirmoReemitir) { $argumentos += '--confirmo-reemitir' }
+      Start-Process -FilePath (Join-Path $Kit 'proxytls.exe') -ArgumentList $argumentos -WindowStyle Hidden -PassThru
     }
     Salvar-Estado ([pscustomobject]@{ maquinaId = $est.maquinaId; proxyPid = $p.Id })
     Start-Sleep 3
+    # Rule (David, 2026-10-24): the test certificate is never issued again in silence. proxytls stops with code 3 and writes the
+    # reason; this script does NOT pass --confirmo-reemitir by itself: it stops here and the David is told BEFORE anything is done.
+    if ($p.HasExited) {
+      $aviso = Join-Path $PastaTls 'AVISO-REEMISSAO.txt'
+      if ($p.ExitCode -eq 3 -and (Test-Path $aviso)) {
+        throw ("PARADO PARA CONFIRMAÇÃO: o certificado de teste precisaria ser emitido de novo. " + (Get-Content $aviso -Raw -Encoding UTF8).Trim() + " Avise o David; só depois rode de novo com -ConfirmoReemitir.")
+      }
+      throw "O HTTPS de teste (proxytls) terminou sozinho com o código $($p.ExitCode)."
+    }
     Executa 'host' "Get-NetTCPConnection -State Listen -LocalPort $PortaTls" {
       Get-NetTCPConnection -State Listen -LocalPort $PortaTls -ErrorAction SilentlyContinue | ForEach-Object { "escutando em {0}:{1} (PID {2})" -f $_.LocalAddress, $_.LocalPort, $_.OwningProcess }
     } | ForEach-Object { Write-Host $_ }

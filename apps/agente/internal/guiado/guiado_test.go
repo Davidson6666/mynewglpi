@@ -4,7 +4,10 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"syscall"
 	"testing"
+
+	"cybertec/agente/internal/falha"
 )
 
 // sistemaFalso records what the flow does to the machine, in order.
@@ -18,12 +21,14 @@ type sistemaFalso struct {
 	chamadas  []string
 	codigos   []string // the codes that arrived at Registrar
 	respostas []string // scripted results of Registrar (the last one repeats)
+	notas     []string // what went to the installer's log
 }
 
 func novoSistema() *sistemaFalso {
 	return &sistemaFalso{admin: true, resultado: RegistroOK}
 }
 
+func (s *sistemaFalso) Anotar(d string)             { s.notas = append(s.notas, d) }
 func (s *sistemaFalso) EhAdministrador() bool       { return s.admin }
 func (s *sistemaFalso) Situacao() (Situacao, error) { return s.situacao, s.errSit }
 func (s *sistemaFalso) NormalizarCodigo(b string) (string, error) {
@@ -466,13 +471,17 @@ func TestComFlagsEInstalacaoExistenteNaoSegueNemComEnderecoECodigo(t *testing.T)
 	}
 }
 
-func TestFalhaNoRegistroMostraODetalheDoErroParaOTecnico(t *testing.T) {
+func TestFalhaNoRegistroNaoMostraODetalheTecnicoMasGuardaNoRegistro(t *testing.T) {
 	s := novoSistema()
-	s.errReg = errors.New("o serviço não respondeu a tempo")
+	s.errReg = errors.New("Post https://x/api: o serviço não respondeu a tempo")
 	c := &conversaFalsa{respostas: []string{servidorBom, codigoBom}}
 	_ = Executar(s, c, Opcoes{Interativo: true})
-	if !strings.Contains(c.tudo(), "Detalhe: o serviço não respondeu a tempo") {
-		t.Fatalf("o detalhe do erro tem que aparecer:\n%s", c.tudo())
+	if strings.Contains(c.tudo(), "o serviço não respondeu a tempo") || strings.Contains(c.tudo(), "Detalhe:") ||
+		!strings.Contains(c.tudo(), "informe este código à Cybertec: registro") {
+		t.Fatalf("a tela não pode ter o detalhe técnico, só o código:\n%s", c.tudo())
+	}
+	if len(s.notas) != 1 || !strings.Contains(s.notas[0], "o serviço não respondeu a tempo") {
+		t.Fatalf("o detalhe tem que ir para o registro do instalador: %v", s.notas)
 	}
 }
 
@@ -490,16 +499,74 @@ func TestAcessoNegadoDoWindowsViraAMensagemDeAdministrador(t *testing.T) {
 // An "access denied" AFTER the service manager was opened is a failure of that step, not a missing administrator: the message
 // says the computer was left as it was and carries the detail (found in the VM: a failed update showed the administrator text).
 func TestFalhaDaAcaoNaoViraMensagemDeAdministrador(t *testing.T) {
-	s := novoSistema()
-	for nome, falha := range map[string]error{
+	for nome, falhaDoPasso := range map[string]error{
 		"erro comum":      errors.New("gravar a configuração: Access is denied."),
 		"já classificado": fmt.Errorf("gravar a configuração: %w", ErrPrecisaDeAdministrador),
 	} {
-		s.errAcao = falha
+		s := novoSistema()
+		s.errAcao = falhaDoPasso
 		err := Executar(s, &conversaFalsa{}, Opcoes{Servidor: servidorBom, Codigo: codigoBom})
-		if err == nil || err.Error() == ErrPrecisaDeAdministrador.Error() ||
-			!strings.Contains(err.Error(), "o computador foi deixado como estava") || !strings.Contains(err.Error(), "gravar a configuração") {
+		if err == nil || err.Error() == ErrPrecisaDeAdministrador.Error() || !strings.Contains(err.Error(), "o computador foi deixado como estava") {
 			t.Fatalf("%s: err=%v", nome, err)
 		}
+	}
+}
+
+// What the technician reads when a step fails: the step in plain Portuguese, "o computador foi deixado como estava" and a code,
+// and nothing of the file path or of the sentence of the system; all of that goes to the log of the installer.
+func TestFalhaDoPassoFalaSimplesComCodigoEGuardaODetalheNoRegistro(t *testing.T) {
+	detalhe := "open C:\\ProgramData\\Cybertec\\Agente\\config.json.tmp: Acesso negado."
+	s := novoSistema()
+	s.errAcao = falha.De("gravar_endereco", "gravar o endereço do servidor", fmt.Errorf("%s: %w", detalhe, syscall.Errno(5)))
+	err := Executar(s, &conversaFalsa{}, Opcoes{Servidor: servidorBom, Codigo: codigoBom})
+	if err == nil {
+		t.Fatal("esperava erro")
+	}
+	msg := err.Error()
+	for _, quer := range []string{"não foi possível gravar o endereço do servidor", "o computador foi deixado como estava", "gravar_endereco-5", "registro do instalador"} {
+		if !strings.Contains(msg, quer) {
+			t.Errorf("falta %q na mensagem: %s", quer, msg)
+		}
+	}
+	for _, proibido := range []string{"ProgramData", "C:", "config.json", "Acesso negado", "open "} {
+		if strings.Contains(msg, proibido) {
+			t.Errorf("a mensagem do técnico não pode ter %q: %s", proibido, msg)
+		}
+	}
+	if len(s.notas) != 1 || !strings.Contains(s.notas[0], "config.json.tmp") || !strings.Contains(s.notas[0], "Acesso negado") {
+		t.Fatalf("o detalhe técnico tem que ir inteiro para o registro: %v", s.notas)
+	}
+}
+
+func TestFalhaSemPassoTemCodigoGeralEUmAvisoVaiComoEsta(t *testing.T) {
+	s := novoSistema()
+	s.errAcao = errors.New("algo estranho do sistema")
+	err := Executar(s, &conversaFalsa{}, Opcoes{Servidor: servidorBom, Codigo: codigoBom})
+	if err == nil || strings.Contains(err.Error(), "estranho") ||
+		!strings.Contains(err.Error(), "não foi possível concluir a instalação; o computador foi deixado como estava") ||
+		!strings.Contains(err.Error(), "instalar") {
+		t.Fatalf("err=%v", err)
+	}
+	s = novoSistema()
+	s.errAcao = &falha.Aviso{Texto: "reinicie o computador e rode de novo"}
+	err = Executar(s, &conversaFalsa{}, Opcoes{Servidor: servidorBom, Codigo: codigoBom})
+	if err == nil || err.Error() != "reinicie o computador e rode de novo" {
+		t.Fatalf("um aviso já em português vai como está: %v", err)
+	}
+	s = novoSistema()
+	s.errAcao = fmt.Errorf("camada de dentro do sistema: %w", &falha.Aviso{Texto: "reinicie o computador e rode de novo"})
+	err = Executar(s, &conversaFalsa{}, Opcoes{Servidor: servidorBom, Codigo: codigoBom})
+	if err == nil || err.Error() != "reinicie o computador e rode de novo" {
+		t.Fatalf("um aviso embrulhado também sai só com o texto dele: %v", err)
+	}
+}
+
+func TestFalhaAoVerOQueJaExisteNaoMostraOSistemaNemDizQueDesfez(t *testing.T) {
+	s := novoSistema()
+	s.errSit = errors.New("OpenSCManager: Acesso negado.")
+	err := Executar(s, &conversaFalsa{}, Opcoes{Servidor: servidorBom, Codigo: codigoBom})
+	if err == nil || strings.Contains(err.Error(), "OpenSCManager") || strings.Contains(err.Error(), "deixado como estava") ||
+		!strings.Contains(err.Error(), "ver o que já existe") {
+		t.Fatalf("err=%v", err)
 	}
 }

@@ -19,6 +19,7 @@ import (
 
 	"cybertec/agente/internal/config"
 	"cybertec/agente/internal/estado"
+	"cybertec/agente/internal/falha"
 )
 
 // PastaDados is %ProgramData%\Cybertec\Agente.
@@ -82,20 +83,20 @@ func Instalar(origemExe, servidor string) (erro error) {
 	}
 	pastaPrograma, err := PastaPrograma()
 	if err != nil {
-		return err
+		return falha.De("pastas", "descobrir as pastas do programa", err)
 	}
 	pastaDados, err := PastaDados()
 	if err != nil {
-		return err
+		return falha.De("pastas", "descobrir as pastas do programa", err)
 	}
 	m, err := mgr.Connect()
 	if err != nil {
-		return fmt.Errorf("não foi possível falar com o gerenciador de serviços: %w", err)
+		return falha.De("gerenciador", "falar com o gerenciador de serviços do Windows", err)
 	}
 	defer m.Disconnect()
 	if s, err := m.OpenService(Nome); err == nil {
 		s.Close()
-		return errors.New("o serviço já está instalado: use 'agente remover' antes")
+		return &falha.Aviso{Texto: "o serviço já está instalado: use 'agente remover' antes"}
 	}
 
 	// From here on, if anything fails nothing of this installation stays behind: the service, the data folder and the
@@ -121,14 +122,14 @@ func Instalar(origemExe, servidor string) (erro error) {
 	}()
 
 	if err := os.MkdirAll(pastaPrograma, 0o755); err != nil {
-		return err
+		return falha.De("pasta_programa", "criar a pasta do programa", err)
 	}
 	if err := aplicarDACL(pastaPrograma, SDDLPrograma); err != nil {
-		return fmt.Errorf("permissões da pasta do programa: %w", err)
+		return falha.De("protege_programa", "proteger a pasta do programa", err)
 	}
 	destino := filepath.Join(pastaPrograma, "agente.exe")
 	if err := copiarArquivo(origemExe, destino); err != nil {
-		return fmt.Errorf("copiar o programa: %w", err)
+		return falha.De("copiar", "copiar o programa", err)
 	}
 
 	s, err := m.CreateService(Nome, destino, mgr.Config{
@@ -140,7 +141,7 @@ func Instalar(origemExe, servidor string) (erro error) {
 		SidType:          windows.SERVICE_SID_TYPE_RESTRICTED,
 	}, "servico")
 	if err != nil {
-		return fmt.Errorf("criar o serviço: %w", err)
+		return falha.De("criar_servico", "criar o serviço do Windows", err)
 	}
 	defer s.Close()
 	defer func() {
@@ -150,7 +151,7 @@ func Instalar(origemExe, servidor string) (erro error) {
 	}()
 
 	if err := privilegiosMinimos(s); err != nil {
-		return fmt.Errorf("limitar os privilégios do serviço: %w", err)
+		return falha.De("limita_servico", "limitar o que o serviço pode fazer", err)
 	}
 	acoes := []mgr.RecoveryAction{
 		{Type: mgr.ServiceRestart, Delay: 60 * time.Second},
@@ -158,21 +159,21 @@ func Instalar(origemExe, servidor string) (erro error) {
 		{Type: mgr.ServiceRestart, Delay: 5 * time.Minute},
 	}
 	if err := s.SetRecoveryActions(acoes, 86400); err != nil {
-		return fmt.Errorf("reinício em falha: %w", err)
+		return falha.De("reinicio", "configurar o reinício do serviço", err)
 	}
 
 	if err := os.MkdirAll(pastaDados, 0o700); err != nil {
-		return err
+		return falha.De("pasta_dados", "criar a pasta de dados", err)
 	}
 	if err := aplicarDACL(pastaDados, SDDLDados(SIDDoServico(Nome))); err != nil {
-		return fmt.Errorf("permissões da pasta de dados: %w", err)
+		return falha.De("protege_dados", "proteger a pasta de dados", err)
 	}
 	caminhos := config.NovosCaminhos(pastaDados)
 	if err := config.Salvar(caminhos.Config, config.Config{Servidor: servidor}); err != nil {
-		return err
+		return falha.De("gravar_endereco", "gravar o endereço do servidor", err)
 	}
 	if err := s.Start(); err != nil {
-		return fmt.Errorf("iniciar o serviço: %w", err)
+		return falha.De("iniciar", "iniciar o serviço", err)
 	}
 	return nil
 }
@@ -494,27 +495,27 @@ func Atualizar(origemExe, servidor string) (erro error) {
 	}
 	pastaPrograma, err := PastaPrograma()
 	if err != nil {
-		return err
+		return falha.De("pastas", "descobrir as pastas do programa", err)
 	}
 	pastaDados, err := PastaDados()
 	if err != nil {
-		return err
+		return falha.De("pastas", "descobrir as pastas do programa", err)
 	}
 	m, err := mgr.Connect()
 	if err != nil {
-		return fmt.Errorf("não foi possível falar com o gerenciador de serviços: %w", err)
+		return falha.De("gerenciador", "falar com o gerenciador de serviços do Windows", err)
 	}
 	defer m.Disconnect()
 	s, err := m.OpenService(Nome)
 	if err != nil {
-		return errors.New("não há instalação para atualizar neste computador")
+		return &falha.Aviso{Texto: "não há instalação para atualizar neste computador"}
 	}
 	defer s.Close()
 	destino := filepath.Join(pastaPrograma, "agente.exe")
 	guardado := destino + ".antigo"
 
 	if err := pararEEsperar(s, 30*time.Second); err != nil {
-		return fmt.Errorf("não consegui parar o serviço para atualizar: %w", err)
+		return falha.De("parar", "parar o serviço para atualizar", err)
 	}
 	temAntigo := false
 	if err := os.Rename(destino, guardado); err == nil {
@@ -539,16 +540,16 @@ func Atualizar(origemExe, servidor string) (erro error) {
 			temAntigo = false
 		}
 	} else if err := copiarArquivo(origemExe, destino); err != nil {
-		return fmt.Errorf("copiar o programa novo: %w", err)
+		return falha.De("copiar", "copiar o programa novo", err)
 	}
 	caminhos := config.NovosCaminhos(pastaDados)
 	if atual, err := config.Carregar(caminhos.Config); err != nil || atual.Servidor != servidor {
 		if err := config.Salvar(caminhos.Config, config.Config{Servidor: servidor}); err != nil {
-			return fmt.Errorf("gravar o endereço do servidor: %w", err)
+			return falha.De("gravar_endereco", "gravar o endereço do servidor", err)
 		}
 	}
 	if err := s.Start(); err != nil {
-		return fmt.Errorf("iniciar o serviço atualizado: %w", err)
+		return falha.De("iniciar", "iniciar o serviço atualizado", err)
 	}
 	fim := time.Now().Add(20 * time.Second)
 	for time.Now().Before(fim) {
@@ -558,7 +559,7 @@ func Atualizar(origemExe, servidor string) (erro error) {
 		}
 		time.Sleep(300 * time.Millisecond)
 	}
-	return errors.New("o serviço atualizado não ficou em execução a tempo")
+	return falha.De("nao_subiu", "iniciar o serviço atualizado", errors.New("o serviço atualizado não ficou em execução a tempo"))
 }
 
 // DoZero removes the existing installation completely (token, queue and data included) and installs again. It refuses to run
@@ -566,17 +567,17 @@ func Atualizar(origemExe, servidor string) (erro error) {
 func DoZero(origemExe, servidor string) error {
 	pastaPrograma, err := PastaPrograma()
 	if err != nil {
-		return err
+		return falha.De("pastas", "descobrir as pastas do programa", err)
 	}
 	if rel, err := filepath.Rel(pastaPrograma, filepath.Clean(origemExe)); err == nil && !strings.HasPrefix(rel, "..") {
-		return errors.New("para começar do zero, rode o instalador a partir de outra pasta (por exemplo, a que veio com o arquivo), não de dentro de Arquivos de Programas")
+		return &falha.Aviso{Texto: "para começar do zero, rode o instalador a partir de outra pasta (por exemplo, a que veio com o arquivo), não de dentro de Arquivos de Programas"}
 	}
 	r, err := Remover()
 	if err != nil {
-		return err
+		return falha.De("apagar_antigo", "apagar a instalação antiga", err)
 	}
 	if !r.ProgramaRemovido {
-		return errors.New("a instalação antiga não pôde ser apagada por inteiro: reinicie o computador e rode de novo")
+		return &falha.Aviso{Texto: "a instalação antiga não pôde ser apagada por inteiro: reinicie o computador e rode de novo"}
 	}
 	return Instalar(origemExe, servidor)
 }

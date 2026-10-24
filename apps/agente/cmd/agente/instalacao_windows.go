@@ -8,11 +8,13 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
 	"golang.org/x/sys/windows"
 
+	"cybertec/agente/internal/falha"
 	"cybertec/agente/internal/guiado"
 	"cybertec/agente/internal/nucleo"
 	"cybertec/agente/internal/servico"
@@ -52,6 +54,11 @@ func (s sistemaWindows) Atualizar(servidor string) error {
 }
 func (s sistemaWindows) DoZero(servidor string) error {
 	return servico.DoZero(s.exe, servidor)
+}
+
+// Anotar keeps the technical detail of a failure in the installer's own log (never on the screen).
+func (sistemaWindows) Anotar(detalhe string) {
+	falha.Anotar(filepath.Join(os.TempDir(), falha.NomeDoRegistro), detalhe, time.Now())
 }
 
 func (sistemaWindows) Registrar(codigo string) (string, error) {

@@ -81,3 +81,7 @@ Remove-NetFirewallRule -DisplayName 'TESTE agente tls'          # no host
 Stop-Process -Name proxytls                                      # no host
 Restore-VMCheckpoint -VMName agente-teste-limpa -Name base-limpa-23-10-2026 -Confirm:$false   # no host: tira a autoridade de teste e o agente
 ```
+
+## Regra do certificado de teste
+
+O `proxytls` **nunca reemite o certificado em silêncio**. Ele guarda `servidor.pem` na pasta `%USERPROFILE%\ferramentas\agente-tls` e o reaproveita. Se o endereço mudar, o certificado vencer ou a autoridade sumir, ele para (código 3), escreve `AVISO-REEMISSAO.txt` e `vm.ps1 -Acao Servidor` termina com a mensagem "PARADO PARA CONFIRMAÇÃO". **Avise o David antes**; só depois rode de novo com `-ConfirmoReemitir`. Se a autoridade for criada de novo, a VM precisa confiar nela de novo (o `Preparar` já instala o `ca.pem` atual).

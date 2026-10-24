@@ -233,3 +233,10 @@ David approved `docs/etapa-5.md` with answers (24-hour code, the field list, man
 ## 2026-10-24 — Installer phase 1 repeated with agent 0.5.0
 
 - First run 38/39: a failed update showed the "administrator" text (access denied of a later step was mapped to it). Fixed (8fb02f9: the mapping only applies at the first contact with the service manager), with a mutation-checked test. Second run in the VM: 33 VM checks + 6 server checks, 0 failed. Phases 2 and 3 and the technician guide wait for the David's review.
+
+## 2026-10-24 — Phase 1 accepted with two conditions (met)
+
+- Full suite after the adapter fix, no commit in between: `pnpm test` (64 + 89 + 837) and e2e (209 passed, 18 skipped by design) green; repeated before this commit with the same result.
+- Technician-facing failure messages are now plain Portuguese with a short code (new package `internal/falha`); the technical detail goes to `cybertec-instalador.log` in the temp folder. VM phase 1 again: 39 checks (33 + 6 new about the message and the log), 0 failed.
+- Rule recorded: `proxytls` never re-issues the test certificate in silence (keeps `servidor.pem`, stops with code 3 and `AVISO-REEMISSAO.txt`, continues only with `--confirmo-reemitir`; `vm.ps1` does not pass it by itself). Mutation-checked.
+- Next: phases 2 and 3 of step 10, then the technician guide (last, with the SHA-256 explained through a separate channel).

@@ -15,6 +15,7 @@ import (
 	"strings"
 
 	"cybertec/agente/internal/config"
+	"cybertec/agente/internal/falha"
 )
 
 // Situacao is what is already on the machine.
@@ -45,6 +46,8 @@ type Sistema interface {
 	DoZero(servidor string) error
 	// Registrar sends the code. It returns one of the Registro* words, or "erro" with the error.
 	Registrar(codigo string) (string, error)
+	// Anotar writes the technical detail of a failure in the installer's own log. The technician never reads it on the screen.
+	Anotar(detalhe string)
 }
 
 // ES is the conversation: Ler asks and waits for a line, Dizer shows a line.
@@ -84,7 +87,7 @@ func Executar(sys Sistema, es ES, op Opcoes) error {
 		return ErrPrecisaDeAdministrador
 	}
 	if err != nil {
-		return fmt.Errorf("não consegui ver o que já existe neste computador: %w", err)
+		return falhaParaOTecnico(sys, "ver o que já existe neste computador", "situacao", false, err)
 	}
 
 	// 1. What to do about an existing installation.
@@ -123,7 +126,7 @@ func Executar(sys Sistema, es ES, op Opcoes) error {
 		err = sys.DoZero(servidor)
 	}
 	if err != nil {
-		return fmt.Errorf("a instalação não foi concluída e o computador foi deixado como estava: %w", err)
+		return falhaParaOTecnico(sys, "concluir a instalação", "instalar", true, err)
 	}
 	es.Dizer("Programa instalado e funcionando.")
 
@@ -269,9 +272,10 @@ func registrar(sys Sistema, es ES, op Opcoes, codigo string) error {
 		case err == nil && r == RegistroRecusado:
 			es.Dizer("O código foi recusado: está errado, venceu ou já foi usado. Cada código só vale uma vez.")
 		default:
-			es.Dizer("O registro não funcionou. Confira a internet e o endereço do servidor; os detalhes ficam no arquivo agente.log da pasta de dados do agente.")
+			es.Dizer("O registro não funcionou. Confira a internet e o endereço do servidor.")
 			if err != nil {
-				es.Dizer("Detalhe: " + err.Error())
+				sys.Anotar("registro: " + err.Error())
+				es.Dizer("Se o problema continuar, informe este código à Cybertec: registro (o detalhe ficou no registro do instalador).")
 			}
 			return ErrRegistroPendente
 		}
@@ -308,4 +312,25 @@ func obterCodigoNovo(sys Sistema, es ES) (string, error) {
 // limpaMensagem takes the technical prefix of the address error out of what the technician reads.
 func limpaMensagem(err error) string {
 	return strings.TrimPrefix(err.Error(), config.ErrServidorInvalido.Error()+": ")
+}
+
+// falhaParaOTecnico is what the technician reads when a step fails: plain Portuguese, the step in words and a short code to read
+// out, with no file path and no sentence of the system. The detail goes to the installer's log. `desfeito` says the machine was
+// put back as it was (true only for the steps that change the machine).
+func falhaParaOTecnico(sys Sistema, oQue, id string, desfeito bool, err error) error {
+	sys.Anotar(id + ": " + err.Error())
+	var aviso *falha.Aviso
+	if errors.As(err, &aviso) {
+		return aviso // already plain Portuguese, shown as it is
+	}
+	texto, codigo := falha.Texto(err), falha.Codigo(err)
+	if texto == "" {
+		texto = oQue
+		codigo = id
+	}
+	fim := "."
+	if desfeito {
+		fim = "; o computador foi deixado como estava."
+	}
+	return fmt.Errorf("não foi possível %s%s Se precisar de ajuda, informe este código à Cybertec: %s (o detalhe ficou no registro do instalador)", texto, fim, codigo)
 }
