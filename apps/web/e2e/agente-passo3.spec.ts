@@ -382,3 +382,38 @@ test.describe('the retention of the inventory', () => {
     await expect(page.getByText('Programas instalados (4 de 4)')).toBeVisible();
   });
 });
+
+test.describe('after a revocation', () => {
+  test('the record shows "Sem agente" and no inventory, and the API answers 200 with null', async ({
+    page,
+    request,
+  }, testInfo) => {
+    const dados = dadosAgente(testInfo.project.name);
+    await entrarComo(page, 'gestor');
+    await prepararDivergencia(page, request, dados.maquinaId, unico('DIGITADO'), unico('COLETADO'));
+    await page.goto(`/maquinas/${dados.maquinaId}`);
+    await page.getByRole('tab', { name: 'Agente' }).click();
+    await page.getByRole('button', { name: 'Ver inventário' }).click();
+    await expect(page.getByText('Google Chrome')).toBeVisible();
+    const antes = await chamar(page, 'GET', `/api/maquinas/${dados.maquinaId}/inventario`);
+    expect(antes.status).toBe(200);
+    expect((antes.corpo as { inventario: unknown }).inventario).not.toBeNull();
+
+    await page.reload();
+    await page.getByRole('tab', { name: 'Agente' }).click();
+    await page.getByRole('button', { name: 'Revogar agente' }).click();
+    const dialogo = page.getByRole('dialog', { name: 'Revogar agente?' });
+    await dialogo.getByRole('button', { name: 'Revogar agente' }).click();
+    await expect(dialogo).toBeHidden();
+    await expect(valorDe(page, 'Situação')).toHaveText('Sem agente');
+    await expect(page.getByRole('heading', { name: 'Inventário coletado' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Ver inventário' })).toHaveCount(0);
+    await expect(page.getByText('Google Chrome')).toHaveCount(0);
+    await semRolagemHorizontal(page);
+    await captura(page, 'ficha-agente-revogado-sem-inventario', testInfo);
+
+    const depois = await chamar(page, 'GET', `/api/maquinas/${dados.maquinaId}/inventario`);
+    expect(depois.status).toBe(200);
+    expect(depois.corpo).toEqual({ inventario: null });
+  });
+});

@@ -176,3 +176,9 @@ David approved `docs/etapa-5.md` with answers (24-hour code, the field list, man
 - Screenshots of the four tabs (Resumo, Dados técnicos, Agente, "Ver inventário") plus the history, taken with the agent Online on the VM machine (new `-Acao ParaCapturas`), are in `docs/capturas/etapa-5-passo-3-vm/`; the values match what the VM showed. **David still has to look at them and say whether they match.**
 - Finding for David's decision: after an agent is revoked, the machine record hides "Inventário coletado" (no "Ver inventário"), so the stored inventories cannot be seen on screen. Not changed.
 - Still open: David's check of the screens; real-phone check; retention period with the accountant or lawyer; a separate decision on migrations `0022`–`0024` in the development database (not applied).
+
+## 2026-10-24 — Stage 5, step 3: the inventory is hidden after a revocation (David's decision)
+
+- `GET /api/maquinas/:id/inventario` only reads snapshots of a non-revoked agent of the machine and answers 200 with `{ inventario: null }` when there is none (never 404 for this case). A new agent does not inherit the old agent's inventory. The data stays stored (insert-only history). No migration, no history table touched, development database untouched.
+- 3 new API tests (all fail with the old route) and 1 browser test (desktop and phone) with the captures `docs/capturas/etapa-5-passo-3/ficha-agente-revogado-sem-inventario-*.png`. Full suite: shared 64, web 89, API 837.
+- **Not applied, waiting for the accountant or lawyer:** letting the latest snapshot of a revoked machine expire at the normal period (the retention keeps the latest snapshot of every machine).

@@ -475,6 +475,71 @@ describe('inventory', () => {
   });
 });
 
+describe('the inventory after a revocation', () => {
+  const ler = () =>
+    t.app.inject({
+      method: 'GET',
+      url: `/api/maquinas/${maquina.id}/inventario`,
+      cookies: tecnico,
+    });
+
+  it('a valid agent returns its inventory; a revoked one returns 200 with null (not 404), and the read is still audited', async () => {
+    const agente = await agenteRegistrado();
+    await agente.inventario();
+    const antes = await ler();
+    expect(antes.statusCode).toBe(200);
+    expect(antes.json().inventario.dados.software).toHaveLength(2);
+
+    await post(t.app, `/api/maquinas/${maquina.id}/agente/revogar`, {}, tecnico);
+    const depois = await ler();
+    expect(depois.statusCode).toBe(200);
+    expect(depois.json()).toEqual({ inventario: null });
+    // The data is still stored (history is insert-only): it only stops being shown.
+    const guardados = await owner.pool.query('select count(*)::int as n from inventario_snapshot');
+    expect(guardados.rows[0].n).toBe(1);
+    const leituras = (await owner.db.select().from(auditoria)).filter(
+      (l) => l.acao === 'dado_sensivel_visualizado',
+    );
+    expect(leituras).toHaveLength(2);
+  });
+
+  it('an agent registered after the revocation does not see the inventory of the old one, only its own', async () => {
+    const antigo = await agenteRegistrado();
+    await antigo.inventario();
+    await post(t.app, `/api/maquinas/${maquina.id}/agente/revogar`, {}, tecnico);
+
+    const novo = await agenteRegistrado(IMPRESSAO_B);
+    expect((await ler()).json()).toEqual({ inventario: null });
+
+    // Different content, as a real second install would have (the server does not store the same content twice).
+    await novo.inventario(
+      inventarioExemplo({
+        sistema: {
+          nome: 'Windows 11 Pro',
+          versao: '23H2',
+          build: '22631.9999',
+          arquitetura: 'x64',
+        },
+      }),
+    );
+    const r = await ler();
+    expect(r.statusCode).toBe(200);
+    expect(r.json().inventario.dados.sistema.build).toBe('22631.9999');
+    // Two snapshots stay stored (one per agent); the one shown is the new agent's.
+    const guardados = await owner.pool.query(
+      'select count(distinct agente_id)::int as agentes, count(*)::int as n from inventario_snapshot',
+    );
+    expect(guardados.rows[0]).toEqual({ agentes: 2, n: 2 });
+  });
+
+  it('a clone detected by the server hides the inventory too', async () => {
+    const agente = await agenteRegistrado();
+    await agente.inventario();
+    expect((await agente.comoOutraMaquina(IMPRESSAO_B).batimento()).statusCode).toBe(401);
+    expect((await ler()).json()).toEqual({ inventario: null });
+  });
+});
+
 describe('revocation and clones', () => {
   it('the team revokes the agent: the token stops working at once, with the event, the audit and the status', async () => {
     const agente = await agenteRegistrado();

@@ -14,7 +14,7 @@ import {
   type InventarioDaMaquina,
   type MaquinaComSerialDivergente,
 } from '@glpi/shared';
-import { and, desc, eq, gt, isNull } from 'drizzle-orm';
+import { and, desc, eq, gt, inArray, isNull } from 'drizzle-orm';
 import { sql } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
@@ -161,8 +161,8 @@ export function rotasAgenteEquipe(appBase: FastifyInstance): void {
     },
   );
 
-  // Latest inventory (software, services, hardware, MAC...). Team only, and opening it is a
-  // sensitive read: recorded in the audit with the machine, never with the content.
+  // Latest inventory (software, services, hardware, MAC...) of the machine's valid agent. Team only, and opening it is a
+  // sensitive read: recorded in the audit with the machine, never with the content. No valid agent: 200 with `null`.
   app.get(
     '/api/maquinas/:id/inventario',
     { config: ver, schema: { params: idParamSchema } },
@@ -177,7 +177,20 @@ export function rotasAgenteEquipe(appBase: FastifyInstance): void {
             recebidoEm: inventarioSnapshot.recebidoEm,
           })
           .from(inventarioSnapshot)
-          .where(eq(inventarioSnapshot.maquinaId, m.id))
+          // Only what a still-valid agent sent: after a revocation the team no longer sees the inventory, and a new agent
+          // registered later does not inherit the one of the revoked agent (for example a cloned disk).
+          .where(
+            and(
+              eq(inventarioSnapshot.maquinaId, m.id),
+              inArray(
+                inventarioSnapshot.agenteId,
+                tx
+                  .select({ id: agentes.id })
+                  .from(agentes)
+                  .where(and(eq(agentes.maquinaId, m.id), isNull(agentes.revogadoEm))),
+              ),
+            ),
+          )
           .orderBy(desc(inventarioSnapshot.recebidoEm), desc(inventarioSnapshot.id))
           .limit(1);
         return { m, ultimo };
