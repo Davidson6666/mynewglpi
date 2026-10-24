@@ -113,7 +113,16 @@ func diagnosticoDasSessoes() string {
 	if r1 != 0 && info != nil {
 		windows.WTSFreeMemory(uintptr(unsafe.Pointer(info)))
 	}
-	return "_retorno" + strconv.FormatUint(uint64(r1), 10) + "_erro" + strconv.FormatUint(uint64(numeroDoErroBruto(e1)), 10) + "_sessoes" + strconv.FormatUint(uint64(n), 10)
+	codigo := "_retorno" + strconv.FormatUint(uint64(r1), 10) + "_erro" + strconv.FormatUint(uint64(numeroDoErroBruto(e1)), 10) + "_sessoes" + strconv.FormatUint(uint64(n), 10)
+	// And the console session asked directly (no listing): its id, how many characters the account name has (never the
+	// name) and the error number if the question was refused.
+	console := windows.WTSGetActiveConsoleSessionId()
+	nome, err := nomeDaSessao(console)
+	codigo += "_console" + strconv.FormatUint(uint64(console), 10) + "_nome" + strconv.Itoa(len(nome))
+	if err != nil {
+		codigo += "_erro" + numeroDoErro(err)
+	}
+	return codigo
 }
 
 func numeroDoErroBruto(e error) uint32 {
