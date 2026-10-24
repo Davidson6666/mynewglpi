@@ -460,38 +460,44 @@ async function filaCmd(maquinaId, arquivo) {
     const desbloqueio = Date.parse(fatos.desbloqueioEm);
     // The clocks of the VM and of the host are kept together by the Hyper-V time service; two minutes of margin.
     const folga = 120_000;
-    const [primeiro, segundo] = fatos.ids.map((id) =>
-      rows.filter((r) => r.dados?.anydesk?.id === id),
-    );
-    confere(
-      primeiro.length === 1,
-      `a versão com o ID ${fatos.ids[0]} (mudança 1, durante a queda) chegou exatamente 1 vez: ${primeiro.length}`,
-    );
-    confere(
-      segundo.length === 1,
-      `a versão com o ID ${fatos.ids[1]} (mudança 2, durante a queda) chegou exatamente 1 vez: ${segundo.length}`,
-    );
-    if (primeiro.length === 1 && segundo.length === 1) {
-      const [a, b] = [primeiro[0], segundo[0]];
-      const coletadoA = a.coletado_em.getTime();
-      const coletadoB = b.coletado_em.getTime();
+    // Restarting the service reads the machine again, and the state of the services is part of the inventory: a version
+    // with the same AnyDesk ID can legitimately exist more than once. So each ID is judged by its EARLIEST version.
+    const porColeta = [...rows].sort((x, y) => x.coletado_em - y.coletado_em);
+    const [a, b] = fatos.ids.map((id) => porColeta.find((r) => r.dados?.anydesk?.id === id));
+    confere(!!a, `a mudança 1 (ID ${fatos.ids[0]}, durante a queda) chegou ao servidor`);
+    confere(!!b, `a mudança 2 (ID ${fatos.ids[1]}, durante a queda) chegou ao servidor`);
+    if (a && b) {
       confere(
-        coletadoA >= bloqueio - folga && coletadoB <= desbloqueio + folga,
+        a.coletado_em.getTime() >= bloqueio && b.coletado_em.getTime() <= desbloqueio,
         'as duas foram COLETADAS durante a queda (entre o bloqueio e a volta da rede), pela hora da coleta que o agente mandou',
       );
-      confere(coletadoA < coletadoB, 'a hora da coleta da mudança 1 é anterior à da mudança 2');
       confere(
-        a.recebido_em.getTime() >= desbloqueio - folga &&
-          b.recebido_em.getTime() >= desbloqueio - folga,
-        'as duas só foram RECEBIDAS depois que a rede voltou (nada saiu durante a queda)',
-      );
-      confere(
-        a.recebido_em.getTime() <= b.recebido_em.getTime(),
-        'foram entregues do mais antigo ao mais novo (a mudança 1 antes da 2)',
+        a.coletado_em.getTime() < b.coletado_em.getTime(),
+        'a hora da coleta da mudança 1 é anterior à da mudança 2',
       );
       confere(a.chave_envio !== b.chave_envio, 'cada versão tem a sua chave de envio');
       confere(a.agente_id === b.agente_id, 'as duas vêm do mesmo agente');
     }
+    // Everything collected during the outage: received only after the network came back, and in the order of collection.
+    const duranteQueda = porColeta.filter(
+      (r) => r.coletado_em.getTime() >= bloqueio && r.coletado_em.getTime() <= desbloqueio,
+    );
+    info(`${duranteQueda.length} versões foram coletadas durante a queda`);
+    confere(
+      duranteQueda.length >= 2,
+      'houve pelo menos as duas mudanças coletadas durante a queda',
+    );
+    confere(
+      duranteQueda.every((r) => r.recebido_em.getTime() >= desbloqueio - folga),
+      'nenhuma delas foi RECEBIDA durante a queda (só depois que a rede voltou)',
+    );
+    const porRecebimento = [...duranteQueda].sort(
+      (x, y) => x.recebido_em - y.recebido_em || (x.id < y.id ? -1 : 1),
+    );
+    confere(
+      porRecebimento.every((r, i) => r === duranteQueda[i]),
+      'foram entregues na MESMA ordem em que foram coletadas (do mais antigo ao mais novo)',
+    );
     const chaves = new Set(rows.map((r) => r.chave_envio));
     const hashes = rows.map((r) => r.dados_hash);
     confere(
