@@ -464,3 +464,13 @@ func TestComFlagsEInstalacaoExistenteNaoSegueNemComEnderecoECodigo(t *testing.T)
 		t.Fatalf("sem --atualizar nem --do-zero nada pode ser feito: %s", chamadas(s))
 	}
 }
+
+func TestFalhaNoRegistroMostraODetalheDoErroParaOTecnico(t *testing.T) {
+	s := novoSistema()
+	s.errReg = errors.New("o serviço não respondeu a tempo")
+	c := &conversaFalsa{respostas: []string{servidorBom, codigoBom}}
+	_ = Executar(s, c, Opcoes{Interativo: true})
+	if !strings.Contains(c.tudo(), "Detalhe: o serviço não respondeu a tempo") {
+		t.Fatalf("o detalhe do erro tem que aparecer:\n%s", c.tudo())
+	}
+}

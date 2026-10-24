@@ -304,26 +304,39 @@ func agendarParaOReinicio(caminho string) error {
 }
 
 func pararEEsperar(s *mgr.Service, limite time.Duration) error {
-	st, err := s.Query()
-	if err != nil {
-		return err
-	}
-	if st.State == svc.Stopped {
-		return nil
-	}
-	if _, err := s.Control(svc.Stop); err != nil {
-		return err
-	}
-	fim := time.Now().Add(limite)
-	for time.Now().Before(fim) {
+	return pararEEsperarCom(s, limite, time.Sleep)
+}
+
+// controleDeServico is what stopping a service needs (a *mgr.Service has both methods); a fake stands in for it in tests.
+type controleDeServico interface {
+	Query() (svc.Status, error)
+	Control(c svc.Cmd) (svc.Status, error)
+}
+
+const passoDeEspera = 300 * time.Millisecond
+
+// pararEEsperarCom stops the service and waits until it is stopped. A service that is still STARTING (it was started a
+// moment ago, as the installation does just before registering) refuses a stop request, so it is waited on until it runs;
+// a refusal by "cannot accept control" is tried again at the next turn instead of being a failure.
+func pararEEsperarCom(s controleDeServico, limite time.Duration, dormir func(time.Duration)) error {
+	voltas := int(limite / passoDeEspera)
+	for i := 0; i < voltas; i++ {
 		st, err := s.Query()
 		if err != nil {
 			return err
 		}
-		if st.State == svc.Stopped {
+		switch st.State {
+		case svc.Stopped:
 			return nil
+		case svc.StartPending, svc.ContinuePending, svc.PausePending, svc.StopPending:
+			// Not ready to be asked to stop, or already stopping: wait.
+		default:
+			if _, err := s.Control(svc.Stop); err != nil &&
+				!errors.Is(err, windows.ERROR_SERVICE_CANNOT_ACCEPT_CTRL) && !errors.Is(err, windows.ERROR_SERVICE_NOT_ACTIVE) {
+				return err
+			}
 		}
-		time.Sleep(300 * time.Millisecond)
+		dormir(passoDeEspera)
 	}
 	return errors.New("o serviço não parou a tempo")
 }

@@ -267,6 +267,9 @@ func registrar(sys Sistema, es ES, op Opcoes, codigo string) error {
 			es.Dizer("O código foi recusado: está errado, venceu ou já foi usado. Cada código só vale uma vez.")
 		default:
 			es.Dizer("O registro não funcionou. Confira a internet e o endereço do servidor; os detalhes ficam no arquivo agente.log da pasta de dados do agente.")
+			if err != nil {
+				es.Dizer("Detalhe: " + err.Error())
+			}
 			return ErrRegistroPendente
 		}
 		// Refused: with a person at the keyboard, one more try with a new code.
