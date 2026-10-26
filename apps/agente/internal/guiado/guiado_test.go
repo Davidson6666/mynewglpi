@@ -35,6 +35,12 @@ func (s *sistemaFalso) EhAdministrador() bool       { return s.admin }
 func (s *sistemaFalso) Situacao() (Situacao, error) { return s.situacao, s.errSit }
 func (s *sistemaFalso) NormalizarCodigo(b string) (string, error) {
 	c := strings.ToUpper(strings.NewReplacer("-", "", " ", "").Replace(strings.TrimSpace(b)))
+	if strings.HasPrefix(c, "IMPL") {
+		if len(c) != 20 {
+			return "", errors.New("o código de implantação não parece certo: confira os 16 caracteres depois de IMPL")
+		}
+		return c, nil
+	}
 	if len(c) != 16 {
 		return "", errors.New("o código de instalação não parece certo: confira os 16 caracteres")
 	}
@@ -665,6 +671,71 @@ func TestFalhaNoComecarDoZeroNaoPrometeDeixarComoEstava(t *testing.T) {
 		err := Executar(s, &conversaFalsa{}, op)
 		if err == nil || !strings.Contains(err.Error(), "o computador foi deixado como estava") || strings.Contains(err.Error(), "começar do zero") {
 			t.Errorf("atualizar: %v", err)
+		}
+	}
+}
+
+// ---------- deployment by customer code (stage 5, step 7) ----------
+
+const codigoImpl = "IMPL-ABCD-EFGH-JKMN-PQRS"
+
+func TestCodigoDeImplantacaoPendenteDizQueAEquipeVaiAprovarENaoMandaGerarCodigo(t *testing.T) {
+	s := novoSistema()
+	s.resultado = RegistroPendente
+	c := &conversaFalsa{respostas: []string{servidorBom, codigoImpl}}
+	if err := Executar(s, c, Opcoes{Interativo: true}); err != nil {
+		t.Fatalf("erro: %v", err)
+	}
+	if len(s.codigos) != 1 || s.codigos[0] != "IMPL"+codigoNorm {
+		t.Fatalf("codigos: %v", s.codigos)
+	}
+	tudo := c.tudo()
+	if !strings.Contains(tudo, "aguardando a aprovação da equipe") || strings.Contains(tudo, "Gerar código") {
+		t.Errorf("a conversa:\n%s", tudo)
+	}
+}
+
+func TestCodigoDeImplantacaoEsgotadoNaoTentaDeNovoEDizOQueFazer(t *testing.T) {
+	s := novoSistema()
+	s.resultado = RegistroEsgotado
+	c := &conversaFalsa{respostas: []string{servidorBom, codigoImpl}}
+	err := Executar(s, c, Opcoes{Interativo: true})
+	if !errors.Is(err, ErrRegistroPendente) || len(s.codigos) != 1 {
+		t.Fatalf("err=%v codigos=%v", err, s.codigos)
+	}
+	if !strings.Contains(c.tudo(), "já cadastrou todas as máquinas") || !strings.Contains(c.tudo(), "agente registrar") {
+		t.Errorf("a conversa:\n%s", c.tudo())
+	}
+}
+
+func TestCodigoDeImplantacaoPorFlagPendenteNaoPerguntaNada(t *testing.T) {
+	s := novoSistema()
+	s.resultado = RegistroPendente
+	c := &conversaFalsa{}
+	if err := Executar(s, c, Opcoes{Servidor: servidorBom, Codigo: codigoImpl}); err != nil {
+		t.Fatalf("erro: %v", err)
+	}
+	if len(c.perguntas) != 0 || len(s.codigos) != 1 {
+		t.Errorf("perguntas=%v codigos=%v", c.perguntas, s.codigos)
+	}
+}
+
+func TestCodigoDeImplantacaoMalDigitadoEPedidoDeNovoAntesDeInstalar(t *testing.T) {
+	s := novoSistema()
+	c := &conversaFalsa{respostas: []string{servidorBom, "IMPL-ABCD", codigoImpl}}
+	if err := Executar(s, c, Opcoes{Interativo: true}); err != nil {
+		t.Fatalf("erro: %v", err)
+	}
+	if !strings.Contains(c.tudo(), "depois de IMPL") {
+		t.Errorf("a mensagem de código errado deveria falar de IMPL:\n%s", c.tudo())
+	}
+}
+
+func TestLimparTiraOCodigoDeImplantacaoComESemPrefixoEComESemTracos(t *testing.T) {
+	for _, forma := range []string{"IMPL-ABCD-EFGH-JKMN-PQRS", "IMPLABCDEFGHJKMNPQRS", "impl abcd efgh jkmn pqrs", "ABCD-EFGH-JKMN-PQRS", "ABCDEFGHJKMNPQRS"} {
+		got := Limpar("falhou com "+forma+" no registro", []string{codigoImpl})
+		if strings.Contains(strings.ToUpper(got), "ABCD") {
+			t.Errorf("%q: sobrou parte do código em %q", forma, got)
 		}
 	}
 }

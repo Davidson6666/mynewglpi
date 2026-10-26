@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"math"
 	"math/rand/v2"
+	"os"
 	"strings"
 	"sync"
 	"time"
@@ -29,6 +30,7 @@ import (
 // Servidor is what the core needs from the HTTP client.
 type Servidor interface {
 	Registrar(ctx context.Context, codigo, impressao string) (servidor.RespostaRegistro, error)
+	Implantar(ctx context.Context, codigo, nome, impressao string) (servidor.RespostaRegistro, error)
 	Batimento(ctx context.Context, token, impressao string) error
 	Inventario(ctx context.Context, token, impressao, chave string, coletadoEm time.Time, dados []byte) (bool, error)
 }
@@ -64,6 +66,8 @@ type Agente struct {
 	CofreFila segredo.Cofre
 	// Atualizacao is the self-update (stage 5, step 6). The zero value is off.
 	Atualizacao ConfigAtualizacao
+	// NomeDoComputador is the name sent when the machine is deployed by a customer code. nil = the host name of the system.
+	NomeDoComputador func() (string, error)
 
 	// Replaceable in tests.
 	Agora     func() time.Time
@@ -124,26 +128,70 @@ func (a *Agente) atualizarEstado(f func(*estado.Estado)) {
 // alfabeto is the installation code alphabet (no 0/O, 1/I/L), the same as the server's.
 const alfabeto = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"
 
+// PrefixoImplantacao starts a deployment code (IMPL-XXXX-XXXX-XXXX-XXXX). The installation alphabet has no "I", so the two kinds of
+// code can never be mistaken for one another.
+const PrefixoImplantacao = "IMPL"
+
 // ErrCodigoInvalido is a code that cannot be right: it is not even sent.
 var ErrCodigoInvalido = errors.New("o código de instalação não parece certo: confira os 16 caracteres")
 
-// NormalizarCodigo accepts the code as a person types it (dashes, spaces, lower case).
+// ErrCodigoImplantacaoInvalido is the same for a deployment code.
+var ErrCodigoImplantacaoInvalido = errors.New("o código de implantação não parece certo: confira os 16 caracteres depois de IMPL")
+
+// NormalizarCodigo accepts the code as a person types it (dashes, spaces, lower case). An installation code comes back as its 16
+// characters; a deployment code comes back as "IMPL" followed by its 16 characters (EhCodigoImplantacao tells them apart).
 func NormalizarCodigo(bruto string) (string, error) {
 	s := strings.ToUpper(strings.NewReplacer("-", "", " ", "").Replace(strings.TrimSpace(bruto)))
-	if len(s) != 16 {
-		return "", ErrCodigoInvalido
+	erro, tamanho := ErrCodigoInvalido, 16
+	if strings.HasPrefix(s, PrefixoImplantacao) {
+		erro, tamanho = ErrCodigoImplantacaoInvalido, 16+len(PrefixoImplantacao)
 	}
-	for _, r := range s {
+	if len(s) != tamanho {
+		return "", erro
+	}
+	for _, r := range strings.TrimPrefix(s, PrefixoImplantacao) {
 		if !strings.ContainsRune(alfabeto, r) {
-			return "", ErrCodigoInvalido
+			return "", erro
 		}
 	}
 	return s, nil
 }
 
-// Registrar enrolls the agent with a single-use code. It makes ONE request: there is no retry (the
-// code is used up by the first try) and no automatic new try later. On any failure the token that
-// already exists, if any, is left untouched.
+// EhCodigoImplantacao says whether a normalized code is a deployment code.
+func EhCodigoImplantacao(normalizado string) bool {
+	return strings.HasPrefix(normalizado, PrefixoImplantacao)
+}
+
+// tamanhoMaximoNome is how much of the computer name is sent (the server keeps 120 characters).
+const tamanhoMaximoNome = 120
+
+func (a *Agente) nomeDoComputador() string {
+	var nome string
+	var err error
+	if a.NomeDoComputador != nil {
+		nome, err = a.NomeDoComputador()
+	} else {
+		nome, err = os.Hostname()
+	}
+	if err != nil {
+		return ""
+	}
+	nome = strings.Map(func(r rune) rune {
+		if r < 0x20 || r == 0x7f {
+			return -1
+		}
+		return r
+	}, nome)
+	letras := []rune(strings.TrimSpace(nome))
+	if len(letras) > tamanhoMaximoNome {
+		letras = letras[:tamanhoMaximoNome]
+	}
+	return string(letras)
+}
+
+// Registrar enrolls the agent with a single-use installation code, or deploys it with a customer's deployment code (IMPL...; the
+// machine is created by the server and waits for the team). It makes ONE request: there is no retry (the code is used up by the
+// first try) and no automatic new try later. On any failure the token that already exists, if any, is left untouched.
 func (a *Agente) Registrar(ctx context.Context, bruto string) error {
 	codigo, err := NormalizarCodigo(bruto)
 	if err != nil {
@@ -159,10 +207,18 @@ func (a *Agente) Registrar(ctx context.Context, bruto string) error {
 		a.Diario.Evento("registro_sem_impressao")
 		return err
 	}
-	resp, err := a.Servidor.Registrar(ctx, codigo, imp)
+	var resp servidor.RespostaRegistro
+	if EhCodigoImplantacao(codigo) {
+		resp, err = a.Servidor.Implantar(ctx, strings.TrimPrefix(codigo, PrefixoImplantacao), a.nomeDoComputador(), imp)
+	} else {
+		resp, err = a.Servidor.Registrar(ctx, codigo, imp)
+	}
 	if err != nil {
 		var recusado *servidor.ErroRecusado
 		switch {
+		case errors.Is(err, servidor.ErrCodigoEsgotado):
+			a.registrouResultado("esgotado")
+			a.Diario.Evento("registro_codigo_esgotado")
 		case errors.As(err, &recusado):
 			a.registrouResultado("recusado")
 			a.Diario.Evento("registro_recusado", "status", fmt.Sprint(recusado.Status))
@@ -194,9 +250,13 @@ func (a *Agente) Registrar(ctx context.Context, bruto string) error {
 		e.UltimoResultado = ""
 		// A new enrollment is a new agent: it sends its first full inventory.
 		e.Inventario = nil
-		e.Registro = &estado.Registro{Resultado: "ok", Em: a.agora().UTC()}
+		e.Registro = &estado.Registro{Resultado: "ok", Em: a.agora().UTC(), Pendente: resp.Pendente}
 	})
-	a.Diario.Evento("registro_ok")
+	if resp.Pendente {
+		a.Diario.Evento("registro_ok_pendente")
+	} else {
+		a.Diario.Evento("registro_ok")
+	}
 	return nil
 }
 

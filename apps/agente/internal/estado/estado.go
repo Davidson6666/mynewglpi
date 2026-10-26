@@ -22,8 +22,10 @@ type Parado struct {
 
 // Registro is the result of the last enrollment attempt (read by `agente registrar`).
 type Registro struct {
-	Resultado string    `json:"resultado"` // ok, recusado, bloqueado, erro
+	Resultado string    `json:"resultado"` // ok, recusado, bloqueado, esgotado, erro
 	Em        time.Time `json:"em"`
+	// Pendente is true when the machine was deployed by a customer code and waits for the team to approve it.
+	Pendente bool `json:"pendente,omitempty"`
 }
 
 // Inventario is what the agent remembers about the last inventory: the fingerprint of the stable part

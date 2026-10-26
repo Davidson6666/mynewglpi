@@ -63,7 +63,13 @@ type servidorFalso struct {
 	respostasInv  []error  // scripted answers for the inventory (nil entry = accepted)
 	proximoToken  string
 	falhaRegistro error
+	// Deployment by customer code (step 7): what the server saw, and whether the code is used up.
+	implantacoes     []envioImplantacao
+	codigoEsgotado   bool
+	implantaPendente bool
 }
+
+type envioImplantacao struct{ codigo, nome, impressao string }
 
 func novoServidor() *servidorFalso {
 	return &servidorFalso{codigosUsados: map[string]bool{}, proximoToken: tokenA}
@@ -82,6 +88,23 @@ func (s *servidorFalso) Registrar(_ context.Context, codigo, impressao string) (
 	s.codigosUsados[codigo] = true
 	s.tokenValido = s.proximoToken
 	return servidor.RespostaRegistro{Token: s.proximoToken, IntervaloBatimentoSegundos: 300}, nil
+}
+
+func (s *servidorFalso) Implantar(_ context.Context, codigo, nome, impressao string) (servidor.RespostaRegistro, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.implantacoes = append(s.implantacoes, envioImplantacao{codigo: codigo, nome: nome, impressao: impressao})
+	if s.falhaRegistro != nil {
+		return servidor.RespostaRegistro{}, s.falhaRegistro
+	}
+	if s.codigoEsgotado {
+		return servidor.RespostaRegistro{}, servidor.ErrCodigoEsgotado
+	}
+	if s.codigosUsados["IMPL:"+codigo] {
+		return servidor.RespostaRegistro{}, &servidor.ErroRecusado{Status: 400, Mensagem: "Código inválido ou vencido."}
+	}
+	s.tokenValido = s.proximoToken
+	return servidor.RespostaRegistro{Token: s.proximoToken, IntervaloBatimentoSegundos: 300, Pendente: s.implantaPendente}, nil
 }
 
 func (s *servidorFalso) Batimento(_ context.Context, token, impressao string) error {

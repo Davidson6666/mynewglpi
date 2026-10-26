@@ -33,6 +33,10 @@ const (
 	RegistroOK        = "ok"
 	RegistroRecusado  = "recusado"
 	RegistroBloqueado = "bloqueado"
+	// RegistroPendente: the machine was deployed by a customer code and waits for the team to approve it.
+	RegistroPendente = "pendente"
+	// RegistroEsgotado: the customer code already registered every machine it could.
+	RegistroEsgotado = "esgotado"
 )
 
 // Sistema is everything the guided installation does to the machine.
@@ -243,7 +247,7 @@ func obterCodigo(sys Sistema, es ES, op Opcoes) (string, error) {
 	if strings.TrimSpace(op.Codigo) != "" {
 		c, err := sys.NormalizarCodigo(op.Codigo)
 		if err != nil {
-			return "", fmt.Errorf("código de instalação não aceito: %w", err)
+			return "", fmt.Errorf("código não aceito: %w", err)
 		}
 		return c, nil
 	}
@@ -251,9 +255,11 @@ func obterCodigo(sys Sistema, es ES, op Opcoes) (string, error) {
 		return "", nil // without a code the program is installed and the registration is left for later
 	}
 	es.Dizer("")
-	es.Dizer("Agora o código de instalação. Ele aparece na ficha da máquina, no botão \"Gerar código de instalação\", e vale 24 horas e uma só vez.")
+	es.Dizer("Agora o código. Há dois tipos:")
+	es.Dizer("  - Código de implantação do cliente (começa com IMPL): cadastra a máquina sozinha no cliente certo; a equipe aprova depois.")
+	es.Dizer("  - Código de instalação da máquina (16 letras e números): fica na ficha de uma máquina já cadastrada e vale 24 horas e uma só vez.")
 	for i := 0; i < tentativas; i++ {
-		r, err := es.Ler("Código de instalação: ")
+		r, err := es.Ler("Código: ")
 		if err != nil {
 			return "", ErrCancelado
 		}
@@ -283,11 +289,19 @@ func registrar(sys Sistema, es ES, op Opcoes, codigo string) error {
 			es.Dizer("Pronto! A máquina deve aparecer como Online na ficha em alguns instantes.")
 			es.Dizer("Para conferir aqui, rode: agente status")
 			return nil
+		case err == nil && r == RegistroPendente:
+			es.Dizer("")
+			es.Dizer("Pronto! A máquina foi cadastrada no cliente e está aguardando a aprovação da equipe Cybertec.")
+			es.Dizer("Você não precisa fazer mais nada aqui. Assim que a equipe aprovar, ela aparece como Online no sistema.")
+			return nil
+		case err == nil && r == RegistroEsgotado:
+			es.Dizer("Esse código já cadastrou todas as máquinas que podia. Peça um código novo à equipe Cybertec e rode: agente registrar")
+			return ErrRegistroPendente
 		case err == nil && r == RegistroBloqueado:
 			es.Dizer("Houve muitas tentativas com código errado. Aguarde 15 minutos e rode: agente registrar")
 			return ErrRegistroPendente
 		case err == nil && r == RegistroRecusado:
-			es.Dizer("O código foi recusado: está errado, venceu ou já foi usado. Cada código só vale uma vez.")
+			es.Dizer("O código foi recusado: está errado, venceu, foi cancelado ou já foi usado. Confira se digitou tudo certo ou peça um código novo.")
 		default:
 			es.Dizer("O registro não funcionou. Confira a internet e o endereço do servidor.")
 			if err != nil {
@@ -298,7 +312,7 @@ func registrar(sys Sistema, es ES, op Opcoes, codigo string) error {
 		}
 		// Refused: with a person at the keyboard, one more try with a new code.
 		if !op.Interativo || tentativa >= tentativas {
-			es.Dizer("Gere um código novo na ficha da máquina e rode: agente registrar")
+			es.Dizer("Peça ou gere um código novo e rode: agente registrar")
 			return ErrRegistroPendente
 		}
 		novo, err := obterCodigoNovo(sys, es)
@@ -386,8 +400,8 @@ func (s *sistemaSeguro) Anotar(detalhe string) { s.Sistema.Anotar(Limpar(detalhe
 
 var pastaDeUsuario = regexp.MustCompile(`(?i)([a-z]:\\users\\)[^\\/\s"']+`)
 
-// Limpar takes the secrets out of a log line: each one is replaced by a mark. For an installation code both the typed form and
-// the form without dashes and spaces are covered; for an address, the whole address, the host and the host:port.
+// Limpar takes the secrets out of a log line: each one is replaced by a mark. For an installation code (or a deployment code) both
+// the typed form and the form without dashes and spaces are covered; for an address, the whole address, the host and the host:port.
 func Limpar(texto string, segredos []string) string {
 	var alvos []string
 	for _, s := range segredos {
@@ -395,6 +409,12 @@ func Limpar(texto string, segredos []string) string {
 		compacto := strings.NewReplacer("-", "", " ", "").Replace(s)
 		if len(compacto) == 16 {
 			alvos = append(alvos, compacto, compacto[0:4]+"-"+compacto[4:8]+"-"+compacto[8:12]+"-"+compacto[12:16])
+		}
+		// A deployment code (IMPL + 16 characters) is covered with and without the prefix, with and without dashes.
+		if len(compacto) == 20 && strings.EqualFold(compacto[:4], "IMPL") {
+			sem := compacto[4:]
+			grupos := sem[0:4] + "-" + sem[4:8] + "-" + sem[8:12] + "-" + sem[12:16]
+			alvos = append(alvos, compacto, "IMPL-"+grupos, sem, grupos, "IMPL "+strings.ReplaceAll(grupos, "-", " "), strings.ReplaceAll(grupos, "-", " "))
 		}
 		if u, err := url.Parse(s); err == nil && u.Host != "" {
 			alvos = append(alvos, u.Host, u.Hostname())

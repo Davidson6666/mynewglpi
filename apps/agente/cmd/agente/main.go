@@ -106,7 +106,7 @@ func uso() {
   agente instalar --atualizar [--servidor ...]   atualiza o programa e mantém o registro (administrador)
   agente instalar --do-zero --confirmo-apagar --servidor ... [--codigo ...]
                                                  apaga a instalação e o registro e instala de novo (administrador)
-  agente registrar [--codigo XXXX-XXXX-XXXX-XXXX] registra com o código de instalação (administrador)
+  agente registrar [--codigo CÓDIGO]      registra com o código de instalação ou de implantação IMPL-... (administrador)
   agente status                                  mostra o serviço e a situação do agente
   agente remover                                 remove o serviço e apaga os dados (administrador)
   agente versao
@@ -207,13 +207,13 @@ func cmdInstalar(args []string) error {
 
 func cmdRegistrar(args []string) error {
 	fs := flag.NewFlagSet("registrar", flag.ContinueOnError)
-	cod := fs.String("codigo", "", "código de instalação")
+	cod := fs.String("codigo", "", "código de instalação da máquina ou código de implantação do cliente (IMPL-...)")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
 	codigo := *cod
 	if codigo == "" {
-		fmt.Fprint(os.Stderr, "Código de instalação: ")
+		fmt.Fprint(os.Stderr, "Código: ")
 		linha, err := bufio.NewReader(os.Stdin).ReadString('\n')
 		if err != nil && linha == "" {
 			return errors.New("nenhum código informado")
@@ -229,10 +229,16 @@ func cmdRegistrar(args []string) error {
 	}
 	switch r.Resultado {
 	case "ok":
+		if r.Pendente {
+			fmt.Println("Registrado. A máquina foi cadastrada no cliente e aguarda a aprovação da equipe Cybertec.")
+			return nil
+		}
 		fmt.Println("Registrado. A máquina deve aparecer como Online na ficha em alguns instantes.")
 		return nil
+	case "esgotado":
+		return errors.New("esse código já cadastrou todas as máquinas que podia: peça um código novo à equipe")
 	case "recusado":
-		return errors.New("código inválido, vencido ou já usado: peça um código novo na ficha da máquina")
+		return errors.New("código inválido, vencido, cancelado ou já usado: peça um código novo")
 	case "bloqueado":
 		return errors.New("muitas tentativas com código errado: aguarde 15 minutos")
 	default:

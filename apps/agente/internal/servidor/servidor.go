@@ -32,6 +32,8 @@ var (
 	ErrNaoAutorizado = errors.New("o servidor não reconhece este agente (401)")
 	// ErrLimite is a 429: wait and try again later.
 	ErrLimite = errors.New("o servidor pediu para esperar (429)")
+	// ErrCodigoEsgotado is a 409 to a deployment code: it already registered every machine it could.
+	ErrCodigoEsgotado = errors.New("o código de implantação já cadastrou todas as máquinas que podia (409)")
 	// ErrDestinoNaoPermitido is an attempt to connect anywhere but the configured server.
 	ErrDestinoNaoPermitido = errors.New("conexão para fora do servidor configurado recusada")
 	// ErrRedirecionamento is a 3xx answer: never followed.
@@ -72,6 +74,8 @@ type RespostaRegistro struct {
 	Token                       string `json:"token"`
 	IntervaloBatimentoSegundos  int    `json:"intervaloBatimentoSegundos"`
 	IntervaloInventarioSegundos int    `json:"intervaloInventarioSegundos"`
+	// Pendente is only in the answer of a deployment: the machine waits for the team to approve it.
+	Pendente bool `json:"pendente"`
 }
 
 var formatoToken = regexp.MustCompile(`^cba_[A-Za-z0-9_-]{43}$`)
@@ -169,6 +173,41 @@ func (c *Cliente) Registrar(ctx context.Context, codigo, impressao string) (Resp
 		return r, nil
 	case status == http.StatusTooManyRequests:
 		return r, ErrLimite
+	case status == http.StatusBadRequest || status == http.StatusRequestEntityTooLarge:
+		return r, &ErroRecusado{Status: status, Mensagem: mensagemDe(dados)}
+	case status >= 300 && status < 400:
+		return r, ErrRedirecionamento
+	default:
+		return r, &ErroServidor{Status: status}
+	}
+}
+
+// Implantar deploys the machine by a customer code (POST /api/agente/implantar, stage 5 step 7): the server picks the customer and
+// the unit from the code, creates the machine WAITING for the team and answers with the token. Like Registrar it makes exactly
+// ONE request (the code is used by the first try). `nome` is the name of the computer, as the person at the machine knows it.
+func (c *Cliente) Implantar(ctx context.Context, codigo, nome, impressao string) (RespostaRegistro, error) {
+	var r RespostaRegistro
+	if !formatoImpressao.MatchString(impressao) {
+		return r, &ErroResposta{Motivo: "impressão digital inválida"}
+	}
+	corpo := map[string]string{"codigo": codigo, "nome": nome, "impressao": impressao, "versao": c.versao}
+	status, dados, err := c.enviar(ctx, "/api/agente/implantar", corpo, nil)
+	if err != nil {
+		return r, err
+	}
+	switch {
+	case status == http.StatusCreated:
+		if err := json.Unmarshal(dados, &r); err != nil {
+			return RespostaRegistro{}, &ErroResposta{Motivo: "corpo ilegível"}
+		}
+		if !ValidarToken(r.Token) {
+			return RespostaRegistro{}, &ErroResposta{Motivo: "token fora do formato"}
+		}
+		return r, nil
+	case status == http.StatusTooManyRequests:
+		return r, ErrLimite
+	case status == http.StatusConflict:
+		return r, ErrCodigoEsgotado
 	case status == http.StatusBadRequest || status == http.StatusRequestEntityTooLarge:
 		return r, &ErroRecusado{Status: status, Mensagem: mensagemDe(dados)}
 	case status >= 300 && status < 400:

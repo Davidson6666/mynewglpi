@@ -66,6 +66,9 @@ func (sistemaWindows) Registrar(codigo string) (string, error) {
 	if err != nil {
 		return "erro", err
 	}
+	if r.Resultado == guiado.RegistroOK && r.Pendente {
+		return guiado.RegistroPendente, nil
+	}
 	return r.Resultado, nil
 }
 
