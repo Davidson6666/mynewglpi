@@ -1,0 +1,110 @@
+# Render Blueprint (docs/hospedagem-render.md). DRAFT, NOT YET RUN ON RENDER: read the "Antes do primeiro deploy" section of the manual.
+# Three pieces in the Virginia region (the closest to Brazil): the database, the private API and the public screens (Caddy).
+# Nothing here is exclusive to Render beyond this file: the images are plain Docker (deploy/Dockerfile) and the roles are made by SQL.
+# Values marked "sync: false" are typed by the David in the Render dashboard on the first creation; they never enter the repository.
+
+databases:
+  - name: glpi-db
+    databaseName: glpi
+    user: glpi_admin
+    region: virginia
+    plan: basic-1gb # CONFIRM the plan and its price in the dashboard before creating
+    postgresMajorVersion: '18'
+    ipAllowList: [] # no access from the internet: only the services of this workspace, over the private network
+
+services:
+  # The API: private (no public address). Only glpi-web talks to it.
+  - type: pserv
+    name: glpi-api
+    runtime: docker
+    region: virginia
+    plan: starter # CONFIRM
+    dockerfilePath: ./deploy/Dockerfile
+    dockerContext: .
+    dockerCommand: node render/iniciar.mjs node dist/server.js
+    # Before each new version goes live: make/update the three roles, then apply the migrations (the version only goes live if both worked).
+    preDeployCommand: node render/papeis.mjs && node render/iniciar.mjs node dist/db/migrar.js
+    healthCheckPath: /api/saude
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: PORT
+        value: '10000'
+      - key: API_PORT
+        value: '10000'
+      - key: API_HOST
+        value: 0.0.0.0
+      # TO VERIFY after the first deploy (docs/hospedagem-render.md, item 4): how many proxies stand in front of the API.
+      - key: TRUST_PROXY
+        value: 'true'
+      - key: ALVO
+        value: api
+      # Database: pieces from Render; deploy/render/iniciar.mjs builds the three URLs.
+      - key: DB_HOST
+        fromDatabase: { name: glpi-db, property: host }
+      - key: DB_PORT
+        fromDatabase: { name: glpi-db, property: port }
+      - key: DB_NAME
+        fromDatabase: { name: glpi-db, property: database }
+      - key: DB_ADMIN_URL
+        fromDatabase: { name: glpi-db, property: connectionString }
+      - key: GLPI_OWNER_PASSWORD
+        generateValue: true
+      - key: GLPI_APP_PASSWORD
+        generateValue: true
+      - key: GLPI_SISTEMA_PASSWORD
+        generateValue: true
+      # Secrets of the API (32 bytes)
+      - key: MFA_ENCRYPTION_KEY
+        generateValue: true
+      - key: CHALLENGE_SECRET
+        generateValue: true
+      - key: ANEXOS_LINK_SECRET
+        generateValue: true
+      # Public address (the domain on the HostGator, with https://)
+      - key: APP_URL
+        sync: false
+      # E-mail and Telegram stay OFF until the David approves a provider and the first real message (docs/go-live.md items 6 and 7)
+      - key: SMTP_HOST
+        value: localhost
+      - key: SMTP_PORT
+        value: '587'
+      - key: SMTP_FROM
+        value: chamados@exemplo.com.br
+      - key: AVISOS_EMAIL_ATIVO
+        value: 'false'
+      - key: TELEGRAM_ENVIO_ATIVO
+        value: 'false'
+      - key: CONTATO_TELEFONE
+        sync: false
+      - key: CONTATO_WHATSAPP
+        sync: false
+      # Attachments OFF (no malware scanner yet). The API asks for the storage settings anyway; placeholders until a bucket exists.
+      - key: ANEXOS_ENVIO_ATIVO
+        value: 'false'
+      - key: ANEXOS_SCANNER
+        value: nenhum
+      - key: S3_ENDPOINT
+        value: https://s3.sa-east-1.amazonaws.com
+      - key: S3_REGION
+        value: sa-east-1
+      - key: S3_BUCKET
+        value: cybertec-anexos-exemplo
+      # Approved parameters (docs/etapa-1.md): the defaults of the code are these values; INVENTARIO_RETENCAO_DIAS is PROVISIONAL.
+      - key: INVENTARIO_RETENCAO_DIAS
+        value: '365'
+
+  # The screens + the door to the API. Public. The domain is added in the dashboard (Settings > Custom Domains).
+  - type: web
+    name: glpi-web
+    runtime: docker
+    region: virginia
+    plan: starter # CONFIRM
+    dockerfilePath: ./deploy/Dockerfile
+    dockerContext: .
+    healthCheckPath: /
+    envVars:
+      - key: ALVO
+        value: web-render
+      - key: API_UPSTREAM
+        fromService: { type: pserv, name: glpi-api, property: hostport }
