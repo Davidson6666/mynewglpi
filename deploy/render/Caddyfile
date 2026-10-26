@@ -9,13 +9,13 @@
 :{$PORT:10000} {
 	encode zstd gzip
 
-	# TEMPORARY diagnosis (remove right after): echoes back, to whoever asks, the address headers of its OWN request.
-	handle /__eco {
-		respond "remote={http.request.remote.host} xff={http.request.header.X-Forwarded-For} xri={http.request.header.X-Real-IP} cfip={http.request.header.CF-Connecting-IP} tci={http.request.header.True-Client-IP} fwd={http.request.header.Forwarded} proto={http.request.header.X-Forwarded-Proto}" 200
-	}
-
 	handle /api/* {
-		reverse_proxy {$API_UPSTREAM}
+		# The address of the person. Measured on Render (2026-10-26): CF-Connecting-IP is set by Render's edge and cannot be forged (a request that
+		# brings its own is refused with 403), while X-Forwarded-For takes whatever the client puts in front of it. So the API gets ONLY this one,
+		# as the single X-Forwarded-For value. The "remote" address Caddy sees is Render's internal proxy, never the person.
+		reverse_proxy {$API_UPSTREAM} {
+			header_up X-Forwarded-For {http.request.header.CF-Connecting-IP}
+		}
 	}
 
 	handle {
