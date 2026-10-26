@@ -9,6 +9,11 @@
 :{$PORT:10000} {
 	encode zstd gzip
 
+	# TEMPORARY diagnosis (remove right after): echoes back, to whoever asks, the address headers of its OWN request.
+	handle /__eco {
+		respond "remote={http.request.remote.host} xff={http.request.header.X-Forwarded-For} xri={http.request.header.X-Real-IP} cfip={http.request.header.CF-Connecting-IP} tci={http.request.header.True-Client-IP} fwd={http.request.header.Forwarded} proto={http.request.header.X-Forwarded-Proto}" 200
+	}
+
 	handle /api/* {
 		reverse_proxy {$API_UPSTREAM}
 	}
