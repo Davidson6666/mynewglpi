@@ -608,6 +608,114 @@ async function instaladorCmd(maquinaId, arquivo, fase) {
   }
 }
 
+// ---------- Step 12 (stage 5, step 7): deployment by customer code ----------
+// Same effect as "Gerar código de implantação" on the customer page: only the hash is stored. `cliente` "-" makes a new customer
+// (and its unit "Matriz"); `esgotado` "1" makes a code whose machines are already used up.
+async function implantacaoCodigoCmd(cliente, limite, esgotado) {
+  const bd = owner();
+  try {
+    let clienteId = cliente;
+    let unidadeId;
+    if (!cliente || cliente === '-') {
+      const sufixo = randomUUID().slice(0, 8);
+      const {
+        rows: [c],
+      } = await bd.query(`insert into clientes (razao_social, codigo_cliente) values ($1, $2) returning id`, [
+        `Implantacao da VM ${sufixo}`,
+        `IM${sufixo.toUpperCase()}`,
+      ]);
+      clienteId = c.id;
+      const {
+        rows: [u],
+      } = await bd.query(`insert into unidades (cliente_id, nome) values ($1, 'Matriz') returning id`, [clienteId]);
+      unidadeId = u.id;
+    } else {
+      const {
+        rows: [u],
+      } = await bd.query(`select id from unidades where cliente_id = $1 order by nome limit 1`, [clienteId]);
+      unidadeId = u.id;
+    }
+    let {
+      rows: [p],
+    } = await bd.query(`select id from usuarios where email = 'vm-teste@teste.local'`);
+    if (!p) {
+      ({
+        rows: [p],
+      } = await bd.query(
+        `insert into usuarios (nome, email, senha_hash, tipo, ativo) values ('Teste da VM', 'vm-teste@teste.local', 'x', 'equipe', true) returning id`,
+      ));
+    }
+    const bruto = novoCodigo();
+    const lim = Number(limite || 20);
+    await bd.query(
+      `insert into codigos_implantacao (cliente_id, unidade_id, codigo_hash, gerado_por_id, expira_em, limite, usadas)
+       values ($1, $2, $3, $4, now() + interval '7 days', $5, $6)`,
+      [clienteId, unidadeId, sha256(bruto), p.id, lim, esgotado === '1' ? lim : 0],
+    );
+    const codigo = 'IMPL-' + bruto.match(/.{4}/g).join('-');
+    saida(JSON.stringify({ clienteId, codigo }));
+  } finally {
+    await bd.end();
+  }
+}
+
+// What the server holds for one customer of the deployment test, in the form of verdicts (never a token or a code).
+async function implantacaoCmd(clienteId, arquivo, fase) {
+  const bd = owner();
+  try {
+    const n = Number(fase);
+    const fatos = JSON.parse(readFileSync(arquivo, 'utf8').replace(/^﻿/, ''));
+    const resultados = [];
+    const confere = (ok, texto) => {
+      resultados.push(ok);
+      saida(`${ok ? 'PASSOU' : 'FALHOU'} ${texto}`);
+    };
+    const { rows: ms } = await bd.query(
+      `select m.id, m.nome, m.ativo, m.pendente_aprovacao, m.status_agente, un.nome as unidade,
+              (select count(*)::int from inventario_snapshot s where s.maquina_id = m.id) as snapshots
+       from maquinas m join unidades un on un.id = m.unidade_id where m.cliente_id = $1`,
+      [clienteId],
+    );
+    confere(ms.length === 1, `o cliente tem exatamente 1 máquina (a mesma em todas as fases): ${ms.length}`);
+    const m = ms[0];
+    if (!m) return void (process.exitCode = 1);
+    confere(
+      m.nome.toLowerCase() === String(fatos.nomeDoComputador).toLowerCase(),
+      'a máquina nasceu com o nome do computador (o instalador mandou o nome da VM)',
+    );
+    confere(m.unidade === 'Matriz', `a máquina entrou na unidade do código: ${m.unidade}`);
+    confere(m.pendente_aprovacao === true && m.ativo === true, 'a máquina está aguardando aprovação (pendente e ativa)');
+    confere(m.status_agente === 'com_agente', `o servidor vê o agente: ${m.status_agente}`);
+    const { rows: ag } = await bd.query(
+      `select revogado_em is not null as revogado, motivo_revogacao from agentes where maquina_id = $1 order by registrado_em`,
+      [m.id],
+    );
+    confere(ag.length === n, `o servidor tem ${n} agente(s) desta máquina: ${ag.length}`);
+    confere(ag.filter((a) => !a.revogado).length === 1, 'exatamente um agente ativo');
+    confere(
+      ag.slice(0, -1).every((a) => a.revogado && a.motivo_revogacao === 'substituido'),
+      'o agente anterior foi trocado pelo novo, não duplicado',
+    );
+    confere(m.snapshots >= 1, `a máquina pendente já tem inventário no servidor (${m.snapshots})`);
+    const { rows: cods } = await bd.query(
+      `select usadas, limite from codigos_implantacao where cliente_id = $1 order by criado_em`,
+      [clienteId],
+    );
+    confere(
+      cods.reduce((s, c) => s + c.usadas, 0) === 1,
+      `a máquina gastou 1 só vez o limite (reinstalar o mesmo computador não gasta): ${cods.map((c) => c.usadas).join('+')}`,
+    );
+    const { rows: aud } = await bd.query(
+      `select count(*)::int as n from auditoria where acao = 'implantacao_maquina_registrada' and cliente_id = $1`,
+      [clienteId],
+    );
+    confere(aud[0].n === n, `cada registro por código ficou na auditoria (${n}): ${aud[0].n}`);
+    if (resultados.includes(false)) process.exitCode = 1;
+  } finally {
+    await bd.end();
+  }
+}
+
 const [cmd, arg, arg2, arg3] = process.argv.slice(2);
 try {
   if (cmd === 'api-subir') await apiSubir();
@@ -620,6 +728,8 @@ try {
   else if (cmd === 'fila') await filaCmd(arg, arg2);
   else if (cmd === 'instalador') await instaladorCmd(arg, arg2, arg3);
   else if (cmd === 'fila-tabela') await filaTabelaCmd(arg, arg2);
+  else if (cmd === 'implantacao-codigo') await implantacaoCodigoCmd(arg, arg2, arg3);
+  else if (cmd === 'implantacao') await implantacaoCmd(arg, arg2, arg3);
   else {
     process.stderr.write(
       'uso: api-subir | api-parar | preparar | novo-codigo <id> | estado <id>\n',

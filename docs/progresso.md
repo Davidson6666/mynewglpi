@@ -269,3 +269,12 @@ David approved `docs/etapa-5.md` with answers (24-hour code, the field list, man
 - A whole run from the clean checkpoint, after the last change: good update, four wrong releases refused by the agent, an older release ignored, a signed non-program swapped and put back, paused distribution, the updater attacked directly (it repeats every check), a link in the staging folder ignored, installer over an install without the updater, uninstall. The tests of the two packages also ran as administrator inside the VM with none skipped.
 - Found and fixed: a `config.json` saved with a byte order mark stopped the service from starting (the agent now reads it either way).
 - Administrator screen "Versões do agente" done, with browser tests (celular and desktop). Still open: the review by someone else, production keys, A2, the Authenticode check, real machines.
+
+## 2026-10-26 — Deployment by customer code (stage 5, step 7): built and tested, waiting for the VM proof
+
+- Asked by the David: the installer should register the machine by itself. Decisions: the customer code chooses customer (and unit); the machine enters PENDING and the team approves or refuses; the code has a validity (days) and a machine limit; built now, before more store tests.
+- Server (migration 0026, test database only): code table with RLS, pending flag protected by a trigger, customers never see a pending machine (read policy), five functions, seven routes. 17 API tests + 12 isolation tests; a mutant (policy without `NOT pendente_aprovacao`) is killed by 2 isolation tests.
+- Found and fixed on the way: the active-machines count of the customer list was always 0 (an unqualified column inside a subquery).
+- Agent: `IMPL` codes recognised, computer name sent, `pendente` kept in the state, new messages; the installer log scrubbing covers the new code. Screens (customer page, customers list, machine record) with 8 browser tests (celular and desktop).
+- Pending: VM proof, the David's store test, authorization of 0026 on the development database (go-live A19).
+

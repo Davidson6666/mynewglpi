@@ -18,7 +18,7 @@
     .\vm.ps1 -Acao Finalizar            # resultados, restaura o checkpoint, para API e HTTPS de teste
 #>
 param(
-  [Parameter(Mandatory = $true)][ValidateSet('Verificar', 'Servidor', 'Restaurar', 'Preparar', 'Diagnostico', 'Instalar', 'Passo5Comum', 'CompararInventario', 'DiagTarefa', 'DiagCopia', 'Passo6a', 'Passo', 'Roteiro', 'CriarCopia', 'ExcluirCopia', 'ParaCapturas', 'Passo8Fila', 'Passo9Desinstalar', 'Passo10Instalador', 'Passo11Atualizacao', 'Passo11Diag', 'Passo11Resto', 'Passo11Fase', 'DiagSessao', 'CopiarRoteiro', 'Finalizar')][string]$Acao,
+  [Parameter(Mandatory = $true)][ValidateSet('Verificar', 'Servidor', 'Restaurar', 'Preparar', 'Diagnostico', 'Instalar', 'Passo5Comum', 'CompararInventario', 'DiagTarefa', 'DiagCopia', 'Passo6a', 'Passo', 'Roteiro', 'CriarCopia', 'ExcluirCopia', 'ParaCapturas', 'Passo8Fila', 'Passo9Desinstalar', 'Passo10Instalador', 'Passo11Atualizacao', 'Passo11Diag', 'Passo11Resto', 'Passo11Fase', 'Passo12Implantacao', 'DiagSessao', 'CopiarRoteiro', 'Finalizar')][string]$Acao,
   [int]$Numero = 0,
   [switch]$Depois,
   [switch]$ConfirmoReemitir,   # only after the David confirms: lets proxytls issue the test certificate (or authority) again
@@ -267,6 +267,50 @@ function PassoDezInstalador([string]$maquina, [int[]]$fases = @(1, 2, 3, 4)) {
     $linhas = Executa 'host' "host.mjs instalador (fase $fase)" { RodaNode @('instalador', $maquina, (Join-Path $dest 'fatos-instalador.json'), "$fase") }
     $linhas | ForEach-Object { Write-Host $_ }
     $linhas | Set-Content -Encoding UTF8 (Join-Path $dest "passo-10-fase-$fase-servidor.txt")
+    if ($linhas -match '^FALHOU') { Write-Host "A fase $fase teve falha na conferência do servidor: parei aqui."; return }
+  }
+}
+
+# Step 12 (stage 5, step 7): deployment by customer code. The host makes three codes in the TEST database (A and A2 for one new
+# customer, B for another customer with no vacancies left), the VM runs the three phases, and after each one the host checks what the
+# server holds. Run Servidor, Restaurar and Preparar first. The machine of "Preparar" is not used here: the machine of this test is
+# created by the server itself, from the code.
+function PassoDozeImplantacao {
+  ConfirmaCredenciais 'passo 12'
+  $dest = Join-Path $Modulo 'dist\resultados-vm'
+  New-Item -ItemType Directory -Force -Path $dest | Out-Null
+  Executa 'host' 'montar-kit.ps1 (o programa atual)' { & (Join-Path $PSScriptRoot 'montar-kit.ps1') -Go $Go | Out-Null }
+  $s = SessaoNaVm $VmLimpa 'admin'
+  try {
+    Executa 'host' 'Copy-Item -ToSession (agente.exe atual e roteiro) para C:\teste' {
+      Copy-Item -ToSession $s -Path (Join-Path $Kit 'agente.exe') -Destination 'C:\teste\agente.exe' -Force
+      Copy-Item -ToSession $s -Path (Join-Path $PSScriptRoot 'roteiro-vm.ps1') -Destination 'C:\teste\roteiro-vm.ps1' -Force
+    }
+  } finally { Remove-PSSession $s -ErrorAction SilentlyContinue }
+  $a = Executa 'host' 'host.mjs implantacao-codigo (cliente novo, código A, 20 vagas)' { RodaNode @('implantacao-codigo', '-', '20', '0') } | ConvertFrom-Json
+  $a2 = Executa 'host' 'host.mjs implantacao-codigo (mesmo cliente, código A2)' { RodaNode @('implantacao-codigo', $a.clienteId, '20', '0') } | ConvertFrom-Json
+  $b = Executa 'host' 'host.mjs implantacao-codigo (outro cliente, código B sem vagas)' { RodaNode @('implantacao-codigo', '-', '1', '1') } | ConvertFrom-Json
+  $codigos = @{ 1 = $a.codigo; 2 = $a2.codigo; 3 = $b.codigo }
+  foreach ($fase in 1, 2, 3) {
+    $s = SessaoNaVm $VmLimpa 'admin'
+    try {
+      $saida = Executa "vm:$VmLimpa" "roteiro-vm.ps1 -Passo 12 -Fase $fase" {
+        Invoke-Command -Session $s -ArgumentList @($Servidor, $codigos[$fase], $fase) -ScriptBlock {
+          param($srv, $cod, $fase)
+          Set-Location C:\teste
+          & powershell -NoProfile -ExecutionPolicy Bypass -File .\roteiro-vm.ps1 -Passo 12 -Servidor $srv -SemPerguntas -Fase $fase -Codigo $cod
+        }
+      }
+      $saida | ForEach-Object { Write-Host $_ }
+      Executa 'host' 'Copy-Item -FromSession fatos-implantacao.json (o nome do computador e o hash do token, sem segredo)' {
+        Copy-Item -FromSession $s -Path 'C:\teste\resultados\fatos-implantacao.json' -Destination $dest -Force
+      }
+    } finally { Remove-PSSession $s -ErrorAction SilentlyContinue }
+    Write-Host "--- o que o servidor guardou depois da fase $fase (conferência no host):"
+    $n = if ($fase -eq 3) { 2 } else { $fase }
+    $linhas = Executa 'host' "host.mjs implantacao (fase $fase)" { RodaNode @('implantacao', $a.clienteId, (Join-Path $dest 'fatos-implantacao.json'), "$n") }
+    $linhas | ForEach-Object { Write-Host $_ }
+    $linhas | Set-Content -Encoding UTF8 (Join-Path $dest "passo-12-fase-$fase-servidor.txt")
     if ($linhas -match '^FALHOU') { Write-Host "A fase $fase teve falha na conferência do servidor: parei aqui."; return }
   }
 }
@@ -636,6 +680,8 @@ switch ($Acao) {
       $saida | Set-Content -Encoding UTF8 (Join-Path $Modulo 'dist\diag-sessao.txt')
     } finally { Remove-PSSession $s -ErrorAction SilentlyContinue }
   }
+
+  'Passo12Implantacao' { PassoDozeImplantacao }
 
   'Passo10Instalador' {
     $est = Ler-Estado

@@ -14,7 +14,7 @@
     .\roteiro-vm.ps1 -Passo 6              # lado da VM original
 #>
 param(
-  [Parameter(Mandatory = $true)][ValidateSet(0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11)][int]$Passo,
+  [Parameter(Mandatory = $true)][ValidateSet(0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12)][int]$Passo,
   [string]$Servidor = 'https://192.168.18.19:8443',
   [string]$Codigo = '',
   [switch]$Depois,
@@ -1132,6 +1132,71 @@ switch ($Passo) {
     }
   }
 
+
+  12 {
+    # Passo 12 (etapa 5, passo 7): IMPLANTAÇÃO POR CÓDIGO DO CLIENTE. O código "IMPL-..." escolhe o cliente e a unidade; a máquina é
+    # criada pelo servidor, com o nome do computador, e fica AGUARDANDO a aprovação da equipe.
+    # Fase 1 (código A): código errado (o programa fica instalado, sem registro) e depois o código certo por "agente registrar".
+    # Fase 2 (código A2, do mesmo cliente): "começar do zero" com o código no mesmo comando; o MESMO computador reaproveita a máquina.
+    # Fase 3 (código B, de outro cliente, já sem vagas): registrar é recusado com a frase do limite e o registro existente fica intacto.
+    $exeNovo = Join-Path $Pasta 'agente.exe'
+    $fatos = Join-Path $Saida 'fatos-implantacao.json'
+    function Mostra([string]$Rotulo, $r) { foreach ($l in ($r.Saida -split "`r?`n" | Where-Object { $_ })) { Diz 'INFO' ($Rotulo + ': ' + $l) } }
+    function ServicoRodando { $s = Get-Service CybertecAgente -ErrorAction SilentlyContinue; [bool]($s -and $s.Status -eq 'Running') }
+    function Ficha { if (Test-Path $fatos) { Get-Content $fatos -Raw | ConvertFrom-Json } else { [pscustomobject]@{} } }
+    function GuardaFicha($f) { $f | ConvertTo-Json | Set-Content -Encoding UTF8 $fatos }
+    $codigoErrado = 'IMPL-ABCD-EFGH-JKMN-PQRS'
+    $codigoSemPrefixo = ($Codigo -replace '^IMPL-', '') -replace '-', ''
+
+    if ($Fase -eq 1) {
+      Confere (-not (Get-Service CybertecAgente -ErrorAction SilentlyContinue)) 'ponto de partida: nada do agente instalado'
+      $r = Rodar $exeNovo @('instalar', '--servidor', $Servidor, '--codigo', $codigoErrado)
+      Mostra 'código errado' $r
+      Confere ($r.Codigo -ne 0 -and $r.Saida -match 'O código foi recusado') 'um código de implantação que não existe é recusado, em português'
+      Confere ($r.Saida -notmatch 'ABCD-EFGH-JKMN-PQRS|ABCDEFGHJKMNPQRS') 'a saída não repete o código digitado'
+      Confere (ServicoRodando) 'o programa ficou instalado e funcionando (só falta registrar)'
+      Confere (-not (Test-Path "$Dados\token.dpapi")) 'a recusa não deixou token'
+
+      $r = Rodar $ExeInstalado @('registrar', '--codigo', $Codigo)
+      Mostra 'registrar' $r
+      Confere ($r.Codigo -eq 0 -and $r.Saida -match 'aguarda a aprovação da equipe') 'o código certo cadastra a máquina e a tela diz que ela aguarda a aprovação da equipe'
+      Confere ($r.Saida -notmatch $codigoSemPrefixo) 'a saída não repete o código de implantação'
+      Confere (Test-Path "$Dados\token.dpapi") 'a máquina ficou registrada (há token)'
+      $e = EsperarEstado { param($e) $e.registrado -eq $true -and $e.registro -and $e.registro.resultado -eq 'ok' } 60
+      Confere ($null -ne $e -and $e.registro.pendente -eq $true) 'o estado do agente guarda que a máquina aguarda aprovação'
+      $e = EsperarEstado { param($e) $e.inventario -and $e.inventario.ultimoResultado -eq 'ok' } 300
+      Confere ($null -ne $e) 'mesmo pendente, o primeiro inventário foi entregue'
+      $texto = (Get-Content "$Dados\estado.json" -Raw) + (Get-Content "$Dados\agente.log" -Raw -ErrorAction SilentlyContinue)
+      Confere ($texto -notmatch $codigoSemPrefixo) 'nem o estado nem o diário do agente guardam o código'
+      GuardaFicha ([pscustomobject]@{ nomeDoComputador = $env:COMPUTERNAME; tokenHash = (HashDoArquivo "$Dados\token.dpapi") })
+    }
+    elseif ($Fase -eq 2) {
+      $f = Ficha
+      $r = Rodar $exeNovo @('instalar', '--do-zero', '--confirmo-apagar', '--servidor', $Servidor, '--codigo', $Codigo)
+      Mostra 'do zero com código' $r
+      Confere ($r.Codigo -eq 0 -and $r.Saida -match 'aguardando a aprovação da equipe') 'começar do zero com o código no mesmo comando instala, registra e diz que aguarda a aprovação'
+      Confere (ServicoRodando) 'o serviço está em execução'
+      Confere ((HashDoArquivo "$Dados\token.dpapi") -ne $f.tokenHash) 'o registro é novo (o token mudou)'
+      $e = EsperarEstado { param($e) $e.inventario -and $e.inventario.ultimoResultado -in 'ok', 'ja_existia', 'igual' } 300
+      Confere ($null -ne $e) 'o agente novo conversa com o servidor (inventário entregue ou igual ao anterior)'
+      $f.tokenHash = HashDoArquivo "$Dados\token.dpapi"
+      GuardaFicha $f
+    }
+    elseif ($Fase -eq 3) {
+      $antes = HashDoArquivo "$Dados\token.dpapi"
+      $r = Rodar $ExeInstalado @('registrar', '--codigo', $Codigo)
+      Mostra 'registrar sem vaga' $r
+      Confere ($r.Codigo -ne 0 -and $r.Saida -match 'já cadastrou todas as máquinas que podia') 'um código que já usou todas as vagas é recusado com a frase do limite'
+      Confere ((HashDoArquivo "$Dados\token.dpapi") -eq $antes) 'o registro existente ficou intacto (o token não mudou)'
+      Confere (ServicoRodando) 'o serviço continua em execução'
+      $depois = Get-Date
+      $e = EsperarEstado { param($e) $e.ultimoBatimentoEm -and (([datetime]$e.ultimoBatimentoEm).ToLocalTime() -gt $depois) } 420
+      Confere ($null -ne $e) 'o agente segue mandando batimento com o registro que já tinha'
+    }
+    else {
+      Diz 'FALHOU' "fase desconhecida: $Fase"
+    }
+  }
 }
 
 Diz 'INFO' 'fim do passo'

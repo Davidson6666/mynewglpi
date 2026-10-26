@@ -31,6 +31,21 @@ Corpo: `{ "codigo": "ABCD-EFGH-JKMN-PQRS", "impressao": "<64 hex>", "versao": "0
 | `400 { mensagem }`                                                                   | Código inválido, vencido, usado ou revogado (a mesma resposta para todos), ou corpo malformado. | Mostra a mensagem ao técnico; **não tenta de novo sozinho**. |
 | `429`                                                                                | 5 códigos errados deste endereço em 15 minutos.                                                 | Para; só o técnico tenta de novo, depois de 15 minutos.      |
 
+### `POST /api/agente/implantar` (sem credencial; passo 7, 2026-10-26)
+
+Cadastra a máquina **sozinha**, a partir de um código **de implantação** do cliente (`IMPL-XXXX-XXXX-XXXX-XXXX`, gerado pela equipe na tela do cliente; secreto, guardado só como hash, com validade e limite de máquinas). O código escolhe o cliente e a unidade: o corpo **não** tem como dizer a que cliente a máquina pertence (corpo estrito: `clienteId`, `unidadeId` ou `maquinaId` dão 400).
+
+Corpo: `{ "codigo": "IMPL-ABCD-EFGH-JKMN-PQRS", "nome": "PC-RECEPCAO", "impressao": "<64 hex>", "versao": "0.8.0" }`. O nome do computador perde caracteres de controle e é cortado em 120 letras (vazio vira "Computador sem nome"). O código vale com ou sem o prefixo, hífens e espaços, em maiúscula ou minúscula.
+
+| Resposta                                                                                          | Significado                                                                                          | O agente                                                                          |
+| ------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
+| `201 { token, intervaloBatimentoSegundos, intervaloInventarioSegundos, pendente: true }`          | Máquina criada **aguardando aprovação** (ou a máquina deste mesmo computador, reaproveitada).        | Guarda o token; diz ao técnico que a equipe vai aprovar.                          |
+| `400 { mensagem }`                                                                                | Código errado, vencido, revogado (a mesma resposta para todos) ou corpo malformado.                  | Mostra a mensagem; **não tenta de novo sozinho**.                                 |
+| `409 { mensagem }`                                                                                | O código já cadastrou todas as máquinas que podia (limite atingido).                                 | Diz para pedir um código novo à equipe; não tenta de novo.                        |
+| `429`                                                                                             | 5 códigos errados deste endereço em 15 minutos (o mesmo limite do registro).                         | Para; só o técnico tenta de novo, depois de 15 minutos.                           |
+
+Mesmo computador (mesma impressão digital) instalado de novo no mesmo cliente **reaproveita a máquina**: não duplica e não gasta o limite; o agente antigo é revogado e o novo token vale. Enquanto pendente, a máquina recebe batimento e inventário normalmente, mas **só a equipe a enxerga** (o cliente não a vê no portal, por nenhum caminho: a política de leitura do banco a exclui).
+
 ### `POST /api/agente/batimento` (com credencial)
 
 Corpo: `{ "versao": "0.1.0" }`. Resposta `200 { "ok": true }`. A cada 5 minutos. Não entra na fila offline (um batimento velho não vale nada).

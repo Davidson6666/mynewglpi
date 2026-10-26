@@ -1469,7 +1469,7 @@ VM `agente-teste-limpa` restaurada do ponto limpo, agente 0.5.0 compilado com um
 
 **Limites que continuam (go-live A18):** a prova usou chave de teste e programa **sem assinatura do Windows**; o **Authenticode** (D7 c) não existe ainda; as chaves de produção não foram geradas; falta a **revisão de segurança por outra pessoa**; e o teste em **máquina real** (com antivírus, reinício do Windows, queda de energia no meio da troca) fica para quando o David voltar à loja.
 
-## Passo 7: implantação por código do cliente (pedido do David em 2026-10-26; decisões abaixo; ainda NÃO implementado)
+## Passo 7: implantação por código do cliente (pedido do David em 2026-10-26; construído e testado em 2026-10-26; falta a prova na VM e a máquina real)
 
 **Pedido:** na hora de instalar o agente no computador, o instalador pergunta um código do cliente e a máquina já nasce cadastrada naquele cliente, sem cadastrar antes.
 
@@ -1479,13 +1479,21 @@ VM `agente-teste-limpa` restaurada do ponto limpo, agente 0.5.0 compilado com um
 
 **Por que não usar o "Código do cliente" que já existe (ADV-EX, HOSP-EX):** ele aparece nas listas e não é segredo; quem o visse poderia criar máquinas dentro do cliente. O código de **implantação** é outro, secreto, no formato `IMPL-XXXX-XXXX-XXXX-XXXX` (o instalador reconhece o prefixo e escolhe sozinho entre este fluxo e o do código de instalação da ficha).
 
-**Desenho (ainda a construir):**
+**Desenho (construído):**
 - Servidor: tabela `codigos_implantacao` (cliente, unidade, hash, validade, limite, usadas, revogado); coluna `pendente_aprovacao` em `maquinas` (protegida por gatilho; a política de leitura do **cliente** passa a excluir as pendentes, o que cobre o portal inteiro); função pública `agente_implantar` (mesma limitação por endereço dos códigos errados; reaproveita a máquina se o mesmo computador, pela impressão digital, já foi registrado naquele cliente, para não duplicar numa reinstalação); funções da equipe para gerar e revogar o código e para aprovar e recusar (permissão `cadastrar_maquinas`, dentro da carteira); eventos "máquina aprovada/recusada" e ações de auditoria novas.
 - Agente: o instalador aceita o código `IMPL-…`, manda o nome do computador e a impressão digital, recebe o token como no registro de hoje e avisa "a máquina foi registrada e aguarda a aprovação da equipe".
 - Telas: no cliente, "Código de implantação" (gerar, listar com uso, revogar); lista "Máquinas aguardando aprovação" (no painel e no cliente) com Aprovar e Recusar; selo "Pendente" na ficha.
 - **Simplificação que preciso dizer ao David:** o inventário de uma máquina pendente é recebido e aplicado à ficha normalmente (só a equipe a vê); ele **não** fica retido até a aprovação, como eu tinha descrito na pergunta. Reter exigiria refazer a função que aplica o inventário, que já foi reescrita em duas migrações, com risco maior que o ganho.
 - Testes previstos: API, **isolamento** (o cliente nunca vê a pendente, nem por ID; um código de um cliente nunca cria máquina em outro), navegador (celular e desktop) e a VM (instalar com `IMPL-…`).
 - Fora do banco de desenvolvimento até o David autorizar a migração `0026`.
+
+**Estado em 2026-10-26 (tudo no banco de testes; a migração `0026` NÃO está no banco de desenvolvimento):**
+- **Servidor:** migração `0026_implantacao_agente` (tabela `codigos_implantacao` com RLS e só a coluna do hash escondida da aplicação; coluna `maquinas.pendente_aprovacao` protegida por gatilho; política `maquinas_ler` do cliente passa a excluir pendentes; funções `agente_implantar`, `implantacao_gerar_codigo`, `implantacao_revogar_codigo`, `maquina_aprovar`, `maquina_recusar`). Rotas em `docs/rotas.md` e `docs/agente-contrato.md`. Máquina **recusada** = desativada, continua marcada como pendente (some do cliente para sempre e nada é apagado); reativar a coloca de volta na fila.
+- **Testes:** 17 de API (`agente-implantacao.test.ts`) e 12 de **isolamento** (`agente-implantacao.isolamento.test.ts`: o cliente não vê a pendente nem por ID, nem a recusada; técnico de outra carteira não gera, lista, revoga, aprova nem recusa; a aplicação não escreve `pendente_aprovacao` nem a tabela de códigos; um código de A nunca cria máquina em B). **Mutante verificado:** tirar `AND NOT pendente_aprovacao` da política derruba 2 testes de isolamento.
+- **Encontrado no caminho (já existia, não era do passo 7):** a contagem `maquinasAtivas` da lista de clientes usava a coluna `id` sem prefixo dentro de uma subconsulta e dava sempre 0; corrigida (`apps/api/src/cadastros/clientes.ts`).
+- **Agente:** `nucleo.Registrar` reconhece o prefixo `IMPL` (o alfabeto dos códigos de instalação não tem "I", então os dois nunca se confundem), manda o nome do computador (sem caracteres de controle, até 120 letras) e guarda `pendente` em `estado.json`; novos resultados `esgotado` (409) e a mensagem de "aguardando aprovação"; `guiado.Limpar` esconde o código `IMPL` em todas as formas. O instalador diz: "A máquina foi cadastrada no cliente e está aguardando a aprovação da equipe Cybertec."
+- **Telas:** na página do cliente, "Implantação pelo instalador" (gerar com unidade, validade e limite; lista com uso e estado; revogar) e "Máquinas aguardando aprovação" (Aprovar e Recusar, com confirmação); a mesma fila na lista de clientes; aviso e botões na ficha da máquina. Navegador (celular e desktop): `e2e/implantacao.spec.ts`, 8 testes.
+- **Falta:** a prova na VM (instalar com `IMPL-…`, reinstalar o mesmo computador, limite, código errado), o teste na máquina real da loja (o David) e a autorização da migração `0026` no banco de desenvolvimento (go-live A19).
 
 ## Perguntas originais (respondidas acima)
 

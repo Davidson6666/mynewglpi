@@ -13,10 +13,10 @@ Guia para o técnico da loja. Leva uns 10 minutos por máquina. Não precisa sab
 | O arquivo **agente.exe** | Da pasta compartilhada da Cybertec ou do pen drive que o gestor entregou. |
 | A **soma de conferência** do arquivo (uma linha de 64 letras e números) | **Do gestor, por ligação, pessoalmente ou por mensagem direta para você, e nunca pelo mesmo grupo, pasta ou pen drive do arquivo** (veja a seção 2). |
 | O **endereço do servidor** | O gestor informa. Começa com `https://`. |
-| O **código de instalação** | Você gera na ficha da máquina no sistema (seção 3). Vale 24 horas e **só uma vez**. |
+| O **código** (um destes dois) | **Código de implantação do cliente** (começa com `IMPL`): o gestor ou você gera na página do cliente, e a máquina se cadastra **sozinha** (seção 3, caminho A). **Ou** o **código de instalação da máquina**: você gera na ficha de uma máquina já cadastrada; vale 24 horas e **só uma vez** (seção 3, caminho B). |
 | Uma conta de **administrador** no computador do cliente | O cliente ou a TI dele. |
 
-Antes de ir ao cliente, confira que a máquina já está **cadastrada no sistema** (cliente, unidade, setor, máquina). O código nasce na ficha dela.
+Com o **código de implantação** (caminho A) a máquina **não precisa estar cadastrada antes**: ela se cadastra sozinha no cliente certo. Com o **código de instalação** (caminho B), confira que a máquina já está cadastrada no sistema (cliente, unidade, setor, máquina): o código nasce na ficha dela.
 
 ---
 
@@ -51,7 +51,17 @@ Se a soma só existe junto com o arquivo, ou chegou no mesmo lugar dele, **pare 
 
 ---
 
-## 3. Gerar o código de instalação
+## 3. Gerar o código
+
+### Caminho A: código de implantação do cliente (a máquina se cadastra sozinha)
+
+1. No sistema, abra a **página do cliente** e procure a seção **Implantação pelo instalador**.
+2. Clique em **Gerar código de implantação**. Escolha a **unidade** onde as máquinas entram, a **validade** (em dias) e **quantas máquinas** podem usar o código.
+3. Copie o código. Ele aparece **uma única vez**, assim: `IMPL-ABCD-EFGH-JKMN-PQRS`.
+
+Quem digita esse código no instalador cadastra a máquina **neste cliente**, na unidade escolhida. A máquina fica **aguardando a aprovação da equipe**: o cliente só vê depois que a equipe aprovar. O código é um **segredo** (quem o tem cadastra máquinas naquele cliente até ele vencer ou ser revogado): passe só para quem vai instalar, nunca em grupo nem por foto. Se for parar na mão errada, abra a mesma seção e clique em **Revogar**.
+
+### Caminho B: código de instalação da máquina
 
 1. No sistema, abra a **ficha da máquina**.
 2. Clique em **Gerar código de instalação**.
@@ -80,20 +90,21 @@ Em algumas máquinas o antivírus pode bloquear o instalador ou o serviço: a ja
 Abre uma janela preta com texto em português. Ela faz no máximo duas perguntas:
 
 1. **"Endereço do servidor (começa com https://):"** Digite o endereço que o gestor informou e aperte Enter. Endereço que não começa com `https://` é recusado.
-2. **"Código de instalação:"** Digite o código da seção 3 (com ou sem os traços, tanto faz) e aperte Enter. O código não aparece repetido na tela, por segurança.
+2. **"Código:"** Digite o código da seção 3 (de implantação, com `IMPL`, ou de instalação; com ou sem os traços, tanto faz) e aperte Enter. O código não aparece repetido na tela, por segurança.
 
 Depois você vê, em ordem:
 
 - `Instalando o programa...`
 - `Programa instalado e funcionando.`
 - `Registrando esta máquina...`
-- `Pronto! A máquina deve aparecer como Online na ficha em alguns instantes.`
+- Com o código de instalação: `Pronto! A máquina deve aparecer como Online na ficha em alguns instantes.`
+- Com o código de implantação: `Pronto! A máquina foi cadastrada no cliente e está aguardando a aprovação da equipe Cybertec.` Você não precisa fazer mais nada: a equipe aprova no sistema.
 
 Aperte Enter para fechar a janela.
 
 ### Conferir no sistema
 
-Abra a ficha da máquina. Em poucos instantes ela deve aparecer como **Online**, e depois de alguns minutos o **inventário** aparece em "Ver inventário". Se passar de 10 minutos e nada aparecer, veja a seção 7.
+Com o código de implantação, a máquina aparece em **Máquinas aguardando aprovação** (na página do cliente e na lista de clientes): quem tem permissão confere o nome e a unidade e clica em **Aprovar** (ou **Recusar**). Com o código de instalação, abra a ficha da máquina. Em poucos instantes ela deve aparecer como **Online**, e depois de alguns minutos o **inventário** aparece em "Ver inventário". Se passar de 10 minutos e nada aparecer, veja a seção 7.
 
 ---
 
@@ -134,8 +145,9 @@ O programa explica o problema em português. Os casos mais comuns:
 | --- | --- |
 | **"o instalador precisa de administrador..."** | Você abriu sem permissão de administrador. Feche e abra de novo com o botão direito, **Executar como administrador**. |
 | **"endereço do servidor não aceito..."** | O endereço está errado ou não começa com `https://`. Confira com o gestor. |
-| **"o código de instalação não parece certo..."** | Faltou ou sobrou caractere. Confira o código na ficha. |
-| **"O código foi recusado: está errado, venceu ou já foi usado."** | Gere um **código novo** na ficha e digite de novo. A conversa deixa tentar mais duas vezes. |
+| **"o código de instalação não parece certo..."** ou **"o código de implantação não parece certo..."** | Faltou ou sobrou caractere. Confira o código na ficha (ou na página do cliente). |
+| **"O código foi recusado: está errado, venceu, foi cancelado ou já foi usado."** | Confira se digitou tudo certo. Se estiver certo, gere um **código novo** (na ficha, ou na página do cliente) e digite de novo. A conversa deixa tentar mais duas vezes. |
+| **"Esse código já cadastrou todas as máquinas que podia."** | O código de implantação chegou ao limite de máquinas. Peça ao gestor um código novo (ou um limite maior) e registre de novo (veja abaixo). |
 | **"Houve muitas tentativas com código errado. Aguarde 15 minutos..."** | Espere 15 minutos, gere um código novo e registre de novo (veja abaixo). |
 | **"O registro não funcionou. Confira a internet e o endereço do servidor."** | O programa ficou **instalado**, mas a máquina ainda não foi registrada. Confira a internet do cliente e tente o registro de novo (veja abaixo). Se continuar, informe o código `registro` ao gestor. |
 | **"não foi possível ...; o computador foi deixado como estava. ... informe este código à Cybertec: gravar_endereco-5"** | A instalação falhou e o programa **desfez tudo**, sem deixar lixo. Procure o código na lista abaixo, anote-o (a palavra e o número) e avise o gestor. Pode tentar de novo. |
