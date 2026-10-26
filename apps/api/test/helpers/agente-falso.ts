@@ -60,11 +60,7 @@ export class AgenteFalso {
   ) {}
 
   /** Deployment by customer code (step 7): the installer sends the code, the name of the computer and the fingerprint. */
-  implantar(
-    codigo: string,
-    nome = 'PC-DA-LOJA',
-    ip?: string,
-  ): Promise<LightMyRequestResponse> {
+  implantar(codigo: string, nome = 'PC-DA-LOJA', ip?: string): Promise<LightMyRequestResponse> {
     return this.app.inject({
       method: 'POST',
       url: '/api/agente/implantar',
@@ -135,7 +131,10 @@ export class AgenteFalso {
     });
   }
 
-  arquivoDaAtualizacao(versao: string, plataforma = 'windows-amd64'): Promise<LightMyRequestResponse> {
+  arquivoDaAtualizacao(
+    versao: string,
+    plataforma = 'windows-amd64',
+  ): Promise<LightMyRequestResponse> {
     return this.app.inject({
       method: 'GET',
       url: `/api/agente/atualizacao/arquivo?plataforma=${plataforma}&versao=${versao}`,
@@ -148,6 +147,25 @@ export class AgenteFalso {
       method: 'POST',
       url: '/api/agente/atualizacao/resultado',
       payload: corpo,
+      headers: this.cabecalhos(),
+    });
+  }
+
+  /** Waiting for work (stage 5, step 8). `espera` is how many seconds the server may hold the answer. */
+  acoes(espera = 0): Promise<LightMyRequestResponse> {
+    return this.app.inject({
+      method: 'GET',
+      url: `/api/agente/acoes?espera=${espera}`,
+      headers: this.cabecalhos(),
+    });
+  }
+
+  /** Reports how an action ended. */
+  resultadoDaAcao(id: string, corpo: unknown): Promise<LightMyRequestResponse> {
+    return this.app.inject({
+      method: 'POST',
+      url: `/api/agente/acoes/${id}/resultado`,
+      payload: corpo as object,
       headers: this.cabecalhos(),
     });
   }

@@ -207,6 +207,7 @@ export function rotasClientes(appBase: FastifyInstance): void {
           endereco: c.endereco,
           observacoesInternas: c.observacoesInternas,
           ativo: c.ativo,
+          acoesRemotasAtivas: c.acoesRemotasAtivas,
           unidades: us.map((un) => ({
             ...un,
             maquinasAtivas: contagem.find((x) => x.unidadeId === un.id)?.n ?? 0,

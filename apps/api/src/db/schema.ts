@@ -2,6 +2,8 @@
 // RLS policies, grants and SQL helper functions live in the custom migration drizzle/*_seguranca.sql.
 import {
   ACOES_AUDITORIA,
+  ACOES_REMOTAS,
+  RESULTADOS_ACAO,
   CANAIS_NOTIFICACAO,
   CONTAGENS_SLA,
   MODOS_ACESSO,
@@ -90,6 +92,9 @@ export const clientes = pgTable(
     endereco: text('endereco'),
     observacoesInternas: text('observacoes_internas'),
     ativo: boolean('ativo').notNull().default(true),
+    // Stage 5, step 8: the team may send remote actions to the machines of this customer. Born OFF; only the database function
+    // `cliente_acoes_remotas_definir` changes it (a trigger refuses any other writer).
+    acoesRemotasAtivas: boolean('acoes_remotas_ativas').notNull().default(false),
   },
   (t) => [
     check('clientes_codigo_formato', sql`${t.codigoCliente} ~ '^[A-Z0-9][A-Z0-9_-]{0,19}$'`),
@@ -730,6 +735,45 @@ export const codigosImplantacao = pgTable(
     check('codigos_implantacao_limite', sql`${t.limite} between 1 and 200 and ${t.usadas} between 0 and ${t.limite}`),
     check('codigos_implantacao_validade', sql`${t.expiraEm} > ${t.criadoEm}`),
     index('codigos_implantacao_cliente_idx').on(t.clienteId),
+  ],
+);
+
+// ---------- Remote actions (stage 5, step 8) ----------
+// A work queue, not a history: a row is asked for by the team (function `acao_remota_pedir`), handed to the agent once and closed
+// with its result. The application role cannot write it directly. What happened is also kept, insert only, in the machine history
+// (`acao_remota_pedida`, `acao_remota_concluida`) and in the audit.
+
+export const acoesRemotas = pgTable(
+  'acoes_remotas',
+  {
+    id: id(),
+    clienteId: uuid('cliente_id').notNull(),
+    maquinaId: uuid('maquina_id').notNull(),
+    acao: text('acao', { enum: ACOES_REMOTAS }).notNull(),
+    prazoSegundos: integer('prazo_segundos'),
+    pedidaPorId: uuid('pedida_por_id')
+      .notNull()
+      .references(() => usuarios.id),
+    pedidaEm: agora('pedida_em'),
+    expiraEm: ts('expira_em').notNull(),
+    entregueEm: ts('entregue_em'),
+    concluidaEm: ts('concluida_em'),
+    resultado: text('resultado', { enum: RESULTADOS_ACAO }),
+    codigoResultado: text('codigo_resultado'),
+    numeros: jsonb('numeros'),
+  },
+  (t) => [
+    foreignKey({
+      name: 'acoes_remotas_maquina_fk',
+      columns: [t.maquinaId, t.clienteId],
+      foreignColumns: [maquinas.id, maquinas.clienteId],
+    }),
+    check('acoes_remotas_prazo', sql`${t.prazoSegundos} is null or ${t.prazoSegundos} between 60 and 1800`),
+    check(
+      'acoes_remotas_fechamento',
+      sql`(${t.concluidaEm} is null) = (${t.resultado} is null)`,
+    ),
+    index('acoes_remotas_maquina_idx').on(t.maquinaId, t.pedidaEm),
   ],
 );
 

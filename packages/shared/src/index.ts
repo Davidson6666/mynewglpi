@@ -13,3 +13,4 @@ export * from './portal-api.js';
 export * from './agente.js';
 export * from './agente-atualizacao.js';
 export * from './agente-implantacao.js';
+export * from './acoes-remotas.js';

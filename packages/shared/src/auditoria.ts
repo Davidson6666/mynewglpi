@@ -80,6 +80,10 @@ export const ACOES_AUDITORIA = [
   'implantacao_maquina_registrada',
   'maquina_aprovada',
   'maquina_recusada',
+  // Stage 5, step 8: remote actions.
+  'acao_remota_pedida',
+  'acoes_remotas_ligadas',
+  'acoes_remotas_desligadas',
 ] as const;
 export type AcaoAuditoria = (typeof ACOES_AUDITORIA)[number];
 

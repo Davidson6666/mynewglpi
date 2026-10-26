@@ -33,6 +33,9 @@ export const TIPOS_EVENTO_MAQUINA = [
   // Stage 5, step 7: a machine that came from an installer was approved or refused by the team.
   'maquina_aprovada',
   'maquina_recusada',
+  // Stage 5, step 8: a remote action was asked for, and how it ended (a code, never a path or a message of the system).
+  'acao_remota_pedida',
+  'acao_remota_concluida',
 ] as const;
 export type TipoEventoMaquina = (typeof TIPOS_EVENTO_MAQUINA)[number];
 
@@ -52,6 +55,8 @@ export const ROTULO_EVENTO_MAQUINA: Record<TipoEventoMaquina, string> = {
   atualizacao_agente_recusada: 'Atualização do agente recusada',
   maquina_aprovada: 'Máquina aprovada',
   maquina_recusada: 'Máquina recusada',
+  acao_remota_pedida: 'Ação remota pedida',
+  acao_remota_concluida: 'Ação remota concluída',
 };
 
 /** Machine fields a user with only `editar_maquinas` may change (also enforced by a DB trigger). */
