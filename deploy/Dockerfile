@@ -50,6 +50,9 @@ COPY deploy/Caddyfile /etc/caddy/Caddyfile
 
 # ---- the screens on Render (Render ends the HTTPS, so Caddy speaks plain HTTP) ----
 FROM caddy:2.10.2-alpine AS web-render
+# The official image gives /usr/bin/caddy the file capability to bind ports below 1024. Render starts containers without that capability
+# ("exec /usr/bin/caddy: operation not permitted"), and here Caddy listens on port 10000 anyway: remove it.
+RUN apk add --no-cache libcap && setcap -r /usr/bin/caddy && apk del libcap
 COPY --from=construir /repo/apps/web/dist /srv/web
 COPY deploy/render/Caddyfile /etc/caddy/Caddyfile
 
