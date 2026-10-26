@@ -330,6 +330,24 @@ export interface EspecificacoesDaMaquina {
   rede: { macPrincipal: string | null };
 }
 
+/** The numbers at the top of the panel: the machines the user may see, by agent state. */
+export interface ResumoDasMaquinas {
+  /** Active machines that are not waiting for approval. */
+  total: number;
+  online: number;
+  offline: number;
+  semAgente: number;
+  aguardandoAprovacao: number;
+  /** The machines with an agent that has been silent the longest (never more than 8). */
+  semContatoHaMaisTempo: {
+    id: string;
+    nome: string;
+    clienteId: string;
+    clienteNome: string;
+    ultimoContatoEm: string;
+  }[];
+}
+
 export interface InventarioDaMaquina {
   coletadoEm: string;
   recebidoEm: string;

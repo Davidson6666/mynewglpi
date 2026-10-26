@@ -5,6 +5,7 @@ import {
   listarClientesSchema,
   setorSchema,
   unidadeSchema,
+  MINUTOS_SEM_CONTATO_OFFLINE,
 } from '@glpi/shared';
 import { and, asc, eq, ilike, inArray, or, sql, type SQL } from 'drizzle-orm';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
@@ -99,6 +100,9 @@ export function rotasClientes(appBase: FastifyInstance): void {
             cnpj: clientes.cnpj,
             ativo: clientes.ativo,
             maquinasAtivas: sql<number>`(select count(*)::int from ${maquinas} m where m.cliente_id = "clientes"."id" and m.ativo and not m.pendente_aprovacao)`,
+            // Same 15-minute rule as estadoDoAgente (packages/shared): a heartbeat inside the window = online.
+            maquinasOnline: sql<number>`(select count(*)::int from ${maquinas} m where m.cliente_id = "clientes"."id" and m.ativo and not m.pendente_aprovacao and m.status_agente = 'com_agente' and m.ultimo_contato_em > now() - ${MINUTOS_SEM_CONTATO_OFFLINE} * interval '1 minute')`,
+            maquinasAguardando: sql<number>`(select count(*)::int from ${maquinas} m where m.cliente_id = "clientes"."id" and m.ativo and m.pendente_aprovacao)`,
             naCarteira,
           })
           .from(clientes)
@@ -131,7 +135,13 @@ export function rotasClientes(appBase: FastifyInstance): void {
         const contagem = await tx
           .select({ unidadeId: maquinas.unidadeId, n: sql<number>`count(*)::int` })
           .from(maquinas)
-          .where(and(eq(maquinas.clienteId, id), eq(maquinas.ativo, true), eq(maquinas.pendenteAprovacao, false)))
+          .where(
+            and(
+              eq(maquinas.clienteId, id),
+              eq(maquinas.ativo, true),
+              eq(maquinas.pendenteAprovacao, false),
+            ),
+          )
           .groupBy(maquinas.unidadeId);
         const cs = await tx
           .select()

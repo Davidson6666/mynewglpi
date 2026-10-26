@@ -99,10 +99,15 @@ export function rotasMaquinas(appBase: FastifyInstance): void {
             clienteId: maquinas.clienteId,
             unidadeId: maquinas.unidadeId,
             unidade: unidades.nome,
+            setorId: maquinas.setorId,
             setor: setores.nome,
             usuarioAtual: maquinas.usuarioAtual,
             patrimonio: maquinas.patrimonio,
             sistemaOperacional: maquinas.sistemaOperacional,
+            ipInterno: maquinas.ipInterno,
+            // The agent state is worked out on screen from these two (estadoDoAgente of @glpi/shared).
+            statusAgente: maquinas.statusAgente,
+            ultimoContatoEm: maquinas.ultimoContatoEm,
             ativo: maquinas.ativo,
             pendenteAprovacao: maquinas.pendenteAprovacao,
           })

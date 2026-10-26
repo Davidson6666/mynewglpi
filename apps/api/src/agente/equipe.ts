@@ -13,6 +13,8 @@ import {
   type Inventario,
   type EspecificacoesDaMaquina,
   type InventarioDaMaquina,
+  MINUTOS_SEM_CONTATO_OFFLINE,
+  type ResumoDasMaquinas,
   type MaquinaComSerialDivergente,
 } from '@glpi/shared';
 import { and, desc, eq, gt, inArray, isNull } from 'drizzle-orm';
@@ -146,6 +148,54 @@ export function rotasAgenteEquipe(appBase: FastifyInstance): void {
       };
     },
   );
+
+  // The numbers at the top of the panel (and the machines silent for the longest time). The database limits the rows to what the
+  // user may see, so the counts are those of the portfolio.
+  app.get('/api/maquinas/resumo', { config: ver }, async (req): Promise<ResumoDasMaquinas> => {
+    const r = await req.comoUsuario(async (tx) => {
+      const janela = sql`now() - ${MINUTOS_SEM_CONTATO_OFFLINE} * interval '1 minute'`;
+      const [n] = await tx
+        .select({
+          total: sql<number>`count(*) filter (where ${maquinas.ativo} and not ${maquinas.pendenteAprovacao})::int`,
+          online: sql<number>`count(*) filter (where ${maquinas.ativo} and not ${maquinas.pendenteAprovacao} and ${maquinas.statusAgente} = 'com_agente' and ${maquinas.ultimoContatoEm} > ${janela})::int`,
+          offline: sql<number>`count(*) filter (where ${maquinas.ativo} and not ${maquinas.pendenteAprovacao} and ${maquinas.statusAgente} = 'com_agente' and (${maquinas.ultimoContatoEm} is null or ${maquinas.ultimoContatoEm} <= ${janela}))::int`,
+          semAgente: sql<number>`count(*) filter (where ${maquinas.ativo} and not ${maquinas.pendenteAprovacao} and ${maquinas.statusAgente} <> 'com_agente')::int`,
+          aguardando: sql<number>`count(*) filter (where ${maquinas.ativo} and ${maquinas.pendenteAprovacao})::int`,
+        })
+        .from(maquinas);
+      const silenciosas = await tx
+        .select({
+          id: maquinas.id,
+          nome: maquinas.nome,
+          clienteId: maquinas.clienteId,
+          clienteNome: clientes.razaoSocial,
+          ultimoContatoEm: maquinas.ultimoContatoEm,
+        })
+        .from(maquinas)
+        .innerJoin(clientes, eq(clientes.id, maquinas.clienteId))
+        .where(
+          and(
+            eq(maquinas.ativo, true),
+            eq(maquinas.pendenteAprovacao, false),
+            eq(maquinas.statusAgente, 'com_agente'),
+            sql`${maquinas.ultimoContatoEm} <= ${janela}`,
+          ),
+        )
+        .orderBy(maquinas.ultimoContatoEm)
+        .limit(8);
+      return { n, silenciosas };
+    });
+    return {
+      total: r.n?.total ?? 0,
+      online: r.n?.online ?? 0,
+      offline: r.n?.offline ?? 0,
+      semAgente: r.n?.semAgente ?? 0,
+      aguardandoAprovacao: r.n?.aguardando ?? 0,
+      semContatoHaMaisTempo: r.silenciosas.flatMap((m) =>
+        m.ultimoContatoEm ? [{ ...m, ultimoContatoEm: m.ultimoContatoEm.toISOString() }] : [],
+      ),
+    };
+  });
 
   // Card of the panel: the machines of the user's portfolio whose typed serial and collected serial
   // differ. The database already limits the rows to the portfolio.
