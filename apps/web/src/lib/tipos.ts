@@ -108,6 +108,8 @@ export interface MaquinaResumo {
   patrimonio: string | null;
   sistemaOperacional: string | null;
   ativo: boolean;
+  /** Came from an installer by a customer code and waits for the team to approve it (customers never see it). */
+  pendenteAprovacao: boolean;
 }
 
 export interface MaquinaFicha {
@@ -131,6 +133,7 @@ export interface MaquinaFicha {
   garantiaAte: string | null;
   notaFiscal: string | null;
   ativo: boolean;
+  pendenteAprovacao: boolean;
   cliente: { id: string; nome: string; codigo: string };
   unidade: { id: string; nome: string };
   setor: { id: string; nome: string | null } | null;

@@ -12,6 +12,8 @@ import {
   FormUnidadesUsuario,
 } from '@/components/formularios/estrutura';
 import { FormMaquina } from '@/components/formularios/maquina';
+import { CodigosDeImplantacao } from '@/components/implantacao/codigos';
+import { MaquinasPendentes } from '@/components/implantacao/aprovacao';
 import { Button } from '@/components/ui/button';
 import { Dialogo } from '@/components/ui/dialogo';
 import { Carregando, ErroAoCarregar, Vazio } from '@/components/ui/estados';
@@ -244,11 +246,15 @@ function Ficha({ c }: { c: ClienteDetalhe }) {
         )}
       </Secao>
 
+      <MaquinasPendentes clienteId={c.id} />
+
       <Maquinas
         clienteId={c.id}
         podeCadastrar={tem(eu, 'cadastrar_maquinas') && c.unidades.some((u) => u.ativo)}
         aoNova={() => setEdicao({ tipo: 'maquina' })}
       />
+
+      <CodigosDeImplantacao cliente={c} />
 
       <Secao
         titulo="Contratos"
@@ -455,7 +461,13 @@ function Maquinas({
                     )}
                   </span>
                   <span className="block truncate text-xs text-muted-foreground">
-                    {[m.unidade, m.setor, m.usuarioAtual, m.sistemaOperacional]
+                    {[
+                      m.pendenteAprovacao && 'Aguardando aprovação',
+                      m.unidade,
+                      m.setor,
+                      m.usuarioAtual,
+                      m.sistemaOperacional,
+                    ]
                       .filter(Boolean)
                       .join(' · ')}
                   </span>

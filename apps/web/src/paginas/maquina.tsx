@@ -23,6 +23,7 @@ import { formatarData, formatarDataHora } from '@/lib/utils';
 import { numeroExibido } from '@glpi/shared';
 import { BadgeStatus, Urgencia } from '@/components/chamados/marcadores';
 import { NovoChamado } from '@/components/chamados/novo-chamado';
+import { AcoesDeAprovacao } from '@/components/implantacao/aprovacao';
 import { AbaAgente, AvisoSerialDivergente, Origem, useAgente } from '@/components/maquinas/agente';
 
 /** Shows the AnyDesk ID only when asked: each reveal is audited (field and machine only). */
@@ -195,6 +196,25 @@ function Ficha({ m }: { m: MaquinaFicha }) {
           {completo && <AlternarAtivo m={m} />}
         </div>
       </header>
+
+      {equipe && m.pendenteAprovacao && (
+        <Alerta tipo="aviso">
+          <p className="font-medium">
+            {m.ativo
+              ? 'Esta máquina se cadastrou sozinha pelo instalador e aguarda a sua aprovação.'
+              : 'Esta máquina foi recusada. Ela continua guardada, mas fica desativada e escondida do cliente.'}
+          </p>
+          <p className="mt-1 text-xs">
+            O cliente só vê a máquina depois de aprovada. Confira se o nome e a unidade fazem
+            sentido.
+          </p>
+          {m.ativo && completo && (
+            <div className="mt-2">
+              <AcoesDeAprovacao maquinaId={m.id} clienteId={m.clienteId} nome={m.nome} />
+            </div>
+          )}
+        </Alerta>
+      )}
 
       {agente.data?.serialDivergente && (
         <AvisoSerialDivergente m={m} divergencia={agente.data.serialDivergente} />

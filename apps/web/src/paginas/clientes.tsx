@@ -4,6 +4,7 @@ import { ChevronRight, Plus, Upload } from 'lucide-react';
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { FormCliente } from '@/components/formularios/cliente';
+import { MaquinasPendentes } from '@/components/implantacao/aprovacao';
 import { Button } from '@/components/ui/button';
 import { classeInput } from '@/components/ui/campo';
 import { Dialogo } from '@/components/ui/dialogo';
@@ -55,6 +56,9 @@ export function Clientes() {
           </div>
         }
       />
+      <div className="mb-4 empty:hidden">
+        <MaquinasPendentes />
+      </div>
       <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center">
         <label htmlFor="filtro-clientes" className="sr-only">
           Filtrar clientes
