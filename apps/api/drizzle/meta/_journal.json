@@ -183,6 +183,13 @@
       "when": 1792868991064,
       "tag": "0025_atualizacao_agente",
       "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1793017523119,
+      "tag": "0026_implantacao_agente",
+      "breakpoints": true
     }
   ]
 }

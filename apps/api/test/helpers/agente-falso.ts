@@ -59,6 +59,29 @@ export class AgenteFalso {
     readonly versao: string = '0.1.0',
   ) {}
 
+  /** Deployment by customer code (step 7): the installer sends the code, the name of the computer and the fingerprint. */
+  implantar(
+    codigo: string,
+    nome = 'PC-DA-LOJA',
+    ip?: string,
+  ): Promise<LightMyRequestResponse> {
+    return this.app.inject({
+      method: 'POST',
+      url: '/api/agente/implantar',
+      payload: { codigo, nome, impressao: this.impressao, versao: this.versao },
+      ...(ip ? { remoteAddress: ip } : {}),
+    });
+  }
+
+  /** Deploys and keeps the token. Throws if it fails. */
+  async implantarOuFalhar(codigo: string, nome?: string): Promise<{ pendente: boolean }> {
+    const r = await this.implantar(codigo, nome);
+    if (r.statusCode !== 201) throw new Error(`deployment failed: ${r.statusCode} ${r.body}`);
+    const corpo = r.json<{ token: string; pendente: boolean }>();
+    this.token = corpo.token;
+    return { pendente: corpo.pendente };
+  }
+
   /** A copy that talks as the same agent (same token) but from a machine with another fingerprint. */
   comoOutraMaquina(impressao: string): AgenteFalso {
     const c = new AgenteFalso(this.app, impressao, this.versao);
@@ -160,5 +183,23 @@ export async function gerarCodigo(
     headers: { origin: ORIGEM },
   });
   if (r.statusCode !== 201) throw new Error(`code failed: ${r.statusCode} ${r.body}`);
+  return r.json<{ codigo: string }>().codigo;
+}
+
+/** The team generates a deployment code for a customer (shown once, as IMPL-XXXX-XXXX-XXXX-XXXX). */
+export async function gerarCodigoImplantacao(
+  app: FastifyInstance,
+  cookies: Cookies,
+  clienteId: string,
+  corpo: { unidadeId?: string | null; dias?: number; limite?: number } = {},
+): Promise<string> {
+  const r = await app.inject({
+    method: 'POST',
+    url: `/api/clientes/${clienteId}/implantacao`,
+    payload: corpo,
+    cookies,
+    headers: { origin: ORIGEM },
+  });
+  if (r.statusCode !== 201) throw new Error(`deployment code failed: ${r.statusCode} ${r.body}`);
   return r.json<{ codigo: string }>().codigo;
 }

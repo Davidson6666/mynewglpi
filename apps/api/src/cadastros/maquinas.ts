@@ -104,6 +104,7 @@ export function rotasMaquinas(appBase: FastifyInstance): void {
             patrimonio: maquinas.patrimonio,
             sistemaOperacional: maquinas.sistemaOperacional,
             ativo: maquinas.ativo,
+            pendenteAprovacao: maquinas.pendenteAprovacao,
           })
           .from(maquinas)
           .innerJoin(unidades, eq(unidades.id, maquinas.unidadeId))

@@ -74,6 +74,12 @@ export const ACOES_AUDITORIA = [
   'retencao_executada',
   // Stage 5, step 6: the administrator chose (or paused) the stable version of the agent.
   'agente_distribuicao_alterada',
+  // Stage 5, step 7: deployment by customer code.
+  'implantacao_codigo_gerado',
+  'implantacao_codigo_revogado',
+  'implantacao_maquina_registrada',
+  'maquina_aprovada',
+  'maquina_recusada',
 ] as const;
 export type AcaoAuditoria = (typeof ACOES_AUDITORIA)[number];
 

@@ -198,6 +198,9 @@ export const maquinas = pgTable(
     // Operational field (stage 3): suggested mode when connecting.
     modoAcessoPadrao: modoAcesso('modo_acesso_padrao').notNull().default('com_confirmacao'),
     ativo: boolean('ativo').notNull().default(true),
+    // Stage 5, step 7: a machine created by an installer waits for the team (docs/etapa-5.md, "Passo 7"). The customer never
+    // sees it (the read policy of customers excludes it); only the functions of the owner change this column (a trigger refuses the rest).
+    pendenteAprovacao: boolean('pendente_aprovacao').notNull().default(false),
   },
   (t) => [
     foreignKey({
@@ -695,6 +698,38 @@ export const agenteAtualizacoes = pgTable(
     }),
     check('agente_atualizacoes_resultado', sql`${t.resultado} in ('aplicada', 'recusada', 'revertida')`),
     index('agente_atualizacoes_maquina_idx').on(t.maquinaId, t.ocorridaEm),
+  ],
+);
+
+// ---------- Deployment by customer code (stage 5, step 7) ----------
+// The secret code that lets an installer create a machine in a customer (in a unit), with an expiry and a limit of machines. Only the
+// hash is kept; the code is shown once. Written only by the functions of drizzle/0026_implantacao_agente.sql.
+export const codigosImplantacao = pgTable(
+  'codigos_implantacao',
+  {
+    id: id(),
+    clienteId: uuid('cliente_id').notNull(),
+    unidadeId: uuid('unidade_id').notNull(),
+    codigoHash: text('codigo_hash').notNull().unique(),
+    geradoPorId: uuid('gerado_por_id')
+      .notNull()
+      .references(() => usuarios.id),
+    criadoEm: agora('criado_em'),
+    expiraEm: ts('expira_em').notNull(),
+    limite: integer('limite').notNull(),
+    usadas: integer('usadas').notNull().default(0),
+    revogadoEm: ts('revogado_em'),
+  },
+  (t) => [
+    foreignKey({
+      name: 'codigos_implantacao_unidade_fk',
+      columns: [t.unidadeId, t.clienteId],
+      foreignColumns: [unidades.id, unidades.clienteId],
+    }),
+    check('codigos_implantacao_hash_formato', sql`${t.codigoHash} ~ '^[0-9a-f]{64}$'`),
+    check('codigos_implantacao_limite', sql`${t.limite} between 1 and 200 and ${t.usadas} between 0 and ${t.limite}`),
+    check('codigos_implantacao_validade', sql`${t.expiraEm} > ${t.criadoEm}`),
+    index('codigos_implantacao_cliente_idx').on(t.clienteId),
   ],
 );
 

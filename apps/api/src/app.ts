@@ -9,6 +9,7 @@ import type { Armazenamento } from './anexos/armazenamento.js';
 import { rotasAgente } from './agente/rotas.js';
 import { rotasAgenteEquipe } from './agente/equipe.js';
 import { rotasDistribuicaoAgente } from './agente/distribuicao.js';
+import { rotasImplantacao } from './agente/implantacao.js';
 import { rotasRetencaoInventario } from './agente/retencao.js';
 import { rotasAnexos } from './anexos/rotas.js';
 import { rotasAuth } from './auth/rotas.js';
@@ -142,6 +143,7 @@ export async function construirApp(
   rotasAgenteEquipe(app);
   rotasRetencaoInventario(app);
   rotasDistribuicaoAgente(app);
+  rotasImplantacao(app);
   rotasAgente(app);
   rotasCarteira(app);
   rotasBusca(app);

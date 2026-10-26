@@ -98,7 +98,7 @@ export function rotasClientes(appBase: FastifyInstance): void {
             nomeFantasia: clientes.nomeFantasia,
             cnpj: clientes.cnpj,
             ativo: clientes.ativo,
-            maquinasAtivas: sql<number>`(select count(*)::int from ${maquinas} m where m.cliente_id = ${clientes.id} and m.ativo)`,
+            maquinasAtivas: sql<number>`(select count(*)::int from ${maquinas} m where m.cliente_id = "clientes"."id" and m.ativo and not m.pendente_aprovacao)`,
             naCarteira,
           })
           .from(clientes)
@@ -131,7 +131,7 @@ export function rotasClientes(appBase: FastifyInstance): void {
         const contagem = await tx
           .select({ unidadeId: maquinas.unidadeId, n: sql<number>`count(*)::int` })
           .from(maquinas)
-          .where(and(eq(maquinas.clienteId, id), eq(maquinas.ativo, true)))
+          .where(and(eq(maquinas.clienteId, id), eq(maquinas.ativo, true), eq(maquinas.pendenteAprovacao, false)))
           .groupBy(maquinas.unidadeId);
         const cs = await tx
           .select()

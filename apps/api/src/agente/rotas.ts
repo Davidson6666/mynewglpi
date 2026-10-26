@@ -6,6 +6,8 @@
 import {
   INTERVALO_BATIMENTO_SEGUNDOS,
   arquivoAtualizacaoSchema,
+  implantarAgenteSchema,
+  type RespostaImplantacaoAgente,
   consultaAtualizacaoSchema,
   resultadoAtualizacaoSchema,
   type OfertaAtualizacao,
@@ -98,6 +100,40 @@ export function rotasAgente(appBase: FastifyInstance): void {
         token,
         intervaloBatimentoSegundos: INTERVALO_BATIMENTO_SEGUNDOS,
         intervaloInventarioSegundos: INTERVALO_INVENTARIO_SEGUNDOS,
+      };
+    },
+  );
+
+  // Deployment by customer code (stage 5, step 7). Public like the enrollment (the machine has nothing yet) and limited by address in
+  // the database with the SAME counter of wrong codes. The installer sends the code, the name of the computer and the fingerprint;
+  // the database function creates the machine in the customer and unit of the code, waiting for the team (or finds the machine of
+  // the same computer). Every failure of a wrong code answers the same.
+  app.post(
+    '/api/agente/implantar',
+    { config: publico, schema: { body: implantarAgenteSchema } },
+    async (req, reply): Promise<RespostaImplantacaoAgente> => {
+      const token = `${PREFIXO_TOKEN_AGENTE}${gerarToken()}`;
+      const resultado = await req.comoUsuario(async (tx) => {
+        const r = await tx.execute<{ r: string }>(
+          sql`select agente_implantar(${hashToken(req.body.codigo)}, ${req.body.nome}, ${hashToken(token)}, ${req.body.impressao}, ${req.body.versao}, ${req.ip}::inet) as r`,
+        );
+        return r.rows[0]?.r;
+      });
+      if (resultado === 'bloqueado') {
+        throw new ErroHttp(429, 'Muitas tentativas com código errado. Aguarde 15 minutos.');
+      }
+      if (resultado === 'limite') {
+        throw new ErroHttp(409, 'Esse código já cadastrou todas as máquinas que podia. Peça um código novo à equipe.');
+      }
+      if (resultado !== 'pendente' && resultado !== 'aprovada') {
+        throw new ErroHttp(400, 'Código inválido ou vencido. Peça um código novo à equipe.');
+      }
+      void reply.status(201);
+      return {
+        token,
+        intervaloBatimentoSegundos: INTERVALO_BATIMENTO_SEGUNDOS,
+        intervaloInventarioSegundos: INTERVALO_INVENTARIO_SEGUNDOS,
+        pendente: resultado === 'pendente',
       };
     },
   );
