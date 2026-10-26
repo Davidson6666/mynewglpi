@@ -176,6 +176,8 @@ function FormularioChamado({
   const [restaurado] = useState(() => (usuarioId ? lerRascunhoGuardado(usuarioId) : null));
   const [parametros] = useSearchParams();
   const maquinaDoEndereco = parametros.get('maquina');
+  // The machine the shortcut of the desktop (or "Abrir chamado" on a machine) chose, when the customer really has it.
+  const maquinaDoAtalho = f.maquinas.find((m) => m.id === maquinaDoEndereco) ?? null;
   const [campos, setCampos] = useState<CamposRascunho>(() =>
     estadoInicial(f, restaurado?.campos ?? null, maquinaDoEndereco),
   );
@@ -425,6 +427,29 @@ function FormularioChamado({
       {erroGeral && (
         <div id="chamado-erro-geral">
           <Alerta tipo="erro">{erroGeral}</Alerta>
+        </div>
+      )}
+
+      {maquinaDoAtalho && campos.maquinaId === maquinaDoAtalho.id && (
+        <div
+          role="status"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-card border border-border bg-surface p-3"
+        >
+          <p className="min-w-0 break-words">
+            Você está abrindo um chamado para o computador <strong>{maquinaDoAtalho.nome}</strong>
+            {maquinaDoAtalho.setor ? ` (${maquinaDoAtalho.setor})` : ''}.
+          </p>
+          <Button
+            variante="secundario"
+            tamanho="pequeno"
+            type="button"
+            onClick={() => {
+              alterar({ maquinaId: '' });
+              document.getElementById('chamado-maquina')?.focus();
+            }}
+          >
+            Não é este? Trocar
+          </Button>
         </div>
       )}
 

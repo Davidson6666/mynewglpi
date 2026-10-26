@@ -5,6 +5,10 @@ describe('caminhoInternoSeguro', () => {
   it('keeps a path inside the app', () => {
     expect(caminhoInternoSeguro('/meus-chamados/abc')).toBe('/meus-chamados/abc');
     expect(caminhoInternoSeguro('/meus-chamados/abc?x=1')).toBe('/meus-chamados/abc?x=1');
+    // The desktop shortcut sends the machine in the address, and it must survive the login.
+    expect(
+      caminhoInternoSeguro('/meus-chamados/novo?maquina=1c337c5b-789d-4b2f-8bfe-784851aba397'),
+    ).toBe('/meus-chamados/novo?maquina=1c337c5b-789d-4b2f-8bfe-784851aba397');
   });
 
   it.each([

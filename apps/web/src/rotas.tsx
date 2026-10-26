@@ -47,7 +47,7 @@ function Protegida() {
     const volta =
       local.pathname === '/' || saida.emAndamento
         ? ''
-        : `?volta=${encodeURIComponent(local.pathname)}`;
+        : `?volta=${encodeURIComponent(local.pathname + local.search)}`;
     return <Navigate to={`/entrar${volta}`} replace />;
   }
   return (

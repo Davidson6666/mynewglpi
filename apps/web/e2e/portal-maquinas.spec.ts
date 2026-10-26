@@ -59,3 +59,37 @@ test('o formulário mostra as quatro urgências e o início traz o chamado em po
   await expect(cartao).toContainText('Aberto em');
   await semRolagemHorizontal(page);
 });
+
+test('o atalho do PC: sem estar logado, entra e cai no formulário com a máquina e a faixa de aviso', async ({
+  page,
+}) => {
+  const c = credenciais();
+  const usuario = c.usuarios.cliente;
+  await page.goto(`/meus-chamados/novo?maquina=${c.maquinaId}`);
+  await expect(page).toHaveURL(/\/entrar\?volta=/);
+  await page.getByLabel('E-mail').fill(usuario.email);
+  await page.getByLabel('Senha', { exact: true }).fill(c.senha);
+  await page.getByRole('button', { name: 'Entrar' }).click();
+  await expect(page).toHaveURL(
+    (u) => u.pathname === '/meus-chamados/novo' && u.searchParams.get('maquina') === c.maquinaId,
+  );
+  const faixa = page
+    .getByRole('status')
+    .filter({ hasText: 'Você está abrindo um chamado para o computador' });
+  await expect(faixa).toContainText('RECEPCAO-01');
+  await expect(page.getByLabel('Máquina (opcional)')).toHaveValue(c.maquinaId);
+  await semRolagemHorizontal(page);
+
+  // "Não é este? Trocar": the machine is cleared (the person has to choose) and the field gets the focus.
+  await faixa.getByRole('button', { name: 'Não é este? Trocar' }).click();
+  await expect(faixa).toHaveCount(0);
+  await expect(page.getByLabel('Máquina (opcional)')).toHaveValue('');
+  await expect(page.getByLabel('Máquina (opcional)')).toBeFocused();
+});
+
+test('sem a máquina no endereço não há faixa de aviso', async ({ page }) => {
+  await entrarComo(page, 'cliente');
+  await page.goto('/meus-chamados/novo');
+  await expect(page.getByRole('heading', { name: 'Abrir chamado' })).toBeVisible();
+  await expect(page.getByText('Você está abrindo um chamado para o computador')).toHaveCount(0);
+});
