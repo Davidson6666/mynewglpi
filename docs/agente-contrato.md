@@ -181,3 +181,43 @@ Três rotas novas, todas com a credencial do agente. O desenho completo está em
 
 ### `POST /api/agente/atualizacao/resultado`
 - Corpo estrito: `versaoOrigem`, `versaoAlvo` (X.Y.Z), `resultado` (`aplicada`, `recusada` ou `revertida`) e `motivo` (lista fechada de códigos: `ok`, `manifesto_invalido`, `assinatura_invalida`, `plataforma_diferente`, `versao_nao_maior`, `tamanho_diferente`, `hash_diferente`, `download_falhou`, `preparo_falhou`, `troca_falhou`, `nao_subiu_a_tempo`, `sem_chave_configurada`, `atualizador_indisponivel`). Qualquer outra chave ou valor: 400. **200** `{ "ok": true }`. No máximo 20 relatos por agente por dia (os de mais são aceitos e descartados).
+
+## Ações remotas (passo 8, 2026-10-26)
+
+O agente **continua sem abrir porta**: ele pergunta, o servidor segura a resposta. O servidor **nunca manda um comando**: só o **código** de uma ação de uma lista fixa (e, no reinício, o prazo do aviso). O agente recusa qualquer outra coisa antes de executar.
+
+### `GET /api/agente/acoes?espera=20` (com credencial)
+
+Espera por trabalho até `espera` segundos (0 a 25; o servidor responde na hora quando há ação). Resposta `200`:
+
+```json
+{ "ativas": true, "acoes": [{ "id": "<uuid>", "acao": "reiniciar", "prazoSegundos": 300 }] }
+```
+
+- No máximo **uma** ação por resposta, entregue **uma vez só** (marcada como entregue no banco). Mais de uma, ou uma ação fora do catálogo, o agente trata como resposta fora do contrato e não executa.
+- `ativas: false`: o cliente está com o recurso desligado; o servidor responde **na hora** e o agente espera 2 minutos para perguntar de novo (não segura conexão; é o atraso máximo entre ligar o recurso no sistema e a máquina passar a receber).
+- `401`: mesma resposta de sempre para agente desconhecido, revogado, máquina desativada ou cópia de disco. O ciclo de ações para (o batimento é quem põe o agente em espera).
+
+### `POST /api/agente/acoes/:id/resultado` (com credencial)
+
+Corpo estrito: `{ "resultado": "concluida" | "falhou" | "recusada", "codigo": "ok", "numeros": { "arquivos": 12 } }`. O `codigo` é uma palavra curta (`^[a-z_]{1,30}$`), **nunca** caminho nem mensagem do sistema; `numeros` só tem inteiros. `200` quando fecha (ou quando já estava fechada); `404` se a ação não é desta máquina ou nunca foi entregue; `400` fora do contrato.
+
+### O catálogo (os mesmos códigos em `packages/shared/src/acoes-remotas.ts` e `internal/acoes`)
+
+| Código | O que faz | Confirmação na tela do técnico |
+| --- | --- | --- |
+| `impressora_reiniciar` | Para e liga o serviço Spooler. A fila continua. | Sim (explica o efeito) |
+| `impressora_limpar_fila` | Para o Spooler, apaga os arquivos de `spool\PRINTERS` (só arquivos, um a um) e liga de novo. | Sim |
+| `rede_limpar_dns` | `DnsFlushResolverCache`. | Sim |
+| `rede_renovar_ip` | `IpRenewAddress` em cada adaptador, **sem soltar** o endereço atual. | Sim |
+| `limpar_temporarios` | Só `Windows\Temp` e `AppData\Local\Temp` de cada perfil; só arquivos com **mais de 24 h**; não segue link nem junction; não abre arquivo. | Sim |
+| `reiniciar` | `InitiateSystemShutdownEx` com aviso na tela (1 a 30 min, padrão 5) e mensagem fixa. | Sim, com o prazo |
+
+### Como o agente executa (três serviços)
+
+O agente roda numa conta sem poder. Para cada ação ele **inicia o serviço `CybertecExecutor`** (parado, LocalSystem, só o SID do agente pode iniciá-lo), passando **três palavras** como argumentos de início: `id`, `código`, `prazo`. O executor valida de novo (catálogo e formato), faz a ação, grava o resultado em `<dados>\acoes\<id>.json` e termina. O agente lê e apaga o arquivo e relata ao servidor.
+
+### Travas
+
+- **Servidor:** desligado por cliente (nasce desligado; só a função do banco liga, com auditoria); permissão `executar_acoes_remotas` (técnico só por concessão individual; gestor e admin têm); máquina online (contato nos últimos 15 min), ativa e aprovada; **uma ação por vez** por máquina; no máximo **20 por hora** por máquina; a ação **vence em 10 minutos** se o agente não pegar; tudo no histórico da máquina (somente inserção) e na auditoria.
+- **Agente:** desligado por padrão na máquina (`config.json` `acoesRemotas`; `agente acoes-remotas ligar|desligar`, administrador); no máximo **10 ações por hora** mesmo que o servidor peça mais (recusa com `limite_local`); só o catálogo.

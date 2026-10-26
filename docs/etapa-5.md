@@ -1519,3 +1519,23 @@ O David perguntou por que a ficha não mostrava RAM, CPU, antivírus e GPU e apr
 - **Servidor:** os campos são **opcionais** no esquema (agente antigo continua válido) e ficam dentro de `hardware` e `sistema`, **sem migração**. Os novos campos de CPU são **irmãos** de `processador` porque o banco põe o objeto `processador` inteiro no resumo de "troca de hardware": colocá-los dentro geraria uma troca falsa em toda máquina quando o agente atualiza (há teste para isso). Placa de vídeo, memória e antivírus **ainda não geram evento de troca**; fazê-lo pede uma migração do resumo (decisão do David).
 - **Tela:** a aba "Dados técnicos" da ficha (só equipe) mostra tudo, vindo de uma rota própria que não carrega programas, serviços nem o ID do AnyDesk.
 - **Agente 0.9.0.** Lido neste PC de desenvolvimento: duas placas de vídeo (Intel e RTX 3050 com 6 GB), um pente DDR5 de 5200 MHz, 16 threads, antivírus "protegido" (Microsoft Defender). **Falta provar na VM e na máquina da loja** (a conta do serviço pode ser impedida de chamar a API do Centro de Segurança: se for, o estado sai "desconhecido" e o resto continua).
+
+## Passo 8: ações remotas (pedido do David em 2026-10-26; decisões abaixo; em construção)
+
+**Pedido:** como no GLPI com o agente dele, a equipe dispara ações úteis em máquinas online (reiniciar, limpar cache, impressora), sem precisar conectar.
+
+**Decisões do David (2026-10-26):**
+1. **Catálogo da primeira versão:** impressora (reiniciar o spooler e limpar a fila travada), reiniciar o computador, rede (limpar o cache de DNS e renovar o IP) e limpar temporários.
+2. **Confirmação depende da ação:** impressora e rede rodam direto; reiniciar sempre avisa na tela de quem está usando e espera um prazo para salvar o trabalho.
+3. **Quem dispara:** técnico da carteira com uma **permissão nova** ("executar ações remotas"), que o admin liga por pessoa; gestor e admin também.
+
+**Desenho (o que torna isso seguro):**
+- **Continua sem porta aberta.** O agente pergunta ao servidor se há ação pendente numa conexão de saída que fica esperando (alguns segundos de atraso, não 5 minutos). Nada novo escuta na máquina.
+- **Catálogo fixo, nunca comando livre.** O servidor só manda o *código* da ação (`impressora_reiniciar`, `reiniciar`, ...) e parâmetros validados (por exemplo, o prazo do aviso). O agente não tem como rodar texto que venha do servidor. Se o servidor for invadido, o pior é reiniciar máquinas ou limpar filas de impressão, nunca instalar programa.
+- **Um serviço mínimo separado executa** (como o `CybertecAtualizador`): o agente roda numa conta sem poder e não consegue reiniciar o Windows nem mexer no spooler. O executor só aceita os itens do catálogo e só o agente pode acioná-lo.
+- **Limpar temporários (limites):** só `C:\Windows\Temp` e a pasta `AppData\Local\Temp` de cada perfil, só arquivos com mais de 24 horas, sem seguir atalhos/links, sem abrir nenhum arquivo; nada fora dessas pastas. É a primeira vez que o programa toca pastas de usuários: a regra de testes passa a permitir **só** isso.
+- **Reiniciar:** aviso do próprio Windows na tela (prazo padrão de 5 minutos, configurável de 1 a 30) e motivo registrado.
+- **Tudo vai para a auditoria e para o histórico da máquina:** quem pediu, ação, máquina, quando saiu, quando o agente pegou, resultado. Uma ação que o agente não pegar em 10 minutos expira (não fica guardada para rodar dias depois).
+- **Cliente:** o guia, o LEIA-ME e o texto "o que dizer ao cliente" hoje dizem que o agente **não recebe comandos**. Isso muda, e os clientes (principalmente hospitais) precisam ser avisados antes de ligar o recurso para eles: fica no go-live, e o recurso nasce **desligado por cliente** até a equipe ligar.
+
+**Estado em 2026-10-26 (tudo no banco de testes; a migração `0027` NÃO está no banco de desenvolvimento):** servidor (migração `0027_acoes_remotas`, 4 funções, 5 rotas; 17 testes de API e 10 de **isolamento**, com mutantes mortos: gatilho do cliente e filtro de carteira), agente (`internal/acoes` com o catálogo e a limpeza que não atravessa link nem junction, mutante morto; ciclo no núcleo com limite local de 10 por hora; serviço executor `CybertecExecutor`; `agente acoes-remotas ligar|desligar`), telas (aba "Ações" da máquina com confirmação e histórico, interruptor na aba Implantação do cliente) e navegador (celular e desktop). As regras de segurança do agente (`internal/regras`) foram ampliadas **de propósito** para o executor (uma chave de registro, uma pasta por perfil, duas remoções). **Falta:** prova na VM, teste na máquina da loja, autorização da migração no banco de desenvolvimento e revisão por outra pessoa (go-live A20).

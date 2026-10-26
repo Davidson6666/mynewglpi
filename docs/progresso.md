@@ -294,3 +294,11 @@ David approved `docs/etapa-5.md` with answers (24-hour code, the field list, man
 
 - Customer page with tabs and the machines grouped by unit and sector with the state of each; customers list with online/waiting columns; machine record in one tab; panel with the machine numbers and the machines silent for the longest time. Plain HTML, no effects (see `docs/design.md`).
 - Server: the machine list carries the agent state, last contact, IP and sector; `/api/clientes` counts online and waiting machines; new `GET /api/maquinas/resumo`. 5 API tests; browser tests on celular and desktop (`organizacao-visual.spec.ts`), and the older specs updated for the new tabs.
+
+## 2026-10-26 — Remote actions (stage 5, step 8): built and tested, waiting for the VM proof
+
+- Asked by the David (like the GLPI agent): restart, clean cache, printer commands. Decisions: four groups of actions (printer, restart, network, temporary files), the technician confirms on screen and the person at the machine is warned before a restart, a new permission for the technician of the portfolio. Plan and safety design in `docs/etapa-5.md` "Passo 8".
+- Server (migration 0027, test database only): queue table the app cannot write, customer switch (born off, trigger-protected), 4 functions, 5 routes; 17 API tests + 10 isolation tests; two mutants killed.
+- Agent: fixed catalog (no command ever comes from the server), executor service (third service, LocalSystem, only the agent can start it), local limit of 10 per hour, switch per machine; the rules tests were widened on purpose and pin what the executor may touch. Cleanup never goes through a link or junction (mutant killed).
+- Screens: "Ações" tab (confirmation text says what each action does, restart has the warning time, history follows the action by itself) and the switch on the customer page with a warning to tell the customer first.
+- Pending: VM proof, store test, migration 0027 on the development database (David decides), review by someone else (go-live A20).
