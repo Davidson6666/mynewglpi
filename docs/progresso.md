@@ -278,3 +278,7 @@ David approved `docs/etapa-5.md` with answers (24-hour code, the field list, man
 - Agent: `IMPL` codes recognised, computer name sent, `pendente` kept in the state, new messages; the installer log scrubbing covers the new code. Screens (customer page, customers list, machine record) with 8 browser tests (celular and desktop).
 - Pending: VM proof, the David's store test, authorization of 0026 on the development database (go-live A19).
 
+## 2026-10-26 — Migration 0026 on the development database and the store kit renewed
+
+- The David authorized it: migration 0026 applied to the development database (27 migrations now); the dev API answers the new routes. Production is still pending (go-live A19).
+- Store kit (Desktop and D:) rebuilt with agent 0.8.0 (binary 64ec1a70…efec934ef): the installer asks for "Código" (IMPL or 16 characters) and the guide explains both ways. Dry run (`-SoVerificar`) passed. The VM proof (step 12) is still waiting for the home network.
