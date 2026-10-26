@@ -38,3 +38,5 @@ pgdata/
 .e2e-credenciais.json
 test-results/
 playwright-report/
+deploy/backups/
+deploy/chave*

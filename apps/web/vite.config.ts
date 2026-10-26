@@ -8,6 +8,7 @@ import { defineConfig, type Plugin } from 'vite';
 import {
   CABECALHOS_DE_SEGURANCA,
   gerarArquivoHeaders,
+  gerarConfiguracaoCaddy,
   gerarConfiguracaoNginx,
 } from './seguranca/cabecalhos';
 
@@ -43,6 +44,7 @@ function servicoDeCache(): Plugin {
             u !== '/index.html' &&
             u !== '/_headers' &&
             u !== '/cabecalhos.conf' &&
+            u !== '/cabecalhos.caddy' &&
             !u.endsWith('.map'),
         )
         .sort();
@@ -82,6 +84,7 @@ function cabecalhosDeSeguranca(): Plugin {
     closeBundle() {
       writeFileSync(join(saida, '_headers'), gerarArquivoHeaders());
       writeFileSync(join(saida, 'cabecalhos.conf'), gerarConfiguracaoNginx());
+      writeFileSync(join(saida, 'cabecalhos.caddy'), gerarConfiguracaoCaddy());
     },
   };
 }

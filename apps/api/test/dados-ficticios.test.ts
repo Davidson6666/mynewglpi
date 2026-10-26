@@ -26,6 +26,10 @@ const DOMINIOS_DE_EMAIL = new Set([
   'x.com',
   'empresa.com.br', // README and seed usage text: "voce@empresa.com.br"
   'anonimizado.invalid',
+  // Placeholders of the hosting manual and the production example (docs/hospedagem.md, deploy/): not real addresses.
+  'exemplo.com.br',
+  'chamados.exemplo.com.br',
+  'suaempresa.com.br',
 ]);
 const CPFS_FICTICIOS = new Set(['123.456.789-09', '123.456.789-00']);
 const CNPJS_FICTICIOS = new Set([
@@ -51,7 +55,11 @@ describe('versioned files hold only made-up personal data', () => {
 
   it('there are files to look at, and no env, log, key or database file is versioned', () => {
     expect(arquivos.length).toBeGreaterThan(200);
-    expect(arquivos.filter((f) => /(^|\/)\.env(\.|$)/.test(f) && f !== '.env.example')).toEqual([]);
+    expect(
+      arquivos.filter(
+        (f) => /(^|\/)\.env(\.|$)/.test(f) && f !== '.env.example' && !/\.example$/.test(f),
+      ),
+    ).toEqual([]);
     expect(arquivos.filter((f) => /\.(log|sqlite|db|pem|key|p12|pfx)$/i.test(f))).toEqual([]);
   });
 

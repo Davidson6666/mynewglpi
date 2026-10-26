@@ -1,6 +1,5 @@
 // Stage 5, step 8 (docs/etapa-5.md "Passo 8"): remote actions. The team asks for one action of a fixed catalog on an online machine;
 // the agent waits for work over its own connection, receives at most one action once, and reports how it ended.
-import { sql } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { auditoria, eventosMaquina } from '../src/db/schema.js';
 import { AgenteFalso, gerarCodigo } from './helpers/agente-falso.js';

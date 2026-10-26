@@ -1,0 +1,12 @@
+**/node_modules
+**/dist
+**/test-results
+**/playwright-report
+.git
+.env
+.env.*
+!.env.example
+docs
+apps/agente
+apps/web/e2e
+*.log

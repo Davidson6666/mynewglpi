@@ -10,6 +10,7 @@ import {
   DIRETIVAS_CSP,
   REGRAS_DE_CACHE,
   gerarArquivoHeaders,
+  gerarConfiguracaoCaddy,
   gerarConfiguracaoNginx,
 } from '../../seguranca/cabecalhos';
 
@@ -88,6 +89,19 @@ describe('the generated files carry every value', () => {
     expect(conf).toContain(
       'add_header Cache-Control "public, max-age=31536000, immutable" always;',
     );
+  });
+  it('caddy snippet (the production server): the same headers and cache rules, from the same source', () => {
+    const conf = gerarConfiguracaoCaddy();
+    expect(conf).toContain('header {');
+    for (const [nome, valor] of Object.entries(ESPERADO)) {
+      expect(conf, nome).toContain(`  ${nome} "${valor}"`);
+    }
+    REGRAS_DE_CACHE.forEach((r, i) => {
+      expect(conf).toContain(`@cache${i} path ${r.caminho}`);
+      expect(conf).toContain(`header @cache${i} Cache-Control "${r.valor}"`);
+    });
+    // Nothing that would break the Caddy syntax: no unescaped double quote inside a value, no braces from the policy.
+    expect(conf.match(/^ {2}[A-Za-z-]+ ".*"$/gm)?.length).toBe(Object.keys(ESPERADO).length);
   });
 });
 

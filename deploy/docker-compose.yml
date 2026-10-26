@@ -1,0 +1,96 @@
+# Production on ONE server (docs/hospedagem.md). Run from this folder:  docker compose --env-file .env up -d --build
+# Only Caddy publishes ports (80 and 443). The API and the database live on the private network of the compose and are not
+# reachable from outside. The data of the database and of the certificates are in named volumes (backups: scripts/backup.sh).
+name: cybertec
+
+# Logs are rotated so that they never fill the disk of the server (5 files of 10 MB per service).
+x-logs: &logs
+  driver: json-file
+  options: { max-size: 10m, max-file: '5' }
+
+services:
+  postgres:
+    image: postgres:18.6-alpine
+    restart: unless-stopped
+    logging: *logs
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_SUPERUSER_PASSWORD:?preencha no .env}
+      GLPI_OWNER_PASSWORD: ${GLPI_OWNER_PASSWORD:?preencha no .env}
+      GLPI_APP_PASSWORD: ${GLPI_APP_PASSWORD:?preencha no .env}
+      GLPI_SISTEMA_PASSWORD: ${GLPI_SISTEMA_PASSWORD:?preencha no .env}
+      TZ: America/Sao_Paulo
+    volumes:
+      - pgdata:/var/lib/postgresql
+      - ./postgres-init.sh:/docker-entrypoint-initdb.d/init.sh:ro
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U postgres -d glpi']
+      interval: 5s
+      timeout: 3s
+      retries: 30
+    networks: [interna]
+
+  # One-shot: applies the migrations and the reference data with the OWNER role, then stops. The API only starts after it worked.
+  migrar:
+    build: { context: .., dockerfile: deploy/Dockerfile, target: tools }
+    restart: 'no'
+    logging: *logs
+    environment:
+      DATABASE_OWNER_URL: postgres://glpi_owner:${GLPI_OWNER_PASSWORD}@postgres:5432/glpi
+    depends_on:
+      postgres: { condition: service_healthy }
+    networks: [interna]
+
+  api:
+    build: { context: .., dockerfile: deploy/Dockerfile, target: api }
+    restart: unless-stopped
+    logging: *logs
+    env_file: .env
+    environment:
+      NODE_ENV: production
+      API_HOST: 0.0.0.0
+      API_PORT: '3000'
+      TRUST_PROXY: 'true'
+      DATABASE_URL: postgres://glpi_app:${GLPI_APP_PASSWORD}@postgres:5432/glpi
+      DATABASE_SISTEMA_URL: postgres://glpi_sistema:${GLPI_SISTEMA_PASSWORD}@postgres:5432/glpi
+    depends_on:
+      migrar: { condition: service_completed_successfully }
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ['no-new-privileges:true']
+    healthcheck:
+      test:
+        [
+          'CMD',
+          'node',
+          '-e',
+          "fetch('http://127.0.0.1:3000/api/saude').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+    networks: [interna]
+
+  web:
+    build: { context: .., dockerfile: deploy/Dockerfile, target: web }
+    restart: unless-stopped
+    logging: *logs
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS:?preencha no .env}
+      ACME_EMAIL: ${ACME_EMAIL:?preencha no .env}
+    ports:
+      - '${HTTP_PORT:-80}:80'
+      - '${HTTPS_PORT:-443}:443'
+    volumes:
+      - caddy_data:/data
+    depends_on:
+      api: { condition: service_healthy }
+    networks: [interna]
+
+volumes:
+  pgdata:
+  caddy_data:
+
+networks:
+  interna:
