@@ -63,6 +63,16 @@ const ipv4 = z.string().regex(/^(25[0-5]|2[0-4]\d|1?\d?\d)(\.(25[0-5]|2[0-4]\d|1
 
 const mac = z.string().regex(/^[0-9A-F]{2}(:[0-9A-F]{2}){5}$/);
 
+/** The state of the antivirus as the Windows Security Center reports it (the agent translates the API's codes). */
+export const ESTADOS_ANTIVIRUS = ['protegido', 'atencao', 'nao_monitorado', 'desconhecido'] as const;
+export type EstadoAntivirus = (typeof ESTADOS_ANTIVIRUS)[number];
+export const ROTULO_ESTADO_ANTIVIRUS: Record<EstadoAntivirus, string> = {
+  protegido: 'Protegido',
+  atencao: 'Precisa de atenção (desligado, pausado ou desatualizado)',
+  nao_monitorado: 'Nenhum antivírus monitorado pelo Windows',
+  desconhecido: 'Não foi possível saber',
+};
+
 /**
  * The inventory. Groups and fields are those approved by David on 2026-10-20 (docs/etapa-5.md, D4).
  * Never collected: file contents, file or folder names, browser data, e-mail, other user accounts,
@@ -85,6 +95,19 @@ export const inventarioSchema = z
         versao: textoOuNulo(60),
         build: textoOuNulo(60),
         arquitetura: textoOuNulo(30),
+        // Technical data added on 2026-10-26 (approved by the David). Optional: agents older than 0.9.0 do not send them.
+        instaladoEm: z
+          .string()
+          .regex(/^\d{4}-\d{2}-\d{2}$/)
+          .nullable()
+          .optional(),
+        antivirus: z
+          .object({
+            estado: z.enum(ESTADOS_ANTIVIRUS),
+            produtos: z.array(texto(80)).max(8),
+          })
+          .strict()
+          .optional(),
       })
       .strict(),
     hardware: z
@@ -96,6 +119,48 @@ export const inventarioSchema = z
           })
           .strict(),
         memoriaTotalBytes: bytes.nullable(),
+        // Added on 2026-10-26, as siblings of `processador` on purpose: the database puts the whole `processador` object in its
+        // "hardware changed" summary, so a new key inside it would raise a false change on every machine.
+        threads: z.number().int().min(1).max(4096).nullable().optional(),
+        frequenciaMhz: z.number().int().min(1).max(20000).nullable().optional(),
+        memoriaModulos: z
+          .array(
+            z
+              .object({
+                capacidadeBytes: bytes,
+                tipo: textoOuNulo(20),
+                velocidadeMhz: z.number().int().min(1).max(20000).nullable(),
+                fabricante: textoOuNulo(60),
+                partNumber: textoOuNulo(60),
+              })
+              .strict(),
+          )
+          .max(32)
+          .optional(),
+        gpus: z
+          .array(
+            z
+              .object({
+                modelo: texto(160),
+                memoriaBytes: bytes.nullable(),
+                driver: textoOuNulo(60),
+              })
+              .strict(),
+          )
+          .max(8)
+          .optional(),
+        placaMae: z
+          .object({ fabricante: textoOuNulo(120), modelo: textoOuNulo(120) })
+          .strict()
+          .optional(),
+        bios: z
+          .object({
+            fabricante: textoOuNulo(120),
+            versao: textoOuNulo(120),
+            data: textoOuNulo(30),
+          })
+          .strict()
+          .optional(),
         discos: z
           .array(
             z
@@ -251,6 +316,18 @@ export interface CodigoInstalacaoGerado {
   /** Shown once, as XXXX-XXXX-XXXX-XXXX. */
   codigo: string;
   expiraEm: string;
+}
+
+/**
+ * What the "Dados técnicos" tab shows: the technical data of the machine taken from the latest inventory of its valid agent. No
+ * software, no services and no AnyDesk ID (those stay behind "Ver inventário" and "Mostrar ID", which are audited).
+ */
+export interface EspecificacoesDaMaquina {
+  coletadoEm: string;
+  maquina: { fabricante: string | null; modelo: string | null };
+  sistema: Inventario['sistema'];
+  hardware: Inventario['hardware'];
+  rede: { macPrincipal: string | null };
 }
 
 export interface InventarioDaMaquina {

@@ -11,6 +11,7 @@ import {
   type AgenteDaMaquina,
   type CodigoInstalacaoGerado,
   type Inventario,
+  type EspecificacoesDaMaquina,
   type InventarioDaMaquina,
   type MaquinaComSerialDivergente,
 } from '@glpi/shared';
@@ -58,6 +59,35 @@ async function maquinaVisivel(tx: Tx, id: string) {
     .from(maquinas)
     .where(eq(maquinas.id, id));
   return m ?? null;
+}
+
+/**
+ * The latest inventory of the machine's valid agent. Only what a still-valid agent sent: after a revocation the team no longer
+ * sees the inventory, and a new agent registered later does not inherit the one of the revoked agent (for example a cloned disk).
+ */
+async function ultimoInventarioValido(tx: Tx, maquinaId: string) {
+  const [ultimo] = await tx
+    .select({
+      dados: inventarioSnapshot.dados,
+      coletadoEm: inventarioSnapshot.coletadoEm,
+      recebidoEm: inventarioSnapshot.recebidoEm,
+    })
+    .from(inventarioSnapshot)
+    .where(
+      and(
+        eq(inventarioSnapshot.maquinaId, maquinaId),
+        inArray(
+          inventarioSnapshot.agenteId,
+          tx
+            .select({ id: agentes.id })
+            .from(agentes)
+            .where(and(eq(agentes.maquinaId, maquinaId), isNull(agentes.revogadoEm))),
+        ),
+      ),
+    )
+    .orderBy(desc(inventarioSnapshot.recebidoEm), desc(inventarioSnapshot.id))
+    .limit(1);
+  return ultimo;
 }
 
 export function rotasAgenteEquipe(appBase: FastifyInstance): void {
@@ -170,29 +200,7 @@ export function rotasAgenteEquipe(appBase: FastifyInstance): void {
       const r = await req.comoUsuario(async (tx) => {
         const m = await maquinaVisivel(tx, req.params.id);
         if (!m) return null;
-        const [ultimo] = await tx
-          .select({
-            dados: inventarioSnapshot.dados,
-            coletadoEm: inventarioSnapshot.coletadoEm,
-            recebidoEm: inventarioSnapshot.recebidoEm,
-          })
-          .from(inventarioSnapshot)
-          // Only what a still-valid agent sent: after a revocation the team no longer sees the inventory, and a new agent
-          // registered later does not inherit the one of the revoked agent (for example a cloned disk).
-          .where(
-            and(
-              eq(inventarioSnapshot.maquinaId, m.id),
-              inArray(
-                inventarioSnapshot.agenteId,
-                tx
-                  .select({ id: agentes.id })
-                  .from(agentes)
-                  .where(and(eq(agentes.maquinaId, m.id), isNull(agentes.revogadoEm))),
-              ),
-            ),
-          )
-          .orderBy(desc(inventarioSnapshot.recebidoEm), desc(inventarioSnapshot.id))
-          .limit(1);
+        const ultimo = await ultimoInventarioValido(tx, m.id);
         return { m, ultimo };
       });
       if (!r) return naoEncontrado(req, 'maquinas', req.params.id);
@@ -209,6 +217,33 @@ export function rotasAgenteEquipe(appBase: FastifyInstance): void {
               dados: r.ultimo.dados as Inventario,
             }
           : null,
+      };
+    },
+  );
+
+  // The technical data of the machine (hardware, system, antivirus) for the "Dados técnicos" tab: the same latest inventory, but
+  // WITHOUT software, services and AnyDesk ID. Team only. It is not a sensitive read (no list of programs, nothing that
+  // identifies a person), so it is not audited each time the tab opens; "Ver inventário" and "Mostrar ID" still are.
+  app.get(
+    '/api/maquinas/:id/especificacoes',
+    { config: ver, schema: { params: idParamSchema } },
+    async (req): Promise<{ especificacoes: EspecificacoesDaMaquina | null }> => {
+      const r = await req.comoUsuario(async (tx) => {
+        const m = await maquinaVisivel(tx, req.params.id);
+        if (!m) return null;
+        return { ultimo: await ultimoInventarioValido(tx, m.id) };
+      });
+      if (!r) return naoEncontrado(req, 'maquinas', req.params.id);
+      if (!r.ultimo) return { especificacoes: null };
+      const d = r.ultimo.dados as Inventario;
+      return {
+        especificacoes: {
+          coletadoEm: r.ultimo.coletadoEm.toISOString(),
+          maquina: { fabricante: d.maquina.fabricante, modelo: d.maquina.modelo },
+          sistema: d.sistema,
+          hardware: d.hardware,
+          rede: { macPrincipal: d.rede.macPrincipal },
+        },
       };
     },
   );
