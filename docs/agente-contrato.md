@@ -95,11 +95,21 @@ Todos os grupos são obrigatórios; todos os objetos são estritos. Texto vazio 
     "nome": "Windows 11 Pro",
     "versao": "23H2",
     "build": "22631.4317",
-    "arquitetura": "x64"
+    "arquitetura": "x64",
+    "instaladoEm": "2024-03-05",
+    "antivirus": { "estado": "protegido", "produtos": ["Microsoft Defender"] }
   },
   "hardware": {
     "processador": { "modelo": "Intel Core i5-11500", "nucleos": 6 },
+    "threads": 12,
+    "frequenciaMhz": 2712,
     "memoriaTotalBytes": 17179869184,
+    "memoriaModulos": [
+      { "capacidadeBytes": 8589934592, "tipo": "DDR4", "velocidadeMhz": 3200, "fabricante": "Samsung", "partNumber": "M471A1K43" }
+    ],
+    "gpus": [{ "modelo": "NVIDIA GeForce RTX 3050", "memoriaBytes": 6442450944, "driver": "32.0.16.2101" }],
+    "placaMae": { "fabricante": "Dell Inc.", "modelo": "0K3CM7" },
+    "bios": { "fabricante": "Dell Inc.", "versao": "1.12.0", "data": "07/20/2021" },
     "discos": [
       {
         "nome": "C:",
@@ -124,6 +134,12 @@ Todos os grupos são obrigatórios; todos os objetos são estritos. Texto vazio 
 | `sistema.nome`                        | 1 a 120; `versao`, `build` até 60; `arquitetura` até 30                                  |
 | `hardware.processador`                | `modelo` até 160 ou `null`; `nucleos` 1 a 1024 ou `null`                                 |
 | `hardware.discos`                     | até 64; `tipo` é `ssd`, `hdd` ou `outro`; `nome` 1 a 64; `numeroSerie` até 120 ou `null` |
+| `hardware.threads`, `frequenciaMhz`          | **Opcionais** (agentes anteriores à 0.9.0 não os enviam). `threads` 1 a 4096, `frequenciaMhz` 1 a 20000. **Irmãos de `processador` de propósito**: o banco põe o objeto `processador` inteiro no resumo de "troca de hardware"; uma chave nova dentro dele geraria uma troca falsa em toda máquina. |
+| `hardware.memoriaModulos`                    | **Opcional.** Até 32 pentes: `capacidadeBytes`, `tipo` (DDR4...), `velocidadeMhz` (a configurada, senão a nominal), `fabricante`, `partNumber`. Vêm da tabela SMBIOS tipo 17; **o número de série do pente nunca é lido**. Slot vazio não entra. |
+| `hardware.gpus`                              | **Opcional.** Até 8: `modelo` (como o driver nomeia), `memoriaBytes` (dedicada, quando o driver informa) e `driver`. Vêm do registro (classe "Display adapters"). O adaptador de sessão remota fica de fora. |
+| `hardware.placaMae`, `hardware.bios`         | **Opcionais.** Fabricante e modelo da placa-mãe; fabricante, versão e data da BIOS, como o firmware escreve. |
+| `sistema.instaladoEm`                        | **Opcional.** Dia da instalação do Windows (`AAAA-MM-DD`). |
+| `sistema.antivirus`                          | **Opcional.** `estado` (`protegido`, `atencao`, `nao_monitorado`, `desconhecido`: o que o Centro de Segurança do Windows informa, sem WMI) e `produtos` (até 8 nomes **reconhecidos pelo nome** entre os programas instalados, mais "Microsoft Defender" quando o serviço WinDefend roda). |
 | `rede.macPrincipal`                   | `AA:BB:CC:DD:EE:FF` (maiúsculas) ou `null`; **só a interface principal**                 |
 | `rede.ipv4`                           | até 8 endereços IPv4; **o da interface principal primeiro** (vira `ip_interno`)          |
 | `software`                            | até 3000; `nome` 1 a 255; `versao` até 100; `editor` até 200                             |

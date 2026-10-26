@@ -282,3 +282,10 @@ David approved `docs/etapa-5.md` with answers (24-hour code, the field list, man
 
 - The David authorized it: migration 0026 applied to the development database (27 migrations now); the dev API answers the new routes. Production is still pending (go-live A19).
 - Store kit (Desktop and D:) rebuilt with agent 0.8.0 (binary 64ec1a70…efec934ef): the installer asks for "Código" (IMPL or 16 characters) and the guide explains both ways. Dry run (`-SoVerificar`) passed. The VM proof (step 12) is still waiting for the home network.
+
+## 2026-10-26 — Full technical data of the machine (agent 0.9.0)
+
+- Asked and approved by the David ("tudo que é técnico do PC"): GPU, antivirus state and names, memory modules (type, speed, maker, part number; never the serial), logical processors and clock, board, BIOS, Windows install day. Read with no WMI/PowerShell (registry, SMBIOS table, Security Center API); the rules tests and the approved-fields test were extended on purpose.
+- Server: optional fields (older agents stay valid), no migration; new route `GET /api/maquinas/:id/especificacoes` (team only, no software/services/AnyDesk). A test proves the new fields do not raise a false hardware change.
+- Screen: the "Dados técnicos" tab shows it all (browser test on celular and desktop, screenshot checked).
+- Pending: proof in the VM and on the store machine; hardware-change events for GPU/memory modules would need a migration (David decides).
