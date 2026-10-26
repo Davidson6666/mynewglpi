@@ -89,6 +89,8 @@ export interface ClienteDetalhe {
   endereco: string | null;
   observacoesInternas: string | null;
   ativo: boolean;
+  /** The team may send remote actions to the machines of this customer (born off). */
+  acoesRemotasAtivas: boolean;
   unidades: Unidade[];
   contratos: Contrato[];
   tecnicos: { id: string; nome: string }[];

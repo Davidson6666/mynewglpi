@@ -12,6 +12,7 @@ import {
   FormUnidadesUsuario,
 } from '@/components/formularios/estrutura';
 import { FormMaquina } from '@/components/formularios/maquina';
+import { AcoesRemotasDoCliente } from '@/components/implantacao/acoes-do-cliente';
 import { CodigosDeImplantacao } from '@/components/implantacao/codigos';
 import { MaquinasPendentes } from '@/components/implantacao/aprovacao';
 import { MaquinasAgrupadas } from '@/components/maquinas/lista-agrupada';
@@ -286,7 +287,12 @@ function Ficha({ c }: { c: ClienteDetalhe }) {
                 {
                   id: 'implantacao',
                   rotulo: 'Implantação',
-                  conteudo: <CodigosDeImplantacao cliente={c} />,
+                  conteudo: (
+                    <div className="flex flex-col gap-4">
+                      <CodigosDeImplantacao cliente={c} />
+                      <AcoesRemotasDoCliente cliente={c} />
+                    </div>
+                  ),
                 },
               ]
             : []),

@@ -1,0 +1,230 @@
+import {
+  ACOES_QUE_AVISAM,
+  ACOES_REMOTAS,
+  EXPLICACAO_ACAO_REMOTA,
+  PRAZO_REINICIAR_PADRAO_SEGUNDOS,
+  ROTULO_ACAO_REMOTA,
+  ROTULO_ESTADO_ACAO,
+  estadoDoAgente,
+  type AcaoRemota,
+  type AcaoRemotaDaMaquina,
+  type EstadoAcaoRemota,
+} from '@glpi/shared';
+import { useQuery } from '@tanstack/react-query';
+import { useState } from 'react';
+import { Link } from 'react-router';
+import { Alerta } from '@/components/ui/alerta';
+import { Button } from '@/components/ui/button';
+import { Selecao } from '@/components/ui/campo';
+import { Dialogo } from '@/components/ui/dialogo';
+import { Carregando, ErroAoCarregar } from '@/components/ui/estados';
+import { api, mensagemDeErro } from '@/lib/api';
+import { useEnvio } from '@/lib/envio';
+import { tem, useSessao } from '@/lib/sessao';
+import type { MaquinaFicha } from '@/lib/tipos';
+import { cn, formatarDataHora } from '@/lib/utils';
+import { formatarBytes } from '@/components/maquinas/especificacoes';
+
+const PRAZOS = [
+  { segundos: 60, texto: '1 minuto' },
+  { segundos: 120, texto: '2 minutos' },
+  { segundos: 300, texto: '5 minutos' },
+  { segundos: 600, texto: '10 minutos' },
+  { segundos: 900, texto: '15 minutos' },
+  { segundos: 1800, texto: '30 minutos' },
+];
+
+const ESTILO_ESTADO: Record<EstadoAcaoRemota, string> = {
+  aguardando: 'bg-[var(--status-aberto-bg)] text-[var(--status-aberto-fg)]',
+  em_execucao: 'bg-[var(--status-atendimento-bg)] text-[var(--status-atendimento-fg)]',
+  concluida: 'bg-[var(--status-resolvido-bg)] text-[var(--status-resolvido-fg)]',
+  falhou: 'bg-[var(--status-atrasado-bg)] text-[var(--status-atrasado-fg)]',
+  recusada: 'bg-[var(--status-atrasado-bg)] text-[var(--status-atrasado-fg)]',
+  expirada: 'bg-[var(--status-fechado-bg)] text-[var(--status-fechado-fg)]',
+  sem_resposta: 'bg-[var(--status-aguardando-bg)] text-[var(--status-aguardando-fg)]',
+};
+
+/** What an action did, in plain words (the numbers the agent reported). */
+function resumoDoResultado(a: AcaoRemotaDaMaquina): string | null {
+  const n = a.numeros;
+  if (!n || a.estado !== 'concluida') return null;
+  if (a.acao === 'limpar_temporarios') {
+    return `${n.arquivos ?? 0} arquivos removidos (${formatarBytes(n.bytes ?? 0)})`;
+  }
+  if (a.acao === 'impressora_limpar_fila') return `${n.arquivos ?? 0} documentos tirados da fila`;
+  if (a.acao === 'rede_renovar_ip') return `${n.adaptadores ?? 0} placas de rede renovadas`;
+  if (a.acao === 'reiniciar' && n.prazoSegundos) {
+    return `reinício marcado para daqui a ${Math.round(n.prazoSegundos / 60)} min`;
+  }
+  return null;
+}
+
+/**
+ * The remote actions of a machine (stage 5, step 8): the buttons of the fixed catalog, a confirmation that says what the action
+ * does, and the history. Only people with the permission see the buttons; the server repeats every rule.
+ */
+export function AcoesRemotas({ m }: { m: MaquinaFicha }) {
+  const { data: eu } = useSessao();
+  const pode = eu ? tem(eu, 'executar_acoes_remotas') : false;
+  const [escolhida, setEscolhida] = useState<AcaoRemota | null>(null);
+  const [prazo, setPrazo] = useState(PRAZO_REINICIAR_PADRAO_SEGUNDOS);
+  const q = useQuery({
+    queryKey: ['acoes', m.id],
+    queryFn: () => api<AcaoRemotaDaMaquina[]>(`/api/maquinas/${m.id}/acoes`),
+    // While something is going on the screen follows it by itself.
+    refetchInterval: (consulta) =>
+      consulta.state.data?.some((a) => a.estado === 'aguardando' || a.estado === 'em_execucao')
+        ? 3_000
+        : 30_000,
+  });
+  const pedir = useEnvio(
+    (acao: AcaoRemota) =>
+      api<{ id: string }>(`/api/maquinas/${m.id}/acoes`, {
+        corpo: { acao, ...(acao === 'reiniciar' ? { prazoSegundos: prazo } : {}) },
+      }),
+    [
+      ['acoes', m.id],
+      ['historico', m.id],
+    ],
+    () => setEscolhida(null),
+  );
+
+  const online = estadoDoAgente(m.statusAgente, m.ultimoContatoEm) === 'online';
+  const emAndamento =
+    q.data?.some((a) => a.estado === 'aguardando' || a.estado === 'em_execucao') ?? false;
+  const podeClicar = pode && online && !emAndamento && m.ativo && !m.pendenteAprovacao;
+
+  return (
+    <div className="flex flex-col gap-4">
+      {!pode && (
+        <Alerta tipo="info">
+          Você pode ver o histórico, mas não tem a permissão para pedir ações. Peça ao
+          administrador.
+        </Alerta>
+      )}
+      {pode && !online && (
+        <Alerta tipo="aviso">
+          Esta máquina está offline (ou sem agente): as ações só funcionam com ela online.
+        </Alerta>
+      )}
+      {pode && online && emAndamento && (
+        <Alerta tipo="info">Há uma ação em andamento. Espere ela terminar para pedir outra.</Alerta>
+      )}
+      <p className="text-xs text-muted-foreground">
+        Se aparecer que as ações estão desligadas, ligue na página do{' '}
+        <Link to={`/clientes/${m.cliente.id}`}>cliente</Link>, aba Implantação.
+      </p>
+
+      {pode && (
+        <ul className="grid grid-cols-1 gap-3 md:grid-cols-2">
+          {ACOES_REMOTAS.map((acao) => (
+            <li key={acao} className="rounded-card border border-border p-3">
+              <p className="font-medium">{ROTULO_ACAO_REMOTA[acao]}</p>
+              <p className="mb-2 text-xs text-muted-foreground">{EXPLICACAO_ACAO_REMOTA[acao]}</p>
+              <Button
+                tamanho="pequeno"
+                variante={ACOES_QUE_AVISAM.includes(acao) ? 'secundario' : 'primario'}
+                disabled={!podeClicar}
+                onClick={() => {
+                  pedir.reset();
+                  setEscolhida(acao);
+                }}
+              >
+                {ROTULO_ACAO_REMOTA[acao]}
+              </Button>
+            </li>
+          ))}
+        </ul>
+      )}
+
+      <section aria-labelledby="historico-acoes" className="rounded-card border border-border p-4">
+        <h3 id="historico-acoes" className="mb-2 font-semibold">
+          Histórico de ações
+        </h3>
+        {q.isPending && <Carregando />}
+        {q.isError && (
+          <ErroAoCarregar
+            mensagem={mensagemDeErro(q.error)}
+            tentarDeNovo={() => void q.refetch()}
+          />
+        )}
+        {q.data?.length === 0 && (
+          <p className="text-muted-foreground">Nenhuma ação pedida ainda.</p>
+        )}
+        {q.data && q.data.length > 0 && (
+          <ul className="flex flex-col divide-y divide-border">
+            {q.data.map((a) => (
+              <li key={a.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
+                <span className="min-w-0">
+                  <span className="block font-medium break-words">
+                    {ROTULO_ACAO_REMOTA[a.acao]}
+                  </span>
+                  <span className="block text-xs text-muted-foreground break-words">
+                    {[
+                      a.pedidaPor && `por ${a.pedidaPor}`,
+                      formatarDataHora(a.pedidaEm),
+                      resumoDoResultado(a),
+                    ]
+                      .filter(Boolean)
+                      .join(' · ')}
+                  </span>
+                </span>
+                <span
+                  className={cn(
+                    'inline-flex shrink-0 items-center rounded-control px-1.5 py-0.5 text-xs font-medium',
+                    ESTILO_ESTADO[a.estado],
+                  )}
+                >
+                  {ROTULO_ESTADO_ACAO[a.estado]}
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      <Dialogo
+        aberto={escolhida !== null}
+        aoFechar={() => setEscolhida(null)}
+        titulo={escolhida ? `${ROTULO_ACAO_REMOTA[escolhida]}?` : ''}
+      >
+        {escolhida && (
+          <div className="flex flex-col gap-4">
+            <p>
+              Máquina <strong className="break-words">{m.nome}</strong>.
+            </p>
+            <p>{EXPLICACAO_ACAO_REMOTA[escolhida]}</p>
+            {escolhida === 'reiniciar' && (
+              <>
+                <Selecao
+                  rotulo="Aviso para quem está usando (tempo antes de reiniciar)"
+                  value={prazo}
+                  onChange={(e) => setPrazo(Number(e.target.value))}
+                >
+                  {PRAZOS.map((p) => (
+                    <option key={p.segundos} value={p.segundos}>
+                      {p.texto}
+                    </option>
+                  ))}
+                </Selecao>
+                <Alerta tipo="aviso">
+                  Quem está no computador vê um aviso na tela com a contagem. Quando o tempo acabar,
+                  os programas abertos são fechados e o trabalho não salvo é perdido.
+                </Alerta>
+              </>
+            )}
+            {pedir.erroGeral && <Alerta tipo="erro">{mensagemDeErro(pedir.erroGeral)}</Alerta>}
+            <div className="flex flex-wrap justify-end gap-2">
+              <Button variante="secundario" onClick={() => setEscolhida(null)}>
+                Cancelar
+              </Button>
+              <Button carregando={pedir.isPending} onClick={() => pedir.mutate(escolhida)}>
+                Confirmar
+              </Button>
+            </div>
+          </div>
+        )}
+      </Dialogo>
+    </div>
+  );
+}

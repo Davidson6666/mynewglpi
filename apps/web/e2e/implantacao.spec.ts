@@ -4,7 +4,7 @@
 // it can run again.
 import { randomBytes } from 'node:crypto';
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
-import { credenciais, entrarComo, semRolagemHorizontal } from './apoio';
+import { criarClienteDeTeste, credenciais, entrarComo, semRolagemHorizontal } from './apoio';
 
 async function gerarCodigo(page: Page): Promise<string> {
   await page.getByRole('tab', { name: 'Implantação' }).click();
@@ -39,7 +39,8 @@ test('a equipe gera o código, o instalador cadastra a máquina e a equipe aprov
 }, info) => {
   const nome = `PC-IMPL-${info.project.name}-${Date.now().toString(36)}`;
   await entrarComo(page, 'gestor');
-  await page.goto(`/clientes/${credenciais().clienteId}`);
+  const cliente = await criarClienteDeTeste(page, 'Implantação');
+  await page.goto(`/clientes/${cliente.id}`);
   await page.getByRole('tab', { name: 'Implantação' }).click();
   await expect(page.getByRole('heading', { name: 'Implantação pelo instalador' })).toBeVisible();
   await semRolagemHorizontal(page);
@@ -60,7 +61,10 @@ test('a equipe gera o código, o instalador cadastra a máquina e a equipe aprov
   // And on the list of customers.
   await page.goto('/clientes');
   await expect(
-    page.getByRole('link', { name: /Hospital Exemplo.*aguardando aprovação/ }),
+    page
+      .getByRole('link')
+      .filter({ hasText: cliente.nome })
+      .filter({ hasText: 'aguardando aprovação' }),
   ).toBeVisible();
   await semRolagemHorizontal(page);
 
@@ -72,7 +76,7 @@ test('a equipe gera o código, o instalador cadastra a máquina e a equipe aprov
   await semRolagemHorizontal(page);
 
   // The machine record says so too, and approving there is possible.
-  await page.goto(`/clientes/${credenciais().clienteId}`);
+  await page.goto(`/clientes/${cliente.id}`);
   await page
     .getByRole('region', { name: /Máquinas aguardando aprovação/ })
     .getByRole('link', { name: nome })
@@ -86,7 +90,7 @@ test('a equipe gera o código, o instalador cadastra a máquina e a equipe aprov
   await expect(page.getByRole('heading', { name: nome, level: 1 })).toBeVisible();
 
   // Approved: nothing waits for it any more, on the customer page.
-  await page.goto(`/clientes/${credenciais().clienteId}`);
+  await page.goto(`/clientes/${cliente.id}`);
   await expect(page.getByRole('link', { name: new RegExp(nome) })).toBeVisible();
   await expect(
     page.getByRole('link', { name: new RegExp(`${nome}.*Aguardando aprovação`) }),
@@ -102,7 +106,8 @@ test('recusar pede confirmação, desativa a máquina e tira ela da fila de apro
 }, info) => {
   const nome = `PC-RECUSA-${info.project.name}-${Date.now().toString(36)}`;
   await entrarComo(page, 'gestor');
-  await page.goto(`/clientes/${credenciais().clienteId}`);
+  const cliente = await criarClienteDeTeste(page, 'Recusa');
+  await page.goto(`/clientes/${cliente.id}`);
   const codigo = await gerarCodigo(page);
   await instalador(request, codigo, nome);
 
@@ -126,7 +131,8 @@ test('o código pode ser revogado e o instalador deixa de aceitá-lo', async ({
   request,
 }, info) => {
   await entrarComo(page, 'gestor');
-  await page.goto(`/clientes/${credenciais().clienteId}`);
+  const cliente = await criarClienteDeTeste(page, 'Revogação');
+  await page.goto(`/clientes/${cliente.id}`);
   const codigo = await gerarCodigo(page);
 
   await page

@@ -1,8 +1,4 @@
-import {
-  GARANTIA_ALERTA_DIAS,
-  ROTULO_EVENTO_MAQUINA,
-  diasParaFimDaGarantia,
-} from '@glpi/shared';
+import { GARANTIA_ALERTA_DIAS, ROTULO_EVENTO_MAQUINA, diasParaFimDaGarantia } from '@glpi/shared';
 import { useQuery } from '@tanstack/react-query';
 import { ArrowLeft, Pencil } from 'lucide-react';
 import { Children, useState, type ReactNode } from 'react';
@@ -24,6 +20,7 @@ import { BadgeStatus, Urgencia } from '@/components/chamados/marcadores';
 import { NovoChamado } from '@/components/chamados/novo-chamado';
 import { AcoesDeAprovacao } from '@/components/implantacao/aprovacao';
 import { AbaAgente, AvisoSerialDivergente, Origem, useAgente } from '@/components/maquinas/agente';
+import { AcoesRemotas } from '@/components/maquinas/acoes-remotas';
 import { EstadoDaMaquina } from '@/components/maquinas/estado';
 import { Especificacoes, Grupo } from '@/components/maquinas/especificacoes';
 
@@ -239,6 +236,7 @@ function Ficha({ m }: { m: MaquinaFicha }) {
           ...(equipe
             ? [
                 { id: 'agente', rotulo: 'Agente', conteudo: <AbaAgente m={m} /> },
+                { id: 'acoes', rotulo: 'Ações', conteudo: <AcoesRemotas m={m} /> },
                 { id: 'historico', rotulo: 'Histórico', conteudo: <Historico id={m.id} /> },
               ]
             : []),

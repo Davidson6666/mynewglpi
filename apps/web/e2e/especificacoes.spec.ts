@@ -3,7 +3,7 @@
 // installer, approval), so the test needs no machine prepared by the seed. Both projects (celular and desktop).
 import { randomBytes } from 'node:crypto';
 import { expect, test } from '@playwright/test';
-import { credenciais, entrarComo, semRolagemHorizontal } from './apoio';
+import { criarClienteDeTeste, entrarComo, semRolagemHorizontal } from './apoio';
 
 function inventario(nome: string) {
   return {
@@ -73,7 +73,8 @@ test('Dados técnicos mostra processador, memória, placas de vídeo, discos, BI
   const nome = `PC-ESPEC-${info.project.name}-${Date.now().toString(36)}`;
   const impressao = randomBytes(32).toString('hex');
   await entrarComo(page, 'gestor');
-  await page.goto(`/clientes/${credenciais().clienteId}`);
+  const cliente = await criarClienteDeTeste(page, 'Especificações');
+  await page.goto(`/clientes/${cliente.id}`);
 
   // The code (screen), the fake installer and the fake agent's inventory.
   await page.getByRole('tab', { name: 'Implantação' }).click();

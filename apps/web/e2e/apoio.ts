@@ -152,3 +152,30 @@ export async function semRolagemHorizontal(page: Page): Promise<void> {
   }));
   expect(scrollWidth, `${page.url()} scrolls horizontally`).toBeLessThanOrEqual(clientWidth);
 }
+
+/**
+ * A customer made just for one test (with a unit "Matriz"), so that a test that creates machines never fills the customer the other
+ * screens of the suite depend on (the portal lists the machines of Hospital Exemplo, for example). The page must already be signed
+ * in as someone who may register customers. Returns the id and the name.
+ */
+export async function criarClienteDeTeste(
+  page: Page,
+  prefixo: string,
+): Promise<{ id: string; nome: string }> {
+  const origin = new URL(page.url()).origin;
+  const marca = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`.toUpperCase();
+  const nome = `${prefixo} ${marca} (fictícia)`;
+  const c = await page.request.post('/api/clientes', {
+    data: { codigoCliente: `Z${marca}`.slice(0, 20), razaoSocial: nome },
+    headers: { origin },
+  });
+  if (c.status() !== 201)
+    throw new Error(`não criou o cliente de teste: ${c.status()} ${await c.text()}`);
+  const { id } = (await c.json()) as { id: string };
+  const u = await page.request.post(`/api/clientes/${id}/unidades`, {
+    data: { nome: 'Matriz' },
+    headers: { origin },
+  });
+  if (u.status() !== 201) throw new Error(`não criou a unidade de teste: ${u.status()}`);
+  return { id, nome };
+}
