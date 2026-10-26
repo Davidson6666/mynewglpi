@@ -739,3 +739,62 @@ func TestLimparTiraOCodigoDeImplantacaoComESemPrefixoEComESemTracos(t *testing.T
 		}
 	}
 }
+
+// ---------- the desktop shortcut after a registration that worked (stage 5, step 9) ----------
+
+type sistemaComAtalho struct {
+	*sistemaFalso
+	chamou int
+	falha  error
+}
+
+func (s *sistemaComAtalho) CriarAtalho() error { s.chamou++; return s.falha }
+
+func TestDepoisDoRegistroCriaOAtalhoEDizOQueFez(t *testing.T) {
+	s := &sistemaComAtalho{sistemaFalso: novoSistema()}
+	c := &conversaFalsa{respostas: []string{servidorBom, codigoBom}}
+	if err := Executar(s, c, Opcoes{Interativo: true}); err != nil {
+		t.Fatalf("erro: %v", err)
+	}
+	if s.chamou != 1 || !strings.Contains(c.tudo(), "Atalho criado") {
+		t.Errorf("chamou %d\n%s", s.chamou, c.tudo())
+	}
+}
+
+func TestComCodigoDeImplantacaoTambemCriaOAtalho(t *testing.T) {
+	s := &sistemaComAtalho{sistemaFalso: novoSistema()}
+	s.resultado = RegistroPendente
+	c := &conversaFalsa{respostas: []string{servidorBom, codigoImpl}}
+	if err := Executar(s, c, Opcoes{Interativo: true}); err != nil {
+		t.Fatalf("erro: %v", err)
+	}
+	if s.chamou != 1 {
+		t.Errorf("chamou %d", s.chamou)
+	}
+}
+
+func TestFalhaNoAtalhoNaoEhFalhaDaInstalacaoEDizComoFazerDepois(t *testing.T) {
+	s := &sistemaComAtalho{sistemaFalso: novoSistema(), falha: errors.New(`C:\Users\Public\Desktop: acesso negado`)}
+	c := &conversaFalsa{respostas: []string{servidorBom, codigoBom}}
+	if err := Executar(s, c, Opcoes{Interativo: true}); err != nil {
+		t.Fatalf("a instalação não pode falhar por causa do atalho: %v", err)
+	}
+	tudo := c.tudo()
+	if !strings.Contains(tudo, "agente atalho criar") || strings.Contains(tudo, "acesso negado") || strings.Contains(tudo, `C:\`) {
+		t.Errorf("a conversa:\n%s", tudo)
+	}
+	if len(s.notas) == 0 || !strings.Contains(s.notas[len(s.notas)-1], "atalho:") {
+		t.Errorf("o detalhe devia ir para o registro do instalador: %v", s.notas)
+	}
+}
+
+func TestSistemaSemAtalhoNaoTentaNada(t *testing.T) {
+	s := novoSistema()
+	c := &conversaFalsa{respostas: []string{servidorBom, codigoBom}}
+	if err := Executar(s, c, Opcoes{Interativo: true}); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(c.tudo(), "atalho") {
+		t.Errorf("a conversa falou de atalho:\n%s", c.tudo())
+	}
+}

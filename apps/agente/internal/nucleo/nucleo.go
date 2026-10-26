@@ -32,6 +32,7 @@ type Servidor interface {
 	Registrar(ctx context.Context, codigo, impressao string) (servidor.RespostaRegistro, error)
 	Implantar(ctx context.Context, codigo, nome, impressao string) (servidor.RespostaRegistro, error)
 	Batimento(ctx context.Context, token, impressao string) error
+	Identidade(ctx context.Context, token, impressao string) (string, error)
 	Inventario(ctx context.Context, token, impressao, chave string, coletadoEm time.Time, dados []byte) (bool, error)
 }
 
@@ -351,6 +352,8 @@ func (a *Agente) Executar(ctx context.Context) error {
 			if a.cicloInventario(ctx, token, imp) {
 				return a.ocioso(ctx)
 			}
+			// The id of this machine, once (for the desktop shortcut).
+			a.cicloIdentidade(ctx, token, imp)
 			// Then the self-update: report what the updater left and, if the switch is on and it is time, ask for a version.
 			a.cicloAtualizacao(ctx, token, imp)
 			if ctx.Err() != nil {

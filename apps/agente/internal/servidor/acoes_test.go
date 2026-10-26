@@ -88,3 +88,38 @@ func TestRelatarAcaoComIdOuImpressaoRuinsNemChegaARede(t *testing.T) {
 		t.Errorf("houve %d requisições", n.Load())
 	}
 }
+
+func TestIdentidadeLeOCodigoDaPropriaMaquina(t *testing.T) {
+	srv, _, vistos := servidorFalso(t, func(w http.ResponseWriter, r *http.Request) {
+		_, _ = io.WriteString(w, `{"maquinaId":"`+idDaAcao+`"}`)
+	})
+	id, err := clienteDe(t, srv).Identidade(context.Background(), tokenOk, impressao)
+	if err != nil || id != idDaAcao {
+		t.Fatalf("%q %v", id, err)
+	}
+	p := (*vistos)[0]
+	if p.metodo != "GET" || p.caminho != "/api/agente/eu" || p.cabecalhos.Get("Authorization") != "Bearer "+tokenOk {
+		t.Errorf("pedido: %s %s", p.metodo, p.caminho)
+	}
+}
+
+func TestIdentidadeComRespostaForaDoContratoOuErroDoServidor(t *testing.T) {
+	for _, c := range []struct {
+		status int
+		corpo  string
+		tipo   func(error) bool
+	}{
+		{200, `{"maquinaId":"../../x"}`, func(e error) bool { var r *ErroResposta; return errors.As(e, &r) }},
+		{200, `não é json`, func(e error) bool { var r *ErroResposta; return errors.As(e, &r) }},
+		{401, `{}`, func(e error) bool { return errors.Is(e, ErrNaoAutorizado) }},
+		{500, `x`, func(e error) bool { var r *ErroServidor; return errors.As(e, &r) }},
+	} {
+		srv, _, _ := servidorFalso(t, func(w http.ResponseWriter, r *http.Request) {
+			w.WriteHeader(c.status)
+			_, _ = io.WriteString(w, c.corpo)
+		})
+		if _, err := clienteDe(t, srv).Identidade(context.Background(), tokenOk, impressao); err == nil || !c.tipo(err) {
+			t.Errorf("%d %q: %v", c.status, c.corpo, err)
+		}
+	}
+}

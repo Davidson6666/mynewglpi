@@ -61,6 +61,12 @@ func (sistemaWindows) Anotar(detalhe string) {
 	falha.Anotar(filepath.Join(os.TempDir(), falha.NomeDoRegistro), detalhe, time.Now())
 }
 
+// CriarAtalho makes the desktop shortcut "Abrir chamado" once the agent knows its machine (it waits up to a minute and a half).
+func (sistemaWindows) CriarAtalho() error {
+	_, err := servico.CriarAtalho("", 90*time.Second)
+	return err
+}
+
 func (sistemaWindows) Registrar(codigo string) (string, error) {
 	r, err := servico.Registrar(codigo, 90*time.Second)
 	if err != nil {

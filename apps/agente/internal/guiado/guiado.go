@@ -288,11 +288,13 @@ func registrar(sys Sistema, es ES, op Opcoes, codigo string) error {
 			es.Dizer("")
 			es.Dizer("Pronto! A máquina deve aparecer como Online na ficha em alguns instantes.")
 			es.Dizer("Para conferir aqui, rode: agente status")
+			criarAtalho(sys, es)
 			return nil
 		case err == nil && r == RegistroPendente:
 			es.Dizer("")
 			es.Dizer("Pronto! A máquina foi cadastrada no cliente e está aguardando a aprovação da equipe Cybertec.")
 			es.Dizer("Você não precisa fazer mais nada aqui. Assim que a equipe aprovar, ela aparece como Online no sistema.")
+			criarAtalho(sys, es)
 			return nil
 		case err == nil && r == RegistroEsgotado:
 			es.Dizer("Esse código já cadastrou todas as máquinas que podia. Peça um código novo à equipe Cybertec e rode: agente registrar")
@@ -325,6 +327,32 @@ func registrar(sys Sistema, es ES, op Opcoes, codigo string) error {
 			s.lembrar(novo)
 		}
 	}
+}
+
+// AtalhoDoSistema is what a system that can make the desktop shortcut "Abrir chamado" offers (the real one does; the fakes of the
+// tests do not, and then nothing is attempted).
+type AtalhoDoSistema interface {
+	CriarAtalho() error
+}
+
+// criarAtalho makes the shortcut after a registration that worked. A failure is never an error of the installation: it says how to do
+// it later and keeps the detail in the installer log.
+func criarAtalho(sys Sistema, es ES) {
+	base := sys
+	if w, ok := sys.(*sistemaSeguro); ok {
+		base = w.Sistema // the layer that cleans the log is not what knows how to make the shortcut
+	}
+	s, ok := base.(AtalhoDoSistema)
+	if !ok {
+		return
+	}
+	es.Dizer("Criando o atalho \"Abrir chamado\" na área de trabalho (pode levar até 1 minuto)...")
+	if err := s.CriarAtalho(); err != nil {
+		sys.Anotar("atalho: " + err.Error())
+		es.Dizer("Não consegui criar o atalho agora. Depois, em alguns minutos, rode: agente atalho criar")
+		return
+	}
+	es.Dizer("Atalho criado: quem usa este computador abre o chamado já com esta máquina escolhida.")
 }
 
 func obterCodigoNovo(sys Sistema, es ES) (string, error) {

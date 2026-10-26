@@ -63,6 +63,9 @@ type servidorFalso struct {
 	respostasInv  []error  // scripted answers for the inventory (nil entry = accepted)
 	proximoToken  string
 	falhaRegistro error
+	// Who am I (stage 5, step 9).
+	identidades int
+	maquinaID   string
 	// Deployment by customer code (step 7): what the server saw, and whether the code is used up.
 	implantacoes     []envioImplantacao
 	codigoEsgotado   bool
@@ -105,6 +108,16 @@ func (s *servidorFalso) Implantar(_ context.Context, codigo, nome, impressao str
 	}
 	s.tokenValido = s.proximoToken
 	return servidor.RespostaRegistro{Token: s.proximoToken, IntervaloBatimentoSegundos: 300, Pendente: s.implantaPendente}, nil
+}
+
+func (s *servidorFalso) Identidade(_ context.Context, token, _ string) (string, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.identidades++
+	if token != s.tokenValido {
+		return "", servidor.ErrNaoAutorizado
+	}
+	return s.maquinaID, nil
 }
 
 func (s *servidorFalso) Batimento(_ context.Context, token, impressao string) error {

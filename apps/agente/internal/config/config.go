@@ -26,6 +26,9 @@ type Config struct {
 	// AcoesRemotas turns on the remote actions (stage 5, step 8): the agent waits for actions of the fixed catalog. Off unless the
 	// installer is told to (`--acoes-remotas`); the customer must also have the feature on in the server.
 	AcoesRemotas bool `json:"acoesRemotas,omitempty"`
+	// Portal is the address of the customer portal for the desktop shortcut. Empty = the same address as the server (the usual case:
+	// one site for the screens and the API).
+	Portal string `json:"portal,omitempty"`
 }
 
 // ErrServidorInvalido is returned for an address that the agent refuses to talk to.

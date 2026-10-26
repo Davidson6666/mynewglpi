@@ -53,7 +53,9 @@ type Atualizacao struct {
 
 // Estado is the content of estado.json.
 type Estado struct {
-	Registrado                 bool         `json:"registrado"`
+	Registrado bool `json:"registrado"`
+	// MaquinaID is the id of this machine in the server (asked once; only an id), used for the desktop shortcut.
+	MaquinaID                  string       `json:"maquinaId,omitempty"`
 	IntervaloBatimentoSegundos int          `json:"intervaloBatimentoSegundos,omitempty"`
 	UltimoBatimentoEm          *time.Time   `json:"ultimoBatimentoEm,omitempty"`
 	UltimoResultado            string       `json:"ultimoResultado,omitempty"`

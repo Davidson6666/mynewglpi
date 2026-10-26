@@ -74,3 +74,13 @@ func TestOExecutorTemAsMesmasPermissoesDoAtualizador(t *testing.T) {
 		t.Errorf("permissões do executor: %s", SDDLExecutor(sid))
 	}
 }
+
+func TestOAtalhoFicaNaAreaDeTrabalhoPublicaComUmNomeSo(t *testing.T) {
+	caminho, err := CaminhoDoAtalho()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if filepath.Base(caminho) != "Abrir chamado Cybertec.url" || !strings.Contains(strings.ToLower(caminho), `\public\desktop`) {
+		t.Errorf("caminho: %s", caminho)
+	}
+}

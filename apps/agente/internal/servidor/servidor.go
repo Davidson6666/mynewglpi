@@ -35,6 +35,8 @@ var (
 	// ErrLimite is a 429: wait and try again later.
 	ErrLimite = errors.New("o servidor pediu para esperar (429)")
 	// ErrCodigoEsgotado is a 409 to a deployment code: it already registered every machine it could.
+	// ErroSemIdentidade is an answer to "who am I" that is not the id of a machine.
+	ErroSemIdentidade = &ErroResposta{Motivo: "identidade fora do contrato"}
 	ErrCodigoEsgotado = errors.New("o código de implantação já cadastrou todas as máquinas que podia (409)")
 	// ErrDestinoNaoPermitido is an attempt to connect anywhere but the configured server.
 	ErrDestinoNaoPermitido = errors.New("conexão para fora do servidor configurado recusada")
@@ -527,4 +529,28 @@ func (c *Cliente) RelatarAcao(ctx context.Context, token, impressao, id string, 
 		return nil
 	}
 	return erroDoStatus(status, dados)
+}
+
+// Identidade asks the server for the id of this agent's OWN machine (GET /api/agente/eu), for the desktop shortcut. Anything that is
+// not a UUID is an answer outside the contract.
+func (c *Cliente) Identidade(ctx context.Context, token, impressao string) (string, error) {
+	resp, err := c.pedir(ctx, http.MethodGet, "/api/agente/eu", nil, token, impressao, 60*time.Second)
+	if err != nil {
+		return "", err
+	}
+	defer resp.Body.Close()
+	dados, err := io.ReadAll(io.LimitReader(resp.Body, 4<<10))
+	if err != nil {
+		return "", &ErroRede{Causa: err}
+	}
+	if resp.StatusCode != http.StatusOK {
+		return "", erroDoStatus(resp.StatusCode, dados)
+	}
+	var r struct {
+		MaquinaID string `json:"maquinaId"`
+	}
+	if json.Unmarshal(dados, &r) != nil || !acoes.IDValido(r.MaquinaID) {
+		return "", &ErroResposta{Motivo: "identidade fora do contrato"}
+	}
+	return r.MaquinaID, nil
 }

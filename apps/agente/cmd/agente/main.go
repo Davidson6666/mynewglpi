@@ -89,6 +89,8 @@ func main() {
 		err = cmdRemover()
 	case "acoes-remotas":
 		err = cmdAcoesRemotas(args)
+	case "atalho":
+		err = cmdAtalho(args)
 	case "executar":
 		err = cmdExecutar(args)
 	case "versao", "--versao", "-v":
@@ -117,6 +119,7 @@ func uso() {
   agente instalar --do-zero --confirmo-apagar --servidor ... [--codigo ...]
                                                  apaga a instalação e o registro e instala de novo (administrador)
   agente registrar [--codigo CÓDIGO]      registra com o código de instalação ou de implantação IMPL-... (administrador)
+  agente atalho criar [--portal URL]|remover      cria ou tira o atalho "Abrir chamado" da área de trabalho (administrador)
   agente acoes-remotas ligar|desligar            liga ou desliga as ações remotas desta máquina (administrador)
   agente status                                  mostra o serviço e a situação do agente
   agente remover                                 remove o serviço e apaga os dados (administrador)
@@ -261,6 +264,31 @@ func cmdRegistrar(args []string) error {
 	default:
 		return errors.New("o registro falhou: veja o arquivo agente.log na pasta de dados")
 	}
+}
+
+// cmdAtalho makes or removes the desktop shortcut "Abrir chamado" (administrator).
+func cmdAtalho(args []string) error {
+	if len(args) < 1 || (args[0] != "criar" && args[0] != "remover") {
+		return errors.New("use: agente atalho criar [--portal https://endereço]   ou   agente atalho remover")
+	}
+	if args[0] == "remover" {
+		if err := servico.RemoverAtalho(); err != nil {
+			return err
+		}
+		fmt.Println("Atalho removido (se existia).")
+		return nil
+	}
+	fs := flag.NewFlagSet("atalho criar", flag.ContinueOnError)
+	portal := fs.String("portal", "", "endereço do portal do cliente, se for diferente do endereço do servidor")
+	if err := fs.Parse(args[1:]); err != nil {
+		return err
+	}
+	caminho, err := servico.CriarAtalho(*portal, 90*time.Second)
+	if err != nil {
+		return err
+	}
+	fmt.Println("Atalho criado em", caminho)
+	return nil
 }
 
 // cmdAcoesRemotas turns the remote actions of this machine on or off (administrator). The customer must also have them on in the server.

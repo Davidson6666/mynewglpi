@@ -177,6 +177,7 @@ func Instalar(origemExe, servidor string) (erro error) {
 	defer func() {
 		if erro != nil {
 			_ = removerExecutor(m)
+			_ = RemoverAtalho()
 		}
 	}()
 
