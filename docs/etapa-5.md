@@ -1469,6 +1469,24 @@ VM `agente-teste-limpa` restaurada do ponto limpo, agente 0.5.0 compilado com um
 
 **Limites que continuam (go-live A18):** a prova usou chave de teste e programa **sem assinatura do Windows**; o **Authenticode** (D7 c) não existe ainda; as chaves de produção não foram geradas; falta a **revisão de segurança por outra pessoa**; e o teste em **máquina real** (com antivírus, reinício do Windows, queda de energia no meio da troca) fica para quando o David voltar à loja.
 
+## Passo 7: implantação por código do cliente (pedido do David em 2026-10-26; decisões abaixo; ainda NÃO implementado)
+
+**Pedido:** na hora de instalar o agente no computador, o instalador pergunta um código do cliente e a máquina já nasce cadastrada naquele cliente, sem cadastrar antes.
+
+**Decisões do David (2026-10-26):**
+1. **Entra como pendente, a equipe aprova.** A máquina nasce no cliente e na unidade certos, mas "aguardando aprovação": só a equipe vê, o cliente **não** vê no portal, ela não conta como "máquina ativa" e a equipe aprova (ou recusa) com um clique.
+2. **Código com prazo e limite.** Quem gera é a equipe, na tela do cliente: escolhe a **unidade**, a **validade** (dias) e o **limite de máquinas**. O código aparece uma vez, fica guardado só como hash, pode ser revogado a qualquer hora e cada uso vai para a auditoria.
+
+**Por que não usar o "Código do cliente" que já existe (ADV-EX, HOSP-EX):** ele aparece nas listas e não é segredo; quem o visse poderia criar máquinas dentro do cliente. O código de **implantação** é outro, secreto, no formato `IMPL-XXXX-XXXX-XXXX-XXXX` (o instalador reconhece o prefixo e escolhe sozinho entre este fluxo e o do código de instalação da ficha).
+
+**Desenho (ainda a construir):**
+- Servidor: tabela `codigos_implantacao` (cliente, unidade, hash, validade, limite, usadas, revogado); coluna `pendente_aprovacao` em `maquinas` (protegida por gatilho; a política de leitura do **cliente** passa a excluir as pendentes, o que cobre o portal inteiro); função pública `agente_implantar` (mesma limitação por endereço dos códigos errados; reaproveita a máquina se o mesmo computador, pela impressão digital, já foi registrado naquele cliente, para não duplicar numa reinstalação); funções da equipe para gerar e revogar o código e para aprovar e recusar (permissão `cadastrar_maquinas`, dentro da carteira); eventos "máquina aprovada/recusada" e ações de auditoria novas.
+- Agente: o instalador aceita o código `IMPL-…`, manda o nome do computador e a impressão digital, recebe o token como no registro de hoje e avisa "a máquina foi registrada e aguarda a aprovação da equipe".
+- Telas: no cliente, "Código de implantação" (gerar, listar com uso, revogar); lista "Máquinas aguardando aprovação" (no painel e no cliente) com Aprovar e Recusar; selo "Pendente" na ficha.
+- **Simplificação que preciso dizer ao David:** o inventário de uma máquina pendente é recebido e aplicado à ficha normalmente (só a equipe a vê); ele **não** fica retido até a aprovação, como eu tinha descrito na pergunta. Reter exigiria refazer a função que aplica o inventário, que já foi reescrita em duas migrações, com risco maior que o ganho.
+- Testes previstos: API, **isolamento** (o cliente nunca vê a pendente, nem por ID; um código de um cliente nunca cria máquina em outro), navegador (celular e desktop) e a VM (instalar com `IMPL-…`).
+- Fora do banco de desenvolvimento até o David autorizar a migração `0026`.
+
 ## Perguntas originais (respondidas acima)
 
 | #   | Decisão                                                                                                                                                                           | Minha recomendação                                                                                                                                                            |
