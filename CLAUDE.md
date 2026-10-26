@@ -26,7 +26,7 @@ Sistema próprio para substituir o GLPI de uma loja de informática. Centraliza 
 - **Agente de coleta:** Go, um executável por sistema operacional (a partir da etapa 5).
 - **Notificações da equipe:** bot oficial do Telegram.
 - **Armazenamento de anexos:** serviço de objetos compatível com S3.
-- **Hospedagem:** Render para desenvolvimento e homologação. Produção deve ficar em região do Brasil (AWS sa-east-1, GCP southamerica-east1 ou Azure Brazil South). Não use recursos proprietários do Render no código de aplicação, para que a migração seja simples.
+- **Hospedagem:** Render (região Virginia, EUA), decisão do David em 2026-10-26, por custo. A Render não tem região no Brasil; por isso a produção com cliente real fica **condicionada ao aval do contador ou advogado sobre transferência internacional de dados (LGPD)**, registrado em `docs/go-live.md` (item 5). Não use recursos proprietários do Render no código de aplicação, para que a migração para uma região do Brasil (AWS sa-east-1, GCP southamerica-east1 ou Azure Brazil South) continue simples. O pacote `deploy/` (AWS, um servidor) é a alternativa já pronta.
 
 ## 4. Idioma e nomes
 

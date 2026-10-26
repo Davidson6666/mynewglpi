@@ -1,6 +1,8 @@
 # Hospedagem de produção: um servidor só, na AWS em São Paulo
 
-> Decisão do David em 2026-10-26: **AWS São Paulo (sa-east-1), desenho A (uma máquina só)**, com o domínio dele. Tudo o que está em `deploy/` foi **testado no Docker** (monta, sobe, migra, responde, cria o primeiro admin, faz backup e restaura). **O que ainda não foi feito:** nada na AWS (conta, servidor, domínio apontado), porque isso é com o David. Este manual é o passo a passo.
+> **Atualização (2026-10-26, mais tarde):** o David escolheu a **Render** por custo; o guia atual é `docs/hospedagem-render.md`. Este manual da AWS fica como saída pronta para uma região do Brasil.
+>
+> Decisão anterior do David em 2026-10-26: **AWS São Paulo (sa-east-1), desenho A (uma máquina só)**, com o domínio dele. Tudo o que está em `deploy/` foi **testado no Docker** (monta, sobe, migra, responde, cria o primeiro admin, faz backup e restaura). **O que ainda não foi feito:** nada na AWS (conta, servidor, domínio apontado), porque isso é com o David. Este manual é o passo a passo.
 >
 > Regra do `CLAUDE.md` mantida: nenhuma peça é exclusiva de um provedor. A mesma pasta `deploy/` sobe em qualquer Linux com Docker (AWS, Google, Azure ou uma máquina física).
 

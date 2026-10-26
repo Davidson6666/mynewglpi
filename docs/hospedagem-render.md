@@ -1,0 +1,71 @@
+# Hospedagem na Render (Virginia, EUA)
+
+> Decisão do David em 2026-10-26: **Render, região Virginia, tudo lá** (banco, API e telas), por custo. O domínio fica na HostGator. O pacote da AWS (`docs/hospedagem.md`, `deploy/`) continua pronto como saída para uma região do Brasil.
+>
+> **Atenção, regra do projeto:** a Render não tem região no Brasil. Antes de cliente real, o contador ou advogado precisa dar o aval sobre **transferência internacional de dados** (LGPD). Está em `docs/go-live.md`, item 5. Para testes e para a loja, não há problema.
+
+## 1. O que existe (arquivo `render.yaml`, na raiz do projeto)
+
+| Peça       | Tipo na Render        | O que faz                                                                                                                                                                                                             |
+| ---------- | --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `glpi-db`  | Banco PostgreSQL 18   | Os dados. **Sem acesso pela internet** (lista de IPs vazia): só os serviços do mesmo workspace, pela rede privada.                                                                                                    |
+| `glpi-api` | Serviço privado       | O sistema (API). **Sem endereço público.** Antes de cada versão entrar no ar, o comando de pré-deploy cria ou atualiza os três papéis do banco e aplica as migrações. Se algo falhar, a versão antiga continua no ar. |
+| `glpi-web` | Serviço web (público) | As telas, com os cabeçalhos de segurança gerados pelo build, e a porta de entrada: repassa `/api/*` para a API. A Render cuida do HTTPS e do certificado.                                                             |
+
+O que foi **provado** (contra um banco da Render de verdade, na Virginia, em 2026-10-26):
+
+- A Render deixa criar os papéis `glpi_owner`, `glpi_app` e `glpi_sistema`, mas **não** deixa criar papel com `BYPASSRLS`. Por isso existe a migração 0029: o `glpi_sistema` lê por **políticas explícitas**, iguais às permissões que ele já tinha, e só para ele.
+- Suíte completa local (937 testes + 3 novos de isolamento) passa com o `glpi_sistema` **sem** `BYPASSRLS`. Tirando a política de uma tabela, o acesso do papel a ela falha (prova de controle).
+- O fluxo de pré-deploy (papéis + migrações) rodou duas vezes seguidas no banco da Render, sem erro: é repetível.
+- API e telas subiram em contêineres no formato da Render, falando com o banco da Render; o `smoke.sh` passou todo ("Tudo certo.").
+
+O que **não** foi provado ainda (só dá para provar na Render): o Blueprint em si (o `render.yaml` nunca rodou lá), o hostname privado entre telas e API, o endereço do cliente (item 4) e a lentidão real.
+
+## 2. Antes do primeiro deploy
+
+1. **Planos e preços.** No `render.yaml` há `plan:` em três lugares, marcados `CONFIRM`. Veja no painel o preço de cada um e me diga se quer outro. O banco precisa ser **pago** (o gratuito expira em 30 dias e não tem recuperação). O serviço gratuito "dorme" e quebraria os agentes: por isso `starter`.
+2. **Repositório.** O código já está em `Davidson6666/mynewglpi` (privado). Na Render: **New + > Blueprint**, autorize a Render a ler **só esse repositório** (GitHub > Settings > Applications > Render > Repository access).
+3. **Valores que você digita** (marcados `sync: false`): `APP_URL` (use primeiro o endereço `https://glpi-web.onrender.com` que a Render mostrar; troque pelo domínio no passo 5), `CONTATO_TELEFONE`, `CONTATO_WHATSAPP`. Os segredos (`MFA_ENCRYPTION_KEY`, `CHALLENGE_SECRET`, `ANEXOS_LINK_SECRET` e as três senhas do banco) a Render **gera sozinha**; você não precisa ver nenhum.
+4. **E-mail e Telegram continuam desligados.** Só com a sua aprovação (`docs/go-live.md`, itens 6 e 7).
+
+## 3. Subir
+
+1. Aplicar o Blueprint. A primeira subida demora (build das duas imagens + banco).
+2. Quando `glpi-web` ficar "Live", rodar de qualquer terminal: `bash deploy/scripts/smoke.sh https://glpi-web.onrender.com` (tem que terminar com "Tudo certo.").
+3. **Primeiro administrador** (uma vez): no painel, serviço `glpi-api` > **Shell**:
+   ```
+   node render/iniciar.mjs node dist/db/seed.js admin@suaempresa.com.br "Seu Nome"
+   ```
+   Imprime um link de uso único para criar a senha; depois ative o MFA no primeiro acesso.
+
+## 4. Endereço do cliente (obrigatório conferir)
+
+O sistema usa o IP de quem entra para limitar tentativas de login e para a auditoria. Atrás da Render há pelo menos o balanceador deles **e** o nosso Caddy. Hoje o Caddy descarta o `X-Forwarded-For` que chega e usa o endereço de quem falou com ele (o balanceador da Render). Resultado esperado: **todos os usuários parecem ter o mesmo IP**, e 20 tentativas erradas de qualquer pessoa travariam o login de todo mundo por 15 minutos.
+
+Eu não consigo confirmar isso lendo a documentação da Render; só testando. Roteiro, depois do primeiro deploy:
+
+1. Tentar entrar com e-mail inexistente, enviando `X-Forwarded-For: 203.0.113.9` inventado.
+2. No Shell do `glpi-api`, ver qual IP ficou em `tentativas_login`.
+3. Conforme o resultado, eu ajusto o Caddy (`trusted_proxies`) e o `TRUST_PROXY`, e repito o teste. Só então o item 10 do `go-live.md` fecha.
+
+## 5. Domínio na HostGator
+
+1. Na Render, `glpi-web` > Settings > **Custom Domains** > adicionar `chamados.seudominio.com.br`. A Render mostra o destino do CNAME.
+2. Na HostGator (cPanel > Zona DNS), criar um registro **CNAME**: nome `chamados`, destino o que a Render mostrou. Aguardar propagar; a Render emite o certificado sozinha.
+3. Trocar o `APP_URL` do `glpi-api` para `https://chamados.seudominio.com.br` e salvar (a verificação de origem do sistema depende dele).
+4. Apontar os agentes para esse endereço (`docs/instalacao-agente.md`). Sem `ca.pem` e sem o HTTPS de teste: o certificado é de verdade.
+
+## 6. Backup
+
+- A Render faz **recuperação até um ponto no tempo** nos bancos pagos (confirmar o prazo do seu plano no painel).
+- **Ainda falta** um backup nosso, criptografado e fora da Render, e o teste mensal de restauração (como em `deploy/scripts/backup.sh` da versão AWS). Fica como item aberto: não vou contar a cópia da Render como único backup.
+
+## 7. Atualizar
+
+Cada `git push` na `main` faz a Render montar uma versão nova; a migração roda no pré-deploy. **Migração em produção só com a sua autorização** (regra do projeto): avise antes de dar o push de uma versão com migração nova.
+
+## 8. Limites conhecidos
+
+- Banco e API ficam nos EUA: cada tela leva ~120 a 150 ms a mais por consulta ao banco que passe pela internet. Na Render, API e banco ficam na **mesma região**, na rede privada, então a latência entre eles é baixa; a que sobra é entre a loja e a Virginia.
+- Os testes automáticos **contra o banco remoto** ficam inviáveis (a suíte dura horas e estoura o tempo de cada teste). Os testes continuam rodando no banco local, com os mesmos papéis.
+- O banco de teste que criamos (`glpi-teste`, plano gratuito) **deve ser apagado** quando acabarmos: a senha dele passou por uma conversa.
