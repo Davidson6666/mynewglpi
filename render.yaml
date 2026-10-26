@@ -61,7 +61,7 @@ services:
         generateValue: true
       - key: ANEXOS_LINK_SECRET
         generateValue: true
-      # Public address (the domain on the HostGator, with https://)
+      # Public address (suporte.cybertecinformatica.com.br, with https://)
       - key: APP_URL
         sync: false
       # E-mail and Telegram stay OFF until the David approves a provider and the first real message (docs/go-live.md items 6 and 7)

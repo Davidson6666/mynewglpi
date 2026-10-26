@@ -1,6 +1,6 @@
 # Hospedagem na Render (Virginia, EUA)
 
-> Decisão do David em 2026-10-26: **Render, região Virginia, tudo lá** (banco, API e telas), por custo. O domínio fica na HostGator. O pacote da AWS (`docs/hospedagem.md`, `deploy/`) continua pronto como saída para uma região do Brasil.
+> Decisão do David em 2026-10-26: **Render, região Virginia, tudo lá** (banco, API e telas), por custo. O domínio (`suporte.cybertecinformatica.com.br`) fica no Cloudflare. O pacote da AWS (`docs/hospedagem.md`, `deploy/`) continua pronto como saída para uma região do Brasil.
 >
 > **Atenção, regra do projeto:** a Render não tem região no Brasil. Antes de cliente real, o contador ou advogado precisa dar o aval sobre **transferência internacional de dados** (LGPD). Está em `docs/go-live.md`, item 5. Para testes e para a loja, não há problema.
 
@@ -40,7 +40,7 @@ O que **não** foi provado ainda (só dá para provar na Render): o Blueprint em
 
 ## 4. Endereço do cliente (obrigatório conferir)
 
-O sistema usa o IP de quem entra para limitar tentativas de login e para a auditoria. Atrás da Render há pelo menos o balanceador deles **e** o nosso Caddy. Hoje o Caddy descarta o `X-Forwarded-For` que chega e usa o endereço de quem falou com ele (o balanceador da Render). Resultado esperado: **todos os usuários parecem ter o mesmo IP**, e 20 tentativas erradas de qualquer pessoa travariam o login de todo mundo por 15 minutos.
+O sistema usa o IP de quem entra para limitar tentativas de login e para a auditoria. Atrás da Render há pelo menos o balanceador deles **e** o nosso Caddy (e o Cloudflare, se a nuvem for laranja: aí o IP verdadeiro vem no cabeçalho `CF-Connecting-IP`). Hoje o Caddy descarta o `X-Forwarded-For` que chega e usa o endereço de quem falou com ele (o balanceador da Render). Resultado esperado: **todos os usuários parecem ter o mesmo IP**, e 20 tentativas erradas de qualquer pessoa travariam o login de todo mundo por 15 minutos.
 
 Eu não consigo confirmar isso lendo a documentação da Render; só testando. Roteiro, depois do primeiro deploy:
 
@@ -48,12 +48,15 @@ Eu não consigo confirmar isso lendo a documentação da Render; só testando. R
 2. No Shell do `glpi-api`, ver qual IP ficou em `tentativas_login`.
 3. Conforme o resultado, eu ajusto o Caddy (`trusted_proxies`) e o `TRUST_PROXY`, e repito o teste. Só então o item 10 do `go-live.md` fecha.
 
-## 5. Domínio na HostGator
+## 5. Domínio no Cloudflare: `suporte.cybertecinformatica.com.br`
 
-1. Na Render, `glpi-web` > Settings > **Custom Domains** > adicionar `chamados.seudominio.com.br`. A Render mostra o destino do CNAME.
-2. Na HostGator (cPanel > Zona DNS), criar um registro **CNAME**: nome `chamados`, destino o que a Render mostrou. Aguardar propagar; a Render emite o certificado sozinha.
-3. Trocar o `APP_URL` do `glpi-api` para `https://chamados.seudominio.com.br` e salvar (a verificação de origem do sistema depende dele).
-4. Apontar os agentes para esse endereço (`docs/instalacao-agente.md`). Sem `ca.pem` e sem o HTTPS de teste: o certificado é de verdade.
+O endereço do sistema novo é o mesmo onde estava o GLPI antigo. **Trocar o DNS desliga o GLPI nesse endereço**: faça só na hora de passar a usar o novo. Até lá, teste pelo endereço `https://glpi-web.onrender.com` (use esse no `APP_URL` no começo).
+
+1. Na Render, `glpi-web` > Settings > **Custom Domains** > adicionar `suporte.cybertecinformatica.com.br`. A Render mostra o destino do CNAME.
+2. No Cloudflare (DNS do domínio): se o GLPI antigo era servido por **túnel** (cloudflared), a entrada `suporte` é um CNAME para `...cfargotunnel.com`: troque o destino para o que a Render mostrou (e depois pare o túnel, se não for usar). Se era um registro A para o IP do servidor antigo, apague-o e crie um **CNAME** `suporte` para o destino da Render.
+3. **Deixe a nuvem cinza ("DNS only")** no começo. Com a nuvem laranja (proxy do Cloudflare) a Render pode ter dificuldade para emitir o certificado, e o Cloudflare passa a ser mais um intermediário entre o cliente e o sistema, o que muda o endereço de quem entra (item 4). A proteção extra do Cloudflare pode vir depois, com o SSL em "Full (strict)" e o ajuste do item 4.
+4. Quando a Render mostrar o domínio como verificado e com certificado, trocar o `APP_URL` do `glpi-api` para `https://suporte.cybertecinformatica.com.br` (a verificação de origem do sistema depende dele).
+5. Apontar os agentes para esse endereço (`docs/instalacao-agente.md`), sem `ca.pem` e sem o HTTPS de teste: o certificado é de verdade.
 
 ## 6. Backup
 
