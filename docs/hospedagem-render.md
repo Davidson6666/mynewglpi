@@ -38,15 +38,24 @@ O que **não** foi provado ainda (só dá para provar na Render): o Blueprint em
    ```
    Imprime um link de uso único para criar a senha; depois ative o MFA no primeiro acesso.
 
-## 4. Endereço do cliente (obrigatório conferir)
+## 4. Endereço do cliente (resolvido e provado em 2026-10-26)
 
-O sistema usa o IP de quem entra para limitar tentativas de login e para a auditoria. Atrás da Render há pelo menos o balanceador deles **e** o nosso Caddy (e o Cloudflare, se a nuvem for laranja: aí o IP verdadeiro vem no cabeçalho `CF-Connecting-IP`). Hoje o Caddy descarta o `X-Forwarded-For` que chega e usa o endereço de quem falou com ele (o balanceador da Render). Resultado esperado: **todos os usuários parecem ter o mesmo IP**, e 20 tentativas erradas de qualquer pessoa travariam o login de todo mundo por 15 minutos.
+O sistema usa o IP de quem entra para limitar tentativas de login e para a auditoria. Medido no servidor real:
 
-Eu não consigo confirmar isso lendo a documentação da Render; só testando. Roteiro, depois do primeiro deploy:
+- O endereço que o Caddy enxerga (`remote`) é um proxy interno da Render (`10.x`), diferente a cada requisição: **não serve**.
+- O `X-Forwarded-For` aceita o que o cliente puser na frente: **não serve**.
+- O `CF-Connecting-IP` é posto pela borda da Render (que usa Cloudflare) e **não pode ser forjado**: uma requisição que traz o dela é recusada com 403.
 
-1. Tentar entrar com e-mail inexistente, enviando `X-Forwarded-For: 203.0.113.9` inventado.
-2. No Shell do `glpi-api`, ver qual IP ficou em `tentativas_login`.
-3. Conforme o resultado, eu ajusto o Caddy (`trusted_proxies`) e o `TRUST_PROXY`, e repito o teste. Só então o item 10 do `go-live.md` fecha.
+Por isso o Caddy (`deploy/render/Caddyfile`) passa à API **só** o `CF-Connecting-IP`, como único valor de `X-Forwarded-For`. Prova no servidor real: login errado com `X-Forwarded-For` inventado gravou o IP verdadeiro em `tentativas_login`.
+
+**Refazer a prova** se o Cloudflare da Cybertec ficar na frente (nuvem laranja): aí o cabeçalho passa a ser posto por dois Cloudflares em cadeia e o comportamento muda. Para consultar: Shell do `glpi-api`, `select email, ip, ocorrida_em from tentativas_login order by ocorrida_em desc limit 3` com o papel `glpi_app` (`DATABASE_URL`).
+
+## Armadilhas já encontradas (não repetir)
+
+- O comando de pré-deploy da Render **não passa por um shell**: `a && b` roda só `a`. Por isso o pré-deploy é um script só (`deploy/render/preparar.mjs`).
+- Serviço privado (`pserv`) **não aceita** `healthCheckPath` no `render.yaml`. O esquema oficial do arquivo não pega isso; só a Render.
+- O Caddy oficial vem com uma permissão de arquivo que a Render recusa (`operation not permitted`); removida no `Dockerfile` (alvo `web-render`).
+- O nome do serviço público ganha um sufixo (`glpi-web-oy72.onrender.com`).
 
 ## 5. Domínio no Cloudflare: `suporte.cybertecinformatica.com.br`
 
