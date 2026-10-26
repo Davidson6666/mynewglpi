@@ -23,7 +23,7 @@ O que **não** foi provado ainda (só dá para provar na Render): o Blueprint em
 
 ## 2. Antes do primeiro deploy
 
-1. **Planos e preços.** No `render.yaml` há `plan:` em três lugares, marcados `CONFIRM`. Veja no painel o preço de cada um e me diga se quer outro. O banco precisa ser **pago** (o gratuito expira em 30 dias e não tem recuperação). O serviço gratuito "dorme" e quebraria os agentes: por isso `starter`.
+1. **Planos e preços.** No `render.yaml` há `plan:` em três lugares, marcados `CONFIRM`. Veja no painel o preço de cada um e me diga se quer outro. O banco precisa ser **pago** (o gratuito expira em 30 dias e não tem recuperação). O serviço gratuito "dorme" e quebraria os agentes: por isso `0.5c-512mb` (o menor pago).
 2. **Repositório.** O código já está em `Davidson6666/mynewglpi` (privado). Na Render: **New + > Blueprint**, autorize a Render a ler **só esse repositório** (GitHub > Settings > Applications > Render > Repository access).
 3. **Valores que você digita** (marcados `sync: false`): `APP_URL` (use primeiro o endereço `https://glpi-web.onrender.com` que a Render mostrar; troque pelo domínio no passo 5), `CONTATO_TELEFONE`, `CONTATO_WHATSAPP`. Os segredos (`MFA_ENCRYPTION_KEY`, `CHALLENGE_SECRET`, `ANEXOS_LINK_SECRET` e as três senhas do banco) a Render **gera sozinha**; você não precisa ver nenhum.
 4. **E-mail e Telegram continuam desligados.** Só com a sua aprovação (`docs/go-live.md`, itens 6 e 7).

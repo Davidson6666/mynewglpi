@@ -8,7 +8,7 @@ databases:
     databaseName: glpi
     user: glpi_admin
     region: virginia
-    plan: basic-1gb # CONFIRM the plan and its price in the dashboard before creating
+    plan: 0.5c-1g # CONFIRM the plan and its price in the dashboard before creating
     postgresMajorVersion: '18'
     ipAllowList: [] # no access from the internet: only the services of this workspace, over the private network
 
@@ -18,7 +18,7 @@ services:
     name: glpi-api
     runtime: docker
     region: virginia
-    plan: starter # CONFIRM
+    plan: 0.5c-512mb # CONFIRM
     dockerfilePath: ./deploy/Dockerfile
     dockerContext: .
     dockerCommand: node render/iniciar.mjs node dist/server.js
@@ -99,7 +99,7 @@ services:
     name: glpi-web
     runtime: docker
     region: virginia
-    plan: starter # CONFIRM
+    plan: 0.5c-512mb # CONFIRM
     dockerfilePath: ./deploy/Dockerfile
     dockerContext: .
     healthCheckPath: /
