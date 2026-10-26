@@ -23,7 +23,7 @@ services:
     dockerContext: .
     dockerCommand: node render/iniciar.mjs node dist/server.js
     # Before each new version goes live: make/update the three roles, apply the migrations, then check that the runtime roles can read the tables (the version only goes live if all three worked).
-    preDeployCommand: node render/papeis.mjs && node render/iniciar.mjs node dist/db/migrar.js && node render/iniciar.mjs node render/verificar.mjs
+    preDeployCommand: node render/preparar.mjs
     # No healthCheckPath: Render does not accept one on a private service (the web service checks the page; the API is checked by smoke.sh).
     envVars:
       - key: NODE_ENV

@@ -34,7 +34,7 @@ ENV NODE_ENV=production
 WORKDIR /app
 COPY --from=construir /saida/api /app
 # Render only: builds the database URLs from the pieces Render gives and creates the three roles (docs/hospedagem-render.md).
-COPY deploy/render/iniciar.mjs deploy/render/papeis.mjs deploy/render/verificar.mjs /app/render/
+COPY deploy/render/iniciar.mjs deploy/render/papeis.mjs deploy/render/verificar.mjs deploy/render/preparar.mjs /app/render/
 USER node
 EXPOSE 3000
 CMD ["node", "dist/server.js"]
