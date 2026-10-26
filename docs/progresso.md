@@ -289,3 +289,8 @@ David approved `docs/etapa-5.md` with answers (24-hour code, the field list, man
 - Server: optional fields (older agents stay valid), no migration; new route `GET /api/maquinas/:id/especificacoes` (team only, no software/services/AnyDesk). A test proves the new fields do not raise a false hardware change.
 - Screen: the "Dados técnicos" tab shows it all (browser test on celular and desktop, screenshot checked).
 - Pending: proof in the VM and on the store machine; hardware-change events for GPU/memory modules would need a migration (David decides).
+
+## 2026-10-26 — Visual organization (asked by the David)
+
+- Customer page with tabs and the machines grouped by unit and sector with the state of each; customers list with online/waiting columns; machine record in one tab; panel with the machine numbers and the machines silent for the longest time. Plain HTML, no effects (see `docs/design.md`).
+- Server: the machine list carries the agent state, last contact, IP and sector; `/api/clientes` counts online and waiting machines; new `GET /api/maquinas/resumo`. 5 API tests; browser tests on celular and desktop (`organizacao-visual.spec.ts`), and the older specs updated for the new tabs.

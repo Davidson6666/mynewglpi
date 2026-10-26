@@ -31,6 +31,7 @@ test('gestor registers a customer, unit, sector and machine', async ({ page }, i
   await expect(page.getByText(`CLIN-${sufixo}`)).toBeVisible();
   await semRolagemHorizontal(page);
 
+  await page.getByRole('tab', { name: 'Unidades e setores' }).click();
   await page.getByRole('button', { name: 'Nova unidade' }).click();
   await page.getByRole('dialog', { name: 'Nova unidade' }).getByLabel('Nome').fill('Matriz');
   await page.getByRole('button', { name: 'Cadastrar unidade' }).click();
@@ -44,6 +45,7 @@ test('gestor registers a customer, unit, sector and machine', async ({ page }, i
   await page.getByRole('button', { name: 'Cadastrar setor' }).click();
   await expect(page.getByText('Financeiro', { exact: true })).toBeVisible();
 
+  await page.getByRole('tab', { name: 'Máquinas' }).click();
   await page.getByRole('button', { name: 'Nova máquina' }).click();
   const dm = page.getByRole('dialog', { name: 'Nova máquina' });
   await dm.getByLabel('Nome').fill(`FIN-${sufixo}`);
@@ -70,7 +72,7 @@ test('machine record: tabs, AnyDesk copy, no remote connection button', async ({
   await semRolagemHorizontal(page);
 
   const abas = page.getByRole('tablist', { name: 'Ficha da máquina' });
-  await abas.getByRole('tab', { name: 'Dados técnicos' }).click();
+  await abas.getByRole('tab', { name: 'Visão geral' }).click();
   // Stage 3: the ID is hidden until revealed (each reveal is audited).
   await expect(page.getByText('123456789')).toHaveCount(0);
   await page.getByRole('button', { name: 'Mostrar ID' }).click();
@@ -162,6 +164,7 @@ test('portfolio and import screens', async ({ page }, info) => {
 test('a unit with active machines cannot be deactivated (shows the machines)', async ({ page }) => {
   await entrarComo(page, 'gestor');
   await page.goto(`/clientes/${credenciais().clienteId}`);
+  await page.getByRole('tab', { name: 'Unidades e setores' }).click();
   const matriz = page
     .getByRole('listitem')
     .filter({ hasText: 'Hospital Exemplo (fictício) - Matriz' })

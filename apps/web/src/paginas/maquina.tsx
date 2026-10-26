@@ -1,6 +1,5 @@
 import {
   GARANTIA_ALERTA_DIAS,
-  ROTULO_ESTADO_AGENTE,
   ROTULO_EVENTO_MAQUINA,
   diasParaFimDaGarantia,
 } from '@glpi/shared';
@@ -25,7 +24,8 @@ import { BadgeStatus, Urgencia } from '@/components/chamados/marcadores';
 import { NovoChamado } from '@/components/chamados/novo-chamado';
 import { AcoesDeAprovacao } from '@/components/implantacao/aprovacao';
 import { AbaAgente, AvisoSerialDivergente, Origem, useAgente } from '@/components/maquinas/agente';
-import { Especificacoes } from '@/components/maquinas/especificacoes';
+import { EstadoDaMaquina } from '@/components/maquinas/estado';
+import { Especificacoes, Grupo } from '@/components/maquinas/especificacoes';
 
 /** Shows the AnyDesk ID only when asked: each reveal is audited (field and machine only). */
 function RevelarAnydesk({ maquinaId }: { maquinaId: string }) {
@@ -181,7 +181,11 @@ function Ficha({ m }: { m: MaquinaFicha }) {
           </p>
           <dl className="mt-2 flex flex-wrap gap-x-6 gap-y-1">
             <Dado rotulo="Agente">
-              {agente.data ? ROTULO_ESTADO_AGENTE[agente.data.estado] : 'Sem agente'}
+              <EstadoDaMaquina
+                statusAgente={m.statusAgente}
+                ultimoContatoEm={m.ultimoContatoEm}
+                aguardandoAprovacao={m.pendenteAprovacao && m.ativo}
+              />
             </Dado>
             <Dado rotulo="Usuário atual">{m.usuarioAtual}</Dado>
           </dl>
@@ -226,12 +230,7 @@ function Ficha({ m }: { m: MaquinaFicha }) {
         ativa={aba}
         aoMudar={setAba}
         abas={[
-          { id: 'resumo', rotulo: 'Resumo', conteudo: <Resumo m={m} /> },
-          {
-            id: 'tecnicos',
-            rotulo: 'Dados técnicos',
-            conteudo: <DadosTecnicos m={m} mostrarAnydesk={equipe} />,
-          },
+          { id: 'resumo', rotulo: 'Visão geral', conteudo: <VisaoGeral m={m} equipe={equipe} /> },
           {
             id: 'chamados',
             rotulo: 'Chamados',
@@ -258,7 +257,8 @@ function Ficha({ m }: { m: MaquinaFicha }) {
   );
 }
 
-function Resumo({ m }: { m: MaquinaFicha }) {
+/** One page for the machine: who it belongs to, how it is doing, how it is registered and what it is made of. */
+function VisaoGeral({ m, equipe }: { m: MaquinaFicha; equipe: boolean }) {
   const dias = diasParaFimDaGarantia(m.garantiaAte);
   return (
     <div className="flex flex-col gap-4">
@@ -271,61 +271,58 @@ function Resumo({ m }: { m: MaquinaFicha }) {
           {formatarData(m.garantiaAte)}).
         </Alerta>
       )}
-      <dl className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-        <Dado rotulo="Cliente">
-          <Link to={`/clientes/${m.cliente.id}`}>{m.cliente.nome}</Link>
-        </Dado>
-        <Dado rotulo="Unidade">{m.unidade.nome}</Dado>
-        <Dado rotulo="Setor">{m.setor?.nome}</Dado>
-        <Dado rotulo="Usuário atual">
-          {m.usuarioAtual}
-          {m.usuarioAtual && <Origem campo="usuario_atual" m={m} />}
-        </Dado>
-        <Dado rotulo="Sistema operacional">
-          {m.sistemaOperacional}
-          {m.sistemaOperacional && <Origem campo="sistema_operacional" m={m} />}
-        </Dado>
-        <Dado rotulo="Garantia até">{m.garantiaAte ? formatarData(m.garantiaAte) : null}</Dado>
-        <Dado rotulo="Tags">{m.tags.length ? m.tags.join(', ') : null}</Dado>
-        <Dado rotulo="Último contato do agente">
-          {m.ultimoContatoEm ? formatarDataHora(m.ultimoContatoEm) : 'Sem agente'}
-        </Dado>
-      </dl>
-    </div>
-  );
-}
-
-function DadosTecnicos({ m, mostrarAnydesk }: { m: MaquinaFicha; mostrarAnydesk: boolean }) {
-  return (
-    <div className="flex flex-col gap-6">
-      <dl className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-        <Dado rotulo="Sistema operacional">
-          {m.sistemaOperacional}
-          {m.sistemaOperacional && <Origem campo="sistema_operacional" m={m} />}
-        </Dado>
-        <Dado rotulo="IP interno" mono>
-          {m.ipInterno}
-          {m.ipInterno && <Origem campo="ip_interno" m={m} />}
-        </Dado>
-        <Dado rotulo="Serial" mono>
-          {m.serial}
-          {m.serial && <Origem campo="serial" m={m} />}
-        </Dado>
-        <Dado rotulo="Patrimônio" mono>
-          {m.patrimonio}
-        </Dado>
-        <Dado rotulo="Nota fiscal" mono>
-          {m.notaFiscal}
-        </Dado>
-        {mostrarAnydesk && (
-          <Dado rotulo="ID do AnyDesk" mono>
-            {m.temAnydesk ? <RevelarAnydesk maquinaId={m.id} /> : null}
-            {m.temAnydesk && <Origem campo="anydesk_id" m={m} />}
+      <Grupo titulo="Identificação">
+        <dl className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+          <Dado rotulo="Cliente">
+            <Link to={`/clientes/${m.cliente.id}`}>{m.cliente.nome}</Link>
           </Dado>
-        )}
-      </dl>
+          <Dado rotulo="Unidade">{m.unidade.nome}</Dado>
+          <Dado rotulo="Setor">{m.setor?.nome}</Dado>
+          <Dado rotulo="Usuário atual">
+            {m.usuarioAtual}
+            {m.usuarioAtual && <Origem campo="usuario_atual" m={m} />}
+          </Dado>
+          <Dado rotulo="Tags">{m.tags.length ? m.tags.join(', ') : null}</Dado>
+          <Dado rotulo="Garantia até">{m.garantiaAte ? formatarData(m.garantiaAte) : null}</Dado>
+        </dl>
+      </Grupo>
+      <Grupo titulo="Situação e rede">
+        <dl className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+          <Dado rotulo="Sistema operacional">
+            {m.sistemaOperacional}
+            {m.sistemaOperacional && <Origem campo="sistema_operacional" m={m} />}
+          </Dado>
+          <Dado rotulo="IP interno" mono>
+            {m.ipInterno}
+            {m.ipInterno && <Origem campo="ip_interno" m={m} />}
+          </Dado>
+          <Dado rotulo="Último contato do agente">
+            {m.ultimoContatoEm ? formatarDataHora(m.ultimoContatoEm) : 'Sem agente'}
+          </Dado>
+        </dl>
+      </Grupo>
+      <Grupo titulo="Cadastro e acesso">
+        <dl className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+          <Dado rotulo="Serial" mono>
+            {m.serial}
+            {m.serial && <Origem campo="serial" m={m} />}
+          </Dado>
+          <Dado rotulo="Patrimônio" mono>
+            {m.patrimonio}
+          </Dado>
+          <Dado rotulo="Nota fiscal" mono>
+            {m.notaFiscal}
+          </Dado>
+          {equipe && (
+            <Dado rotulo="ID do AnyDesk" mono>
+              {m.temAnydesk ? <RevelarAnydesk maquinaId={m.id} /> : null}
+              {m.temAnydesk && <Origem campo="anydesk_id" m={m} />}
+            </Dado>
+          )}
+        </dl>
+      </Grupo>
       {/* The specifications come from the agent's inventory: team only (the route is not open to customers). */}
-      {mostrarAnydesk && <Especificacoes maquinaId={m.id} />}
+      {equipe && <Especificacoes maquinaId={m.id} />}
     </div>
   );
 }

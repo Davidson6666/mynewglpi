@@ -76,6 +76,7 @@ test('Dados técnicos mostra processador, memória, placas de vídeo, discos, BI
   await page.goto(`/clientes/${credenciais().clienteId}`);
 
   // The code (screen), the fake installer and the fake agent's inventory.
+  await page.getByRole('tab', { name: 'Implantação' }).click();
   await page.getByRole('button', { name: 'Gerar código de implantação' }).click();
   await page
     .getByRole('dialog', { name: 'Gerar código de implantação' })
@@ -103,7 +104,7 @@ test('Dados técnicos mostra processador, memória, placas de vídeo, discos, BI
   await page.reload();
   await page.getByRole('button', { name: `Aprovar a máquina ${nome}` }).click();
   await page.getByRole('link', { name: new RegExp(nome) }).click();
-  await page.getByRole('tab', { name: 'Dados técnicos' }).click();
+  await page.getByRole('tab', { name: 'Visão geral' }).click();
 
   await expect(page.getByRole('heading', { name: 'Processador e memória' })).toBeVisible();
   await expect(page.getByText('Intel Core i5-11500')).toBeVisible();

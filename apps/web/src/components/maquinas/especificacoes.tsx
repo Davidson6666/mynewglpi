@@ -21,7 +21,7 @@ function Item({ rotulo, children }: { rotulo: string; children: ReactNode }) {
   );
 }
 
-function Grupo({ titulo, children }: { titulo: string; children: ReactNode }) {
+export function Grupo({ titulo, children }: { titulo: string; children: ReactNode }) {
   return (
     <section aria-label={titulo} className="rounded-card border border-border p-4">
       <h3 className="mb-2 text-sm font-semibold">{titulo}</h3>

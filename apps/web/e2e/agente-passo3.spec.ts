@@ -152,7 +152,7 @@ test.describe('the divergent serial', () => {
     await expect(page.getByText(NOME_BANNER)).toHaveCount(0);
 
     // The serial of the record is still the typed one, and it says "Digitado".
-    await page.getByRole('tab', { name: 'Dados técnicos' }).click();
+    await page.getByRole('tab', { name: 'Visão geral' }).click();
     await expect(valorDe(page, 'Serial')).toContainText(digitado);
     await expect(valorDe(page, 'Serial')).toContainText('Digitado');
     await semRolagemHorizontal(page);
@@ -184,7 +184,7 @@ test.describe('the divergent serial', () => {
     await expect(page.getByText(NOME_BANNER)).toBeVisible();
     await page.getByRole('button', { name: 'Usar o coletado' }).click();
     await expect(page.getByText(NOME_BANNER)).toHaveCount(0);
-    await page.getByRole('tab', { name: 'Dados técnicos' }).click();
+    await page.getByRole('tab', { name: 'Visão geral' }).click();
     await expect(valorDe(page, 'Serial')).toContainText(coletado);
   });
 

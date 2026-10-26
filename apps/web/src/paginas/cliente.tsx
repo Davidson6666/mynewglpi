@@ -1,6 +1,6 @@
 import { ROTULO_TIPO_CONTRATO, formatarCnpj } from '@glpi/shared';
 import { useQuery } from '@tanstack/react-query';
-import { ArrowLeft, ChevronRight, Pencil, Plus } from 'lucide-react';
+import { ArrowLeft, Pencil, Plus } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { Link, useParams } from 'react-router';
 import { FormCliente } from '@/components/formularios/cliente';
@@ -14,12 +14,14 @@ import {
 import { FormMaquina } from '@/components/formularios/maquina';
 import { CodigosDeImplantacao } from '@/components/implantacao/codigos';
 import { MaquinasPendentes } from '@/components/implantacao/aprovacao';
+import { MaquinasAgrupadas } from '@/components/maquinas/lista-agrupada';
+import { Abas } from '@/components/ui/abas';
 import { Button } from '@/components/ui/button';
 import { Dialogo } from '@/components/ui/dialogo';
 import { Carregando, ErroAoCarregar, Vazio } from '@/components/ui/estados';
 import { api, mensagemDeErro } from '@/lib/api';
 import { tem, useSessao } from '@/lib/sessao';
-import type { ClienteDetalhe, MaquinaResumo } from '@/lib/tipos';
+import type { ClienteDetalhe } from '@/lib/tipos';
 import { formatarData } from '@/lib/utils';
 
 type Edicao =
@@ -78,6 +80,7 @@ function Secao({
 function Ficha({ c }: { c: ClienteDetalhe }) {
   const { data: eu } = useSessao();
   const [edicao, setEdicao] = useState<Edicao>(null);
+  const [aba, setAba] = useState('maquinas');
   const fechar = () => setEdicao(null);
   if (!eu) return null;
   const cadastra = tem(eu, 'cadastrar_clientes');
@@ -144,94 +147,195 @@ function Ficha({ c }: { c: ClienteDetalhe }) {
         </div>
       )}
 
-      <Secao
-        titulo="Unidades e setores"
-        acao={
-          cadastra && (
-            <Button tamanho="pequeno" onClick={() => setEdicao({ tipo: 'unidade' })}>
-              <Plus className="size-4" aria-hidden />
-              Nova unidade
-            </Button>
-          )
-        }
-      >
-        {c.unidades.length === 0 ? (
-          <Vazio titulo="Nenhuma unidade cadastrada" />
-        ) : (
-          <ul className="flex flex-col gap-3">
-            {c.unidades.map((u) => (
-              <li key={u.id} className="rounded-card border border-border p-3">
-                <div className="flex flex-wrap items-start justify-between gap-2">
-                  <div className="min-w-0">
-                    <p className="font-medium break-words">
-                      {u.nome}
-                      {!u.ativo && (
-                        <span className="ml-2 text-xs text-muted-foreground">(desativada)</span>
-                      )}
-                    </p>
-                    <p className="text-xs text-muted-foreground break-words">
-                      {[u.endereco, u.responsavelLocal && `Responsável: ${u.responsavelLocal}`]
-                        .filter(Boolean)
-                        .join(' · ')}
-                    </p>
-                    <p className="text-xs text-muted-foreground tabular">
-                      {u.maquinasAtivas}{' '}
-                      {u.maquinasAtivas === 1 ? 'máquina ativa' : 'máquinas ativas'}
-                    </p>
-                  </div>
-                  {cadastra && (
-                    <div className="flex flex-wrap gap-1">
-                      <Button
-                        variante="fantasma"
-                        tamanho="pequeno"
-                        onClick={() => setEdicao({ tipo: 'unidade', id: u.id })}
-                      >
-                        Editar
-                      </Button>
-                      <Button
-                        variante="fantasma"
-                        tamanho="pequeno"
-                        onClick={() => setEdicao({ tipo: 'setor', unidadeId: u.id })}
-                      >
-                        Novo setor
-                      </Button>
-                      <BotaoAtivo
-                        url={`/api/unidades/${u.id}`}
-                        ativo={u.ativo}
-                        nome={`a unidade ${u.nome}`}
-                        atualizar={atualizar}
-                      />
-                    </div>
-                  )}
-                </div>
-                {u.setores.length > 0 && (
-                  <ul className="mt-2 flex flex-col divide-y divide-border border-t border-border">
-                    {u.setores.map((s) => (
-                      <li
-                        key={s.id}
-                        className="flex flex-wrap items-center justify-between gap-2 py-1.5"
-                      >
-                        <span className="min-w-0 break-words">
-                          {s.nome}
-                          {!s.ativo && (
-                            <span className="ml-2 text-xs text-muted-foreground">(desativado)</span>
+      <Abas
+        rotulo="Dados do cliente"
+        ativa={aba}
+        aoMudar={setAba}
+        abas={[
+          {
+            id: 'maquinas',
+            rotulo: 'Máquinas',
+            conteudo: (
+              <div className="flex flex-col gap-4">
+                <MaquinasPendentes clienteId={c.id} />
+
+                <MaquinasAgrupadas
+                  cliente={c}
+                  podeCadastrar={tem(eu, 'cadastrar_maquinas') && c.unidades.some((u) => u.ativo)}
+                  aoNova={() => setEdicao({ tipo: 'maquina' })}
+                />
+              </div>
+            ),
+          },
+          {
+            id: 'unidades',
+            rotulo: 'Unidades e setores',
+            conteudo: (
+              <Secao
+                titulo="Unidades e setores"
+                acao={
+                  cadastra && (
+                    <Button tamanho="pequeno" onClick={() => setEdicao({ tipo: 'unidade' })}>
+                      <Plus className="size-4" aria-hidden />
+                      Nova unidade
+                    </Button>
+                  )
+                }
+              >
+                {c.unidades.length === 0 ? (
+                  <Vazio titulo="Nenhuma unidade cadastrada" />
+                ) : (
+                  <ul className="flex flex-col gap-3">
+                    {c.unidades.map((u) => (
+                      <li key={u.id} className="rounded-card border border-border p-3">
+                        <div className="flex flex-wrap items-start justify-between gap-2">
+                          <div className="min-w-0">
+                            <p className="font-medium break-words">
+                              {u.nome}
+                              {!u.ativo && (
+                                <span className="ml-2 text-xs text-muted-foreground">
+                                  (desativada)
+                                </span>
+                              )}
+                            </p>
+                            <p className="text-xs text-muted-foreground break-words">
+                              {[
+                                u.endereco,
+                                u.responsavelLocal && `Responsável: ${u.responsavelLocal}`,
+                              ]
+                                .filter(Boolean)
+                                .join(' · ')}
+                            </p>
+                            <p className="text-xs text-muted-foreground tabular">
+                              {u.maquinasAtivas}{' '}
+                              {u.maquinasAtivas === 1 ? 'máquina ativa' : 'máquinas ativas'}
+                            </p>
+                          </div>
+                          {cadastra && (
+                            <div className="flex flex-wrap gap-1">
+                              <Button
+                                variante="fantasma"
+                                tamanho="pequeno"
+                                onClick={() => setEdicao({ tipo: 'unidade', id: u.id })}
+                              >
+                                Editar
+                              </Button>
+                              <Button
+                                variante="fantasma"
+                                tamanho="pequeno"
+                                onClick={() => setEdicao({ tipo: 'setor', unidadeId: u.id })}
+                              >
+                                Novo setor
+                              </Button>
+                              <BotaoAtivo
+                                url={`/api/unidades/${u.id}`}
+                                ativo={u.ativo}
+                                nome={`a unidade ${u.nome}`}
+                                atualizar={atualizar}
+                              />
+                            </div>
                           )}
+                        </div>
+                        {u.setores.length > 0 && (
+                          <ul className="mt-2 flex flex-col divide-y divide-border border-t border-border">
+                            {u.setores.map((s) => (
+                              <li
+                                key={s.id}
+                                className="flex flex-wrap items-center justify-between gap-2 py-1.5"
+                              >
+                                <span className="min-w-0 break-words">
+                                  {s.nome}
+                                  {!s.ativo && (
+                                    <span className="ml-2 text-xs text-muted-foreground">
+                                      (desativado)
+                                    </span>
+                                  )}
+                                </span>
+                                {cadastra && (
+                                  <span className="flex gap-1">
+                                    <Button
+                                      variante="fantasma"
+                                      tamanho="pequeno"
+                                      onClick={() =>
+                                        setEdicao({ tipo: 'setor', unidadeId: u.id, id: s.id })
+                                      }
+                                    >
+                                      Editar
+                                    </Button>
+                                    <BotaoAtivo
+                                      url={`/api/setores/${s.id}`}
+                                      ativo={s.ativo}
+                                      nome={`o setor ${s.nome}`}
+                                      atualizar={atualizar}
+                                    />
+                                  </span>
+                                )}
+                              </li>
+                            ))}
+                          </ul>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </Secao>
+            ),
+          },
+          ...(tem(eu, 'cadastrar_maquinas')
+            ? [
+                {
+                  id: 'implantacao',
+                  rotulo: 'Implantação',
+                  conteudo: <CodigosDeImplantacao cliente={c} />,
+                },
+              ]
+            : []),
+          {
+            id: 'contratos',
+            rotulo: 'Contratos',
+            conteudo: (
+              <Secao
+                titulo="Contratos"
+                acao={
+                  cadastra && (
+                    <Button tamanho="pequeno" onClick={() => setEdicao({ tipo: 'contrato' })}>
+                      <Plus className="size-4" aria-hidden />
+                      Novo contrato
+                    </Button>
+                  )
+                }
+              >
+                {c.contratos.length === 0 ? (
+                  <Vazio titulo="Nenhum contrato cadastrado" />
+                ) : (
+                  <ul className="flex flex-col divide-y divide-border">
+                    {c.contratos.map((ct) => (
+                      <li
+                        key={ct.id}
+                        className="flex flex-wrap items-center justify-between gap-2 py-2"
+                      >
+                        <span className="min-w-0">
+                          <span className="font-medium">{ROTULO_TIPO_CONTRATO[ct.tipo]}</span>
+                          {ct.horasIncluidas !== null && ` · ${Number(ct.horasIncluidas)} h`}
+                          <span className="block text-xs text-muted-foreground tabular">
+                            {formatarData(ct.inicio)} a{' '}
+                            {ct.fim ? formatarData(ct.fim) : 'sem fim definido'}
+                            {!ct.ativo && ' · desativado'}
+                          </span>
                         </span>
                         {cadastra && (
                           <span className="flex gap-1">
                             <Button
                               variante="fantasma"
                               tamanho="pequeno"
-                              onClick={() =>
-                                setEdicao({ tipo: 'setor', unidadeId: u.id, id: s.id })
-                              }
+                              onClick={() => setEdicao({ tipo: 'contrato', id: ct.id })}
                             >
                               Editar
                             </Button>
                             <BotaoAtivo
-                              url={`/api/setores/${s.id}`}
-                              ativo={s.ativo}
-                              nome={`o setor ${s.nome}`}
+                              url={`/api/contratos/${ct.id}`}
+                              ativo={ct.ativo}
+                              nome="o contrato"
                               atualizar={atualizar}
                             />
                           </span>
@@ -240,119 +344,79 @@ function Ficha({ c }: { c: ClienteDetalhe }) {
                     ))}
                   </ul>
                 )}
-              </li>
-            ))}
-          </ul>
-        )}
-      </Secao>
-
-      <MaquinasPendentes clienteId={c.id} />
-
-      <Maquinas
-        clienteId={c.id}
-        podeCadastrar={tem(eu, 'cadastrar_maquinas') && c.unidades.some((u) => u.ativo)}
-        aoNova={() => setEdicao({ tipo: 'maquina' })}
-      />
-
-      <CodigosDeImplantacao cliente={c} />
-
-      <Secao
-        titulo="Contratos"
-        acao={
-          cadastra && (
-            <Button tamanho="pequeno" onClick={() => setEdicao({ tipo: 'contrato' })}>
-              <Plus className="size-4" aria-hidden />
-              Novo contrato
-            </Button>
-          )
-        }
-      >
-        {c.contratos.length === 0 ? (
-          <Vazio titulo="Nenhum contrato cadastrado" />
-        ) : (
-          <ul className="flex flex-col divide-y divide-border">
-            {c.contratos.map((ct) => (
-              <li key={ct.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
-                <span className="min-w-0">
-                  <span className="font-medium">{ROTULO_TIPO_CONTRATO[ct.tipo]}</span>
-                  {ct.horasIncluidas !== null && ` · ${Number(ct.horasIncluidas)} h`}
-                  <span className="block text-xs text-muted-foreground tabular">
-                    {formatarData(ct.inicio)} a {ct.fim ? formatarData(ct.fim) : 'sem fim definido'}
-                    {!ct.ativo && ' · desativado'}
-                  </span>
-                </span>
-                {cadastra && (
-                  <span className="flex gap-1">
-                    <Button
-                      variante="fantasma"
-                      tamanho="pequeno"
-                      onClick={() => setEdicao({ tipo: 'contrato', id: ct.id })}
-                    >
-                      Editar
-                    </Button>
-                    <BotaoAtivo
-                      url={`/api/contratos/${ct.id}`}
-                      ativo={ct.ativo}
-                      nome="o contrato"
-                      atualizar={atualizar}
-                    />
-                  </span>
-                )}
-              </li>
-            ))}
-          </ul>
-        )}
-      </Secao>
-
-      <Secao
-        titulo="Técnicos da carteira"
-        acao={tem(eu, 'gerenciar_carteira') && <Link to="/carteira">Gerenciar carteira</Link>}
-      >
-        {c.tecnicos.length === 0 ? (
-          <p className="text-muted-foreground">Nenhum técnico tem este cliente na carteira.</p>
-        ) : (
-          <p>{c.tecnicos.map((t) => t.nome).join(', ')}</p>
-        )}
-      </Secao>
-
-      {tem(eu, 'gerenciar_carteira', 'gerenciar_usuarios') && (
-        <Secao titulo="Usuários do cliente">
-          {c.usuariosCliente.length === 0 ? (
-            <p className="text-muted-foreground">
-              Nenhum usuário deste cliente. Convide pela tela de usuários.
-            </p>
-          ) : (
-            <ul className="flex flex-col divide-y divide-border">
-              {c.usuariosCliente.map((u) => (
-                <li key={u.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
-                  <span className="min-w-0">
-                    <span className="block font-medium break-words">{u.nome}</span>
-                    <span className="block text-xs text-muted-foreground break-all">{u.email}</span>
-                    <span className="block text-xs text-muted-foreground">
-                      Unidades:{' '}
-                      {u.unidadeIds.length
-                        ? c.unidades
-                            .filter((x) => u.unidadeIds.includes(x.id))
-                            .map((x) => x.nome)
-                            .join(', ')
-                        : 'nenhuma (não vê máquinas)'}
-                    </span>
-                  </span>
-                  {tem(eu, 'gerenciar_carteira') && (
-                    <Button
-                      variante="secundario"
-                      tamanho="pequeno"
-                      onClick={() => setEdicao({ tipo: 'unidadesUsuario', usuarioId: u.id })}
-                    >
-                      Definir unidades
-                    </Button>
+              </Secao>
+            ),
+          },
+          {
+            id: 'pessoas',
+            rotulo: 'Pessoas',
+            conteudo: (
+              <div className="flex flex-col gap-4">
+                <Secao
+                  titulo="Técnicos da carteira"
+                  acao={
+                    tem(eu, 'gerenciar_carteira') && <Link to="/carteira">Gerenciar carteira</Link>
+                  }
+                >
+                  {c.tecnicos.length === 0 ? (
+                    <p className="text-muted-foreground">
+                      Nenhum técnico tem este cliente na carteira.
+                    </p>
+                  ) : (
+                    <p>{c.tecnicos.map((t) => t.nome).join(', ')}</p>
                   )}
-                </li>
-              ))}
-            </ul>
-          )}
-        </Secao>
-      )}
+                </Secao>
+
+                {tem(eu, 'gerenciar_carteira', 'gerenciar_usuarios') && (
+                  <Secao titulo="Usuários do cliente">
+                    {c.usuariosCliente.length === 0 ? (
+                      <p className="text-muted-foreground">
+                        Nenhum usuário deste cliente. Convide pela tela de usuários.
+                      </p>
+                    ) : (
+                      <ul className="flex flex-col divide-y divide-border">
+                        {c.usuariosCliente.map((u) => (
+                          <li
+                            key={u.id}
+                            className="flex flex-wrap items-center justify-between gap-2 py-2"
+                          >
+                            <span className="min-w-0">
+                              <span className="block font-medium break-words">{u.nome}</span>
+                              <span className="block text-xs text-muted-foreground break-all">
+                                {u.email}
+                              </span>
+                              <span className="block text-xs text-muted-foreground">
+                                Unidades:{' '}
+                                {u.unidadeIds.length
+                                  ? c.unidades
+                                      .filter((x) => u.unidadeIds.includes(x.id))
+                                      .map((x) => x.nome)
+                                      .join(', ')
+                                  : 'nenhuma (não vê máquinas)'}
+                              </span>
+                            </span>
+                            {tem(eu, 'gerenciar_carteira') && (
+                              <Button
+                                variante="secundario"
+                                tamanho="pequeno"
+                                onClick={() =>
+                                  setEdicao({ tipo: 'unidadesUsuario', usuarioId: u.id })
+                                }
+                              >
+                                Definir unidades
+                              </Button>
+                            )}
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </Secao>
+                )}
+              </div>
+            ),
+          },
+        ]}
+      />
 
       <Dialogo aberto={edicao?.tipo === 'cliente'} aoFechar={fechar} titulo="Editar cliente">
         <FormCliente cliente={c} aoConcluir={fechar} />
@@ -398,86 +462,5 @@ function Ficha({ c }: { c: ClienteDetalhe }) {
         )}
       </Dialogo>
     </div>
-  );
-}
-
-function Maquinas({
-  clienteId,
-  podeCadastrar,
-  aoNova,
-}: {
-  clienteId: string;
-  podeCadastrar: boolean;
-  aoNova: () => void;
-}) {
-  const [inativas, setInativas] = useState(false);
-  const q = useQuery({
-    queryKey: ['maquinas', clienteId, inativas],
-    queryFn: () =>
-      api<MaquinaResumo[]>(`/api/maquinas?clienteId=${clienteId}${inativas ? '&inativas=1' : ''}`),
-  });
-  return (
-    <Secao
-      titulo="Máquinas"
-      acao={
-        <div className="flex flex-wrap items-center gap-3">
-          <label className="flex min-h-9 items-center gap-2 text-sm">
-            <input
-              type="checkbox"
-              checked={inativas}
-              onChange={(e) => setInativas(e.target.checked)}
-            />
-            Mostrar desativadas
-          </label>
-          {podeCadastrar && (
-            <Button tamanho="pequeno" onClick={aoNova}>
-              <Plus className="size-4" aria-hidden />
-              Nova máquina
-            </Button>
-          )}
-        </div>
-      }
-    >
-      {q.isPending && <Carregando />}
-      {q.isError && (
-        <ErroAoCarregar mensagem={mensagemDeErro(q.error)} tentarDeNovo={() => void q.refetch()} />
-      )}
-      {q.data?.length === 0 && <Vazio titulo="Nenhuma máquina cadastrada" />}
-      {q.data && q.data.length > 0 && (
-        <ul className="flex flex-col divide-y divide-border">
-          {q.data.map((m) => (
-            <li key={m.id}>
-              <Link
-                to={`/maquinas/${m.id}`}
-                className="flex items-center gap-3 py-2 no-underline hover:bg-surface"
-              >
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate font-medium">
-                    {m.nome}
-                    {!m.ativo && (
-                      <span className="ml-2 text-xs font-normal text-muted-foreground">
-                        (desativada)
-                      </span>
-                    )}
-                  </span>
-                  <span className="block truncate text-xs text-muted-foreground">
-                    {[
-                      m.pendenteAprovacao && 'Aguardando aprovação',
-                      m.unidade,
-                      m.setor,
-                      m.usuarioAtual,
-                      m.sistemaOperacional,
-                    ]
-                      .filter(Boolean)
-                      .join(' · ')}
-                  </span>
-                </span>
-                <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden />
-              </Link>
-            </li>
-          ))}
-        </ul>
-      )}
-    </Secao>
   );
 }

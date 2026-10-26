@@ -1,4 +1,6 @@
 import type { ReactNode } from 'react';
+import { MaquinasPendentes } from '@/components/implantacao/aprovacao';
+import { CartaoSemContato, ResumoDasMaquinasDoPainel } from '@/components/painel/resumo-maquinas';
 import { CartaoRetencaoInventario } from '@/components/painel/retencao-inventario';
 import { CartaoSerialDivergente } from '@/components/painel/serial-divergente';
 import { Vazio } from '@/components/ui/estados';
@@ -23,7 +25,14 @@ export function Painel() {
   return (
     <>
       <Cabecalho titulo="Painel" />
+      {verMaquinas && (
+        <div className="mb-4 flex flex-col gap-4">
+          <ResumoDasMaquinasDoPainel />
+          <MaquinasPendentes />
+        </div>
+      )}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+        {verMaquinas && <CartaoSemContato />}
         {verMaquinas && <CartaoSerialDivergente />}
         {verAuditoria && <CartaoRetencaoInventario />}
       </div>

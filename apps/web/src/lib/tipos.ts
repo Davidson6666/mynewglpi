@@ -46,6 +46,10 @@ export interface ClienteResumo {
   cnpj: string | null;
   ativo: boolean;
   maquinasAtivas: number;
+  /** Of the active ones, those whose agent talked in the last 15 minutes. */
+  maquinasOnline: number;
+  /** Installed by a deployment code and waiting for the team to approve. */
+  maquinasAguardando: number;
   naCarteira: boolean;
 }
 
@@ -103,10 +107,14 @@ export interface MaquinaResumo {
   clienteId: string;
   unidadeId: string;
   unidade: string;
+  setorId: string | null;
   setor: string | null;
   usuarioAtual: string | null;
   patrimonio: string | null;
   sistemaOperacional: string | null;
+  ipInterno: string | null;
+  statusAgente: string;
+  ultimoContatoEm: string | null;
   ativo: boolean;
   /** Came from an installer by a customer code and waits for the team to approve it (customers never see it). */
   pendenteAprovacao: boolean;

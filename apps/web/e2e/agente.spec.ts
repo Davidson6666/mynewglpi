@@ -150,12 +150,12 @@ test('the team generates the code, the agent reports, and the record shows state
   await expect(page.getByText('Serviços (0 de 2)')).toBeVisible();
 
   // Origin of each value: the agent's wins over what was typed.
-  await page.getByRole('tab', { name: 'Dados técnicos' }).click();
+  await page.getByRole('tab', { name: 'Visão geral' }).click();
   await expect(valorDe(page, 'IP interno')).toContainText('192.168.50.25');
   await expect(valorDe(page, 'IP interno')).toContainText('Coletado pelo agente');
   await expect(valorDe(page, 'Serial')).toContainText('SN-AGENTE-E2E');
   await expect(valorDe(page, 'Serial')).toContainText('Coletado pelo agente');
-  await page.getByRole('tab', { name: 'Resumo' }).click();
+  await page.getByRole('tab', { name: 'Visão geral' }).click();
   // The agent does not send the user any more: the "Usuário atual" of the record is only what a person typed, with no "Coletado pelo agente" mark.
   await expect(valorDe(page, 'Usuário atual').last()).not.toContainText('Coletado pelo agente');
   await semRolagemHorizontal(page);

@@ -1,0 +1,236 @@
+import { estadoDoAgente } from '@glpi/shared';
+import { useQuery } from '@tanstack/react-query';
+import { ChevronRight, Plus } from 'lucide-react';
+import { useMemo, useState } from 'react';
+import { Link } from 'react-router';
+import { EstadoDaMaquina, tempoDesde } from '@/components/maquinas/estado';
+import { Button } from '@/components/ui/button';
+import { classeInput } from '@/components/ui/campo';
+import { Carregando, ErroAoCarregar, Vazio } from '@/components/ui/estados';
+import { api, mensagemDeErro } from '@/lib/api';
+import type { ClienteDetalhe, MaquinaResumo } from '@/lib/tipos';
+
+/** "3 máquinas · 2 online": the line that sums up a group. */
+function resumoDe(lista: MaquinaResumo[]): string {
+  const ativas = lista.filter((m) => m.ativo && !m.pendenteAprovacao);
+  const online = ativas.filter(
+    (m) => estadoDoAgente(m.statusAgente, m.ultimoContatoEm) === 'online',
+  ).length;
+  const aguardando = lista.filter((m) => m.pendenteAprovacao && m.ativo).length;
+  return [
+    `${lista.length} ${lista.length === 1 ? 'máquina' : 'máquinas'}`,
+    `${online} online`,
+    aguardando > 0 ? `${aguardando} aguardando aprovação` : null,
+  ]
+    .filter(Boolean)
+    .join(' · ');
+}
+
+function Linha({ m }: { m: MaquinaResumo }) {
+  return (
+    <li>
+      <Link
+        to={`/maquinas/${m.id}`}
+        className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-0.5 px-3 py-2 no-underline hover:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,1.6fr)_8.5rem_minmax(0,12rem)_1rem]"
+      >
+        <span className="min-w-0">
+          <span className="block truncate font-medium">
+            {m.nome}
+            {!m.ativo && (
+              <span className="ml-2 text-xs font-normal text-muted-foreground">(desativada)</span>
+            )}
+          </span>
+          {m.usuarioAtual && (
+            <span className="block truncate text-xs text-muted-foreground">{m.usuarioAtual}</span>
+          )}
+        </span>
+        <span
+          className={`order-3 col-span-2 min-w-0 truncate text-xs text-muted-foreground md:order-none md:col-span-1 md:text-sm ${m.sistemaOperacional ? '' : 'hidden md:block'}`}
+        >
+          {m.sistemaOperacional ?? '—'}
+        </span>
+        <span
+          className={`order-4 col-span-2 font-mono text-xs text-muted-foreground md:order-none md:col-span-1 md:text-sm ${m.ipInterno ? '' : 'hidden md:block'}`}
+        >
+          {m.ipInterno ?? '—'}
+        </span>
+        <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5 justify-self-end md:justify-self-start">
+          <EstadoDaMaquina
+            statusAgente={m.statusAgente}
+            ultimoContatoEm={m.ultimoContatoEm}
+            aguardandoAprovacao={m.pendenteAprovacao && m.ativo}
+          />
+          {m.statusAgente === 'com_agente' && !m.pendenteAprovacao && (
+            <span className="hidden text-xs text-muted-foreground md:inline">
+              {tempoDesde(m.ultimoContatoEm)}
+            </span>
+          )}
+        </span>
+        <ChevronRight className="hidden size-4 text-muted-foreground md:block" aria-hidden />
+      </Link>
+    </li>
+  );
+}
+
+/** Column titles of the table: only where there is a table (wide screens). */
+function Titulos() {
+  return (
+    <div
+      aria-hidden
+      className="hidden grid-cols-[minmax(0,2fr)_minmax(0,1.6fr)_8.5rem_minmax(0,12rem)_1rem] gap-x-3 border-b border-border bg-surface px-3 py-1.5 text-xs font-medium text-muted-foreground md:grid"
+    >
+      <span>Máquina</span>
+      <span>Sistema</span>
+      <span>IP</span>
+      <span>Situação</span>
+      <span />
+    </div>
+  );
+}
+
+/**
+ * The machines of a customer, grouped by unit and, inside the unit, by sector. Each unit opens and closes by itself (plain
+ * HTML, no animation) and says how many machines it has and how many are online. A filter by name, IP, system or user helps
+ * when there are many.
+ */
+export function MaquinasAgrupadas({
+  cliente,
+  podeCadastrar,
+  aoNova,
+}: {
+  cliente: ClienteDetalhe;
+  podeCadastrar: boolean;
+  aoNova: () => void;
+}) {
+  const [inativas, setInativas] = useState(false);
+  const [filtro, setFiltro] = useState('');
+  const q = useQuery({
+    queryKey: ['maquinas', cliente.id, inativas],
+    queryFn: () =>
+      api<MaquinaResumo[]>(`/api/maquinas?clienteId=${cliente.id}${inativas ? '&inativas=1' : ''}`),
+  });
+
+  const grupos = useMemo(() => {
+    const texto = filtro.trim().toLowerCase();
+    // The machines that wait for approval have their own block above (with Aprovar and Recusar): not repeated here.
+    const todas = (q.data ?? []).filter(
+      (m) =>
+        !(m.pendenteAprovacao && m.ativo) &&
+        (!texto ||
+          [m.nome, m.ipInterno, m.sistemaOperacional, m.usuarioAtual, m.setor]
+            .filter(Boolean)
+            .some((v) => String(v).toLowerCase().includes(texto))),
+    );
+    return cliente.unidades
+      .map((u) => {
+        const daUnidade = todas.filter((m) => m.unidadeId === u.id);
+        const setores = [
+          ...u.setores
+            .map((s) => ({
+              id: s.id as string | null,
+              nome: s.nome,
+              maquinas: daUnidade.filter((m) => m.setorId === s.id),
+            }))
+            .filter((s) => s.maquinas.length > 0),
+        ];
+        const semSetor = daUnidade.filter((m) => !m.setorId);
+        if (semSetor.length > 0)
+          setores.unshift({ id: null, nome: 'Sem setor', maquinas: semSetor });
+        return { unidade: u, maquinas: daUnidade, setores };
+      })
+      .filter((g) => g.maquinas.length > 0 || (!texto && g.unidade.ativo));
+  }, [q.data, cliente.unidades, filtro]);
+
+  return (
+    <section className="rounded-card border border-border p-4">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h2 className="font-semibold">Máquinas</h2>
+          {q.data && <p className="text-xs text-muted-foreground">{resumoDe(q.data)}</p>}
+        </div>
+        <div className="flex flex-wrap items-center gap-3">
+          <label className="flex min-h-9 items-center gap-2 text-sm">
+            <input
+              type="checkbox"
+              checked={inativas}
+              onChange={(e) => setInativas(e.target.checked)}
+            />
+            Mostrar desativadas
+          </label>
+          {podeCadastrar && (
+            <Button tamanho="pequeno" onClick={aoNova}>
+              <Plus className="size-4" aria-hidden />
+              Nova máquina
+            </Button>
+          )}
+        </div>
+      </div>
+
+      {q.data && q.data.length > 6 && (
+        <div className="mb-3">
+          <label htmlFor="filtro-maquinas" className="sr-only">
+            Filtrar máquinas
+          </label>
+          <input
+            id="filtro-maquinas"
+            type="search"
+            placeholder="Filtrar por nome, IP, sistema ou usuário"
+            value={filtro}
+            onChange={(e) => setFiltro(e.target.value)}
+            className={`${classeInput} sm:max-w-sm`}
+          />
+        </div>
+      )}
+
+      {q.isPending && <Carregando />}
+      {q.isError && (
+        <ErroAoCarregar mensagem={mensagemDeErro(q.error)} tentarDeNovo={() => void q.refetch()} />
+      )}
+      {q.data?.length === 0 && <Vazio titulo="Nenhuma máquina cadastrada" />}
+      {q.data && q.data.length > 0 && grupos.length === 0 && (
+        <p className="text-muted-foreground">Nenhuma máquina combina com o filtro.</p>
+      )}
+
+      <div className="flex flex-col gap-3">
+        {grupos.map((g) => (
+          <details key={g.unidade.id} open className="rounded-card border border-border">
+            <summary className="flex cursor-pointer flex-wrap items-baseline justify-between gap-x-4 gap-y-0.5 px-3 py-2 marker:text-muted-foreground">
+              <span className="font-medium">
+                {g.unidade.nome}
+                {!g.unidade.ativo && (
+                  <span className="ml-2 text-xs font-normal text-muted-foreground">
+                    (desativada)
+                  </span>
+                )}
+              </span>
+              <span className="text-xs text-muted-foreground">{resumoDe(g.maquinas)}</span>
+            </summary>
+            {g.maquinas.length === 0 ? (
+              <p className="border-t border-border px-3 py-2 text-muted-foreground">
+                Nenhuma máquina nesta unidade.
+              </p>
+            ) : (
+              <div className="border-t border-border">
+                <Titulos />
+                {g.setores.map((s) => (
+                  <div key={s.id ?? 'sem-setor'}>
+                    {(g.setores.length > 1 || s.id !== null) && (
+                      <h3 className="border-b border-border bg-surface px-3 py-1 text-xs font-semibold text-muted-foreground">
+                        {s.nome} <span className="font-normal">({s.maquinas.length})</span>
+                      </h3>
+                    )}
+                    <ul className="flex flex-col divide-y divide-border">
+                      {s.maquinas.map((m) => (
+                        <Linha key={m.id} m={m} />
+                      ))}
+                    </ul>
+                  </div>
+                ))}
+              </div>
+            )}
+          </details>
+        ))}
+      </div>
+    </section>
+  );
+}

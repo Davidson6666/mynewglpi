@@ -1,6 +1,7 @@
 import type { MaquinaPendente } from '@glpi/shared';
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
+import { Link } from 'react-router';
 import { Alerta } from '@/components/ui/alerta';
 import { Button } from '@/components/ui/button';
 import { Dialogo } from '@/components/ui/dialogo';
@@ -139,7 +140,9 @@ export function MaquinasPendentes({ clienteId }: { clienteId?: string }) {
         {lista.map((m) => (
           <li key={m.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
             <span className="min-w-0">
-              <span className="block font-medium break-words">{m.nome}</span>
+              <Link to={`/maquinas/${m.id}`} className="block font-medium break-words">
+                {m.nome}
+              </Link>
               <span className="block text-xs text-muted-foreground break-words">
                 {[
                   !clienteId && m.clienteNome,

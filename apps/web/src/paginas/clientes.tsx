@@ -1,10 +1,9 @@
 import { formatarCnpj } from '@glpi/shared';
 import { useQuery } from '@tanstack/react-query';
-import { ChevronRight, Plus, Upload } from 'lucide-react';
+import { ChevronRight, Hourglass, Plus, Upload } from 'lucide-react';
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { FormCliente } from '@/components/formularios/cliente';
-import { MaquinasPendentes } from '@/components/implantacao/aprovacao';
 import { Button } from '@/components/ui/button';
 import { classeInput } from '@/components/ui/campo';
 import { Dialogo } from '@/components/ui/dialogo';
@@ -56,9 +55,6 @@ export function Clientes() {
           </div>
         }
       />
-      <div className="mb-4 empty:hidden">
-        <MaquinasPendentes />
-      </div>
       <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center">
         <label htmlFor="filtro-clientes" className="sr-only">
           Filtrar clientes
@@ -107,36 +103,59 @@ export function Clientes() {
         </Vazio>
       )}
       {q.data && q.data.length > 0 && (
-        <ul className="divide-y divide-border rounded-card border border-border">
-          {q.data.map((c) => (
-            <li key={c.id}>
-              <Link
-                to={`/clientes/${c.id}`}
-                className="grid grid-cols-[1fr_auto] items-center gap-x-4 gap-y-1 px-4 py-3 no-underline hover:bg-surface md:grid-cols-[minmax(0,3fr)_8rem_minmax(0,1fr)_auto]"
-              >
-                <span className="min-w-0">
-                  <span className="block truncate font-medium">
-                    {c.nome}
-                    {!c.ativo && (
-                      <span className="ml-2 rounded-control bg-surface px-1.5 py-0.5 text-xs text-muted-foreground">
-                        Desativado
+        <div className="rounded-card border border-border">
+          <div
+            aria-hidden
+            className="hidden grid-cols-[minmax(0,3fr)_8rem_minmax(0,1.4fr)_1rem] gap-x-4 border-b border-border bg-surface px-4 py-1.5 text-xs font-medium text-muted-foreground md:grid"
+          >
+            <span>Cliente</span>
+            <span>Código</span>
+            <span>Máquinas</span>
+            <span />
+          </div>
+          <ul className="divide-y divide-border">
+            {q.data.map((c) => (
+              <li key={c.id}>
+                <Link
+                  to={`/clientes/${c.id}`}
+                  className="grid grid-cols-[1fr_auto] items-center gap-x-4 gap-y-1 px-4 py-3 no-underline hover:bg-surface md:grid-cols-[minmax(0,3fr)_8rem_minmax(0,1.4fr)_1rem]"
+                >
+                  <span className="min-w-0">
+                    <span className="block truncate font-medium">
+                      {c.nome}
+                      {!c.ativo && (
+                        <span className="ml-2 rounded-control bg-surface px-1.5 py-0.5 text-xs text-muted-foreground">
+                          Desativado
+                        </span>
+                      )}
+                    </span>
+                    <span className="block truncate text-xs text-muted-foreground">
+                      {c.nomeFantasia ?? ''}
+                      {c.cnpj ? `${c.nomeFantasia ? ' · ' : ''}${formatarCnpj(c.cnpj)}` : ''}
+                    </span>
+                  </span>
+                  <ChevronRight
+                    className="size-4 text-muted-foreground md:order-last"
+                    aria-hidden
+                  />
+                  <span className="font-mono text-xs text-muted-foreground">{c.codigoCliente}</span>
+                  <span className="tabular col-span-2 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground md:col-span-1">
+                    <span>
+                      {c.maquinasAtivas} {c.maquinasAtivas === 1 ? 'máquina' : 'máquinas'}
+                      {c.maquinasAtivas > 0 ? ` · ${c.maquinasOnline} online` : ''}
+                    </span>
+                    {c.maquinasAguardando > 0 && (
+                      <span className="inline-flex items-center gap-1 rounded-control bg-[var(--status-aberto-bg)] px-1.5 py-0.5 font-medium text-[var(--status-aberto-fg)]">
+                        <Hourglass className="size-3" aria-hidden />
+                        {c.maquinasAguardando} aguardando aprovação
                       </span>
                     )}
                   </span>
-                  <span className="block truncate text-xs text-muted-foreground">
-                    {c.nomeFantasia ?? ''}
-                    {c.cnpj ? `${c.nomeFantasia ? ' · ' : ''}${formatarCnpj(c.cnpj)}` : ''}
-                  </span>
-                </span>
-                <ChevronRight className="size-4 text-muted-foreground md:order-last" aria-hidden />
-                <span className="font-mono text-xs text-muted-foreground">{c.codigoCliente}</span>
-                <span className="tabular text-xs text-muted-foreground">
-                  {c.maquinasAtivas} {c.maquinasAtivas === 1 ? 'máquina ativa' : 'máquinas ativas'}
-                </span>
-              </Link>
-            </li>
-          ))}
-        </ul>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </div>
       )}
 
       <Dialogo aberto={novo} aoFechar={() => setNovo(false)} titulo="Novo cliente">

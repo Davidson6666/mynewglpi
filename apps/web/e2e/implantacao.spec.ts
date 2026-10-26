@@ -1,12 +1,13 @@
 // Stage 5, step 7 in a real browser: deployment by customer code. The team generates the secret code on the customer page (shown
 // once), a FAKE installer (plain HTTP, like the Go agent) deploys a machine with it, the machine appears WAITING on the customer page
-// and on the customers list, and the team approves or refuses it. Both projects (celular and desktop); every run uses new names, so
+// the customers list and the panel, and the team approves or refuses it. Both projects (celular and desktop); every run uses new names, so
 // it can run again.
 import { randomBytes } from 'node:crypto';
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
 import { credenciais, entrarComo, semRolagemHorizontal } from './apoio';
 
 async function gerarCodigo(page: Page): Promise<string> {
+  await page.getByRole('tab', { name: 'Implantação' }).click();
   await page.getByRole('button', { name: 'Gerar código de implantação' }).click();
   const formulario = page.getByRole('dialog', { name: 'Gerar código de implantação' });
   await expect(formulario.getByLabel('Validade (dias)')).toHaveValue('7');
@@ -39,6 +40,7 @@ test('a equipe gera o código, o instalador cadastra a máquina e a equipe aprov
   const nome = `PC-IMPL-${info.project.name}-${Date.now().toString(36)}`;
   await entrarComo(page, 'gestor');
   await page.goto(`/clientes/${credenciais().clienteId}`);
+  await page.getByRole('tab', { name: 'Implantação' }).click();
   await expect(page.getByRole('heading', { name: 'Implantação pelo instalador' })).toBeVisible();
   await semRolagemHorizontal(page);
 
@@ -51,14 +53,19 @@ test('a equipe gera o código, o instalador cadastra a máquina e a equipe aprov
   await page.reload();
   const pendentes = page.getByRole('region', { name: /Máquinas aguardando aprovação/ });
   await expect(pendentes.getByText(nome)).toBeVisible();
-  await expect(
-    page.getByRole('link', { name: new RegExp(`${nome}.*Aguardando aprovação`) }),
-  ).toBeVisible();
-  await expect(page.getByText(/1 de 20 máquinas/).first()).toBeVisible();
   await semRolagemHorizontal(page);
+  await page.getByRole('tab', { name: 'Implantação' }).click();
+  await expect(page.getByText(/1 de 20 máquinas/).first()).toBeVisible();
 
   // And on the list of customers.
   await page.goto('/clientes');
+  await expect(
+    page.getByRole('link', { name: /Hospital Exemplo.*aguardando aprovação/ }),
+  ).toBeVisible();
+  await semRolagemHorizontal(page);
+
+  // And on the panel, with the buttons.
+  await page.goto('/painel');
   await expect(
     page.getByRole('region', { name: /Máquinas aguardando aprovação/ }).getByText(nome),
   ).toBeVisible();
@@ -66,7 +73,10 @@ test('a equipe gera o código, o instalador cadastra a máquina e a equipe aprov
 
   // The machine record says so too, and approving there is possible.
   await page.goto(`/clientes/${credenciais().clienteId}`);
-  await page.getByRole('link', { name: new RegExp(nome) }).click();
+  await page
+    .getByRole('region', { name: /Máquinas aguardando aprovação/ })
+    .getByRole('link', { name: nome })
+    .click();
   await expect(
     page.getByText('Esta máquina se cadastrou sozinha pelo instalador e aguarda a sua aprovação.'),
   ).toBeVisible();

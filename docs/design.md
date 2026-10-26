@@ -95,3 +95,13 @@ Follows the system by default, with a manual toggle (system / light / dark) save
 ## Pending
 
 - Light/negative version of the logo (SVG preferred) for dark mode.
+
+## Machine lists and the customer page (2026-10-26)
+
+Asked by the David: more organized, no effects that weigh on the screen. Plain HTML only (`details`, tables as grids, no animation).
+
+- **Customer page:** tabs (Máquinas, Unidades e setores, Implantação, Contratos, Pessoas), the machines first. The machines are grouped by unit (a `details` that opens and closes by itself, with "N máquinas · N online") and, inside it, by sector. A machine row shows name (and current user), system, IP and state with the time of the last contact. Machines that wait for approval have their own block above (with Aprovar and Recusar), not repeated in the table. A filter by name, IP, system or user appears when there are more than 6 machines.
+- **Machine state badge** (`components/maquinas/estado.tsx`): label plus icon, never color alone. Online = resolved colors, Offline = waiting colors (needs attention), Sem agente = closed colors, Aguardando aprovação = open colors. The 15-minute rule is the one of `estadoDoAgente`.
+- **Customers list:** columns Cliente, Código, Máquinas ("N máquinas · N online") and a badge when machines wait for approval.
+- **Machine record:** one tab "Visão geral" (Identificação, Situação e rede, Cadastro e acesso, and for the team the technical specifications), then Chamados, Agente, Histórico. The header shows the state badge.
+- **Panel:** numbers at the top (Total ativas, Online, Offline, Sem agente, Aguardando aprovação), the waiting machines, the machines silent for the longest time, then the older cards.
