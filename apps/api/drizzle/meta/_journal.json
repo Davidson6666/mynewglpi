@@ -204,6 +204,13 @@
       "when": 1793032655753,
       "tag": "0028_agente_identidade",
       "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "7",
+      "when": 1793032656753,
+      "tag": "0029_sistema_sem_bypassrls",
+      "breakpoints": true
     }
   ]
 }
