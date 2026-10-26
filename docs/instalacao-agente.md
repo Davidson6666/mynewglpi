@@ -120,6 +120,12 @@ Use a opção 1 na grande maioria dos casos. A opção 2 é para quando a máqui
 
 ---
 
+### O atalho "Abrir chamado" na área de trabalho
+
+No fim da instalação (e da atualização, pelo instalador do pendrive) o programa cria na área de trabalho de **todos** os usuários o atalho **Abrir chamado Cybertec**. Ele abre o portal já com **aquele computador escolhido**, para a pessoa não abrir chamado na máquina errada. Se não foi criado (o agente precisa falar com o servidor uma vez antes, até 1 minuto), rode como administrador: `agente.exe atalho criar`. Para tirar: `agente.exe atalho remover`. O atalho só guarda um endereço e o código da máquina, nada secreto.
+
+---
+
 ## 6. Desinstalar
 
 1. Abra o **Prompt de Comando como administrador** (Iniciar, digite `cmd`, botão direito em "Prompt de Comando", **Executar como administrador**).

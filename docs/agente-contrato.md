@@ -221,3 +221,13 @@ O agente roda numa conta sem poder. Para cada ação ele **inicia o serviço `Cy
 
 - **Servidor:** desligado por cliente (nasce desligado; só a função do banco liga, com auditoria); permissão `executar_acoes_remotas` (técnico só por concessão individual; gestor e admin têm); máquina online (contato nos últimos 15 min), ativa e aprovada; **uma ação por vez** por máquina; no máximo **20 por hora** por máquina; a ação **vence em 10 minutos** se o agente não pegar; tudo no histórico da máquina (somente inserção) e na auditoria.
 - **Agente:** desligado por padrão na máquina (`config.json` `acoesRemotas`; `agente acoes-remotas ligar|desligar`, administrador); no máximo **10 ações por hora** mesmo que o servidor peça mais (recusa com `limite_local`); só o catálogo.
+
+## Quem sou eu e o atalho do desktop (passo 9, 2026-10-26)
+
+### `GET /api/agente/eu` (com credencial)
+
+Resposta `200 { "maquinaId": "<uuid>" }`: o código da **própria** máquina do agente (nada mais, e nunca o de outra). `401` como sempre (agente desconhecido, revogado, máquina desativada ou cópia de disco). O agente pergunta **uma vez**, depois de um batimento bom, e guarda em `estado.json` (`maquinaId`); se a resposta não for um UUID, não guarda e tenta no batimento seguinte.
+
+### O atalho
+
+`agente atalho criar [--portal https://endereço]` (administrador) grava `Abrir chamado Cybertec.url` na **área de trabalho pública** (`FOLDERID_PublicDesktop`), com o texto `[InternetShortcut]` e `URL=<portal>/meus-chamados/novo?maquina=<uuid>`. O instalador faz isso no fim de um registro bom (espera até 1 minuto 30 s pelo código da máquina); uma falha do atalho **nunca** falha a instalação (diz como fazer depois). `agente atalho remover` e `agente remover` tiram o arquivo. O portal é o endereço do servidor, ou o `portal` do `config.json`; só `https` (e `http` para `localhost`), sem usuário, caminho nem parâmetros.
