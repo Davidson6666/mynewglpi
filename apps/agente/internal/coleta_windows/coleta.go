@@ -67,7 +67,9 @@ func (w *Windows) Coletar() (inventario.Inventario, []string) {
 	if inv.Maquina.Fabricante == nil || inv.Maquina.Modelo == nil {
 		falha("fabricante_ou_modelo_nao_lido")
 	}
+	var tabelaSMBIOS []byte
 	if tabela, err := (impressao.FonteWindows{}).TabelaSMBIOS(); err == nil {
+		tabelaSMBIOS = tabela
 		// The system UUID is thrown away: it is not part of the inventory.
 		_, serie := impressao.LerSMBIOS(tabela)
 		inv.Maquina.NumeroSerie = inventario.Texto(serie, 120)
@@ -94,6 +96,10 @@ func (w *Windows) Coletar() (inventario.Inventario, []string) {
 		falha("build_nao_lido")
 	}
 	inv.Sistema.Arquitetura = arquitetura()
+	if seg, ok := lerNumero(chaveVersaoWin, "InstallDate"); ok && seg > 0 && seg < 1<<32 {
+		dia := time.Unix(int64(seg), 0).UTC().Format("2006-01-02")
+		inv.Sistema.InstaladoEm = &dia
+	}
 	if produto == "" {
 		falha("nome_do_sistema_nao_lido")
 	}
@@ -112,6 +118,18 @@ func (w *Windows) Coletar() (inventario.Inventario, []string) {
 		falha("memoria_nao_lida")
 	}
 	inv.Hardware.Discos = discos(falha)
+	inv.Hardware.Threads = processadoresLogicos()
+	if mhz, ok := lerNumero(chaveCPU, "~MHz"); ok && mhz > 0 && mhz < 20000 {
+		v := int(mhz)
+		inv.Hardware.FrequenciaMhz = &v
+	}
+	inv.Hardware.MemoriaModulos = inventario.ModulosDeMemoria(tabelaSMBIOS)
+	inv.Hardware.GPUs = placasDeVideo(falha)
+	inv.Hardware.PlacaMae.Fabricante = inventario.Texto(lerTexto(chaveBIOS, "BaseBoardManufacturer"), 120)
+	inv.Hardware.PlacaMae.Modelo = inventario.Texto(lerTexto(chaveBIOS, "BaseBoardProduct"), 120)
+	inv.Hardware.BIOS.Fabricante = inventario.Texto(lerTexto(chaveBIOS, "BIOSVendor"), 120)
+	inv.Hardware.BIOS.Versao = inventario.Texto(lerTexto(chaveBIOS, "BIOSVersion"), 120)
+	inv.Hardware.BIOS.Data = inventario.Texto(lerTexto(chaveBIOS, "BIOSReleaseDate"), 30)
 
 	// Network: the MAC of the main interface and the IPv4 of the active adapters.
 	inv.Rede.MacPrincipal, inv.Rede.IPv4 = rede(falha)
@@ -119,6 +137,14 @@ func (w *Windows) Coletar() (inventario.Inventario, []string) {
 	// Software (the uninstall keys of the system), services (name and state) and the session user.
 	inv.Software = programas(falha)
 	inv.Servicos = servicos(falha)
+
+	// Antivirus: the state from the Security Center and the products recognised by name (programs and the Defender service).
+	saude, lido := saudeDoAntivirus()
+	inv.Sistema.Antivirus.Estado = inventario.EstadoDoCentroDeSeguranca(saude, lido)
+	if !lido {
+		falha("antivirus_nao_lido")
+	}
+	inv.Sistema.Antivirus.Produtos = inventario.DetectarAntivirus(inv.Software, inv.Servicos)
 
 	inv.AnyDesk.ID = w.anydesk()
 

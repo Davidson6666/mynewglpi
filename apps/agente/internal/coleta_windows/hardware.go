@@ -14,7 +14,22 @@ var (
 	procGlobalMemoryStatusEx             = kernel32.NewProc("GlobalMemoryStatusEx")
 	procGetNativeSystemInfo              = kernel32.NewProc("GetNativeSystemInfo")
 	procGetLogicalProcessorInformationEx = kernel32.NewProc("GetLogicalProcessorInformationEx")
+	procGetActiveProcessorCount          = kernel32.NewProc("GetActiveProcessorCount")
 )
+
+// processadoresLogicos counts the logical processors (threads) of every processor group. nil if the API is not available.
+func processadoresLogicos() *int {
+	if procGetActiveProcessorCount.Find() != nil {
+		return nil
+	}
+	const todosOsGrupos = 0xFFFF
+	r, _, _ := procGetActiveProcessorCount.Call(todosOsGrupos)
+	n := int(r)
+	if n < 1 || n > 4096 {
+		return nil
+	}
+	return &n
+}
 
 // memoriaInstalada returns the installed physical memory in bytes: the amount the SMBIOS reports
 // (what the maker sold: "16 GB"), or, if that is not available (some virtual machines), what Windows

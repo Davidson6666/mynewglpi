@@ -51,6 +51,9 @@ func TestColetaDoSistemaSoNoPacoteDeColeta(t *testing.T) {
 		`CurrentVersion\Uninstall`, "GetAdaptersAddresses", "GetPhysicallyInstalledSystemMemory",
 		"GetLogicalProcessorInformation", "GetNativeSystemInfo", "DeviceIoControl", "OpenSCManager", "system.conf",
 		"SystemManufacturer", "ProcessorNameString", "CentralProcessor",
+		// Added on 2026-10-26 (video adapters, antivirus state, logical processors, board and BIOS).
+		"GetActiveProcessorCount", "WscGetSecurityProviderHealth", "wscapi", "BaseBoardProduct", "BIOSVendor",
+		`Control\Class\{4d36e968`,
 	}
 	// The AnyDesk ID parser is pure text and lives in internal/inventario; the collector opens the file.
 	soColetaOuInventario := []string{"AnyDesk", "anydesk", "ad.anynet"}
@@ -104,13 +107,16 @@ func TestColetaWindowsSoUsaAsFuncoesPermitidas(t *testing.T) {
 		"unsafe":  set("Pointer", "Sizeof", "Slice"),
 	}
 	procs := set("GetLogicalProcessorInformationEx", "GetNativeSystemInfo", "GetPhysicallyInstalledSystemMemory",
-		"GlobalMemoryStatusEx")
-	bibliotecas := set("kernel32.dll")
+		"GlobalMemoryStatusEx", "GetActiveProcessorCount", "WscGetSecurityProviderHealth")
+	bibliotecas := set("kernel32.dll", "wscapi.dll")
 	chaves := set(`HARDWARE\DESCRIPTION\System\BIOS`, `HARDWARE\DESCRIPTION\System\CentralProcessor\0`,
-		`SOFTWARE\Microsoft\Windows NT\CurrentVersion`,
+		`SOFTWARE\Microsoft\Windows NT\CurrentVersion`, `SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}`,
 		`SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall`, `SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall`)
 	valores := set("SystemManufacturer", "SystemProductName", "ProcessorNameString", "ProductName", "CurrentBuildNumber",
-		"DisplayVersion", "ReleaseId", "UBR", "DisplayName", "Publisher", "SystemComponent", "ParentKeyName")
+		"DisplayVersion", "ReleaseId", "UBR", "DisplayName", "Publisher", "SystemComponent", "ParentKeyName",
+		// Added on 2026-10-26: technical data of the machine approved by the David.
+		"InstallDate", "~MHz", "BaseBoardManufacturer", "BaseBoardProduct", "BIOSVendor", "BIOSVersion", "BIOSReleaseDate",
+		"DriverDesc", "DriverVersion", "HardwareInformation.qwMemorySize")
 
 	arquivos := 0
 	for _, a := range codigoDeProducao(t) {

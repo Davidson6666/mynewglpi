@@ -13,6 +13,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"regexp"
 	"sort"
 	"strings"
 	"unicode"
@@ -54,13 +55,64 @@ type Sistema struct {
 	Versao      *string `json:"versao"`
 	Build       *string `json:"build"`
 	Arquitetura *string `json:"arquitetura"`
+	// InstaladoEm is the day Windows was installed (YYYY-MM-DD), from the registry. Technical data of the machine (2026-10-26).
+	InstaladoEm *string `json:"instaladoEm"`
+	// Antivirus: the state the Windows Security Center reports and the products recognised by name.
+	Antivirus Antivirus `json:"antivirus"`
+}
+
+// Antivirus: Estado is what the Windows Security Center says (protegido, atencao, nao_monitorado or desconhecido); Produtos are the
+// products recognised by name among the installed programs and services (never read from another place).
+type Antivirus struct {
+	Estado   string   `json:"estado"`
+	Produtos []string `json:"produtos"`
 }
 
 // Hardware: processor, installed memory and disks.
+//
+// Added on 2026-10-26 (the David: "tudo que é técnico do PC"): logical processors and clock, the memory modules, the video
+// adapters, the board and the BIOS. They are siblings of `processador` ON PURPOSE: the server puts the whole `processador`
+// object in its "hardware changed" summary, and a new key inside it would raise a false hardware change on every machine.
 type Hardware struct {
 	Processador Processador `json:"processador"`
 	Memoria     *int64      `json:"memoriaTotalBytes"`
 	Discos      []Disco     `json:"discos"`
+	// Threads: logical processors. FrequenciaMhz: the nominal clock of the processor.
+	Threads        *int            `json:"threads"`
+	FrequenciaMhz  *int            `json:"frequenciaMhz"`
+	MemoriaModulos []ModuloMemoria `json:"memoriaModulos"`
+	GPUs           []GPU           `json:"gpus"`
+	PlacaMae       PlacaMae        `json:"placaMae"`
+	BIOS           BIOS            `json:"bios"`
+}
+
+// ModuloMemoria: one memory stick (capacity, DDR generation, speed, maker and part number; never the serial number).
+type ModuloMemoria struct {
+	CapacidadeBytes int64   `json:"capacidadeBytes"`
+	Tipo            *string `json:"tipo"`
+	VelocidadeMhz   *int    `json:"velocidadeMhz"`
+	Fabricante      *string `json:"fabricante"`
+	PartNumber      *string `json:"partNumber"`
+}
+
+// GPU: a video adapter as the driver names it, its dedicated memory when the driver says it, and the driver version.
+type GPU struct {
+	Modelo       string  `json:"modelo"`
+	MemoriaBytes *int64  `json:"memoriaBytes"`
+	Driver       *string `json:"driver"`
+}
+
+// PlacaMae: maker and product of the motherboard.
+type PlacaMae struct {
+	Fabricante *string `json:"fabricante"`
+	Modelo     *string `json:"modelo"`
+}
+
+// BIOS: maker, version and date (as the firmware writes it).
+type BIOS struct {
+	Fabricante *string `json:"fabricante"`
+	Versao     *string `json:"versao"`
+	Data       *string `json:"data"`
 }
 
 // Processador: the model name and the number of cores.
@@ -123,9 +175,27 @@ const (
 	maxSistemaNome   = 120
 	maxVersaoAgente  = 40
 	maxNucleos       = 1024
+	maxThreads       = 4096
+	maxMhz           = 20000
+	maxModulos       = 32
+	maxGPUs          = 8
+	maxModeloGPU     = 160
+	maxProdutosAV    = 8
+	maxNomeProdutoAV = 80
 	maxBytes         = int64(1) << 50
 	minDigitosAnydes = 8
 	maxDigitosAnydes = 12
+)
+
+// dataValida is the shape of a day: the server accepts nothing else.
+var dataValida = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}$`)
+
+// The states of the antivirus, as the Windows Security Center reports them.
+const (
+	EstadoAVProtegido     = "protegido"
+	EstadoAVAtencao       = "atencao"
+	EstadoAVNaoMonitorado = "nao_monitorado"
+	EstadoAVDesconhecido  = "desconhecido"
 )
 
 // Texto cleans a text read from the machine: control characters become spaces, the ends are trimmed
@@ -175,6 +245,29 @@ func (inv *Inventario) Normalizar() {
 	inv.Sistema.Versao = refTexto(inv.Sistema.Versao, maxVersaoCurta)
 	inv.Sistema.Build = refTexto(inv.Sistema.Build, maxVersaoCurta)
 	inv.Sistema.Arquitetura = refTexto(inv.Sistema.Arquitetura, maxArquitetura)
+	if d := inv.Sistema.InstaladoEm; d != nil && !dataValida.MatchString(*d) {
+		inv.Sistema.InstaladoEm = nil
+	}
+	switch inv.Sistema.Antivirus.Estado {
+	case EstadoAVProtegido, EstadoAVAtencao, EstadoAVNaoMonitorado:
+	default:
+		inv.Sistema.Antivirus.Estado = EstadoAVDesconhecido
+	}
+	produtosAV := []string{}
+	vistoAV := map[string]bool{}
+	for _, p := range inv.Sistema.Antivirus.Produtos {
+		p = limpar(p, maxNomeProdutoAV)
+		if p == "" || vistoAV[p] {
+			continue
+		}
+		vistoAV[p] = true
+		produtosAV = append(produtosAV, p)
+		if len(produtosAV) == maxProdutosAV {
+			break
+		}
+	}
+	sort.Strings(produtosAV)
+	inv.Sistema.Antivirus.Produtos = produtosAV
 
 	inv.Hardware.Processador.Modelo = refTexto(inv.Hardware.Processador.Modelo, maxProcessador)
 	if n := inv.Hardware.Processador.Nucleos; n != nil && (*n < 1 || *n > maxNucleos) {
@@ -203,6 +296,51 @@ func (inv *Inventario) Normalizar() {
 		discos = discos[:maxDiscos]
 	}
 	inv.Hardware.Discos = discos
+
+	if n := inv.Hardware.Threads; n != nil && (*n < 1 || *n > maxThreads) {
+		inv.Hardware.Threads = nil
+	}
+	if n := inv.Hardware.FrequenciaMhz; n != nil && (*n < 1 || *n > maxMhz) {
+		inv.Hardware.FrequenciaMhz = nil
+	}
+	modulos := []ModuloMemoria{}
+	for _, m := range inv.Hardware.MemoriaModulos {
+		if m.CapacidadeBytes <= 0 || m.CapacidadeBytes > maxBytes {
+			continue
+		}
+		m.Tipo = refTexto(m.Tipo, 20)
+		if v := m.VelocidadeMhz; v != nil && (*v < 1 || *v > maxMhz) {
+			m.VelocidadeMhz = nil
+		}
+		m.Fabricante = refTexto(m.Fabricante, 60)
+		m.PartNumber = refTexto(m.PartNumber, 60)
+		modulos = append(modulos, m)
+		if len(modulos) == maxModulos {
+			break
+		}
+	}
+	inv.Hardware.MemoriaModulos = modulos
+	gpus := []GPU{}
+	for _, g := range inv.Hardware.GPUs {
+		g.Modelo = limpar(g.Modelo, maxModeloGPU)
+		if g.Modelo == "" {
+			continue
+		}
+		if m := g.MemoriaBytes; m != nil && (*m <= 0 || *m > maxBytes) {
+			g.MemoriaBytes = nil
+		}
+		g.Driver = refTexto(g.Driver, maxVersaoCurta)
+		gpus = append(gpus, g)
+		if len(gpus) == maxGPUs {
+			break
+		}
+	}
+	inv.Hardware.GPUs = gpus
+	inv.Hardware.PlacaMae.Fabricante = refTexto(inv.Hardware.PlacaMae.Fabricante, maxCurto)
+	inv.Hardware.PlacaMae.Modelo = refTexto(inv.Hardware.PlacaMae.Modelo, maxCurto)
+	inv.Hardware.BIOS.Fabricante = refTexto(inv.Hardware.BIOS.Fabricante, maxCurto)
+	inv.Hardware.BIOS.Versao = refTexto(inv.Hardware.BIOS.Versao, maxCurto)
+	inv.Hardware.BIOS.Data = refTexto(inv.Hardware.BIOS.Data, 30)
 
 	if inv.Rede.MacPrincipal != nil {
 		mac := strings.ToUpper(strings.TrimSpace(*inv.Rede.MacPrincipal))
