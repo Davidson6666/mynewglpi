@@ -39,20 +39,22 @@ export function CartaoChamado({ chamado }: { chamado: ChamadoPortalResumo }) {
     <li>
       <Link
         to={`/meus-chamados/${chamado.id}`}
-        className="flex min-h-11 min-w-0 flex-col gap-1.5 rounded-card border border-border px-4 py-3 no-underline hover:bg-surface"
+        className="flex min-h-11 min-w-0 flex-col gap-1 rounded-card border border-border px-4 py-3 no-underline hover:bg-surface"
       >
-        <span className="font-mono text-xs break-all text-muted-foreground">{chamado.numero}</span>
+        <span className="flex flex-wrap items-baseline justify-between gap-x-4">
+          <span className="font-mono text-xs break-all text-muted-foreground">
+            {chamado.numero}
+          </span>
+          <span className="text-xs text-muted-foreground">
+            Aberto em {formatarDataHoraCliente(new Date(chamado.abertoEm))}
+          </span>
+        </span>
         <span className="font-medium break-words">{chamado.titulo}</span>
         <StatusPortal texto={chamado.statusTexto} precisaDeAcao={chamado.precisaDeAcao} />
-        {chamado.tecnico && !tecnicoNoTexto && (
-          <span className="text-sm break-words">Atendido por {chamado.tecnico}</span>
-        )}
         <span className="text-sm break-words text-muted-foreground">
           Urgência: {chamado.urgencia}
           {chamado.maquina ? ` · ${chamado.maquina}` : ''}
-        </span>
-        <span className="text-sm text-muted-foreground">
-          Aberto em {formatarDataHoraCliente(new Date(chamado.abertoEm))}
+          {chamado.tecnico && !tecnicoNoTexto ? ` · Atendido por ${chamado.tecnico}` : ''}
         </span>
       </Link>
     </li>

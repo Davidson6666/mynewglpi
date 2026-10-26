@@ -2,6 +2,8 @@ import type { MaquinaPortalDetalhe } from '@glpi/shared';
 import { useQuery } from '@tanstack/react-query';
 import { ArrowLeft } from 'lucide-react';
 import { Link, useParams } from 'react-router';
+import { tem, useSessao } from '@/lib/sessao';
+import { aoAbrirChamadoDaMaquina } from './portal-maquinas';
 import { CartaoChamado } from '@/components/portal/chamado-portal';
 import { Carregando, ErroAoCarregar, Vazio } from '@/components/ui/estados';
 import { api, ErroDaApi, mensagemDeErro } from '@/lib/api';
@@ -50,9 +52,21 @@ function NaoEncontrada() {
 }
 
 function Ficha({ maquina: m }: { maquina: MaquinaPortalDetalhe }) {
+  const usuario = useSessao().data;
+  const podeAbrir = usuario ? tem(usuario, 'abrir_chamados') : false;
   return (
     <>
-      <h1 className="mb-4 text-xl font-semibold break-words">{m.nome}</h1>
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+        <h1 className="text-xl font-semibold break-words">{m.nome}</h1>
+        {podeAbrir && (
+          <Link
+            to={aoAbrirChamadoDaMaquina(m.id)}
+            className="inline-flex min-h-11 items-center justify-center rounded-control bg-accent px-4 font-medium text-accent-foreground no-underline hover:bg-accent-hover sm:min-h-9"
+          >
+            Abrir chamado nesta máquina
+          </Link>
+        )}
+      </div>
       <dl className="mb-8 grid gap-3 rounded-card border border-border p-4 sm:grid-cols-2">
         <div className="min-w-0">
           <dt className="text-sm text-muted-foreground">Setor</dt>

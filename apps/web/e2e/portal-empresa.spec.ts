@@ -61,14 +61,14 @@ test('cliente comum: menu certo, sem equipe, máquinas, ficha e empresa sem dado
   // List: FIN-01 with "Não informado"; the hidden unit's machine is not listed at all.
   await page.goto('/minhas-maquinas');
   await expect(page.getByRole('heading', { name: 'Minhas máquinas', level: 1 })).toBeVisible();
-  await expect(page.getByRole('link', { name: /FIN-01/ })).toBeVisible();
+  await expect(page.getByRole('link', { name: /^FIN-01/ })).toBeVisible();
   await expect(page.getByText('Não informado', { exact: true }).first()).toBeVisible();
   await expect(page.getByRole('link', { name: new RegExp(MAQUINA_OCULTA) })).toHaveCount(0);
   await semSegredos(page);
   await semRolagemHorizontal(page);
 
   // Ficha: name, sector, unit, status and the ticket of this machine.
-  await page.getByRole('link', { name: /FIN-01/ }).click();
+  await page.getByRole('link', { name: /^FIN-01/ }).click();
   await expect(page).toHaveURL(`/minhas-maquinas/${dados.maquinaId}`);
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('FIN-01');
   await expect(page.getByText('Financeiro', { exact: true })).toBeVisible();

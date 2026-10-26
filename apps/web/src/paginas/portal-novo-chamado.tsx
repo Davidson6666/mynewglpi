@@ -10,7 +10,7 @@ import {
 } from '@glpi/shared';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { Link } from 'react-router';
+import { Link, useSearchParams } from 'react-router';
 import { Alerta } from '@/components/ui/alerta';
 import { Button } from '@/components/ui/button';
 import { AreaTexto, Campo, Selecao } from '@/components/ui/campo';
@@ -105,6 +105,19 @@ export function PortalNovoChamado() {
 function estadoInicial(
   f: FormularioChamadoPortal,
   rascunho: CamposRascunho | null,
+  maquinaDoEndereco: string | null = null,
+): CamposRascunho {
+  const base = estadoDoRascunho(f, rascunho);
+  // "Abrir chamado" on a machine (?maquina=): that machine, when the customer really has it (nothing else is trusted).
+  if (maquinaDoEndereco && f.maquinas.some((m) => m.id === maquinaDoEndereco)) {
+    return { ...base, maquinaId: maquinaDoEndereco };
+  }
+  return base;
+}
+
+function estadoDoRascunho(
+  f: FormularioChamadoPortal,
+  rascunho: CamposRascunho | null,
 ): CamposRascunho {
   if (!rascunho) {
     const unicaMaquina = f.maquinas.length === 1 ? f.maquinas[0] : undefined;
@@ -161,8 +174,10 @@ function FormularioChamado({
 
   // Restored once, when the form opens (a draft older than 24 h is deleted by the read).
   const [restaurado] = useState(() => (usuarioId ? lerRascunhoGuardado(usuarioId) : null));
+  const [parametros] = useSearchParams();
+  const maquinaDoEndereco = parametros.get('maquina');
   const [campos, setCampos] = useState<CamposRascunho>(() =>
-    estadoInicial(f, restaurado?.campos ?? null),
+    estadoInicial(f, restaurado?.campos ?? null, maquinaDoEndereco),
   );
   const camposRef = useRef(campos);
   // The send key of this form: created at the first change, kept for every retry, dropped when
@@ -449,7 +464,7 @@ function FormularioChamado({
       )}
 
       <fieldset
-        className="flex flex-col gap-2"
+        className="grid gap-2 md:grid-cols-2"
         aria-describedby={erros.urgencia ? 'chamado-urgencia-erro' : undefined}
       >
         <legend className="mb-1 font-medium">Urgência</legend>
@@ -476,7 +491,7 @@ function FormularioChamado({
           </label>
         ))}
         {erros.urgencia && (
-          <p id="chamado-urgencia-erro" className="text-xs text-destructive">
+          <p id="chamado-urgencia-erro" className="text-xs text-destructive md:col-span-2">
             {erros.urgencia}
           </p>
         )}
