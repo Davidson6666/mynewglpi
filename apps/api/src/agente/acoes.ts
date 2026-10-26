@@ -161,6 +161,24 @@ export function rotasAcoesRemotas(appBase: FastifyInstance): void {
 
   // ---------- The agent ----------
 
+  // Who am I: the id of the agent's OWN machine, for the desktop shortcut "Abrir chamado" (stage 5, step 9). Nothing else.
+  app.get(
+    '/api/agente/eu',
+    { config: agente, exposeHeadRoute: false },
+    async (req): Promise<{ maquinaId: string }> => {
+      const { tokenHash, impressao } = credencial(req);
+      const id = await req.comoUsuario(async (tx) => {
+        const x = await tx.execute<{ r: string | null }>(
+          sql`select agente_identidade(${tokenHash}, ${impressao}) as r`,
+        );
+        return x.rows[0]?.r ?? null;
+      });
+      // The transaction ended before the 401 is raised, so a clone revocation made by the function is kept.
+      if (!id) throw new ErroHttp(401, MENSAGENS.agenteNaoAutorizado);
+      return { maquinaId: id };
+    },
+  );
+
   // Waiting for work: the answer comes as soon as there is an action, or empty after `espera` seconds. A customer with the feature
   // off gets an immediate answer (the agent then waits a long time before asking again, and does not hold a connection).
   app.get(

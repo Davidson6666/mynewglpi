@@ -49,6 +49,7 @@ describe('every registered route', () => {
         'POST /api/agente/inventario',
         // Self-update (step 6): the offer, the file of the stable version and the report of the result.
         'GET /api/agente/acoes',
+        'GET /api/agente/eu',
         'POST /api/agente/acoes/:id/resultado',
         'GET /api/agente/atualizacao',
         'GET /api/agente/atualizacao/arquivo',

@@ -197,6 +197,19 @@ describe('o agente', () => {
   });
 });
 
+describe('quem sou eu', () => {
+  it('cada agente recebe só o código da sua máquina, nunca o de outra', async () => {
+    expect((await agenteA.eu()).json()).toEqual({ maquinaId: maquinaA.id });
+    expect((await agenteB.eu()).json()).toEqual({ maquinaId: maquinaB.id });
+  });
+
+  it('o usuário de cliente e a equipe não têm esta rota (ela é só do agente)', async () => {
+    for (const cookies of [clienteA.cookies, gestor]) {
+      expect((await get(t.app, '/api/agente/eu', cookies)).statusCode).toBe(401);
+    }
+  });
+});
+
 describe('a aplicação não escreve sozinha', () => {
   it('nenhum papel da aplicação insere, altera ou apaga a fila de ações', async () => {
     const quem = tecnicoA.usuario.id;

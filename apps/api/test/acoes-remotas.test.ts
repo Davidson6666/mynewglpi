@@ -311,3 +311,20 @@ describe('o agente', () => {
     expect((await agente.acoes()).statusCode).toBe(401);
   });
 });
+
+describe('quem sou eu (o atalho do desktop)', () => {
+  it('o agente recebe o código da PRÓPRIA máquina e mais nada', async () => {
+    const r = await agente.eu();
+    expect(r.statusCode).toBe(200);
+    expect(r.json()).toEqual({ maquinaId: maquina.id });
+  });
+
+  it('sem credencial, token falso ou cópia de disco: 401, e a cópia é revogada', async () => {
+    expect((await t.app.inject({ method: 'GET', url: '/api/agente/eu' })).statusCode).toBe(401);
+    const falso = new AgenteFalso(t.app);
+    falso.token = 'cba_' + 'A'.repeat(43);
+    expect((await falso.eu()).statusCode).toBe(401);
+    expect((await agente.comoOutraMaquina('c'.repeat(64)).eu()).statusCode).toBe(401);
+    expect((await agente.eu()).statusCode).toBe(401);
+  });
+});

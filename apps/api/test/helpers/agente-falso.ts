@@ -151,6 +151,11 @@ export class AgenteFalso {
     });
   }
 
+  /** Who am I (stage 5, step 9): the id of the agent's own machine. */
+  eu(): Promise<LightMyRequestResponse> {
+    return this.app.inject({ method: 'GET', url: '/api/agente/eu', headers: this.cabecalhos() });
+  }
+
   /** Waiting for work (stage 5, step 8). `espera` is how many seconds the server may hold the answer. */
   acoes(espera = 0): Promise<LightMyRequestResponse> {
     return this.app.inject({
