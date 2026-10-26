@@ -25,6 +25,7 @@ import { BadgeStatus, Urgencia } from '@/components/chamados/marcadores';
 import { NovoChamado } from '@/components/chamados/novo-chamado';
 import { AcoesDeAprovacao } from '@/components/implantacao/aprovacao';
 import { AbaAgente, AvisoSerialDivergente, Origem, useAgente } from '@/components/maquinas/agente';
+import { Especificacoes } from '@/components/maquinas/especificacoes';
 
 /** Shows the AnyDesk ID only when asked: each reveal is audited (field and machine only). */
 function RevelarAnydesk({ maquinaId }: { maquinaId: string }) {
@@ -296,32 +297,36 @@ function Resumo({ m }: { m: MaquinaFicha }) {
 
 function DadosTecnicos({ m, mostrarAnydesk }: { m: MaquinaFicha; mostrarAnydesk: boolean }) {
   return (
-    <dl className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-      <Dado rotulo="Sistema operacional">
-        {m.sistemaOperacional}
-        {m.sistemaOperacional && <Origem campo="sistema_operacional" m={m} />}
-      </Dado>
-      <Dado rotulo="IP interno" mono>
-        {m.ipInterno}
-        {m.ipInterno && <Origem campo="ip_interno" m={m} />}
-      </Dado>
-      <Dado rotulo="Serial" mono>
-        {m.serial}
-        {m.serial && <Origem campo="serial" m={m} />}
-      </Dado>
-      <Dado rotulo="Patrimônio" mono>
-        {m.patrimonio}
-      </Dado>
-      <Dado rotulo="Nota fiscal" mono>
-        {m.notaFiscal}
-      </Dado>
-      {mostrarAnydesk && (
-        <Dado rotulo="ID do AnyDesk" mono>
-          {m.temAnydesk ? <RevelarAnydesk maquinaId={m.id} /> : null}
-          {m.temAnydesk && <Origem campo="anydesk_id" m={m} />}
+    <div className="flex flex-col gap-6">
+      <dl className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+        <Dado rotulo="Sistema operacional">
+          {m.sistemaOperacional}
+          {m.sistemaOperacional && <Origem campo="sistema_operacional" m={m} />}
         </Dado>
-      )}
-    </dl>
+        <Dado rotulo="IP interno" mono>
+          {m.ipInterno}
+          {m.ipInterno && <Origem campo="ip_interno" m={m} />}
+        </Dado>
+        <Dado rotulo="Serial" mono>
+          {m.serial}
+          {m.serial && <Origem campo="serial" m={m} />}
+        </Dado>
+        <Dado rotulo="Patrimônio" mono>
+          {m.patrimonio}
+        </Dado>
+        <Dado rotulo="Nota fiscal" mono>
+          {m.notaFiscal}
+        </Dado>
+        {mostrarAnydesk && (
+          <Dado rotulo="ID do AnyDesk" mono>
+            {m.temAnydesk ? <RevelarAnydesk maquinaId={m.id} /> : null}
+            {m.temAnydesk && <Origem campo="anydesk_id" m={m} />}
+          </Dado>
+        )}
+      </dl>
+      {/* The specifications come from the agent's inventory: team only (the route is not open to customers). */}
+      {mostrarAnydesk && <Especificacoes maquinaId={m.id} />}
+    </div>
   );
 }
 

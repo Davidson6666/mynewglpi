@@ -11,6 +11,7 @@ import { Alerta } from '@/components/ui/alerta';
 import { Button } from '@/components/ui/button';
 import { Copiar } from '@/components/ui/copiar';
 import { Dialogo } from '@/components/ui/dialogo';
+import { formatarBytes } from '@/components/maquinas/especificacoes';
 import { Carregando, ErroAoCarregar } from '@/components/ui/estados';
 import { api, mensagemDeErro } from '@/lib/api';
 import { useEnvio } from '@/lib/envio';
@@ -123,13 +124,6 @@ function Linha({ rotulo, children }: { rotulo: string; children: ReactNode }) {
       <dd className="break-words">{children ?? '—'}</dd>
     </div>
   );
-}
-
-const GB = 1024 ** 3;
-function formatarBytes(b: number | null): string {
-  if (b === null) return '—';
-  if (b >= GB) return `${(b / GB).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} GB`;
-  return `${Math.round(b / 1024 ** 2).toLocaleString('pt-BR')} MB`;
 }
 
 export function AbaAgente({ m }: { m: MaquinaFicha }) {
