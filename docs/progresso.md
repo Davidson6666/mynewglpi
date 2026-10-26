@@ -309,3 +309,7 @@ David approved `docs/etapa-5.md` with answers (24-hour code, the field list, man
 - Probed a real Render database: roles can be created, but a role with BYPASSRLS cannot (no superuser). Migration 0029 (David approved the proposal): `glpi_sistema` reads and writes by explicit policies, one per table and command it was already granted, aimed at that role only; `glpi_app` untouched. New roles are created without BYPASSRLS (`docker/postgres/init.sh`, `deploy/postgres-init.sh`). Full suite (937) passes with the role without BYPASSRLS, plus 3 new isolation tests that pin the policies to the grants.
 - `render.yaml` + `deploy/render/` (roles script, URL builder, Caddy for Render) + `ALVO` build argument in `deploy/Dockerfile`: the pre-deploy flow ran twice against the real Render database and the stack passed `smoke.sh`. NOT run as a Blueprint on Render yet.
 - Open: the client address behind Render's proxies (go-live item 10), own encrypted backups outside Render, plan prices, migration 0029 on the development database (David decides), deleting the test database `glpi-teste`.
+
+## 2026-10-26 — Pilot with real customers authorized by the David
+
+- Explicit exception (recorded in `docs/go-live.md`): retention periods (item 8), data abroad (item 5) and the unsigned agent (A2) no longer block a pilot; they stay open. Priority: Telegram to the team and customer registration working on the real server (https://glpi-web-oy72.onrender.com, no custom domain). Portal user invitations (e-mail) come after.
