@@ -66,6 +66,8 @@ type Agente struct {
 	CofreFila segredo.Cofre
 	// Atualizacao is the self-update (stage 5, step 6). The zero value is off.
 	Atualizacao ConfigAtualizacao
+	// Acoes is the remote actions (stage 5, step 8). The zero value is off.
+	Acoes ConfigAcoes
 	// NomeDoComputador is the name sent when the machine is deployed by a customer code. nil = the host name of the system.
 	NomeDoComputador func() (string, error)
 
@@ -323,6 +325,8 @@ func (a *Agente) Executar(ctx context.Context) error {
 	if err := a.esperar(ctx, time.Duration(a.aleatorio()*float64(JitterInicial))); err != nil {
 		return nil
 	}
+	// The remote actions wait for work on their own connection, next to the heartbeat (only when the switch is on).
+	go a.cicloAcoes(ctx, token)
 	falhas := 0
 	for {
 		imp, err := impressao.Calcular(a.Fonte)

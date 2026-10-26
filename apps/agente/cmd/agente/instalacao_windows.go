@@ -105,7 +105,7 @@ func rodarInstalacao(op guiado.Opcoes, pausa bool) error {
 	c := console{entrada: bufio.NewReader(os.Stdin), saida: os.Stdout}
 	if op.Interativo {
 		c.Dizer("Instalação do agente Cybertec (versão " + versao.Atual + ")")
-		c.Dizer("O agente avisa a Cybertec que esta máquina está ligada e, de tempos em tempos, envia a lista do que há nela (programas, serviços, disco, rede). Ele não abre portas, não recebe comandos e não lê arquivos pessoais.")
+		c.Dizer("O agente avisa a Cybertec que esta máquina está ligada e, de tempos em tempos, envia a lista do que há nela (programas, serviços, disco, rede). Ele não abre portas e não lê arquivos pessoais. Só faz as ações de suporte de uma lista fixa (impressora, rede, arquivos temporários, reiniciar), e apenas se o cliente combinou e o recurso foi ligado nesta máquina.")
 		c.Dizer("")
 	}
 	err = guiado.Executar(sistemaWindows{exe: exe}, c, op)

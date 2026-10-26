@@ -134,7 +134,7 @@ func Instalar(origemExe, servidor string) (erro error) {
 
 	s, err := m.CreateService(Nome, destino, mgr.Config{
 		DisplayName:      "Cybertec Agente de Coleta",
-		Description:      "Envia à Cybertec que esta máquina está ligada. Não abre portas e não recebe comandos.",
+		Description:      "Envia à Cybertec que esta máquina está ligada. Não abre portas e só faz as ações de suporte de uma lista fixa, quando o recurso está ligado.",
 		StartType:        mgr.StartAutomatic,
 		DelayedAutoStart: true,
 		ServiceStartName: Conta,
@@ -168,6 +168,15 @@ func Instalar(origemExe, servidor string) (erro error) {
 	defer func() {
 		if erro != nil {
 			_ = removerAtualizador(m)
+		}
+	}()
+	// The third service: the executor of the remote actions (start on demand; only this service may start it).
+	if err := criarExecutor(m, destino); err != nil {
+		return falha.De("criar_executor", "criar o componente de ações remotas", err)
+	}
+	defer func() {
+		if erro != nil {
+			_ = removerExecutor(m)
 		}
 	}()
 
@@ -266,6 +275,7 @@ func Remover() (Relatorio, error) {
 	}
 	// The updater goes with it (no error stops the removal of the agent: the agent service is already gone).
 	_ = removerAtualizador(m)
+	_ = removerExecutor(m)
 	if pasta, err := PastaDados(); err == nil {
 		// The token goes first and on its own: if it cannot be erased the removal fails loudly instead of
 		// leaving a token on the disk and printing a success.
@@ -563,6 +573,9 @@ func Atualizar(origemExe, servidor string) (erro error) {
 	}
 	if err := garantirAtualizador(m, destino); err != nil {
 		return falha.De("criar_atualizador", "criar o componente de atualização do agente", err)
+	}
+	if err := garantirExecutor(m, destino); err != nil {
+		return falha.De("criar_executor", "criar o componente de ações remotas", err)
 	}
 	if err := s.Start(); err != nil {
 		return falha.De("iniciar", "iniciar o serviço atualizado", err)

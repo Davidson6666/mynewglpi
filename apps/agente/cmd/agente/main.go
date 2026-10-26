@@ -27,6 +27,7 @@ import (
 
 	"golang.org/x/sys/windows/svc"
 
+	"cybertec/agente/internal/acoes"
 	"cybertec/agente/internal/atualizacao"
 	"cybertec/agente/internal/coleta_windows"
 	"cybertec/agente/internal/config"
@@ -47,6 +48,13 @@ func main() {
 		// The second service (the privileged half of the self-update) is started with the argument "atualizador".
 		if len(os.Args) > 1 && os.Args[1] == "atualizador" {
 			if err := servico.ExecutarAtualizador(); err != nil {
+				os.Exit(1)
+			}
+			os.Exit(0)
+		}
+		// The third service (the privileged half of the remote actions) is started with the argument "executor".
+		if len(os.Args) > 1 && os.Args[1] == "executor" {
+			if err := servico.ExecutarExecutor(); err != nil {
 				os.Exit(1)
 			}
 			os.Exit(0)
@@ -79,6 +87,8 @@ func main() {
 		err = cmdStatus()
 	case "remover":
 		err = cmdRemover()
+	case "acoes-remotas":
+		err = cmdAcoesRemotas(args)
 	case "executar":
 		err = cmdExecutar(args)
 	case "versao", "--versao", "-v":
@@ -107,6 +117,7 @@ func uso() {
   agente instalar --do-zero --confirmo-apagar --servidor ... [--codigo ...]
                                                  apaga a instalação e o registro e instala de novo (administrador)
   agente registrar [--codigo CÓDIGO]      registra com o código de instalação ou de implantação IMPL-... (administrador)
+  agente acoes-remotas ligar|desligar            liga ou desliga as ações remotas desta máquina (administrador)
   agente status                                  mostra o serviço e a situação do agente
   agente remover                                 remove o serviço e apaga os dados (administrador)
   agente versao
@@ -155,6 +166,12 @@ func montar(pasta string, servidorURL string) (*nucleo.Agente, *diario.Diario, e
 			Chaves:             atualizacao.ChavesEmbutidas(),
 			Plataforma:         atualizacao.PlataformaWindows,
 			IniciarAtualizador: servico.IniciarAtualizador,
+		},
+		Acoes: nucleo.ConfigAcoes{
+			Ativa:        cfg.AcoesRemotas,
+			Servidor:     cliente,
+			Iniciar:      servico.IniciarExecutor,
+			LerResultado: func(id string) (acoes.Resultado, bool) { return servico.LerResultadoDaAcao(caminhos.Pasta, id) },
 		},
 	}, log, nil
 }
@@ -244,6 +261,23 @@ func cmdRegistrar(args []string) error {
 	default:
 		return errors.New("o registro falhou: veja o arquivo agente.log na pasta de dados")
 	}
+}
+
+// cmdAcoesRemotas turns the remote actions of this machine on or off (administrator). The customer must also have them on in the server.
+func cmdAcoesRemotas(args []string) error {
+	if len(args) != 1 || (args[0] != "ligar" && args[0] != "desligar") {
+		return errors.New("use: agente acoes-remotas ligar   ou   agente acoes-remotas desligar")
+	}
+	ligar := args[0] == "ligar"
+	if err := servico.DefinirAcoesRemotas(ligar); err != nil {
+		return err
+	}
+	if ligar {
+		fmt.Println("Ações remotas LIGADAS nesta máquina. Elas só funcionam se o cliente também estiver com o recurso ligado no sistema.")
+	} else {
+		fmt.Println("Ações remotas DESLIGADAS nesta máquina.")
+	}
+	return nil
 }
 
 func cmdStatus() error {

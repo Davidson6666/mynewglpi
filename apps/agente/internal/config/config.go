@@ -23,6 +23,9 @@ type Config struct {
 	// AtualizacaoAutomatica turns the self-update on (stage 5, step 6). Off unless an administrator sets it: it only makes
 	// sense with the release keys inside the program (and, for real customers, with the signed program: docs/go-live.md A3).
 	AtualizacaoAutomatica bool `json:"atualizacaoAutomatica,omitempty"`
+	// AcoesRemotas turns on the remote actions (stage 5, step 8): the agent waits for actions of the fixed catalog. Off unless the
+	// installer is told to (`--acoes-remotas`); the customer must also have the feature on in the server.
+	AcoesRemotas bool `json:"acoesRemotas,omitempty"`
 }
 
 // ErrServidorInvalido is returned for an address that the agent refuses to talk to.

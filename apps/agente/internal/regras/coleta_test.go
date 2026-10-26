@@ -37,6 +37,11 @@ func TestNuncaColetado(t *testing.T) {
 	for _, a := range codigoDeProducao(t) {
 		codigo := semComentarios(a)
 		for _, p := range proibidos {
+			// The one exception, approved by the David on 2026-10-26: the executor of the remote actions cleans the folder
+			// AppData\Local\Temp of each profile (pinned in TestOExecutorSoTocaOQueFoiAprovado).
+			if p == "AppData" && a.caminho == arquivoDoExecutor {
+				continue
+			}
 			if strings.Contains(codigo, p) {
 				t.Errorf("%s menciona %q: isso nunca é coletado (D4/D5)", a.caminho, p)
 			}
@@ -237,5 +242,64 @@ func TestOAgenteSoAbreOGerenciadorDeServicosParaIniciarOAtualizador(t *testing.T
 	}
 	if !achou {
 		t.Error("não achei onde o agente inicia o atualizador")
+	}
+}
+
+const arquivoDoExecutor = "internal/servico/executor_windows.go"
+
+// The executor of the remote actions (stage 5, step 8) is the ONE place that does things to the machine, so what it may touch is
+// pinned here: one registry key (the list of profiles, read only to find the profile folders), one folder inside each profile
+// (AppData\Local\Temp), Windows\Temp, the print spool and the DNS/DHCP/restart calls. A change to these lists is a change of the
+// rules approved by the David on 2026-10-26 and must show up in review.
+func TestOExecutorSoTocaOQueFoiAprovado(t *testing.T) {
+	achou := false
+	for _, a := range codigoDeProducao(t) {
+		if a.caminho != arquivoDoExecutor {
+			continue
+		}
+		achou = true
+		codigo := semComentarios(a)
+		if n := strings.Count(codigo, "registry.OpenKey"); n != 2 {
+			t.Errorf("o executor abre %d chaves do registro (esperava 2: a lista de perfis e a chave de cada perfil)", n)
+		}
+		for _, k := range []string{`SOFTWARE\Microsoft\Windows NT\CurrentVersion\ProfileList`} {
+			if !strings.Contains(codigo, k) {
+				t.Errorf("o executor devia ler %s", k)
+			}
+		}
+		if strings.Count(codigo, "SOFTWARE\\") != 1 || strings.Count(codigo, "HARDWARE\\") != 0 || strings.Count(codigo, "SYSTEM\\") != 0 {
+			t.Error("o executor lê chaves do registro além da lista de perfis")
+		}
+		if n := strings.Count(codigo, "AppData"); n != 1 || !strings.Contains(codigo, `"AppData", "Local", "Temp"`) {
+			t.Errorf("o executor só pode mencionar AppData uma vez, na pasta Local/Temp do perfil (%d menções)", n)
+		}
+		for _, proibido := range []string{"os.RemoveAll", "os.Rename", "os.WriteFile", "os.Create", "Documents", "Desktop", "Downloads", "Chrome", "Login Data"} {
+			if strings.Contains(codigo, proibido) {
+				t.Errorf("o executor menciona %q", proibido)
+			}
+		}
+		// The only deletions: the files of the stuck print queue (os.Remove, one by one) and the cleanup helper of internal/acoes.
+		if strings.Count(codigo, "os.Remove(") != 2 {
+			t.Errorf("o executor tem %d chamadas de os.Remove (esperava 2: a fila de impressão e o arquivo de resultado)", strings.Count(codigo, "os.Remove("))
+		}
+	}
+	if !achou {
+		t.Error("não achei o executor das ações remotas")
+	}
+}
+
+// Nothing outside internal/acoes and the executor may delete files, and the catalog code itself deletes only inside the folder it
+// was given (the cleanup helper), one file at a time.
+func TestSoAAcoesRemotasApagamArquivos(t *testing.T) {
+	for _, a := range codigoDeProducao(t) {
+		codigo := semComentarios(a)
+		if !strings.Contains(codigo, "os.Remove(") && !strings.Contains(codigo, "os.RemoveAll(") {
+			continue
+		}
+		if a.caminho == arquivoDoExecutor || strings.HasPrefix(a.caminho, "internal/acoes/") {
+			if strings.Contains(codigo, "os.RemoveAll(") {
+				t.Errorf("%s usa os.RemoveAll", a.caminho)
+			}
+		}
 	}
 }

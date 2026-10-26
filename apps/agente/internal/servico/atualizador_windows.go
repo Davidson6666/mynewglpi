@@ -100,22 +100,48 @@ var ErrAtualizadorIndisponivel = errors.New("o atualizador não está disponíve
 // IniciarAtualizador is what the AGENT calls (with its own, small rights): it opens the service manager for connecting only
 // and the updater service for starting only. It does not need to be an administrator, and it does not wait for the swap.
 func IniciarAtualizador() error {
+	return iniciarServicoDoAgente(NomeAtualizador, nil, ErrAtualizadorIndisponivel)
+}
+
+// ErrExecutorIndisponivel is returned when the agent cannot start the executor of the remote actions.
+var ErrExecutorIndisponivel = errors.New("o executor de ações não está disponível")
+
+// IniciarExecutor starts the executor with the three words of one action (stage 5, step 8). Same low-privilege path as the
+// updater. ERROR_SERVICE_ALREADY_RUNNING is an error here: the previous action is still running, and this one must not be lost.
+func IniciarExecutor(args []string) error {
+	return iniciarServicoDoAgente(NomeExecutor, args, ErrExecutorIndisponivel)
+}
+
+// iniciarServicoDoAgente is the ONE place where the agent opens the service manager: connect only, then the named service for
+// starting only.
+func iniciarServicoDoAgente(servico string, args []string, indisponivel error) error {
 	h, err := windows.OpenSCManager(nil, nil, windows.SC_MANAGER_CONNECT)
 	if err != nil {
-		return fmt.Errorf("%w: %v", ErrAtualizadorIndisponivel, err)
+		return fmt.Errorf("%w: %v", indisponivel, err)
 	}
 	defer windows.CloseServiceHandle(h)
-	nome, err := windows.UTF16PtrFromString(NomeAtualizador)
+	nome, err := windows.UTF16PtrFromString(servico)
 	if err != nil {
 		return err
 	}
 	sh, err := windows.OpenService(h, nome, windows.SERVICE_START|windows.SERVICE_QUERY_STATUS)
 	if err != nil {
-		return fmt.Errorf("%w: %v", ErrAtualizadorIndisponivel, err)
+		return fmt.Errorf("%w: %v", indisponivel, err)
 	}
 	defer windows.CloseServiceHandle(sh)
-	if err := windows.StartService(sh, 0, nil); err != nil && !errors.Is(err, windows.ERROR_SERVICE_ALREADY_RUNNING) {
-		return fmt.Errorf("%w: %v", ErrAtualizadorIndisponivel, err)
+	var vetor **uint16
+	if len(args) > 0 {
+		ponteiros := make([]*uint16, len(args))
+		for i, a := range args {
+			if ponteiros[i], err = windows.UTF16PtrFromString(a); err != nil {
+				return err
+			}
+		}
+		vetor = &ponteiros[0]
+	}
+	err = windows.StartService(sh, uint32(len(args)), vetor)
+	if err != nil && (len(args) > 0 || !errors.Is(err, windows.ERROR_SERVICE_ALREADY_RUNNING)) {
+		return fmt.Errorf("%w: %v", indisponivel, err)
 	}
 	return nil
 }

@@ -13,6 +13,7 @@ import (
 	"context"
 	"crypto/tls"
 	"crypto/x509"
+	"cybertec/agente/internal/acoes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -21,6 +22,7 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -470,4 +472,59 @@ func mensagemDe(dados []byte) string {
 		s = s[:200]
 	}
 	return s
+}
+
+// ---------- Remote actions (stage 5, step 8) ----------
+
+// RespostaAcoes is what the server answers when the agent waits for work (GET /api/agente/acoes). Ativas false = the customer has
+// the remote actions off. There is never more than one action, and it is only the CODE of one of the catalog (internal/acoes).
+type RespostaAcoes struct {
+	Ativas bool           `json:"ativas"`
+	Acoes  []acoes.Pedido `json:"acoes"`
+}
+
+// limiteRespostaAcoes bounds what is read from an answer: one action is a few dozen bytes.
+const limiteRespostaAcoes = 16 << 10
+
+// Acoes waits for work for up to `espera` seconds (stage 5, step 8). The connection is outbound and held by the SERVER: nothing
+// listens on the machine. The answer is checked against the contract: more than one action, or an action outside the catalog, is
+// an answer of a server that does not follow it, and is not run.
+func (c *Cliente) Acoes(ctx context.Context, token, impressao string, espera int) (RespostaAcoes, error) {
+	var r RespostaAcoes
+	limite := time.Duration(espera)*time.Second + 30*time.Second
+	resp, err := c.pedir(ctx, http.MethodGet, "/api/agente/acoes?espera="+strconv.Itoa(espera), nil, token, impressao, limite)
+	if err != nil {
+		return r, err
+	}
+	defer resp.Body.Close()
+	dados, err := io.ReadAll(io.LimitReader(resp.Body, limiteRespostaAcoes))
+	if err != nil {
+		return r, &ErroRede{Causa: err}
+	}
+	if resp.StatusCode != http.StatusOK {
+		return r, erroDoStatus(resp.StatusCode, dados)
+	}
+	if json.Unmarshal(dados, &r) != nil || len(r.Acoes) > 1 {
+		return RespostaAcoes{}, &ErroResposta{Motivo: "resposta de ações fora do contrato"}
+	}
+	return r, nil
+}
+
+// RelatarAcao tells the server how an action ended (POST /api/agente/acoes/:id/resultado). `res.Codigo` is a short word.
+func (c *Cliente) RelatarAcao(ctx context.Context, token, impressao, id string, res acoes.Resultado) error {
+	if !formatoImpressao.MatchString(impressao) || !acoes.IDValido(id) {
+		return &ErroResposta{Motivo: "impressão digital ou id inválido"}
+	}
+	cab := map[string]string{
+		"Authorization":      "Bearer " + token,
+		"X-Agente-Impressao": impressao,
+	}
+	status, dados, err := c.enviar(ctx, "/api/agente/acoes/"+id+"/resultado", res, cab)
+	if err != nil {
+		return err
+	}
+	if status == http.StatusOK {
+		return nil
+	}
+	return erroDoStatus(status, dados)
 }
