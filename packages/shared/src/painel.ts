@@ -120,3 +120,16 @@ export interface PainelDoGestor {
   /** The alert threshold of the pauses, in hours. */
   pausaAlertaHoras: number;
 }
+
+/** "45 min", "2 h 30 min", "3 dias 4 h": a length of time in minutes, for the manager's numbers. */
+export function formatarMinutos(minutos: number): string {
+  const total = Math.max(0, Math.round(minutos));
+  if (total < 60) return `${total} min`;
+  const horas = Math.floor(total / 60);
+  const resto = total % 60;
+  if (horas < 24) return resto ? `${horas} h ${resto} min` : `${horas} h`;
+  const dias = Math.floor(horas / 24);
+  const h = horas % 24;
+  const nome = dias === 1 ? 'dia' : 'dias';
+  return h ? `${dias} ${nome} ${h} h` : `${dias} ${nome}`;
+}

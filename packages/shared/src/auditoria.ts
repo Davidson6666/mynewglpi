@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { PERFIS, PERMISSOES } from './permissoes.js';
 import { MOTIVOS_RECUSA_ANEXO } from './portal.js';
+import { FORMATOS_RELATORIO, TIPOS_RELATORIO } from './relatorios.js';
 
 export const ACOES_AUDITORIA = [
   'login_sucesso',
@@ -84,6 +85,8 @@ export const ACOES_AUDITORIA = [
   'acao_remota_pedida',
   'acoes_remotas_ligadas',
   'acoes_remotas_desligadas',
+  // Stage 6: a report was exported (its kind, period and format; never a value of the report).
+  'relatorio_exportado',
 ] as const;
 export type AcaoAuditoria = (typeof ACOES_AUDITORIA)[number];
 
@@ -159,6 +162,15 @@ export const detalhesAuditoriaSchema = z
     total_removido: z.number().int().min(0),
     prazo_dias: z.number().int().min(1),
     origem: z.enum(['agendada', 'manual']),
+    // Stage 6: which report was exported, for which period and in which format (never a number or a name from inside it).
+    relatorio: z
+      .object({
+        tipo: z.enum(TIPOS_RELATORIO),
+        de: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+        ate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+        formato: z.enum(FORMATOS_RELATORIO),
+      })
+      .strict(),
   })
   .partial()
   .strict();

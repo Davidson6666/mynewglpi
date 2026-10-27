@@ -250,3 +250,16 @@ Escolhas de implementação feitas sem decisão nova (cabem na etapa e podem ser
 - "Chamados abertos" conta todo chamado com status diferente de `fechado` (como no texto), "sem responsável" e "atrasados" contam só os não resolvidos e não fechados. "Resolvidos no mês" conta os com `resolvido_em` dentro do mês corrente (fuso de Brasília).
 - Um cliente é destacado por "quase tudo crítico" quando, no mês, ao menos 5 chamados foram declarados e 60% ou mais como críticos (constantes em `packages/shared/src/painel.ts`).
 - O tempo de resolução é medido em minutos de expediente entre a abertura e a resolução, **menos** os minutos de expediente em que o chamado esteve em pausa.
+
+## Situação atual (2026-10-27)
+
+| # | Item | Estado |
+| --- | --- | --- |
+| 1 | Glossário e permissões dos relatórios | Feito: `ver_relatorios` (admin e gestor) abre os relatórios gerais; o técnico só abre a própria produtividade (D10). |
+| 2 | Indicadores do painel e fila geral | **Feito** (`GET /api/painel/gestor`, tela Painel). Critérios 1 e 2 cobertos por `painel-gestor.test.ts`. |
+| 3 | Saúde por cliente e carga por técnico | **Feito**. Critérios 3 e 4 (o tempo médio é em minutos de expediente, sem as pausas; `packages/shared/src/painel.test.ts` tem o caso do fim de semana). |
+| 4 | Relatórios com exportação em CSV, auditoria e testes de conteúdo | **Feito** (mensal por cliente, produtividade, SLA, reaberturas). Migração `0031` (`relatorio_exportado`, só no banco de testes). Critérios 5, 6 e 7 cobertos por `relatorios.test.ts` e `relatorios.isolamento.test.ts`. O CSV neutraliza fórmula de planilha. |
+| 5 | PDF | **Aguardando o David aprovar a biblioteca** (nome, origem, versão fixa e `pnpm audit`). |
+| 6 a 12 | Base de conhecimento, busca no portal, equipamentos, QR code, celular, testes finais | Ainda não começaram. |
+
+**O que ficou de fora de propósito:** publicar o relatório mensal no portal do cliente (o texto da etapa fala em "exportação ou publicação"; só a exportação foi pedida nos critérios; publicar precisa de tabela e tela novas e fica para o David decidir). As recomendações da equipe vão só no arquivo e não ficam guardadas. A "avaliação recebida" do técnico não existe porque a pesquisa de satisfação está fora da etapa.

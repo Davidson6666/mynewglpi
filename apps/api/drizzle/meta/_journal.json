@@ -218,6 +218,13 @@
       "when": 1793107409523,
       "tag": "0030_pessoas_da_maquina",
       "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "7",
+      "when": 1793111199906,
+      "tag": "0031_relatorio_exportado",
+      "breakpoints": true
     }
   ]
 }

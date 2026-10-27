@@ -11,6 +11,7 @@ import { Cliente } from './paginas/cliente';
 import { Clientes } from './paginas/clientes';
 import { Convite } from './paginas/convite';
 import { Importar } from './paginas/importar';
+import { Relatorios } from './paginas/relatorios';
 import { Maquina } from './paginas/maquina';
 import { Convites } from './paginas/convites';
 import { Entrar } from './paginas/entrar';
@@ -290,6 +291,14 @@ export const roteador = createBrowserRouter([
         element: (
           <ExigePermissao permissoes={['gerenciar_configuracoes']}>
             <AgenteVersoes />
+          </ExigePermissao>
+        ),
+      },
+      {
+        path: '/relatorios',
+        element: (
+          <ExigePermissao permissoes={['ver_relatorios', 'atender_chamados']}>
+            <Relatorios />
           </ExigePermissao>
         ),
       },

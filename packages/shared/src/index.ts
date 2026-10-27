@@ -16,3 +16,4 @@ export * from './agente-implantacao.js';
 export * from './acoes-remotas.js';
 export * from './pessoas-da-maquina.js';
 export * from './painel.js';
+export * from './relatorios.js';
