@@ -1,5 +1,6 @@
 import type { CelulaDoRelatorio, RelatorioGerado, SecaoDoRelatorio } from '@glpi/shared';
 import PDFDocument from 'pdfkit';
+import { periodoEmTexto } from './csv.js';
 
 // PDF of a report: the same title, period and sections as the screen and the CSV, drawn as plain tables. The built-in Helvetica font
 // is used on purpose (no font file is read or embedded, nothing is fetched): it covers Portuguese accents (WinAnsi), and any other
@@ -7,6 +8,8 @@ import PDFDocument from 'pdfkit';
 
 const MARGEM = 40;
 const TAMANHO_TEXTO = 8.5;
+const TAMANHO_TEXTO_PEQUENO = 7;
+const LIMITE_COLUNAS_LETRA_NORMAL = 8;
 const FOLGA_CELULA = 3;
 const LIMITE_COLUNAS_RETRATO = 5;
 
@@ -37,21 +40,35 @@ function tabela(doc: PDFKit.PDFDocument, s: SecaoDoRelatorio): void {
   const largura = doc.page.width - 2 * MARGEM;
   const n = s.colunas.length;
   if (n === 0) return;
-  const colunaL = largura / n;
-  const textoL = colunaL - 2 * FOLGA_CELULA;
+  // Columns share the width by their weight (1 when none); many columns get a smaller letter so the cells stay readable.
+  const soma = s.colunas.reduce((t, c) => t + (c.peso ?? 1), 0);
+  const larguras = s.colunas.map((c) => (largura * (c.peso ?? 1)) / soma);
+  const inicios = larguras.map((_, i) => MARGEM + larguras.slice(0, i).reduce((t, l) => t + l, 0));
+  const tamanho = n > LIMITE_COLUNAS_LETRA_NORMAL ? TAMANHO_TEXTO_PEQUENO : TAMANHO_TEXTO;
   const rodape = () => doc.page.height - MARGEM;
+  const rotulos = s.colunas.map((c) => textoParaPdf(c.rotulo));
 
-  const linha = (celulas: string[], negrito: boolean, fundo: boolean) => {
-    doc.font(negrito ? 'Helvetica-Bold' : 'Helvetica').fontSize(TAMANHO_TEXTO);
+  const linha = (celulas: string[], negrito: boolean, fundo: boolean, repetirCabecalho = false) => {
+    doc.font(negrito ? 'Helvetica-Bold' : 'Helvetica').fontSize(tamanho);
     const altura =
-      Math.max(...celulas.map((c) => doc.heightOfString(c, { width: textoL }))) + 2 * FOLGA_CELULA;
-    if (doc.y + altura > rodape()) doc.addPage();
+      Math.max(
+        ...celulas.map((c, i) =>
+          doc.heightOfString(c, { width: (larguras[i] ?? 0) - 2 * FOLGA_CELULA }),
+        ),
+      ) +
+      2 * FOLGA_CELULA;
+    if (doc.y + altura > rodape()) {
+      doc.addPage();
+      // A long table keeps its header on every page.
+      if (repetirCabecalho) linha(rotulos, true, true);
+      doc.font(negrito ? 'Helvetica-Bold' : 'Helvetica').fontSize(tamanho);
+    }
     const y = doc.y;
     if (fundo) doc.rect(MARGEM, y, largura, altura).fill('#eeeeee');
     doc.fillColor('#000000');
     celulas.forEach((c, i) => {
-      doc.text(c, MARGEM + i * colunaL + FOLGA_CELULA, y + FOLGA_CELULA, {
-        width: textoL,
+      doc.text(c, (inicios[i] ?? MARGEM) + FOLGA_CELULA, y + FOLGA_CELULA, {
+        width: (larguras[i] ?? 0) - 2 * FOLGA_CELULA,
         lineBreak: true,
       });
     });
@@ -69,17 +86,14 @@ function tabela(doc: PDFKit.PDFDocument, s: SecaoDoRelatorio): void {
   doc.font('Helvetica-Bold').fontSize(11).fillColor('#000000');
   doc.text(textoParaPdf(s.titulo), MARGEM, doc.y, { width: largura });
   doc.moveDown(0.3);
-  linha(
-    s.colunas.map((c) => textoParaPdf(c.rotulo)),
-    true,
-    true,
-  );
-  if (s.linhas.length === 0) linha([textoParaPdf('Nenhum registro no período.')], false, false);
+  linha(rotulos, true, true);
+  if (s.linhas.length === 0) linha([textoParaPdf('Nenhum registro.')], false, false);
   for (const l of s.linhas) {
     linha(
       s.colunas.map((c) => textoParaPdf(l[c.chave] ?? null)),
       false,
       false,
+      true,
     );
   }
   doc.moveDown(1);
@@ -108,7 +122,7 @@ export function relatorioParaPdf(r: RelatorioGerado, opcoes: OpcoesDoPdf = {}): 
     .fontSize(16)
     .text(textoParaPdf(r.titulo), MARGEM, MARGEM, { width: largura });
   doc.font('Helvetica').fontSize(10);
-  doc.text(`Período: ${r.periodo.de} a ${r.periodo.ate}`, { width: largura });
+  doc.text(periodoEmTexto(r), { width: largura });
   if (r.cliente) doc.text(`Cliente: ${textoParaPdf(r.cliente)}`, { width: largura });
   if (r.nota) doc.text(textoParaPdf(r.nota), { width: largura });
   doc.moveDown(1);

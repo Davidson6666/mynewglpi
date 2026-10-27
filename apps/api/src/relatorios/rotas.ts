@@ -2,6 +2,7 @@
 // who may see reports ("ver_relatorios"); the productivity report is also open to a technician, but only with their OWN numbers (D10).
 // Every export goes to the audit with the kind, the period and the format, never a value of the report (D4).
 import {
+  DESLOCAMENTO_BRASILIA_MIN,
   consultaRelatorioSchema,
   exportarRelatorioSchema,
   tipoRelatorioParamSchema,
@@ -17,6 +18,7 @@ import { exigir, usuarioObrigatorio } from '../autorizacao.js';
 import { clientes } from '../db/schema.js';
 import { ErroHttp, MENSAGENS } from '../erros.js';
 import { relatorioParaCsv } from './csv.js';
+import { relatorioDeInventario } from './inventario.js';
 import { relatorioParaPdf } from './pdf.js';
 import {
   relatorioDeReaberturas,
@@ -33,7 +35,13 @@ export function rotasRelatorios(appBase: FastifyInstance): void {
   async function montar(
     req: FastifyRequest,
     tipo: TipoRelatorio,
-    q: { de: string; ate: string; clienteId?: string | undefined },
+    q: {
+      de: string;
+      ate: string;
+      clienteId?: string | undefined;
+      unidadeId?: string | undefined;
+      etiqueta?: string | undefined;
+    },
     recomendacoes?: string,
   ): Promise<RelatorioGerado> {
     const u = usuarioObrigatorio(req);
@@ -42,6 +50,9 @@ export function rotasRelatorios(appBase: FastifyInstance): void {
     if (tipo !== 'tecnicos' && !veTudo) throw new ErroHttp(403, MENSAGENS.semPermissao);
     if (tipo === 'mensal_cliente' && !q.clienteId) {
       throw new ErroHttp(400, 'Escolha o cliente do relatório mensal.');
+    }
+    if (tipo === 'inventario' && !q.clienteId) {
+      throw new ErroHttp(400, 'Escolha o cliente do inventário.');
     }
     const r = await req.comoUsuario(async (tx) => {
       let cliente: { id: string; razaoSocial: string } | null = null;
@@ -56,6 +67,16 @@ export function rotasRelatorios(appBase: FastifyInstance): void {
       const periodo = { de: q.de, ate: q.ate };
       if (tipo === 'mensal_cliente' && cliente) {
         return relatorioMensalDoCliente(tx, cliente, periodo, recomendacoes);
+      }
+      if (tipo === 'inventario' && cliente) {
+        // The state of today (Brasília): the period of the form is not used.
+        const hoje = new Date(Date.now() + DESLOCAMENTO_BRASILIA_MIN * 60_000)
+          .toISOString()
+          .slice(0, 10);
+        return relatorioDeInventario(tx, cliente, hoje, {
+          unidadeId: q.unidadeId,
+          etiqueta: q.etiqueta,
+        });
       }
       if (tipo === 'tecnicos') {
         return relatorioDeTecnicos(tx, periodo, { id: u.id, veTodos: veTudo }, q.clienteId);

@@ -46,12 +46,23 @@ interface ConsultaDaTela {
   de: string;
   ate: string;
   clienteId: string;
+  /** Inventory only. */
+  unidadeId: string;
+  etiqueta: string;
   recomendacoes: string;
 }
 
 /** What the person asked: sent to the screen (GET) and to the file (POST), always the same. */
 function corpoDaConsulta(c: ConsultaDaTela) {
-  return { de: c.de, ate: c.ate, ...(c.clienteId ? { clienteId: c.clienteId } : {}) };
+  // The inventory is the state of today: it has no period, so the server is given today's date and ignores it.
+  const periodo = c.tipo === 'inventario' ? { de: hojeEmBrasilia(), ate: hojeEmBrasilia() } : c;
+  return {
+    de: periodo.de,
+    ate: periodo.ate,
+    ...(c.clienteId ? { clienteId: c.clienteId } : {}),
+    ...(c.tipo === 'inventario' && c.unidadeId ? { unidadeId: c.unidadeId } : {}),
+    ...(c.tipo === 'inventario' && c.etiqueta ? { etiqueta: c.etiqueta } : {}),
+  };
 }
 
 /**
@@ -66,6 +77,8 @@ export function Relatorios() {
     tipo: veTudo ? 'mensal_cliente' : 'tecnicos',
     ...mesDaData(hojeEmBrasilia()),
     clienteId: '',
+    unidadeId: '',
+    etiqueta: '',
     recomendacoes: '',
   }));
   const [pedido, setPedido] = useState<ConsultaDaTela | null>(null);
@@ -79,8 +92,23 @@ export function Relatorios() {
     queryFn: () => api<{ id: string; nome: string }[]>('/api/clientes'),
     enabled: veTudo,
   });
-  const precisaCliente = consulta.tipo === 'mensal_cliente';
+  const inventario = consulta.tipo === 'inventario';
+  const precisaCliente = consulta.tipo === 'mensal_cliente' || inventario;
   const pronto = !precisaCliente || consulta.clienteId !== '';
+  // Units and labels of the chosen customer, to narrow the inventory down.
+  const doCliente = useQuery({
+    queryKey: ['clientes', consulta.clienteId, 'para-inventario'],
+    queryFn: async () => {
+      const [c, etiquetas] = await Promise.all([
+        api<{ unidades: { id: string; nome: string; ativo: boolean }[] }>(
+          `/api/clientes/${consulta.clienteId}`,
+        ),
+        api<string[]>(`/api/clientes/${consulta.clienteId}/tags`),
+      ]);
+      return { unidades: c.unidades.filter((u) => u.ativo), etiquetas };
+    },
+    enabled: inventario && consulta.clienteId !== '',
+  });
 
   const q = useQuery({
     queryKey: ['relatorio', pedido],
@@ -134,45 +162,49 @@ export function Relatorios() {
             </option>
           ))}
         </Selecao>
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <Campo
-            rotulo="De"
-            type="date"
-            value={consulta.de}
-            onChange={(e) => mudar({ de: e.target.value })}
-            required
-          />
-          <Campo
-            rotulo="Até"
-            type="date"
-            value={consulta.ate}
-            onChange={(e) => mudar({ ate: e.target.value })}
-            required
-          />
-        </div>
-        <div className="flex flex-wrap gap-2">
-          <Button
-            type="button"
-            variante="secundario"
-            tamanho="pequeno"
-            onClick={() => mudar(mesDaData(hojeEmBrasilia()))}
-          >
-            Este mês
-          </Button>
-          <Button
-            type="button"
-            variante="secundario"
-            tamanho="pequeno"
-            onClick={() => mudar(mesPassado())}
-          >
-            Mês passado
-          </Button>
-        </div>
+        {!inventario && (
+          <>
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <Campo
+                rotulo="De"
+                type="date"
+                value={consulta.de}
+                onChange={(e) => mudar({ de: e.target.value })}
+                required
+              />
+              <Campo
+                rotulo="Até"
+                type="date"
+                value={consulta.ate}
+                onChange={(e) => mudar({ ate: e.target.value })}
+                required
+              />
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <Button
+                type="button"
+                variante="secundario"
+                tamanho="pequeno"
+                onClick={() => mudar(mesDaData(hojeEmBrasilia()))}
+              >
+                Este mês
+              </Button>
+              <Button
+                type="button"
+                variante="secundario"
+                tamanho="pequeno"
+                onClick={() => mudar(mesPassado())}
+              >
+                Mês passado
+              </Button>
+            </div>
+          </>
+        )}
         {veTudo && (
           <Selecao
             rotulo={precisaCliente ? 'Cliente' : 'Cliente (opcional)'}
             value={consulta.clienteId}
-            onChange={(e) => mudar({ clienteId: e.target.value })}
+            onChange={(e) => mudar({ clienteId: e.target.value, unidadeId: '', etiqueta: '' })}
             required={precisaCliente}
           >
             <option value="">{precisaCliente ? 'Escolha o cliente' : 'Todos os clientes'}</option>
@@ -183,7 +215,35 @@ export function Relatorios() {
             ))}
           </Selecao>
         )}
-        {precisaCliente && (
+        {inventario && consulta.clienteId !== '' && (
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <Selecao
+              rotulo="Unidade (opcional)"
+              value={consulta.unidadeId}
+              onChange={(e) => mudar({ unidadeId: e.target.value })}
+            >
+              <option value="">Todas as unidades</option>
+              {(doCliente.data?.unidades ?? []).map((u) => (
+                <option key={u.id} value={u.id}>
+                  {u.nome}
+                </option>
+              ))}
+            </Selecao>
+            <Selecao
+              rotulo="Etiqueta (opcional)"
+              value={consulta.etiqueta}
+              onChange={(e) => mudar({ etiqueta: e.target.value })}
+            >
+              <option value="">Todas as máquinas</option>
+              {(doCliente.data?.etiquetas ?? []).map((e) => (
+                <option key={e} value={e}>
+                  {e}
+                </option>
+              ))}
+            </Selecao>
+          </div>
+        )}
+        {consulta.tipo === 'mensal_cliente' && (
           <AreaTexto
             rotulo="Recomendações da equipe (opcional)"
             ajuda="Vai só no arquivo que você baixar, uma por linha. Não fica guardado no sistema."
@@ -242,7 +302,9 @@ function RelatorioNaTela({ r }: { r: RelatorioGerado }) {
       <header>
         <h2 className="text-lg font-semibold">{r.titulo}</h2>
         <p className="text-sm text-muted-foreground">
-          De {r.periodo.de} até {r.periodo.ate}
+          {r.tipo === 'inventario'
+            ? `Posição em ${r.periodo.ate}`
+            : `De ${r.periodo.de} até ${r.periodo.ate}`}
           {r.cliente ? ` · ${r.cliente}` : ''}
         </p>
         {r.nota && <p className="mt-1 text-xs text-muted-foreground">{r.nota}</p>}

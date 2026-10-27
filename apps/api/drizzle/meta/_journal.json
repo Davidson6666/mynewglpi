@@ -253,6 +253,13 @@
       "when": 1793124395563,
       "tag": "0035_relatorio_em_pdf",
       "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "7",
+      "when": 1793128858509,
+      "tag": "0036_relatorio_inventario",
+      "breakpoints": true
     }
   ]
 }

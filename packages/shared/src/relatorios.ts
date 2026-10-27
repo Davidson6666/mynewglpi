@@ -4,7 +4,13 @@ import { DESLOCAMENTO_BRASILIA_MIN } from './calendario.js';
 // Reports (stage 6, docs/etapa-6.md "Relatórios"). A report is a title, a period and a list of sections, each one a plain table: the
 // same structure is drawn on the screen and written to CSV and to PDF, so the three always agree.
 
-export const TIPOS_RELATORIO = ['mensal_cliente', 'tecnicos', 'sla', 'reaberturas'] as const;
+export const TIPOS_RELATORIO = [
+  'mensal_cliente',
+  'tecnicos',
+  'sla',
+  'reaberturas',
+  'inventario',
+] as const;
 export type TipoRelatorio = (typeof TIPOS_RELATORIO)[number];
 
 export const ROTULO_TIPO_RELATORIO: Record<TipoRelatorio, string> = {
@@ -12,6 +18,7 @@ export const ROTULO_TIPO_RELATORIO: Record<TipoRelatorio, string> = {
   tecnicos: 'Produtividade por técnico',
   sla: 'Cumprimento do SLA',
   reaberturas: 'Reaberturas',
+  inventario: 'Inventário de máquinas',
 };
 
 export const FORMATOS_RELATORIO = ['csv', 'pdf'] as const;
@@ -57,8 +64,14 @@ function refinarPeriodo<T extends { de: string; ate: string }>(v: T, ctx: z.Refi
   }
 }
 
+/** Filters of the machine inventory only (ignored by the other reports). The period is not used by it: the report is the state of today. */
+const filtrosDoInventario = {
+  unidadeId: z.uuid().optional(),
+  etiqueta: z.string().trim().min(1).max(40).optional(),
+};
+
 export const consultaRelatorioSchema = periodoBase
-  .extend({ clienteId: z.uuid().optional() })
+  .extend({ clienteId: z.uuid().optional(), ...filtrosDoInventario })
   .strict()
   .superRefine(refinarPeriodo);
 export type ConsultaRelatorio = z.infer<typeof consultaRelatorioSchema>;
@@ -66,6 +79,7 @@ export type ConsultaRelatorio = z.infer<typeof consultaRelatorioSchema>;
 export const exportarRelatorioSchema = periodoBase
   .extend({
     clienteId: z.uuid().optional(),
+    ...filtrosDoInventario,
     formato: z.enum(FORMATOS_RELATORIO, { error: 'Escolha CSV ou PDF.' }).default('csv'),
     /** Written by the team for the monthly report of a customer; goes into the file, is never stored. */
     recomendacoes: z
@@ -99,6 +113,8 @@ export function mesDaData(dia: string): { de: string; ate: string } {
 export interface ColunaDoRelatorio {
   chave: string;
   rotulo: string;
+  /** Relative width of the column in the PDF (1 when absent). The screen and the CSV ignore it. */
+  peso?: number;
 }
 export type CelulaDoRelatorio = string | number | null;
 export interface SecaoDoRelatorio {

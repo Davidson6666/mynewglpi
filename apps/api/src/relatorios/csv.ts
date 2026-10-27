@@ -17,13 +17,20 @@ export function celulaCsv(valor: CelulaDoRelatorio): string {
   return texto;
 }
 
+/** "Período: de a até" for a period report; "Posição em: dia" for the inventory, which is the state of one day. */
+export function periodoEmTexto(r: RelatorioGerado): string {
+  return r.tipo === 'inventario'
+    ? `Posição em: ${r.periodo.ate}`
+    : `Período: ${r.periodo.de} a ${r.periodo.ate}`;
+}
+
 const linha = (celulas: readonly CelulaDoRelatorio[]) => celulas.map(celulaCsv).join(SEPARADOR);
 
 /** The whole report as one text: title, period, then each section with its header row, separated by a blank line. */
 export function relatorioParaCsv(r: RelatorioGerado): string {
   const saida: string[] = [
     linha([r.titulo]),
-    linha([`Período: ${r.periodo.de} a ${r.periodo.ate}`]),
+    linha([periodoEmTexto(r)]),
     ...(r.cliente ? [linha([`Cliente: ${r.cliente}`])] : []),
     ...(r.nota ? [linha([r.nota])] : []),
   ];

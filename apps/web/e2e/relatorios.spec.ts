@@ -92,3 +92,44 @@ test('o técnico só tem a produtividade, com os próprios números', async ({ p
   await expect(page.getByRole('region', { name: 'Os seus números' })).toBeVisible();
   await semRolagemHorizontal(page);
 });
+
+test('o inventário de máquinas pede o cliente, filtra por unidade e etiqueta, e baixa PDF e CSV', async ({
+  page,
+}) => {
+  await entrarComo(page, 'gestor');
+  await page.goto('/relatorios');
+  await page.getByLabel('Relatório', { exact: true }).selectOption('inventario');
+  // No period for it: it is the state of today. It asks for the customer first.
+  await expect(page.getByLabel('De', { exact: true })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Ver relatório' })).toBeDisabled();
+  await page.getByLabel('Cliente', { exact: true }).selectOption({ index: 1 });
+  await expect(page.getByLabel('Unidade (opcional)')).toBeVisible();
+  await expect(page.getByLabel('Etiqueta (opcional)')).toBeVisible();
+  await expect(page.getByLabel('Recomendações da equipe (opcional)')).toHaveCount(0);
+
+  await page.getByRole('button', { name: 'Ver relatório' }).click();
+  const relatorio = page.getByRole('article', { name: 'Inventário de máquinas' });
+  await expect(relatorio).toBeVisible();
+  await expect(relatorio.getByText(/Posição em \d{4}-\d{2}-\d{2}/)).toBeVisible();
+  await expect(relatorio.getByRole('region', { name: 'Resumo' })).toContainText('Máquinas ativas');
+  await expect(relatorio.getByRole('region', { name: 'Máquinas' })).toBeVisible();
+  await semRolagemHorizontal(page);
+
+  const baixandoPdf = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Baixar PDF' }).click();
+  const pdf = await baixandoPdf;
+  expect(pdf.suggestedFilename()).toMatch(/^relatorio-inventario-.*\.pdf$/);
+  expect(
+    readFileSync((await pdf.path()) ?? '')
+      .subarray(0, 5)
+      .toString(),
+  ).toBe('%PDF-');
+
+  const baixandoCsv = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Baixar CSV' }).click();
+  const csv = await baixandoCsv;
+  const texto = readFileSync((await csv.path()) ?? '', 'utf8');
+  expect(texto).toContain('Inventário de máquinas');
+  expect(texto).toContain('Processador');
+  await expect(page.getByText('O download ficou registrado na auditoria.')).toBeVisible();
+});
