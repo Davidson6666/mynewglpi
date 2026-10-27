@@ -90,6 +90,25 @@ O deploy automático está **desligado** (`autoDeployTrigger: off`): um `git pus
 - Os testes automáticos **contra o banco remoto** ficam inviáveis (a suíte dura horas e estoura o tempo de cada teste). Os testes continuam rodando no banco local, com os mesmos papéis.
 - O banco de teste que criamos (`glpi-teste`, plano gratuito) **deve ser apagado** quando acabarmos: a senha dele passou por uma conversa.
 
+## E-mail (Amazon SES, região São Paulo)
+
+**Para que serve:** convite de usuário (equipe e portal), **recuperação de senha**, aviso de novo dispositivo, conta desativada e (depois, com `AVISOS_EMAIL_ATIVO`) aviso de mudança de chamado para o cliente. Hoje, sem isto, nenhum desses e-mails sai da produção.
+
+**O código já está pronto** (`SMTP_HOST`, `SMTP_PORT`, `SMTP_EXIGE_TLS`, `SMTP_USUARIO`, `SMTP_SENHA`, `SMTP_FROM`). Com login, a conexão **tem** de ser criptografada; a API não sobe se estiver errado. O `render.yaml` já aponta para `email-smtp.sa-east-1.amazonaws.com:587`.
+
+**O que o David faz (console da AWS, região "América do Sul (São Paulo)", `sa-east-1`):**
+
+1. Entrar na conta AWS (ou criar; pede cartão). O custo do SES é de centavos por mil e-mails.
+2. **SES > Identidades verificadas > Criar identidade > Domínio** `cybertecinformatica.com.br`, com **Easy DKIM**. A AWS mostra 3 registros **CNAME**: criar os 3 no DNS onde o domínio é gerenciado (se for a Cloudflare, com a nuvem **cinza**, "somente DNS"). Não mexer nos registros MX nem no SPF que já existem para o e-mail da empresa; só somar os CNAME. (Sem domínio, dá para verificar só o endereço `chamados@...`, mas o e-mail cai mais no spam.)
+3. **Conta do SES > Solicitar acesso à produção.** Até a AWS aprovar (em geral um dia), o SES só envia para endereços verificados, o que já serve para testar com o seu e-mail. Texto sugerido: "E-mails transacionais de um sistema de chamados de TI: convite de usuário, recuperação de senha e avisos de acesso. Poucas dezenas por dia, só para pessoas que pediram."
+4. **SES > Configurações SMTP > Criar credenciais SMTP.** A AWS cria um usuário e mostra **usuário e senha uma única vez**. Guardar num lugar seguro.
+5. No painel da Render, `glpi-api` > Environment: digitar **só ali** `SMTP_USUARIO`, `SMTP_SENHA` e `SMTP_FROM` (no formato `Cybertec Chamados <nao-responda@DOMINIO-VERIFICADO>`, com o domínio da loja verificado no passo 2; o endereço completo fica só no painel, não aqui). **Nunca** no chat, no Cowork nem no repositório.
+6. Deploy do `glpi-api` (o `render.yaml` traz o servidor, a porta e o TLS).
+
+**Primeira mensagem real:** só com o OK explícito do David (regra do projeto). Teste sugerido: na tela de login, "Esqueci minha senha" com o e-mail dele. Se o SES ainda estiver no modo de teste (sandbox), o destino também precisa estar verificado.
+
+**Cuidados:** manter a taxa de e-mails devolvidos baixa (o SES suspende contas com muitas devoluções); `AVISOS_EMAIL_ATIVO` continua `false` até o David aprovar os avisos aos clientes; `SMTP_SENHA` não aparece em log (a API só nomeia variáveis ao recusar uma configuração).
+
 ## Telegram (aviso de chamado novo para a equipe)
 
 O código já está pronto (`apps/api/src/chamados/telegram.ts`): a mensagem leva só **número, cliente, urgência, título e link**, nunca a descrição. Para ligar na Render:
