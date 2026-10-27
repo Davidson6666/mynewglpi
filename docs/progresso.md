@@ -313,3 +313,8 @@ David approved `docs/etapa-5.md` with answers (24-hour code, the field list, man
 ## 2026-10-26 — Pilot with real customers authorized by the David
 
 - Explicit exception (recorded in `docs/go-live.md`): retention periods (item 8), data abroad (item 5) and the unsigned agent (A2) no longer block a pilot; they stay open. Priority: Telegram to the team and customer registration working on the real server (https://glpi-web-oy72.onrender.com, no custom domain). Portal user invitations (e-mail) come after.
+
+## 2026-10-27 — Telegram on the real server
+
+- New bot and a team group; the token and the group id were typed by the David in the Render dashboard only. `TELEGRAM_ENVIO_ATIVO='true'` in `render.yaml`. First real message (a test ticket opened by the David) arrived with number, customer, urgency, title and link, no description. It also proves that the scheduled jobs (`glpi_sistema`, without BYPASSRLS, migration 0029) read tickets and deliver notices on the real database. Customer registration and ticket creation worked on the real server.
+- Pending: technicians and the manager into the group when the pilot starts.
