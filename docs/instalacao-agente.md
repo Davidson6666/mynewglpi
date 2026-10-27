@@ -120,6 +120,16 @@ Use a opção 1 na grande maioria dos casos. A opção 2 é para quando a máqui
 
 ---
 
+### "Quem usa este computador?" (só com código de implantação)
+
+Com o instalador do pendrive e um código de **implantação** (`IMPL-...`), depois da instalação ele pergunta quem usa o computador:
+
+1. **"Nome completo da pessoa 1 (só Enter para terminar)"**: digite o nome completo e aperte Enter. Só Enter, sem nada escrito, pula esta etapa.
+2. **"Setor dela (Enter se não souber)"**.
+3. Repete para a pessoa 2, 3... até 5. Se o computador é de uma pessoa só, escreva uma e aperte Enter na seguinte.
+
+Isso serve para o cliente ver os computadores **dele** primeiro no portal e ser avisado (sem ser impedido) quando abrir um chamado em outro computador. A equipe liga cada nome à conta da pessoa na ficha da máquina. O sistema recebe a lista em alguns minutos, e **só enquanto a máquina aguarda aprovação**; depois, a equipe ajusta na ficha. Digitou errado? Sem problema: a equipe corrige. Para refazer na máquina: `agente.exe pessoas informar --pessoa "Nome|Setor"` (administrador).
+
 ### O atalho "Abrir chamado" na área de trabalho
 
 No fim da instalação (e da atualização, pelo instalador do pendrive) o programa cria na área de trabalho de **todos** os usuários o atalho **Abrir chamado Cybertec**. Ele abre o portal já com **aquele computador escolhido**, para a pessoa não abrir chamado na máquina errada. Se não foi criado (o agente precisa falar com o servidor uma vez antes, até 1 minuto), rode como administrador: `agente.exe atalho criar`. Para tirar: `agente.exe atalho remover`. O atalho só guarda um endereço e o código da máquina, nada secreto.

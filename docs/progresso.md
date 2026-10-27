@@ -318,3 +318,9 @@ David approved `docs/etapa-5.md` with answers (24-hour code, the field list, man
 
 - New bot and a team group; the token and the group id were typed by the David in the Render dashboard only. `TELEGRAM_ENVIO_ATIVO='true'` in `render.yaml`. First real message (a test ticket opened by the David) arrived with number, customer, urgency, title and link, no description. It also proves that the scheduled jobs (`glpi_sistema`, without BYPASSRLS, migration 0029) read tickets and deliver notices on the real database. Customer registration and ticket creation worked on the real server.
 - Pending: technicians and the manager into the group when the pilot starts.
+
+## 2026-10-27 — Step 9, parts 2 and 3: who uses each computer
+
+- The installer asks "Quem usa este computador?" (name and sector, up to 5); the service sends the list once (agent 0.12.0, `pessoas.json` + `estado.json`). Server: migration 0030 (`maquina_pessoas`, RLS, trigger, function `agente_informar_pessoas`), team routes under `/api/maquinas/:id/pessoas`, audit as `maquina_alterada` without values.
+- Team: "Quem usa este computador" on the machine record and inside each machine waiting for approval (link a name to a portal account of the same customer). Portal: "Seu computador" first, the ticket form chooses it and WARNS (never blocks) when another computer is picked; other people's names never reach the portal.
+- Tests: 12 API, 11 isolation, 7+4+7 Go, browser (celular and desktop). Pending: migration 0030 on the development database (David decides), VM proof of the service sending the list, new pendrive kit (the pendrive was not plugged in).

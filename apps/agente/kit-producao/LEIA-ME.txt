@@ -1,0 +1,72 @@
+﻿INSTALAÇÃO DO AGENTE CYBERTEC (SERVIDOR DE VERDADE)
+===================================================
+
+O que é isto
+------------
+O agente é um programa pequeno que avisa o sistema da Cybertec que esta máquina está ligada e envia a lista do que há nela
+(programas, serviços, disco, rede, placa de vídeo, antivírus). Ele NÃO abre portas, NÃO recebe comandos livres e NÃO lê arquivos pessoais.
+
+Esta pasta fala com o sistema de verdade: https://glpi-web-oy72.onrender.com
+Funciona em QUALQUER rede com internet (não precisa estar na rede da loja).
+
+O que tem nesta pasta
+---------------------
+  INSTALAR.bat   faz a instalação inteira (é só este que você precisa)
+  REMOVER.bat    tira o agente da máquina
+  agente.exe     o programa do agente (versão 0.12.0)
+  instalar.ps1 e remover.ps1   os roteiros que os .bat usam (não precisa abrir)
+
+
+ANTES DE COMEÇAR (no seu computador, no sistema)
+------------------------------------------------
+1. Entre em https://glpi-web-oy72.onrender.com como administrador.
+2. O CLIENTE precisa existir no sistema (menu Clientes). Se não existe, cadastre antes.
+3. Na página do CLIENTE, seção "Implantação pelo instalador", clique em "Gerar código de implantação". Deixe a validade e o limite
+   como estão e clique em "Gerar código". O código aparece UMA vez, no formato IMPL-XXXX-XXXX-XXXX-XXXX. Copie ou anote antes de fechar.
+4. Não mande o código por mensagem nem foto para ninguém fora da equipe.
+
+
+NA MÁQUINA ONDE VAI INSTALAR
+----------------------------
+1. Coloque o pendrive e abra esta pasta (agente-producao).
+2. Dê DOIS CLIQUES em  INSTALAR.bat  e responda SIM ao Windows.
+   (Se aparecer um aviso azul "O Windows protegeu o computador": clique em "Mais informações" e depois em "Executar assim mesmo".
+   É esperado: o programa ainda não tem a assinatura digital do Windows. Avise a pessoa do cliente antes. Um antivírus pode reclamar também.)
+3. A janela preta mostra cada etapa:
+     1/4  confere se o agente.exe é o arquivo certo
+     2/4  vê se já existe um agente instalado nesta máquina
+     3/4  vê se esta máquina alcança o servidor (precisa de internet)
+     4/4  instala o agente (pede o código)
+4. Na etapa 4/4 digite o código IMPL-... e aperte ENTER.
+5. Depois ele pergunta:
+     - "Ligar as ações remotas NESTA máquina?": só Enter (deixa DESLIGADO). Ações remotas ainda não foram provadas em cliente.
+     - "Criar o atalho Abrir chamado?": Enter cria o atalho na área de trabalho. Quando perguntar o endereço do portal, só Enter.
+6. No sistema, na página do cliente, a máquina aparece em "Máquinas aguardando aprovação": confira o nome e clique em APROVAR.
+   Em alguns minutos ela fica ONLINE e o inventário aparece em "Ver inventário".
+
+
+SE A MÁQUINA JÁ TEM UM AGENTE DE TESTE (como a VENDAS)
+------------------------------------------------------
+O cadastro de teste é do servidor antigo (o computador da loja) e NÃO vale no servidor de verdade.
+Rode primeiro o REMOVER.bat (responda S) e depois o INSTALAR.bat com um código novo.
+Dar dois cliques em INSTALAR.bat sem remover só atualiza o programa e mantém o cadastro antigo, que o servidor novo não reconhece.
+
+
+SE ALGO DER ERRADO
+------------------
+- "a soma de conferência do agente.exe não bate": o arquivo foi alterado ou copiado errado. NÃO instale. Copie a pasta de novo.
+- "não consegui falar com glpi-web-oy72.onrender.com na porta 443": a máquina está sem internet ou algo bloqueia (firewall do cliente).
+  Abra o endereço no navegador: se abre aí e não aqui, anote e avise o David.
+- "o código foi recusado": confira se digitou certo; se estiver certo, gere um código NOVO e rode o INSTALAR.bat de novo.
+- "esse código já cadastrou todas as máquinas que podia": gere outro código na página do cliente.
+- "Houve muitas tentativas com código errado. Aguarde 15 minutos": espere, gere um código novo e rode de novo.
+- Qualquer outra mensagem, principalmente uma que termina com um "código" (algo como gravar_endereco-5): ANOTE a mensagem inteira
+  (a foto da tela serve) e avise o David.
+
+
+AVISOS
+------
+- O INSTALAR.bat confere o agente.exe contra uma soma de conferência guardada nesta mesma pasta. Protege contra arquivo corrompido,
+  não contra alguém que trocasse os dois. Copie a pasta só do computador do David.
+- Se o endereço do sistema mudar um dia, as máquinas já instaladas precisam ser reapontadas (agente.exe instalar --atualizar --servidor NOVO_ENDERECO).
+- A atualização automática do agente está DESLIGADA: cada atualização é feita à mão, com um INSTALAR.bat novo.

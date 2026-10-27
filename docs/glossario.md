@@ -23,6 +23,8 @@ Convenções gerais, presentes em todas as tabelas:
 
 **maquina_tags**: `maquina_id`, `tag_id`, `cliente_id`. Tag e máquina do mesmo cliente, garantido por chave estrangeira composta.
 
+**maquina_pessoas**: `id`, `cliente_id`, `maquina_id`, `nome`, `setor`, `usuario_id`, `informado_por` (`instalador` ou `equipe`), `criado_em`, `ligado_por_id`, `ligado_em`. Quem usa cada computador (etapa 5, passo 9): o instalador informa até 5 nomes enquanto a máquina aguarda aprovação; a equipe acrescenta, liga um nome a uma conta do portal (`usuario_id`) e remove. Máquina e cliente do mesmo cliente por chave estrangeira composta; a conta ligada tem de ser de um usuário **ativo do mesmo cliente** (gatilho), no máximo 10 nomes por máquina, e a mesma conta só uma vez por máquina. **Não é tabela de histórico** (a equipe corrige e remove). Um usuário de cliente lê **só as linhas ligadas à própria conta**, nunca os nomes dos outros; só a equipe com `cadastrar_maquinas` escreve (o instalador, só pela função `agente_informar_pessoas`).
+
 **contratos**: `id`, `cliente_id`, `tipo`, `horas_incluidas`, `inicio`, `fim`, `ativo`. Só cadastro na etapa 2.
 
 ## Usuários e acesso

@@ -1474,12 +1474,14 @@ VM `agente-teste-limpa` restaurada do ponto limpo, agente 0.5.0 compilado com um
 **Pedido:** na hora de instalar o agente no computador, o instalador pergunta um código do cliente e a máquina já nasce cadastrada naquele cliente, sem cadastrar antes.
 
 **Decisões do David (2026-10-26):**
+
 1. **Entra como pendente, a equipe aprova.** A máquina nasce no cliente e na unidade certos, mas "aguardando aprovação": só a equipe vê, o cliente **não** vê no portal, ela não conta como "máquina ativa" e a equipe aprova (ou recusa) com um clique.
 2. **Código com prazo e limite.** Quem gera é a equipe, na tela do cliente: escolhe a **unidade**, a **validade** (dias) e o **limite de máquinas**. O código aparece uma vez, fica guardado só como hash, pode ser revogado a qualquer hora e cada uso vai para a auditoria.
 
 **Por que não usar o "Código do cliente" que já existe (ADV-EX, HOSP-EX):** ele aparece nas listas e não é segredo; quem o visse poderia criar máquinas dentro do cliente. O código de **implantação** é outro, secreto, no formato `IMPL-XXXX-XXXX-XXXX-XXXX` (o instalador reconhece o prefixo e escolhe sozinho entre este fluxo e o do código de instalação da ficha).
 
 **Desenho (construído):**
+
 - Servidor: tabela `codigos_implantacao` (cliente, unidade, hash, validade, limite, usadas, revogado); coluna `pendente_aprovacao` em `maquinas` (protegida por gatilho; a política de leitura do **cliente** passa a excluir as pendentes, o que cobre o portal inteiro); função pública `agente_implantar` (mesma limitação por endereço dos códigos errados; reaproveita a máquina se o mesmo computador, pela impressão digital, já foi registrado naquele cliente, para não duplicar numa reinstalação); funções da equipe para gerar e revogar o código e para aprovar e recusar (permissão `cadastrar_maquinas`, dentro da carteira); eventos "máquina aprovada/recusada" e ações de auditoria novas.
 - Agente: o instalador aceita o código `IMPL-…`, manda o nome do computador e a impressão digital, recebe o token como no registro de hoje e avisa "a máquina foi registrada e aguarda a aprovação da equipe".
 - Telas: no cliente, "Código de implantação" (gerar, listar com uso, revogar); lista "Máquinas aguardando aprovação" (no painel e no cliente) com Aprovar e Recusar; selo "Pendente" na ficha.
@@ -1488,6 +1490,7 @@ VM `agente-teste-limpa` restaurada do ponto limpo, agente 0.5.0 compilado com um
 - Fora do banco de desenvolvimento até o David autorizar a migração `0026`.
 
 **Estado em 2026-10-26 (tudo no banco de testes; a migração `0026` NÃO está no banco de desenvolvimento):**
+
 - **Servidor:** migração `0026_implantacao_agente` (tabela `codigos_implantacao` com RLS e só a coluna do hash escondida da aplicação; coluna `maquinas.pendente_aprovacao` protegida por gatilho; política `maquinas_ler` do cliente passa a excluir pendentes; funções `agente_implantar`, `implantacao_gerar_codigo`, `implantacao_revogar_codigo`, `maquina_aprovar`, `maquina_recusar`). Rotas em `docs/rotas.md` e `docs/agente-contrato.md`. Máquina **recusada** = desativada, continua marcada como pendente (some do cliente para sempre e nada é apagado); reativar a coloca de volta na fila.
 - **Testes:** 17 de API (`agente-implantacao.test.ts`) e 12 de **isolamento** (`agente-implantacao.isolamento.test.ts`: o cliente não vê a pendente nem por ID, nem a recusada; técnico de outra carteira não gera, lista, revoga, aprova nem recusa; a aplicação não escreve `pendente_aprovacao` nem a tabela de códigos; um código de A nunca cria máquina em B). **Mutante verificado:** tirar `AND NOT pendente_aprovacao` da política derruba 2 testes de isolamento.
 - **Encontrado no caminho (já existia, não era do passo 7):** a contagem `maquinasAtivas` da lista de clientes usava a coluna `id` sem prefixo dentro de uma subconsulta e dava sempre 0; corrigida (`apps/api/src/cadastros/clientes.ts`).
@@ -1525,13 +1528,15 @@ O David perguntou por que a ficha não mostrava RAM, CPU, antivírus e GPU e apr
 **Pedido:** como no GLPI com o agente dele, a equipe dispara ações úteis em máquinas online (reiniciar, limpar cache, impressora), sem precisar conectar.
 
 **Decisões do David (2026-10-26):**
+
 1. **Catálogo da primeira versão:** impressora (reiniciar o spooler e limpar a fila travada), reiniciar o computador, rede (limpar o cache de DNS e renovar o IP) e limpar temporários.
 2. **Confirmação depende da ação:** impressora e rede rodam direto; reiniciar sempre avisa na tela de quem está usando e espera um prazo para salvar o trabalho.
 3. **Quem dispara:** técnico da carteira com uma **permissão nova** ("executar ações remotas"), que o admin liga por pessoa; gestor e admin também.
 
 **Desenho (o que torna isso seguro):**
+
 - **Continua sem porta aberta.** O agente pergunta ao servidor se há ação pendente numa conexão de saída que fica esperando (alguns segundos de atraso, não 5 minutos). Nada novo escuta na máquina.
-- **Catálogo fixo, nunca comando livre.** O servidor só manda o *código* da ação (`impressora_reiniciar`, `reiniciar`, ...) e parâmetros validados (por exemplo, o prazo do aviso). O agente não tem como rodar texto que venha do servidor. Se o servidor for invadido, o pior é reiniciar máquinas ou limpar filas de impressão, nunca instalar programa.
+- **Catálogo fixo, nunca comando livre.** O servidor só manda o _código_ da ação (`impressora_reiniciar`, `reiniciar`, ...) e parâmetros validados (por exemplo, o prazo do aviso). O agente não tem como rodar texto que venha do servidor. Se o servidor for invadido, o pior é reiniciar máquinas ou limpar filas de impressão, nunca instalar programa.
 - **Um serviço mínimo separado executa** (como o `CybertecAtualizador`): o agente roda numa conta sem poder e não consegue reiniciar o Windows nem mexer no spooler. O executor só aceita os itens do catálogo e só o agente pode acioná-lo.
 - **Limpar temporários (limites):** só `C:\Windows\Temp` e a pasta `AppData\Local\Temp` de cada perfil, só arquivos com mais de 24 horas, sem seguir atalhos/links, sem abrir nenhum arquivo; nada fora dessas pastas. É a primeira vez que o programa toca pastas de usuários: a regra de testes passa a permitir **só** isso.
 - **Reiniciar:** aviso do próprio Windows na tela (prazo padrão de 5 minutos, configurável de 1 a 30) e motivo registrado.
@@ -1540,13 +1545,27 @@ O David perguntou por que a ficha não mostrava RAM, CPU, antivírus e GPU e apr
 
 **Estado em 2026-10-26 (tudo no banco de testes; a migração `0027` NÃO está no banco de desenvolvimento):** servidor (migração `0027_acoes_remotas`, 4 funções, 5 rotas; 17 testes de API e 10 de **isolamento**, com mutantes mortos: gatilho do cliente e filtro de carteira), agente (`internal/acoes` com o catálogo e a limpeza que não atravessa link nem junction, mutante morto; ciclo no núcleo com limite local de 10 por hora; serviço executor `CybertecExecutor`; `agente acoes-remotas ligar|desligar`), telas (aba "Ações" da máquina com confirmação e histórico, interruptor na aba Implantação do cliente) e navegador (celular e desktop). As regras de segurança do agente (`internal/regras`) foram ampliadas **de propósito** para o executor (uma chave de registro, uma pasta por perfil, duas remoções). **Falta:** prova na VM, teste na máquina da loja, autorização da migração no banco de desenvolvimento e revisão por outra pessoa (go-live A20).
 
-## Passo 9: chamado na máquina certa (pedido do David em 2026-10-26; etapa 1 construída)
+## Passo 9: chamado na máquina certa (pedido do David em 2026-10-26; etapas 1, 2 e 3 construídas)
 
 **Problema:** numa empresa há vários PCs e vários usuários; a pessoa abre o chamado e escolhe a máquina errada (ou deixa em branco).
 
 **Decisões do David (2026-10-26):**
+
 1. **Atalho "Abrir chamado" em cada PC** (construído): o agente descobre o código da própria máquina (rota `GET /api/agente/eu`, só o id) e guarda em `estado.json`; o comando `agente atalho criar` (e o instalador, no fim do registro) grava `Abrir chamado Cybertec.url` na **área de trabalho pública**. O arquivo só tem o endereço do portal e o código da máquina (nada secreto): o portal ainda pede login e só aceita uma máquina da empresa de quem entrou (qualquer outro código é ignorado). O endereço do portal é o do servidor, ou o `portal` do `config.json` (`agente atalho criar --portal https://…`; `http` só para `localhost`).
 2. **No portal:** faixa "Você está abrindo um chamado para o computador X. Não é este? Trocar" (o "Trocar" limpa a escolha e põe o foco no campo, a pessoa tem que escolher). O login passou a **guardar a máquina do endereço** (antes só o caminho voltava).
 3. **Vínculo pessoa e máquina (etapas 2 e 3, ainda NÃO construídas):** o instalador pergunta "Quem usa este computador?" (nome e setor, pode repetir, Enter para pular); na aprovação a equipe liga o nome a uma conta do portal escolhendo numa lista; o portal mostra primeiro, em negrito, as máquinas da pessoa e, ao escolher outra, **avisa** ("Você costuma usar a RECEPCAO-01. Tem certeza?") em vez de **bloquear** (PC dividido entre turnos, colega cobrindo, PC estragado). Os outros PCs da empresa aparecem só com nome e setor, **sem o nome do dono** (LGPD).
 
 **Estado:** migração `0028_agente_identidade` (uma função; **só no banco de testes**), 4 testes de API e 2 de isolamento, 3 testes do agente no núcleo, 4 do instalador, 4 do endereço do atalho, 2 do cliente HTTP, e navegador (celular e desktop). **Limite do teste na loja:** a tela do portal só existe em `http://localhost:5173` no computador do servidor, então o atalho só abre de verdade no PC do servidor (ou depois da hospedagem).
+
+### Etapas 2 e 3 (2026-10-27): quem usa cada computador
+
+**Construído** (David aprovou o plano em 2026-10-27):
+
+- **Instalador** (`instalar.ps1` do kit, `apps/agente/kit-producao/`): com código `IMPL-...`, pergunta "Nome completo da pessoa N" e "Setor", até 5, só Enter para pular; chama `agente pessoas informar --pessoa "Nome|Setor"`. O serviço envia a lista uma vez (agente **0.12.0**); contrato em `docs/agente-contrato.md`.
+- **Servidor** (migração `0030_pessoas_da_maquina`; função `agente_informar_pessoas`; rotas `POST /api/agente/pessoas` e `GET/POST/PATCH/DELETE /api/maquinas/:id/pessoas[/:pessoaId]`): a tabela `maquina_pessoas` com RLS (cliente lê só a linha da própria conta), gatilho (conta de outro cliente nunca é ligada, 10 nomes no máximo) e auditoria `maquina_alterada` com `pessoas_da_maquina` (nome do campo, nunca os nomes).
+- **Equipe**: na ficha da máquina, "Quem usa este computador" (acrescentar, ligar à conta do portal, remover) e, em "Máquinas aguardando aprovação", o mesmo bloco dentro de cada máquina.
+- **Portal**: `minha` em `GET /api/portal/maquinas`, no detalhe e no formulário do chamado. "Minhas máquinas" mostra primeiro "Seu computador" (negrito e etiqueta) e depois "Outros computadores da empresa"; o formulário escolhe sozinho o computador da pessoa quando ela tem só um e, ao escolher outro, **avisa sem impedir** ("Você costuma usar o computador X... Tem certeza?"). Os nomes das outras pessoas nunca saem do servidor para o portal.
+
+**Testes:** 12 de API + 11 de isolamento (`agente-pessoas*.test.ts`), 7 do pacote `pessoas`, 4 do cliente HTTP, 7 do núcleo do agente, e o navegador (`pessoas-da-maquina.spec.ts`, celular e desktop, com capturas conferidas).
+
+**Pendente:** a migração `0030` no banco de **desenvolvimento** (só com autorização do David; na produção ela entra no próximo Manual Deploy); a prova na VM do comando `agente pessoas informar` com o serviço de verdade; refazer o kit do pendrive (agente 0.12.0).

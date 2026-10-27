@@ -231,3 +231,25 @@ Resposta `200 { "maquinaId": "<uuid>" }`: o código da **própria** máquina do 
 ### O atalho
 
 `agente atalho criar [--portal https://endereço]` (administrador) grava `Abrir chamado Cybertec.url` na **área de trabalho pública** (`FOLDERID_PublicDesktop`), com o texto `[InternetShortcut]` e `URL=<portal>/meus-chamados/novo?maquina=<uuid>`. O instalador faz isso no fim de um registro bom (espera até 1 minuto 30 s pelo código da máquina); uma falha do atalho **nunca** falha a instalação (diz como fazer depois). `agente atalho remover` e `agente remover` tiram o arquivo. O portal é o endereço do servidor, ou o `portal` do `config.json`; só `https` (e `http` para `localhost`), sem usuário, caminho nem parâmetros.
+
+## Quem usa este computador (passo 9, partes 2 e 3, 2026-10-27)
+
+O instalador pergunta "Quem usa este computador?" (nome completo e setor, até 5, só Enter para pular). É texto digitado por uma pessoa: nada é coletado da máquina.
+
+### `POST /api/agente/pessoas` (com credencial)
+
+Corpo `{ "pessoas": [ { "nome": "Maria da Silva", "setor": "Financeiro" } ] }`. `setor` é opcional; a lista pode ser vazia. Limites (os mesmos no servidor e no agente): no máximo **5** pessoas, nome de **2 a 80** letras, setor de até **60**; caracteres de controle são tirados e os espaços das pontas também. Campo a mais ou formato errado: `400`.
+
+- `200 { "total": n }`: guardou. Mandar de novo **troca** a lista que o instalador mandou antes, mas **nunca apaga** o que a equipe escreveu nem o que já foi ligado a uma conta.
+- `409`: a máquina **já foi aprovada**. O instalador só informa enquanto ela aguarda a aprovação; depois disso, só a equipe, na ficha. É resposta **final** para aquela lista.
+- `422`: a lista não é válida (resposta final).
+- `401`: agente desconhecido, revogado ou cópia (como em toda rota do agente).
+
+### Como a lista chega ao servidor
+
+O programa instalado como administrador não consegue usar o token do serviço (DPAPI). Por isso:
+
+1. `agente pessoas informar --pessoa "Nome|Setor" [--pessoa ...]` (administrador) grava `pessoas.json` na pasta de dados do agente. Sem nenhuma `--pessoa`, grava uma lista vazia. Valida os mesmos limites antes de gravar.
+2. O **serviço**, no próximo batimento que deu certo, lê o arquivo e envia **uma vez**. A impressão (hash curto) da lista enviada fica em `estado.json` (`pessoasEnviadas`); a mesma lista nunca é enviada duas vezes, nem depois de reiniciar. Uma lista nova (o arquivo mudou) vai de novo.
+3. Falha de rede: tenta no batimento seguinte. `409` ou `422`: marca como enviada e para (a lista não seria aceita de novo). Arquivo ilegível ou fora dos limites: não envia nada e registra `pessoas_arquivo_invalido` no diário.
+4. O diário e o estado **nunca** levam um nome: só a quantidade e a impressão.
