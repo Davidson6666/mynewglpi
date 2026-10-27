@@ -40,6 +40,9 @@ const schema = z.object({
   LOGIN_BLOQUEIO_MIN: minutos.default(15),
   RECUPERACAO_SENHA_MIN: minutos.default(30),
   CONVITE_HORAS: minutos.default(72),
+  // 'true': an invitation made by the TEAM (admin or manager) is NOT sent by e-mail; the link is shown once, on the screen of who
+  // invited, to be handed over by hand (a stopgap while there is no mail provider). Turn it off when e-mail works.
+  CONVITE_LINK_NA_TELA: z.enum(['true', 'false']).default('false'),
   TENTATIVAS_LOGIN_RETENCAO_DIAS: minutos.default(30),
   // Stage 5, step 3: how long the inventory snapshots are kept (docs/retencao.md). PROVISIONAL: 1 year until the
   // accountant or the lawyer confirms. Outside NODE_ENV=test the smallest value is 30 days (see problemasRetencao).

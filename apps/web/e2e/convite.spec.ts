@@ -15,7 +15,7 @@ test('admin invites a customer user who creates an account and signs in', async 
   await dialogo.getByLabel('E-mail').fill(email);
   await dialogo.getByLabel('Perfil').selectOption({ label: 'Cliente' });
   await dialogo.getByLabel('Cliente').selectOption({ label: 'Hospital Exemplo (fictício)' });
-  await dialogo.getByRole('button', { name: 'Enviar convite' }).click();
+  await dialogo.getByRole('button', { name: 'Criar convite' }).click();
   await expect(page.getByText(`Convite enviado para ${email}.`)).toBeVisible();
 
   let texto = '';
@@ -50,4 +50,47 @@ test('admin invites a customer user who creates an account and signs in', async 
   // Single use: the same link no longer works.
   await page.goto(link!);
   await expect(page.getByRole('alert')).toContainText('expirou ou já foi usado');
+});
+
+// With e-mail off (CONVITE_LINK_NA_TELA) the server answers the invitation with a link instead of sending it. The server rule is covered by
+// the API test (convite-link-na-tela.test.ts); here the screen is checked with that answer.
+test('com o e-mail desligado, o convite mostra o link uma vez, com aviso, e ele some ao fechar', async ({
+  page,
+}) => {
+  const link = 'https://exemplo.test/convite#token=TOKEN-DE-TESTE-AAAAAAAAAAAAAAAAAAAAAAAAAAAA';
+  await page.route('**/api/usuarios', async (rota) => {
+    if (rota.request().method() !== 'POST') return rota.continue();
+    return rota.fulfill({
+      status: 201,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        id: '00000000-0000-4000-8000-000000000001',
+        email: 'pessoa@e2e.local',
+        expiraEm: new Date(Date.now() + 72 * 3_600_000).toISOString(),
+        link,
+      }),
+    });
+  });
+  await entrarComo(page, 'admin');
+  await page.getByRole('button', { name: 'Convidar usuário' }).click();
+  const dialogo = page.getByRole('dialog', { name: 'Convidar usuário' });
+  await dialogo.getByLabel('E-mail').fill('pessoa@e2e.local');
+  await dialogo.getByLabel('Perfil').selectOption({ label: 'Cliente' });
+  await dialogo.getByLabel('Cliente').selectOption({ label: 'Hospital Exemplo (fictício)' });
+  await dialogo.getByRole('button', { name: 'Criar convite' }).click();
+
+  const aviso = page.getByRole('dialog', { name: 'Link do convite' });
+  await expect(aviso).toBeVisible();
+  await expect(aviso).toContainText('pessoa@e2e.local');
+  await expect(aviso).toContainText('nenhum e-mail foi enviado');
+  await expect(aviso).toContainText(link);
+  await expect(aviso).toContainText('só agora');
+  await expect(aviso.getByRole('button', { name: 'Copiar o link do convite' })).toBeVisible();
+  await semRolagemHorizontal(page);
+  // No "sent" message: nothing was sent.
+  await expect(page.getByText('Convite enviado para')).toHaveCount(0);
+
+  await aviso.getByRole('button', { name: 'Já copiei, fechar' }).click();
+  await expect(aviso).toHaveCount(0);
+  await expect(page.getByText('#token=')).toHaveCount(0);
 });

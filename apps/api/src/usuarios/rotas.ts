@@ -153,10 +153,13 @@ export function rotasUsuarios(appBase: FastifyInstance): void {
       return c;
     });
 
-    await mailer.enviar(
-      emailConvite(dados.email, `${config.APP_URL}/convite#token=${token}`, config.CONVITE_HORAS),
-    );
-    return { id: convite.id, email: convite.email, expiraEm: convite.expiraEm };
+    const link = `${config.APP_URL}/convite#token=${token}`;
+    const resposta = { id: convite.id, email: convite.email, expiraEm: convite.expiraEm };
+    // Stopgap without a mail provider: nothing is e-mailed and the link goes back ONCE, to the person who invited (the token itself is
+    // kept only as a hash, so it cannot be shown again: to get another link, invite again, which cancels this one).
+    if (config.CONVITE_LINK_NA_TELA === 'true') return { ...resposta, link };
+    await mailer.enviar(emailConvite(dados.email, link, config.CONVITE_HORAS));
+    return resposta;
   }
 
   // Admin "create user": the account is created when the person accepts the invitation

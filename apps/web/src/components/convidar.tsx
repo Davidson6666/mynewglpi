@@ -5,30 +5,60 @@ import { useState, type FormEvent } from 'react';
 import { Alerta } from '@/components/ui/alerta';
 import { Button } from '@/components/ui/button';
 import { Campo, classeInput } from '@/components/ui/campo';
+import { Copiar } from '@/components/ui/copiar';
 import { Dialogo } from '@/components/ui/dialogo';
 import { api, ErroDaApi, mensagemDeErro } from '@/lib/api';
+import { formatarDataHora } from '@/lib/utils';
 import type { PerfilDisponivel } from '@/lib/tipos';
+
+/** What the server answers to an invitation. `link` comes only when e-mail is off (CONVITE_LINK_NA_TELA): it is shown once, here. */
+interface ConviteCriado {
+  email: string;
+  expiraEm: string;
+  link?: string;
+}
 
 /** "Convidar usuário" button + dialog. Admins post to /api/usuarios, managers to /api/convites. */
 export function BotaoConvidar({ rota }: { rota: '/api/usuarios' | '/api/convites' }) {
   const [aberto, setAberto] = useState(false);
-  const [enviadoPara, setEnviadoPara] = useState<string | null>(null);
+  const [criado, setCriado] = useState<ConviteCriado | null>(null);
   return (
     <>
       <Button onClick={() => setAberto(true)}>
         <UserPlus className="size-4" aria-hidden />
         Convidar usuário
       </Button>
-      {enviadoPara && (
+      {criado && !criado.link && (
         <Alerta tipo="sucesso" className="w-full">
-          Convite enviado para {enviadoPara}.
+          Convite enviado para {criado.email}.
         </Alerta>
+      )}
+      {criado?.link && (
+        <Dialogo aberto aoFechar={() => setCriado(null)} titulo="Link do convite">
+          <div className="flex flex-col gap-3">
+            <p>
+              O convite para <strong>{criado.email}</strong> foi criado, mas{' '}
+              <strong>nenhum e-mail foi enviado</strong>. Copie o link abaixo e mande para a pessoa
+              por um canal seguro (pessoalmente ou pelo WhatsApp dela).
+            </p>
+            <p className="break-all">
+              <Copiar valor={criado.link} rotulo="Copiar o link do convite" mono />
+            </p>
+            <Alerta tipo="aviso">
+              Este link aparece <strong>só agora</strong>: se fechar esta janela, será preciso
+              convidar de novo (isso cancela este). Ele funciona uma única vez e vale até{' '}
+              {formatarDataHora(criado.expiraEm)}. Quem tiver o link consegue criar a conta, então
+              não o poste em grupo.
+            </Alerta>
+            <Button onClick={() => setCriado(null)}>Já copiei, fechar</Button>
+          </div>
+        </Dialogo>
       )}
       <Dialogo aberto={aberto} aoFechar={() => setAberto(false)} titulo="Convidar usuário">
         <FormConvite
           rota={rota}
-          aoEnviar={(email) => {
-            setEnviadoPara(email);
+          aoEnviar={(r) => {
+            setCriado(r);
             setAberto(false);
           }}
         />
@@ -37,7 +67,7 @@ export function BotaoConvidar({ rota }: { rota: '/api/usuarios' | '/api/convites
   );
 }
 
-function FormConvite({ rota, aoEnviar }: { rota: string; aoEnviar: (email: string) => void }) {
+function FormConvite({ rota, aoEnviar }: { rota: string; aoEnviar: (r: ConviteCriado) => void }) {
   const queryClient = useQueryClient();
   const [perfil, setPerfil] = useState<Perfil | ''>('');
   const perfis = useQuery({
@@ -53,10 +83,10 @@ function FormConvite({ rota, aoEnviar }: { rota: string; aoEnviar: (email: strin
 
   const enviar = useMutation({
     mutationFn: (corpo: { email: string; perfil: string; clienteId: string | null }) =>
-      api<{ email: string }>(rota, { corpo }),
+      api<ConviteCriado>(rota, { corpo }),
     onSuccess: (r) => {
       void queryClient.invalidateQueries({ queryKey: ['convites'] });
-      aoEnviar(r.email);
+      aoEnviar(r);
     },
   });
   const campos = enviar.error instanceof ErroDaApi ? enviar.error.campos : {};
@@ -74,7 +104,8 @@ function FormConvite({ rota, aoEnviar }: { rota: string; aoEnviar: (email: strin
   return (
     <form onSubmit={aoSubmeter} className="flex flex-col gap-4">
       <p className="text-muted-foreground">
-        A pessoa recebe um e-mail com um link para criar a própria senha. O link vale por 72 horas.
+        A pessoa cria a própria senha por um link de uso único, que vale por 72 horas. Você nunca vê
+        nem escolhe a senha.
       </p>
       {enviar.error && Object.keys(campos).length === 0 && (
         <Alerta tipo="erro">{mensagemDeErro(enviar.error)}</Alerta>
@@ -146,7 +177,7 @@ function FormConvite({ rota, aoEnviar }: { rota: string; aoEnviar: (email: strin
         </div>
       )}
       <Button type="submit" carregando={enviar.isPending}>
-        Enviar convite
+        Criar convite
       </Button>
     </form>
   );

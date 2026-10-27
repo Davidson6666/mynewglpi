@@ -82,6 +82,10 @@ services:
         sync: false
       - key: AVISOS_EMAIL_ATIVO
         value: 'false'
+      # Stopgap while the e-mail provider is not ready: an invitation made by the TEAM shows its link once on the screen of who invited
+      # (nothing is e-mailed). Set to 'false' when e-mail works (docs/hospedagem-render.md, "Convite sem e-mail").
+      - key: CONVITE_LINK_NA_TELA
+        value: 'true'
       # Telegram: the token and the group id are typed by the David in the dashboard (Environment), never in the repository. The switch below
       # is turned to 'true' here, in git, only after the David approves the first real message (docs/hospedagem-render.md, Telegram).
       - key: TELEGRAM_BOT_TOKEN
