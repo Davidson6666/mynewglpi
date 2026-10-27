@@ -109,6 +109,17 @@ O deploy automático está **desligado** (`autoDeployTrigger: off`): um `git pus
 
 **Cuidados:** manter a taxa de e-mails devolvidos baixa (o SES suspende contas com muitas devoluções); `AVISOS_EMAIL_ATIVO` continua `false` até o David aprovar os avisos aos clientes; `SMTP_SENHA` não aparece em log (a API só nomeia variáveis ao recusar uma configuração).
 
+## Convite sem e-mail (enquanto o SES não está pronto)
+
+Com `CONVITE_LINK_NA_TELA='true'` (já no `render.yaml`), **Usuários > Convidar usuário** (admin) e **Convites** (gestor) não mandam e-mail: depois de **Criar convite**, o sistema mostra o **link uma única vez**, com o botão Copiar. Você manda o link para a pessoa pelo WhatsApp dela ou pessoalmente; ela abre, escolhe a senha (e, na equipe, cadastra o autenticador).
+
+- **Uso único e com prazo** (72 horas). Só o hash do código fica no banco; o link não vai para o log nem para a auditoria.
+- **Perdeu o link?** Convide de novo: o convite novo cancela o anterior.
+- **Quem tem o link cria a conta**, então não o poste em grupo. Quem convida poderia, em teoria, usar o link e entrar no lugar da pessoa; por isso só admin e gestor veem o link, e o convite fica na auditoria (`convite_criado`, com quem convidou).
+- **O gestor do cliente** (que convida colegas dentro do portal) **não** recebe link: o convite dele continua por e-mail, então enquanto o SES não estiver ativo ele não consegue convidar. Quem cadastra os usuários do cliente, por enquanto, é a sua equipe.
+- **Recuperação de senha e aviso de novo dispositivo** continuam por e-mail: só voltam a funcionar com o SES.
+- **Quando o SES estiver funcionando:** troque para `'false'` no `render.yaml` (ou peça que eu troque) e faça o deploy.
+
 ## Telegram (aviso de chamado novo para a equipe)
 
 O código já está pronto (`apps/api/src/chamados/telegram.ts`): a mensagem leva só **número, cliente, urgência, título e link**, nunca a descrição. Para ligar na Render:
