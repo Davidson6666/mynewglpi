@@ -14,6 +14,7 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"cybertec/agente/internal/acoes"
+	"cybertec/agente/internal/pessoas"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -529,6 +530,34 @@ func (c *Cliente) RelatarAcao(ctx context.Context, token, impressao, id string, 
 		return nil
 	}
 	return erroDoStatus(status, dados)
+}
+
+// Pessoas tells the server who uses this computer (POST /api/agente/pessoas): names and sectors typed at the installation, up to five.
+// The server accepts it only while the machine waits for approval; 409 (already approved) and 422 (the list is not valid) are final
+// answers for this list and come back as *ErroRecusado, so the caller stops trying with the same list.
+func (c *Cliente) Pessoas(ctx context.Context, token, impressao string, lista []pessoas.Pessoa) error {
+	if !formatoImpressao.MatchString(impressao) {
+		return &ErroResposta{Motivo: "impressão digital inválida"}
+	}
+	if lista == nil {
+		lista = []pessoas.Pessoa{}
+	}
+	cab := map[string]string{
+		"Authorization":      "Bearer " + token,
+		"X-Agente-Impressao": impressao,
+	}
+	status, dados, err := c.enviar(ctx, "/api/agente/pessoas", map[string]any{"pessoas": lista}, cab)
+	if err != nil {
+		return err
+	}
+	switch status {
+	case http.StatusOK:
+		return nil
+	case http.StatusConflict, http.StatusUnprocessableEntity:
+		return &ErroRecusado{Status: status, Mensagem: mensagemDe(dados)}
+	default:
+		return erroDoStatus(status, dados)
+	}
 }
 
 // Identidade asks the server for the id of this agent's OWN machine (GET /api/agente/eu), for the desktop shortcut. Anything that is

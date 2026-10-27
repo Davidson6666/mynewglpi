@@ -78,6 +78,8 @@ type Caminhos struct {
 	// Fila and FilaChave are the offline queue (encrypted) and its key (protected by the service account).
 	Fila      string
 	FilaChave string
+	// Pessoas is "who uses this computer" (stage 5, step 9): written by an administrator, sent once by the service.
+	Pessoas string
 }
 
 // NovosCaminhos lays out the files inside `pasta`.
@@ -90,6 +92,7 @@ func NovosCaminhos(pasta string) Caminhos {
 		Log:       filepath.Join(pasta, "agente.log"),
 		Fila:      filepath.Join(pasta, "fila.bin"),
 		FilaChave: filepath.Join(pasta, "fila.chave"),
+		Pessoas:   filepath.Join(pasta, "pessoas.json"),
 	}
 }
 

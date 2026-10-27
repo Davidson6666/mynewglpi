@@ -36,6 +36,7 @@ import (
 	"cybertec/agente/internal/guiado"
 	"cybertec/agente/internal/impressao"
 	"cybertec/agente/internal/nucleo"
+	"cybertec/agente/internal/pessoas"
 	"cybertec/agente/internal/segredo"
 	"cybertec/agente/internal/servico"
 	"cybertec/agente/internal/servidor"
@@ -91,6 +92,8 @@ func main() {
 		err = cmdAcoesRemotas(args)
 	case "atalho":
 		err = cmdAtalho(args)
+	case "pessoas":
+		err = cmdPessoas(args)
 	case "executar":
 		err = cmdExecutar(args)
 	case "versao", "--versao", "-v":
@@ -121,6 +124,8 @@ func uso() {
   agente registrar [--codigo CÓDIGO]      registra com o código de instalação ou de implantação IMPL-... (administrador)
   agente atalho criar [--portal URL]|remover      cria ou tira o atalho "Abrir chamado" da área de trabalho (administrador)
   agente acoes-remotas ligar|desligar            liga ou desliga as ações remotas desta máquina (administrador)
+  agente pessoas informar [--pessoa "Nome|Setor"] ...
+                                                 diz ao sistema quem usa este computador, até 5 (administrador)
   agente status                                  mostra o serviço e a situação do agente
   agente remover                                 remove o serviço e apaga os dados (administrador)
   agente versao
@@ -288,6 +293,43 @@ func cmdAtalho(args []string) error {
 		return err
 	}
 	fmt.Println("Atalho criado em", caminho)
+	return nil
+}
+
+// listaDePessoas collects every --pessoa of the command line.
+type listaDePessoas []string
+
+func (l *listaDePessoas) String() string     { return strings.Join(*l, "; ") }
+func (l *listaDePessoas) Set(v string) error { *l = append(*l, v); return nil }
+
+// cmdPessoas tells the system who uses this computer (administrator): up to five names, each with an optional sector, typed at the
+// installation. The service sends them at its next heartbeat, and only while the machine waits for the team's approval.
+func cmdPessoas(args []string) error {
+	if len(args) < 1 || args[0] != "informar" {
+		return errors.New(`use: agente pessoas informar --pessoa "Nome completo|Setor" [--pessoa ...]  (até 5; sem nenhuma, fica uma lista vazia)`)
+	}
+	fs := flag.NewFlagSet("pessoas informar", flag.ContinueOnError)
+	var brutas listaDePessoas
+	fs.Var(&brutas, "pessoa", `nome completo e, se quiser, o setor depois de uma barra: "Maria da Silva|Financeiro" (repita para mais de uma)`)
+	if err := fs.Parse(args[1:]); err != nil {
+		return err
+	}
+	lista, err := pessoas.LerTodas(brutas)
+	if err != nil {
+		return err
+	}
+	if _, err := servico.InformarPessoas(lista); err != nil {
+		return err
+	}
+	if len(lista) == 0 {
+		fmt.Println("Nenhuma pessoa informada. O sistema não recebe nada.")
+		return nil
+	}
+	palavra := "pessoas"
+	if len(lista) == 1 {
+		palavra = "pessoa"
+	}
+	fmt.Printf("Anotei %d %s. O agente envia ao sistema em alguns minutos, e a equipe vê na ficha da máquina.\n", len(lista), palavra)
 	return nil
 }
 

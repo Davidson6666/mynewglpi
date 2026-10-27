@@ -13,6 +13,7 @@ import (
 	"cybertec/agente/internal/config"
 	"cybertec/agente/internal/diario"
 	"cybertec/agente/internal/estado"
+	"cybertec/agente/internal/pessoas"
 	"cybertec/agente/internal/segredo"
 	"cybertec/agente/internal/servidor"
 )
@@ -66,6 +67,9 @@ type servidorFalso struct {
 	// Who am I (stage 5, step 9).
 	identidades int
 	maquinaID   string
+	// Who uses this computer (step 9, parts 2 and 3): what the server received, and what it answers (scripted, nil = accepted).
+	pessoasRecebidas [][]pessoas.Pessoa
+	respostasPessoas []error
 	// Deployment by customer code (step 7): what the server saw, and whether the code is used up.
 	implantacoes     []envioImplantacao
 	codigoEsgotado   bool
@@ -118,6 +122,21 @@ func (s *servidorFalso) Identidade(_ context.Context, token, _ string) (string, 
 		return "", servidor.ErrNaoAutorizado
 	}
 	return s.maquinaID, nil
+}
+
+func (s *servidorFalso) Pessoas(_ context.Context, token, _ string, lista []pessoas.Pessoa) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.pessoasRecebidas = append(s.pessoasRecebidas, lista)
+	if token != s.tokenValido {
+		return servidor.ErrNaoAutorizado
+	}
+	if len(s.respostasPessoas) > 0 {
+		r := s.respostasPessoas[0]
+		s.respostasPessoas = s.respostasPessoas[1:]
+		return r
+	}
+	return nil
 }
 
 func (s *servidorFalso) Batimento(_ context.Context, token, impressao string) error {

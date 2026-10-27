@@ -55,7 +55,9 @@ type Atualizacao struct {
 type Estado struct {
 	Registrado bool `json:"registrado"`
 	// MaquinaID is the id of this machine in the server (asked once; only an id), used for the desktop shortcut.
-	MaquinaID                  string       `json:"maquinaId,omitempty"`
+	MaquinaID string `json:"maquinaId,omitempty"`
+	// PessoasEnviadas is the fingerprint of the "who uses this computer" list the server already has (or refused for good): a hash only.
+	PessoasEnviadas            string       `json:"pessoasEnviadas,omitempty"`
 	IntervaloBatimentoSegundos int          `json:"intervaloBatimentoSegundos,omitempty"`
 	UltimoBatimentoEm          *time.Time   `json:"ultimoBatimentoEm,omitempty"`
 	UltimoResultado            string       `json:"ultimoResultado,omitempty"`

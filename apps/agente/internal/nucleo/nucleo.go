@@ -354,6 +354,8 @@ func (a *Agente) Executar(ctx context.Context) error {
 			}
 			// The id of this machine, once (for the desktop shortcut).
 			a.cicloIdentidade(ctx, token, imp)
+			// Who uses this computer, once (typed at the installation).
+			a.cicloPessoas(ctx, token, imp)
 			// Then the self-update: report what the updater left and, if the switch is on and it is time, ask for a version.
 			a.cicloAtualizacao(ctx, token, imp)
 			if ctx.Err() != nil {
