@@ -8,6 +8,7 @@ import {
   type AtividadeRecente,
   type CargaDoTecnico,
   type ChamadoEmPausa,
+  type EquipamentosNaLoja,
   type IndicadoresDoPainel,
   type LinhaDaFilaGeral,
   type PainelDoGestor,
@@ -282,6 +283,43 @@ async function atividadeRecente(tx: Tx): Promise<AtividadeRecente[]> {
   }));
 }
 
+/** Customer equipment in the store's hands: came in, has not gone out. The oldest first. */
+async function equipamentosNaLoja(tx: Tx): Promise<EquipamentosNaLoja> {
+  const total = await tx.execute<{ n: string }>(
+    sql`select count(*) as n from equipamentos_emprestimo e where e.saida_em is null`,
+  );
+  const r = await tx.execute<{
+    id: string;
+    descricao: string;
+    cliente: string;
+    chamado_id: string;
+    codigo_cliente: string;
+    numero: number;
+    entrada_em: Date;
+    minutos: string;
+  }>(sql`
+    select e.id, e.descricao, cl.razao_social as cliente, e.chamado_id, cl.codigo_cliente, c.numero, e.entrada_em,
+           floor(extract(epoch from (now() - e.entrada_em)) / 60) as minutos
+    from equipamentos_emprestimo e
+    join clientes cl on cl.id = e.cliente_id
+    join chamados c on c.id = e.chamado_id
+    where e.saida_em is null
+    order by e.entrada_em
+    limit 10`);
+  return {
+    total: Number(total.rows[0]?.n ?? 0),
+    itens: r.rows.map((l) => ({
+      id: l.id,
+      descricao: l.descricao,
+      cliente: l.cliente,
+      chamadoId: l.chamado_id,
+      chamadoNumero: `${l.codigo_cliente}-${l.numero}`,
+      entradaEm: iso(l.entrada_em),
+      minutosNaLoja: Number(l.minutos),
+    })),
+  };
+}
+
 /** Articles whose last review (or creation) is older than six months, oldest first. */
 async function artigosParaRevisar(tx: Tx): Promise<ArtigosParaRevisar> {
   const filtro = sql`not a.arquivado and coalesce(a.revisado_em, a.criado_em) < now() - interval '6 months'`;
@@ -318,6 +356,7 @@ export function rotasPainelDoGestor(app: FastifyInstance): void {
         pausas: await pausas(tx, alertaHoras),
         atividadeRecente: await atividadeRecente(tx),
         artigosParaRevisar: await artigosParaRevisar(tx),
+        equipamentosNaLoja: await equipamentosNaLoja(tx),
         pausaAlertaHoras: alertaHoras,
       };
     });

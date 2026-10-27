@@ -18,3 +18,4 @@ export * from './pessoas-da-maquina.js';
 export * from './painel.js';
 export * from './relatorios.js';
 export * from './artigos.js';
+export * from './equipamentos.js';

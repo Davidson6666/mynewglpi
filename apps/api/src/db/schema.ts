@@ -1114,6 +1114,54 @@ export const artigoVersoes = pgTable(
   ],
 );
 
+// Stage 6 (docs/etapa-6.md, "Entrada e saída de equipamento"; D8): a piece of customer equipment that comes into the store and leaves
+// again, tied to a ticket. One row per piece: the entry is inserted; the exit is the single closing update (a trigger allows nothing else
+// and nothing is deleted). A piece with no exit is "in the store's hands".
+export const equipamentosEmprestimo = pgTable(
+  'equipamentos_emprestimo',
+  {
+    id: id(),
+    clienteId: uuid('cliente_id').notNull(),
+    chamadoId: uuid('chamado_id').notNull(),
+    maquinaId: uuid('maquina_id'),
+    descricao: text('descricao').notNull(),
+    identificacao: text('identificacao'),
+    // Entry: the person of the customer who handed it in, and the team user who received it.
+    entreguePor: text('entregue_por').notNull(),
+    recebidoPorId: uuid('recebido_por_id')
+      .notNull()
+      .references(() => usuarios.id),
+    entradaEm: agora('entrada_em'),
+    // Exit (all or none): who it was given back to, which team user gave it back, when and why.
+    saidaEm: ts('saida_em'),
+    devolvidoA: text('devolvido_a'),
+    devolvidoPorId: uuid('devolvido_por_id').references(() => usuarios.id),
+    motivoDaSaida: text('motivo_da_saida'),
+  },
+  (t) => [
+    foreignKey({
+      name: 'equipamentos_chamado_fk',
+      columns: [t.chamadoId, t.clienteId],
+      foreignColumns: [chamados.id, chamados.clienteId],
+    }),
+    foreignKey({
+      name: 'equipamentos_maquina_fk',
+      columns: [t.maquinaId, t.clienteId],
+      foreignColumns: [maquinas.id, maquinas.clienteId],
+    }),
+    index('equipamentos_chamado_idx').on(t.chamadoId),
+    index('equipamentos_na_loja_idx')
+      .on(t.clienteId)
+      .where(sql`${t.saidaEm} is null`),
+    check('equipamentos_descricao', sql`char_length(${t.descricao}) between 3 and 200`),
+    check(
+      'equipamentos_saida_completa',
+      sql`(${t.saidaEm} is null and ${t.devolvidoA} is null and ${t.devolvidoPorId} is null and ${t.motivoDaSaida} is null)
+        or (${t.saidaEm} is not null and ${t.devolvidoA} is not null and ${t.devolvidoPorId} is not null and ${t.motivoDaSaida} is not null and ${t.saidaEm} >= ${t.entradaEm})`,
+    ),
+  ],
+);
+
 export const visitas = pgTable(
   'visitas',
   {

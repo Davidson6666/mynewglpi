@@ -1,5 +1,6 @@
 import { minutosDeExpedienteEntre, type Calendario, type Pausa } from './calendario.js';
 import type { StatusChamado, TipoEventoChamado, Urgencia } from './chamados.js';
+import type { EquipamentoNaLoja } from './equipamentos.js';
 
 // Manager dashboard (stage 6, docs/etapa-6.md "Painel do gestor"). The numbers are made on the server; the screen only draws them.
 
@@ -116,6 +117,12 @@ export interface ArtigosParaRevisar {
   itens: { id: string; titulo: string; responsavel: string; ultimaRevisaoEm: string }[];
 }
 
+/** Pieces of customer equipment that came in and have not gone out ("em posse da loja"), the oldest first. */
+export interface EquipamentosNaLoja {
+  total: number;
+  itens: EquipamentoNaLoja[];
+}
+
 export interface PainelDoGestor {
   geradoEm: string;
   indicadores: IndicadoresDoPainel;
@@ -125,6 +132,7 @@ export interface PainelDoGestor {
   pausas: ChamadoEmPausa[];
   atividadeRecente: AtividadeRecente[];
   artigosParaRevisar: ArtigosParaRevisar;
+  equipamentosNaLoja: EquipamentosNaLoja;
   /** The alert threshold of the pauses, in hours. */
   pausaAlertaHoras: number;
 }

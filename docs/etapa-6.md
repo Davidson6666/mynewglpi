@@ -262,7 +262,8 @@ Escolhas de implementação feitas sem decisão nova (cabem na etapa e podem ser
 | 5 | PDF | **Aguardando o David aprovar a biblioteca** (nome, origem, versão fixa e `pnpm audit`). |
 | 6 | Base de conhecimento: artigos, versões, criação a partir do chamado, revisão a cada seis meses | **Feito.** Migração `0032` (`artigos`, `artigo_versoes`, permissão nova `publicar_artigos` para admin e gestor). Critérios 9, 10 e 11 em `artigos.test.ts` e `artigos.isolamento.test.ts`. O texto é texto simples (sem HTML). |
 | 7 | Busca de artigos públicos no portal | **Feito**: `GET /api/portal/artigos` e `/:id`; as sugestões aparecem enquanto o cliente digita o título do chamado, sem impedir o chamado. Critério 8 coberto, inclusive "nem pelo título exato". As duas rotas entraram na lista revisada de rotas abertas ao cliente. |
-| 8 a 12 | Entrada e saída de equipamento, QR code, celular, testes finais | Ainda não começaram. |
+| 8 | Entrada e saída de equipamento | **Feito.** Migração `0033` (`equipamentos_emprestimo`). Critério 15 em `equipamentos.test.ts` e `equipamentos.isolamento.test.ts`: uma linha por equipamento, a saída é o único `UPDATE`, nada se apaga, "saída sem entrada" não existe. O painel mostra "em posse da loja" com o tempo. |
+| 9 a 12 | QR code, celular, testes finais, documentação | Ainda não começaram. |
 
 **Como a regra de D5 foi feita:** o banco (e não só a tela) recusa um artigo público que tenha o nome ou o código de um cliente, o endereço de um cliente ou de uma unidade, um IP (v4 ou v6), um ID do AnyDesk (os cadastrados nas máquinas e o padrão "AnyDesk 123 456 789") ou uma senha ("senha: x", "password=x", "senha é x"). A mensagem diz só o **tipo** do problema, nunca o trecho. Um artigo público é sempre geral (sem cliente) e foi revisado por quem tem `publicar_artigos`. Quem não tem a permissão não publica, não altera nem tira um artigo público do portal.
 

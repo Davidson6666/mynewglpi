@@ -45,6 +45,7 @@ export function PainelDoGestorTela() {
         <Pausas linhas={p.pausas} alertaHoras={p.pausaAlertaHoras} />
       </div>
       <SaudeDosClientes linhas={p.saudePorCliente} />
+      <EquipamentosNaLoja e={p.equipamentosNaLoja} />
       <ArtigosParaRevisar a={p.artigosParaRevisar} />
       <AtividadeRecente linhas={p.atividadeRecente} />
     </div>
@@ -269,6 +270,36 @@ function SaudeDosClientes({ linhas }: { linhas: PainelDoGestor['saudePorCliente'
             </li>
           ))}
         </ul>
+      )}
+    </Secao>
+  );
+}
+
+function EquipamentosNaLoja({ e }: { e: PainelDoGestor['equipamentosNaLoja'] }) {
+  return (
+    <Secao id="painel-equipamentos" titulo="Equipamentos de clientes em posse da loja">
+      {e.total === 0 ? (
+        <Vazio titulo="Nenhum equipamento de cliente na loja." />
+      ) : (
+        <>
+          <p className="text-xs text-muted-foreground">
+            {e.total === 1 ? '1 equipamento entrou' : `${e.total} equipamentos entraram`} e ainda
+            não saíram. Os mais antigos primeiro.
+          </p>
+          <ul className="flex flex-col divide-y divide-border rounded-card border border-border">
+            {e.itens.map((i) => (
+              <li key={i.id} className="flex flex-col gap-0.5 p-3">
+                <Link to={`/chamados/${i.chamadoId}`} className="font-medium break-words">
+                  {i.descricao}
+                </Link>
+                <span className="text-xs text-muted-foreground break-words">
+                  {i.cliente} · chamado {i.chamadoNumero} · na loja há{' '}
+                  {formatarMinutos(i.minutosNaLoja)}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </>
       )}
     </Secao>
   );

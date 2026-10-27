@@ -119,7 +119,11 @@ Convenções gerais, presentes em todas as tabelas:
 
 ## Equipamentos
 
-**equipamentos_emprestimo**: `id`, `cliente_id`, `chamado_id`, `recebido_por`, `entregue_por`, `entrada_em`, `saida_em`.
+**equipamentos_emprestimo**: `id`, `cliente_id`, `chamado_id`, `maquina_id` (opcional), `descricao`, `identificacao` (série ou patrimônio, opcional), `entregue_por` (nome da pessoa do cliente que entregou), `recebido_por_id` (quem da equipe recebeu), `entrada_em`, e a saída, **tudo ou nada**: `saida_em`, `devolvido_a` (nome de quem recebeu de volta), `devolvido_por_id` (quem da equipe devolveu), `motivo_da_saida`. Etapa 6, D8: um equipamento de cliente que entra na loja e sai, ligado a um chamado. **Uma linha por equipamento**: a entrada é um `INSERT` (nasce sem saída, e o chamado não pode estar fechado); a saída é o **único `UPDATE`** permitido, uma vez, com a hora do próprio banco; nada mais muda e nada é apagado (nem pelo dono das tabelas). "Saída sem entrada" não existe (não há linha para fechar). Só a equipe lê e escreve (clientes da carteira); o usuário de cliente não tem acesso. Sem saída = "em posse da loja" no painel do gestor.
+
+**artigos**: `id`, `titulo`, `corpo` (texto simples, até 20.000 letras), `categoria_id`, `cliente_id` (nulo = geral), `modelo_equipamento`, `visibilidade` (`interno` ou `publico`), `responsavel_id`, `chamado_origem_id`, `criado_em`, `atualizado_em`, `revisado_em`, `revisado_por_id`, `publicado_em`, `arquivado`. Etapa 6, D5 (base de conhecimento). **Interno** só a equipe lê (os gerais e os dos clientes da carteira); **público** o cliente lê no portal. Um artigo público é sempre **geral**, foi **revisado** por quem tem `publicar_artigos` e **não pode ter** (conferido pelo banco, no título e no texto) nome ou código de cliente, endereço de cliente ou unidade, IP, ID do AnyDesk nem senha; o erro diz só o tipo. Nada é apagado (arquiva-se). Sem revisão há mais de seis meses = "para revisar" (aviso na lista e no painel do gestor).
+
+**artigo_versoes**: `id`, `artigo_id`, `versao`, `titulo`, `corpo`, `autor_id`, `criado_em`. O texto que o artigo tinha **antes** de cada edição; escrita por um gatilho, e **ninguém** altera nem apaga uma versão (somente de inserção). A aplicação só lê.
 
 ## Auditoria
 

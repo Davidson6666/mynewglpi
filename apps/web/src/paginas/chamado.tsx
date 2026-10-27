@@ -24,6 +24,7 @@ import {
   estaAtrasado,
   useAgora,
 } from '@/components/chamados/marcadores';
+import { EquipamentosDoChamado } from '@/components/chamados/equipamentos';
 import { Alerta } from '@/components/ui/alerta';
 import { Button } from '@/components/ui/button';
 import { AreaTexto, Campo, Selecao } from '@/components/ui/campo';
@@ -287,6 +288,11 @@ function Detalhe({ c }: { c: ChamadoDetalhe }) {
       <Comentarios c={c} podeComentar={atende} />
       <Sessoes c={c} meuId={eu.id} />
       <Visitas c={c} podeRegistrar={atende} />
+      <EquipamentosDoChamado
+        chamadoId={c.id}
+        podeRegistrar={atende}
+        chamadoFechado={c.status === 'fechado'}
+      />
       <LinhaDoTempo c={c} />
     </div>
   );

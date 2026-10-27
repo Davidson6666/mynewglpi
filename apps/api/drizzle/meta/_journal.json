@@ -232,6 +232,13 @@
       "when": 1793112318370,
       "tag": "0032_base_de_conhecimento",
       "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1793114226863,
+      "tag": "0033_equipamentos_emprestimo",
+      "breakpoints": true
     }
   ]
 }
