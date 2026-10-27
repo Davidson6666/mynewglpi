@@ -238,7 +238,7 @@ O instalador pergunta "Quem usa este computador?" (nome completo e setor, até 5
 
 ### `POST /api/agente/pessoas` (com credencial)
 
-Corpo `{ "pessoas": [ { "nome": "Maria da Silva", "setor": "Financeiro" } ] }`. `setor` é opcional; a lista pode ser vazia. Limites (os mesmos no servidor e no agente): no máximo **5** pessoas, nome de **2 a 80** letras, setor de até **60**; caracteres de controle são tirados e os espaços das pontas também. Campo a mais ou formato errado: `400`.
+Corpo `{ "pessoas": [ { "nome": "Maria da Silva", "setor": "Financeiro", "email": "maria@empresa.com.br" } ] }`. `setor` e `email` são opcionais; a lista pode ser vazia. `email` (acrescentado em 2026-10-27, **aprovado pelo David**, agente 0.13.0) é digitado por quem instala, vai em minúsculas e só serve para **pré-preencher** o botão "Criar acesso ao portal" da ficha da máquina: o instalador **não cria conta nem envia nada** a esse endereço. **O servidor precisa estar atualizado (migração `0037`) antes de um agente 0.13.0 enviar a lista**, porque um servidor anterior recusa o campo novo com `400`. Limites (os mesmos no servidor e no agente): no máximo **5** pessoas, nome de **2 a 80** letras, setor de até **60**, e-mail de até **120** letras no formato simples de endereço (texto, uma arroba, texto, ponto, texto) (sem espaço, sem `|`); caracteres de controle são tirados e os espaços das pontas também. Campo a mais ou formato errado: `400`.
 
 - `200 { "total": n }`: guardou. Mandar de novo **troca** a lista que o instalador mandou antes, mas **nunca apaga** o que a equipe escreveu nem o que já foi ligado a uma conta.
 - `409`: a máquina **já foi aprovada**. O instalador só informa enquanto ela aguarda a aprovação; depois disso, só a equipe, na ficha. É resposta **final** para aquela lista.
@@ -249,7 +249,7 @@ Corpo `{ "pessoas": [ { "nome": "Maria da Silva", "setor": "Financeiro" } ] }`. 
 
 O programa instalado como administrador não consegue usar o token do serviço (DPAPI). Por isso:
 
-1. `agente pessoas informar --pessoa "Nome|Setor" [--pessoa ...]` (administrador) grava `pessoas.json` na pasta de dados do agente. Sem nenhuma `--pessoa`, grava uma lista vazia. Valida os mesmos limites antes de gravar.
+1. `agente pessoas informar --pessoa "Nome|Setor|e-mail" [--pessoa ...]` (administrador; setor e e-mail opcionais) grava `pessoas.json` na pasta de dados do agente. Sem nenhuma `--pessoa`, grava uma lista vazia. Valida os mesmos limites antes de gravar.
 2. O **serviço**, no próximo batimento que deu certo, lê o arquivo e envia **uma vez**. A impressão (hash curto) da lista enviada fica em `estado.json` (`pessoasEnviadas`); a mesma lista nunca é enviada duas vezes, nem depois de reiniciar. Uma lista nova (o arquivo mudou) vai de novo.
 3. Falha de rede: tenta no batimento seguinte. `409` ou `422`: marca como enviada e para (a lista não seria aceita de novo). Arquivo ilegível ou fora dos limites: não envia nada e registra `pessoas_arquivo_invalido` no diário.
 4. O diário e o estado **nunca** levam um nome: só a quantidade e a impressão.

@@ -5,7 +5,7 @@ param([switch]$SoVerificar)
 
 $ErrorActionPreference = 'Stop'
 $Servidor = 'https://glpi-web-oy72.onrender.com'
-$SomaEsperada = '308d6ec1a9ad3d92ed8763cc43af03ebcceb5a30ef72805e8d063dda88cab409'
+$SomaEsperada = 'ca66e96d575e75da4dc08065842e599e0fafe545a59dc23a832510cc5f52b6f3'
 $Pasta = $PSScriptRoot
 
 function Titulo($t) { Write-Host ''; Write-Host "== $t" -ForegroundColor Cyan }
@@ -94,12 +94,14 @@ if ($implantacao) {
   Titulo 'Quem usa este computador'
   Write-Host '   Escreva o nome completo de cada pessoa que usa este computador (até 5). Só Enter para pular.'
   Write-Host '   O sistema usa isso para mostrar a cada pessoa os computadores dela primeiro e avisar quando ela abrir um chamado em outro.'
+  Write-Host '   Com o e-mail, a equipe cria o acesso dela ao portal com um clique, na ficha da máquina. Nada é enviado a esse e-mail pelo instalador.'
   $lista = @()
   while ($lista.Count -lt 5) {
     $nome = (Read-Host "   Nome completo da pessoa $($lista.Count + 1) (só Enter para terminar)") -replace '\|', ''
     if (-not $nome.Trim()) { break }
     $setor = (Read-Host '   Setor dela (Enter se não souber)') -replace '\|', ''
-    $lista += ($nome.Trim() + '|' + $setor.Trim())
+    $email = (Read-Host '   E-mail dela (Enter se não souber; serve para criar o acesso dela ao portal)') -replace '\|', ''
+    $lista += ($nome.Trim() + '|' + $setor.Trim() + '|' + $email.Trim())
   }
   if ($lista.Count -gt 0) {
     $argsPessoas = @('pessoas', 'informar')

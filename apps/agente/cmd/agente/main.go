@@ -124,7 +124,7 @@ func uso() {
   agente registrar [--codigo CÓDIGO]      registra com o código de instalação ou de implantação IMPL-... (administrador)
   agente atalho criar [--portal URL]|remover      cria ou tira o atalho "Abrir chamado" da área de trabalho (administrador)
   agente acoes-remotas ligar|desligar            liga ou desliga as ações remotas desta máquina (administrador)
-  agente pessoas informar [--pessoa "Nome|Setor"] ...
+  agente pessoas informar [--pessoa "Nome|Setor|e-mail"] ...
                                                  diz ao sistema quem usa este computador, até 5 (administrador)
   agente status                                  mostra o serviço e a situação do agente
   agente remover                                 remove o serviço e apaga os dados (administrador)
@@ -302,15 +302,15 @@ type listaDePessoas []string
 func (l *listaDePessoas) String() string     { return strings.Join(*l, "; ") }
 func (l *listaDePessoas) Set(v string) error { *l = append(*l, v); return nil }
 
-// cmdPessoas tells the system who uses this computer (administrator): up to five names, each with an optional sector, typed at the
+// cmdPessoas tells the system who uses this computer (administrator): up to five names, each with an optional sector and e-mail, typed at the
 // installation. The service sends them at its next heartbeat, and only while the machine waits for the team's approval.
 func cmdPessoas(args []string) error {
 	if len(args) < 1 || args[0] != "informar" {
-		return errors.New(`use: agente pessoas informar --pessoa "Nome completo|Setor" [--pessoa ...]  (até 5; sem nenhuma, fica uma lista vazia)`)
+		return errors.New(`use: agente pessoas informar --pessoa "Nome completo|Setor|e-mail" [--pessoa ...]  (até 5; sem nenhuma, fica uma lista vazia)`)
 	}
 	fs := flag.NewFlagSet("pessoas informar", flag.ContinueOnError)
 	var brutas listaDePessoas
-	fs.Var(&brutas, "pessoa", `nome completo e, se quiser, o setor depois de uma barra: "Maria da Silva|Financeiro" (repita para mais de uma)`)
+	fs.Var(&brutas, "pessoa", `nome completo e, se quiser, o setor e o e-mail depois de barras: "Maria da Silva|Financeiro|maria@empresa.com.br" (repita para mais de uma)`)
 	if err := fs.Parse(args[1:]); err != nil {
 		return err
 	}

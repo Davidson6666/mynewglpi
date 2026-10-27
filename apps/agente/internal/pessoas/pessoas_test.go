@@ -13,19 +13,40 @@ func TestLerSeparaNomeESetorELimpaOQueAPessoaDigitou(t *testing.T) {
 		bruto string
 		quer  Pessoa
 	}{
-		{"Maria da Silva|Financeiro", Pessoa{"Maria da Silva", "Financeiro"}},
-		{"  João Souza  |  Recepção  ", Pessoa{"João Souza", "Recepção"}},
-		{"Ana Paula", Pessoa{"Ana Paula", ""}},
-		{"Ana Paula|", Pessoa{"Ana Paula", ""}},
-		{"Zé\x00 da\tLoja|T\x07I", Pessoa{"Zé daLoja", "TI"}},
-		// Only the first bar separates: the rest belongs to the sector.
-		{"Carlos|Caixa|Frente", Pessoa{"Carlos", "Caixa|Frente"}},
+		{"Maria da Silva|Financeiro", Pessoa{Nome: "Maria da Silva", Setor: "Financeiro"}},
+		{"  João Souza  |  Recepção  ", Pessoa{Nome: "João Souza", Setor: "Recepção"}},
+		{"Ana Paula", Pessoa{Nome: "Ana Paula"}},
+		{"Ana Paula|", Pessoa{Nome: "Ana Paula"}},
+		{"Zé\x00 da\tLoja|T\x07I", Pessoa{Nome: "Zé daLoja", Setor: "TI"}},
+		// The third field is the e-mail, written in lower case; the sector may be empty.
+		{"Maria da Silva|Financeiro|Maria.Silva@Teste.LOCAL", Pessoa{Nome: "Maria da Silva", Setor: "Financeiro", Email: "maria.silva@teste.local"}},
+		{"Ana Paula||ana@teste.local", Pessoa{Nome: "Ana Paula", Email: "ana@teste.local"}},
+		{"Ana Paula|TI|  ", Pessoa{Nome: "Ana Paula", Setor: "TI"}},
 	}
 	for _, c := range casos {
 		got, err := Ler(c.bruto)
 		if err != nil || got != c.quer {
 			t.Errorf("%q: %+v %v (queria %+v)", c.bruto, got, err, c.quer)
 		}
+	}
+}
+
+func TestLerRecusaEmailQueNaoParecemEmail(t *testing.T) {
+	for _, ruim := range []string{
+		"Maria|TI|sem-arroba", "Maria|TI|a@b", "Maria|TI|dois@@teste.local", "Maria|TI|com espaco@teste.local",
+		"Maria|TI|@teste.local", "Maria|TI|maria@.test", "Carlos|Caixa|Frente|x@teste.local",
+		"Maria|TI|" + strings.Repeat("a", 120) + "@teste.local",
+	} {
+		if _, err := Ler(ruim); !errors.Is(err, ErrLista) {
+			t.Errorf("%q devia ser recusado: %v", ruim, err)
+		}
+	}
+	// The limit is counted in letters: 120 fit, 121 do not.
+	if _, err := Ler("Maria|TI|" + strings.Repeat("a", 120-len("@e.co")) + "@e.co"); err != nil {
+		t.Errorf("e-mail de 120 letras: %v", err)
+	}
+	if _, err := Ler("Maria|TI|" + strings.Repeat("a", 121-len("@e.co")) + "@e.co"); !errors.Is(err, ErrLista) {
+		t.Errorf("e-mail de 121 letras devia ser recusado: %v", err)
 	}
 }
 
@@ -65,7 +86,7 @@ func TestSalvarECarregarDaOMesmaLista(t *testing.T) {
 	if _, existe, err := Carregar(caminho); existe || err != nil {
 		t.Fatalf("arquivo que não existe: %v %v", existe, err)
 	}
-	lista := []Pessoa{{"Maria da Silva", "Financeiro"}, {"João Souza", ""}}
+	lista := []Pessoa{{Nome: "Maria da Silva", Setor: "Financeiro", Email: "maria@teste.local"}, {Nome: "João Souza"}}
 	if err := Salvar(caminho, lista); err != nil {
 		t.Fatal(err)
 	}
@@ -119,9 +140,9 @@ func TestSalvarRecusaMaisDeCinco(t *testing.T) {
 }
 
 func TestImpressaoMudaQuandoAListaMudaEFicaIgualQuandoNao(t *testing.T) {
-	a := []Pessoa{{"Maria Souza", "TI"}}
-	b := []Pessoa{{"Maria Souza", "TI"}}
-	c := []Pessoa{{"Maria Souza", "Financeiro"}}
+	a := []Pessoa{{Nome: "Maria Souza", Setor: "TI"}}
+	b := []Pessoa{{Nome: "Maria Souza", Setor: "TI"}}
+	c := []Pessoa{{Nome: "Maria Souza", Setor: "Financeiro"}}
 	if Impressao(a) != Impressao(b) {
 		t.Error("a mesma lista devia ter a mesma impressão")
 	}
