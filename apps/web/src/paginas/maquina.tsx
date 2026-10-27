@@ -21,6 +21,7 @@ import { NovoChamado } from '@/components/chamados/novo-chamado';
 import { AcoesDeAprovacao } from '@/components/implantacao/aprovacao';
 import { AbaAgente, AvisoSerialDivergente, Origem, useAgente } from '@/components/maquinas/agente';
 import { QuemUsa } from '@/components/maquinas/quem-usa';
+import { QrDaMaquinaTela } from '@/components/maquinas/qr';
 import { AcoesRemotas } from '@/components/maquinas/acoes-remotas';
 import { EstadoDaMaquina } from '@/components/maquinas/estado';
 import { Especificacoes, Grupo } from '@/components/maquinas/especificacoes';
@@ -324,6 +325,11 @@ function VisaoGeral({ m, equipe }: { m: MaquinaFicha; equipe: boolean }) {
       {equipe && (
         <Grupo titulo="Quem usa este computador">
           <QuemUsa maquinaId={m.id} titulo={false} />
+        </Grupo>
+      )}
+      {equipe && (
+        <Grupo titulo="QR code da máquina">
+          <QrDaMaquinaTela maquinaId={m.id} />
         </Grupo>
       )}
       {/* The specifications come from the agent's inventory: team only (the route is not open to customers). */}

@@ -14,6 +14,7 @@ import { Importar } from './paginas/importar';
 import { Artigo } from './paginas/artigo';
 import { Artigos } from './paginas/artigos';
 import { PortalArtigo } from './paginas/portal-artigo';
+import { IrParaMaquinaDoQr } from './paginas/qr';
 import { Relatorios } from './paginas/relatorios';
 import { Maquina } from './paginas/maquina';
 import { Convites } from './paginas/convites';
@@ -320,6 +321,10 @@ export const roteador = createBrowserRouter([
             <Artigo />
           </ExigePermissao>
         ),
+      },
+      {
+        path: '/m/:token',
+        element: <IrParaMaquinaDoQr />,
       },
       {
         path: '/ajuda/:id',

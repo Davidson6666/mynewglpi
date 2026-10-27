@@ -186,6 +186,31 @@ describe('what it NEVER keeps', () => {
     expect(JSON.stringify([...sw.guardados()])).toBe(antes);
   });
 
+  it('stage 6: no answer of the team API (dashboard, reports, articles, equipment, QR code, people of a machine) is ever kept', async () => {
+    const sw = await instalado();
+    const antes = JSON.stringify([...sw.guardados()]);
+    const id = '11111111-1111-4111-8111-111111111111';
+    for (const caminho of [
+      '/api/painel/gestor',
+      '/api/relatorios/sla?de=2026-10-01&ate=2026-10-31',
+      '/api/relatorios/mensal_cliente/exportar',
+      '/api/artigos',
+      `/api/artigos/${id}`,
+      `/api/chamados/${id}/artigo`,
+      `/api/chamados/${id}/equipamentos`,
+      `/api/equipamentos/${id}/saida`,
+      `/api/maquinas/${id}/qr`,
+      '/api/qr/AAAAAAAAAAAAAAAAAAAAAA',
+      `/api/maquinas/${id}/pessoas`,
+      '/api/portal/artigos?q=impressora',
+      `/api/portal/artigos/${id}`,
+    ]) {
+      const r = await sw.disparar('fetch', sw.pedido(caminho));
+      expect(r.interceptou, caminho).toBe(false);
+    }
+    expect(JSON.stringify([...sw.guardados()])).toBe(antes);
+  });
+
   it('the emergency exception is the EXACT path: any other spelling goes straight to the network', async () => {
     const sw = await instalado();
     const antes = JSON.stringify([...sw.guardados()]);

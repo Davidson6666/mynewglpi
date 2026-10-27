@@ -1114,6 +1114,30 @@ export const artigoVersoes = pgTable(
   ],
 );
 
+// Stage 6 (docs/etapa-6.md, "QR code por máquina"; D7): the token printed in the QR code of a machine. Replaced when the team makes a new
+// code (the old one then answers like an unknown one). One row per machine. The token stands for the machine and holds no datum of it.
+export const maquinaQr = pgTable(
+  'maquina_qr',
+  {
+    maquinaId: uuid('maquina_id').primaryKey(),
+    clienteId: uuid('cliente_id').notNull(),
+    token: text('token').notNull().unique(),
+    versao: integer('versao').notNull().default(1),
+    geradoEm: agora('gerado_em'),
+    geradoPorId: uuid('gerado_por_id')
+      .notNull()
+      .references(() => usuarios.id),
+  },
+  (t) => [
+    foreignKey({
+      name: 'maquina_qr_maquina_fk',
+      columns: [t.maquinaId, t.clienteId],
+      foreignColumns: [maquinas.id, maquinas.clienteId],
+    }),
+    check('maquina_qr_token_formato', sql`${t.token} ~ '^[A-Za-z0-9_-]{22}$'`),
+  ],
+);
+
 // Stage 6 (docs/etapa-6.md, "Entrada e saída de equipamento"; D8): a piece of customer equipment that comes into the store and leaves
 // again, tied to a ticket. One row per piece: the entry is inserted; the exit is the single closing update (a trigger allows nothing else
 // and nothing is deleted). A piece with no exit is "in the store's hands".

@@ -125,6 +125,8 @@ Convenções gerais, presentes em todas as tabelas:
 
 **artigo_versoes**: `id`, `artigo_id`, `versao`, `titulo`, `corpo`, `autor_id`, `criado_em`. O texto que o artigo tinha **antes** de cada edição; escrita por um gatilho, e **ninguém** altera nem apaga uma versão (somente de inserção). A aplicação só lê.
 
+**maquina_qr**: `maquina_id`, `cliente_id`, `token`, `versao`, `gerado_em`, `gerado_por_id`. O QR code de uma máquina (etapa 6, D7): uma linha por máquina. O `token` (22 letras aleatórias) é o que vai impresso, dentro de `<endereço do sistema>/m/<token>`; **não** é o id da máquina e não leva dado dela. Gerar um código novo troca o `token` (e soma 1 em `versao`): o antigo deixa de achar a máquina. A equipe que edita máquinas gera e troca; quem lê só vê o código de uma máquina que pode ver (carteira da equipe, unidades liberadas do cliente). Cada geração vai à auditoria como `maquina_alterada`, sem o código.
+
 ## Auditoria
 
 **auditoria** (histórico): `id`, `usuario_id`, `acao`, `entidade`, `entidade_id`, `cliente_id`, `ip`, `detalhes`, `ocorrido_em`. `detalhes` (jsonb) aceita só as chaves listadas em "Valores controlados"; nunca senha, token ou dado de cliente. **Leitura (etapa 4, passo 14, decisão do David):** só a equipe com `ver_auditoria` lê esta tabela. **Nenhum usuário de cliente a lê, nem o gestor do cliente** (a política `auditoria_gestor_ler` foi removida pela migração `0021`): a regra "o gestor do cliente não vê IP" vale por construção. Quem precisa de dados de auditoria do próprio cliente (o painel "Acessos") passa pela função `portal_acessos()`, que devolve só data, usuário e ação das espécies permitidas, sem IP, sem ações da equipe e sem pedidos de LGPD. Um teste lista as políticas da tabela para que ela não volte por engano.

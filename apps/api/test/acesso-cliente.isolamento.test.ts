@@ -59,6 +59,8 @@ const ROTAS_ABERTAS_AO_CLIENTE = [
   // Stage 6 (D5): the PUBLIC articles of the knowledge base, suggested while opening a ticket (reviewed: artigos*.test.ts).
   'GET /api/portal/artigos',
   'GET /api/portal/artigos/:id',
+  // Stage 6 (D7): where a scanned QR code leads, after the login; a machine the customer may not see answers like an unknown code (reviewed: qr*.test.ts).
+  'GET /api/qr/:token',
   'GET /api/chamados/:id/anexos',
   'POST /api/chamados/:id/anexos',
   'POST /api/anexos/:id/link',

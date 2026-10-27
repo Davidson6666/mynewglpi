@@ -73,7 +73,13 @@ function Acao({
   const fechar = () => setAberto(false);
   return (
     <>
-      <Button variante={variante} tamanho="pequeno" onClick={() => setAberto(true)}>
+      {/* On a phone a finger needs 44 px: the actions of a ticket are what the technician uses in the field (stage 6). */}
+      <Button
+        variante={variante}
+        tamanho="pequeno"
+        className="min-h-11 sm:min-h-8"
+        onClick={() => setAberto(true)}
+      >
         {rotulo}
       </Button>
       <Dialogo aberto={aberto} aoFechar={fechar} titulo={titulo}>
@@ -161,6 +167,7 @@ function Detalhe({ c }: { c: ChamadoDetalhe }) {
           {aberto && c.responsavel?.id !== eu.id && (
             <Button
               tamanho="pequeno"
+              className="min-h-11 sm:min-h-8"
               carregando={assumir.isPending}
               onClick={() => assumir.mutate({})}
             >
@@ -186,6 +193,7 @@ function Detalhe({ c }: { c: ChamadoDetalhe }) {
             <Button
               variante="secundario"
               tamanho="pequeno"
+              className="min-h-11 sm:min-h-8"
               carregando={retomar.isPending}
               onClick={() => retomar.mutate({ status: 'em_atendimento' })}
             >
