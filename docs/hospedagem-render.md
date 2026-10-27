@@ -78,9 +78,9 @@ O deploy automático está **desligado** (`autoDeployTrigger: off`): um `git pus
 
 ### Publicar a etapa 6 (preparado em 2026-10-27, ainda não publicado)
 
-- **O que muda na produção:** as migrações `0030` a `0035` (pessoas da máquina, relatórios na auditoria, base de conhecimento, equipamentos, QR code, PDF). Todas só criam ou ampliam; nenhuma apaga nem troca dado que já existe. A `0029` já está na produção. O pré-deploy do `glpi-api` as aplica sozinho.
-- **Já provado antes do deploy:** a imagem da API foi construída e gerou um PDF de dentro dela (as fontes do `pdfkit` vão junto), e o banco de desenvolvimento recebeu as migrações `0029` a `0035` sem erro.
-- **Ordem:** 1) `glpi-api`: Manual Deploy > Deploy latest commit e esperar ficar "Live"; 2) `glpi-web`: o mesmo; 3) rodar `smoke.sh` ou abrir o painel do gestor, a ficha de uma máquina (gerar o QR) e Relatórios (baixar CSV e PDF).
+- **O que muda na produção:** as migrações `0030` a `0036` (pessoas da máquina, relatórios na auditoria, base de conhecimento, equipamentos, QR code, PDF, inventário de máquinas). Todas só criam ou ampliam; nenhuma apaga nem troca dado que já existe. A `0029` já está na produção. O pré-deploy do `glpi-api` as aplica sozinho.
+- **Já provado antes do deploy:** a imagem da API foi construída e gerou um PDF de dentro dela (as fontes do `pdfkit` vão junto), e o banco de desenvolvimento recebeu as migrações `0029` a `0036` sem erro.
+- **Ordem:** 1) `glpi-api`: Manual Deploy > Deploy latest commit e esperar ficar "Live"; 2) `glpi-web`: o mesmo; 3) rodar `smoke.sh` ou abrir o painel do gestor, a ficha de uma máquina (gerar o QR) e Relatórios (baixar CSV e PDF, incluindo o Inventário de máquinas).
 - **Se algo der errado:** o deploy anterior continua na lista da Render (Rollback). As migrações são só de acréscimo, então voltar o código não quebra o banco.
 - **Quem dispara:** só o David, com aviso antes (regra do projeto: migração em produção só com autorização).
 
