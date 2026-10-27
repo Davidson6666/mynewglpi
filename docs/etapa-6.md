@@ -1,6 +1,6 @@
 # Etapa 6: Painel do gestor, relatórios, base de conhecimento e campo
 
-**Status: aguardando aprovação do David. Nenhum código desta etapa deve ser escrito antes disso.**
+**Status: decisões D1 a D11 aprovadas pelo David em 2026-10-27 (veja "Registro das decisões" no fim). Em construção, na ordem sugerida. O PDF (D3) só começa depois de o David aprovar o nome da biblioteca.**
 
 Leia o `CLAUDE.md`, o `docs/etapa-4.md` (portal e LGPD), o `docs/etapa-5.md` (agente e passo 3), o `docs/retencao.md`, o `docs/go-live.md` e o `docs/glossario.md` antes de começar.
 
@@ -229,3 +229,24 @@ Pare e pergunte ao David se encontrar:
 - qualquer alteração na lista de ações de `auditoria` ou em tabelas de histórico;
 - qualquer dado real de cliente em ambiente de teste;
 - qualquer pedido de relatório que mostre dado de avaliação de pessoa fora da regra de D10.
+
+## Registro das decisões (2026-10-27)
+
+O David aprovou as recomendações de cada decisão:
+
+- **D1** aprovada. O gestor entra no Painel (a visão inicial já segue a ordem `usuarios`, `painel`, `fila`; o gestor não tem `gerenciar_usuarios`, então cai no painel). O técnico continua na fila.
+- **D2** (sem aprovação pendente): os quatro números vêm do servidor.
+- **D3** aprovada: CSV sem dependência nova; **PDF com uma biblioteca nova, mas o nome, a origem, a versão fixada e o `pnpm audit` serão mostrados ao David antes de instalar** (regra do `CLAUDE.md`, seção 1).
+- **D4** aprovada: nova ação de auditoria `relatorio_exportado` (tipo e período, sem valores).
+- **D5** aprovada: artigo interno e público; o público é revisado pela equipe antes de publicar e nunca leva nome de cliente, endereço, IP, ID do AnyDesk ou senha.
+- **D6** aprovada: alerta de garantia e licença **fora** desta etapa.
+- **D7** aprovada: o QR code leva só a URL de login com o identificador da máquina.
+- **D8** aprovada: tabela `equipamentos_emprestimo`; a migração só vai ao banco de testes até o David autorizar o de desenvolvimento.
+- **D9** (sem aprovação pendente): mesma aplicação, telas de operação otimizadas para celular, sem pacote novo.
+- **D10** aprovada: cada técnico vê **só os próprios números** de produtividade; o gestor (com `ver_relatorios`) vê todos.
+- **D11** aprovada: as reaberturas aparecem no relatório **separadas** do tempo de atendimento.
+
+Escolhas de implementação feitas sem decisão nova (cabem na etapa e podem ser mudadas):
+- "Chamados abertos" conta todo chamado com status diferente de `fechado` (como no texto), "sem responsável" e "atrasados" contam só os não resolvidos e não fechados. "Resolvidos no mês" conta os com `resolvido_em` dentro do mês corrente (fuso de Brasília).
+- Um cliente é destacado por "quase tudo crítico" quando, no mês, ao menos 5 chamados foram declarados e 60% ou mais como críticos (constantes em `packages/shared/src/painel.ts`).
+- O tempo de resolução é medido em minutos de expediente entre a abertura e a resolução, **menos** os minutos de expediente em que o chamado esteve em pausa.
