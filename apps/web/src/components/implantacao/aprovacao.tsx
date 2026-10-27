@@ -5,6 +5,7 @@ import { Link } from 'react-router';
 import { Alerta } from '@/components/ui/alerta';
 import { Button } from '@/components/ui/button';
 import { Dialogo } from '@/components/ui/dialogo';
+import { QuemUsa } from '@/components/maquinas/quem-usa';
 import { Carregando, ErroAoCarregar } from '@/components/ui/estados';
 import { api, mensagemDeErro } from '@/lib/api';
 import { useEnvio } from '@/lib/envio';
@@ -100,6 +101,22 @@ export function AcoesDeAprovacao({
   );
 }
 
+/** Opens only when asked, so the list of pending machines does not fetch the names of every machine at once. */
+function QuemUsaNaAprovacao({ maquinaId }: { maquinaId: string }) {
+  const [aberto, setAberto] = useState(false);
+  return (
+    <details
+      className="mt-2 w-full"
+      onToggle={(e) => setAberto((e.currentTarget as HTMLDetailsElement).open)}
+    >
+      <summary className="cursor-pointer text-xs font-medium">
+        Quem usa este computador (ligar às contas do portal)
+      </summary>
+      <div className="mt-2">{aberto && <QuemUsa maquinaId={maquinaId} titulo={false} />}</div>
+    </details>
+  );
+}
+
 /**
  * The machines that came from an installer and wait for the team (customers never see them). With `clienteId` only that
  * customer's; without it, every customer in the portfolio of who asks. Nothing is drawn when there is nothing to approve.
@@ -156,6 +173,7 @@ export function MaquinasPendentes({ clienteId }: { clienteId?: string }) {
               </span>
             </span>
             <AcoesDeAprovacao maquinaId={m.id} clienteId={m.clienteId} nome={m.nome} />
+            <QuemUsaNaAprovacao maquinaId={m.id} />
           </li>
         ))}
       </ul>

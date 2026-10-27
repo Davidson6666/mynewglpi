@@ -5,6 +5,7 @@ import type { Perfil } from '@glpi/shared';
 import type { DadosPasso10 } from './dados-passo-10';
 import type { DadosPasso11 } from './dados-passo-11';
 import type { DadosAgente } from './dados-agente';
+import type { DadosPessoas } from './dados-pessoas';
 import type { DadosPasso13 } from './dados-passo-13';
 import { ARQUIVO_CREDENCIAIS } from './global-setup';
 
@@ -33,6 +34,8 @@ interface Credenciais {
   portalLgpd?: Record<string, DadosPasso13>;
   /** Written by seed-portal.ts: the machine for the agent screens, one per project name. */
   portalAgente?: Record<string, DadosAgente>;
+  /** Written by seed-portal.ts: the company for "who uses each computer", one per project name. */
+  portalPessoas?: Record<string, DadosPessoas>;
 }
 
 export function credenciais(): Credenciais {
@@ -96,6 +99,13 @@ export function dadosPasso11(projeto: string): DadosPasso11 {
 }
 
 /** The agent screens' data of one project (celular or desktop). */
+/** The data of "who uses each computer" (step 9) of one project. */
+export function dadosPessoas(projeto: string): DadosPessoas {
+  const dados = credenciais().portalPessoas?.[projeto];
+  if (!dados) throw new Error(`no step 9 people data for project ${projeto}`);
+  return dados;
+}
+
 export function dadosAgente(projeto: string): DadosAgente {
   const dados = credenciais().portalAgente?.[projeto];
   if (!dados) throw new Error(`no agent data for project ${projeto}`);

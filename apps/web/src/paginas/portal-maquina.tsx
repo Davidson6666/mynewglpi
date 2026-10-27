@@ -57,7 +57,14 @@ function Ficha({ maquina: m }: { maquina: MaquinaPortalDetalhe }) {
   return (
     <>
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-xl font-semibold break-words">{m.nome}</h1>
+        <h1 className="flex flex-wrap items-center gap-2 text-xl font-semibold break-words">
+          {m.nome}
+          {m.minha && (
+            <span className="inline-flex rounded-control bg-accent px-2 py-0.5 text-xs font-medium text-accent-foreground">
+              Seu computador
+            </span>
+          )}
+        </h1>
         {podeAbrir && (
           <Link
             to={aoAbrirChamadoDaMaquina(m.id)}

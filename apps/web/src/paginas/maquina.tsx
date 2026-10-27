@@ -20,6 +20,7 @@ import { BadgeStatus, Urgencia } from '@/components/chamados/marcadores';
 import { NovoChamado } from '@/components/chamados/novo-chamado';
 import { AcoesDeAprovacao } from '@/components/implantacao/aprovacao';
 import { AbaAgente, AvisoSerialDivergente, Origem, useAgente } from '@/components/maquinas/agente';
+import { QuemUsa } from '@/components/maquinas/quem-usa';
 import { AcoesRemotas } from '@/components/maquinas/acoes-remotas';
 import { EstadoDaMaquina } from '@/components/maquinas/estado';
 import { Especificacoes, Grupo } from '@/components/maquinas/especificacoes';
@@ -319,6 +320,12 @@ function VisaoGeral({ m, equipe }: { m: MaquinaFicha; equipe: boolean }) {
           )}
         </dl>
       </Grupo>
+      {/* Who uses the computer: team only (the names are never sent to the portal, only "this one is yours"). */}
+      {equipe && (
+        <Grupo titulo="Quem usa este computador">
+          <QuemUsa maquinaId={m.id} titulo={false} />
+        </Grupo>
+      )}
       {/* The specifications come from the agent's inventory: team only (the route is not open to customers). */}
       {equipe && <Especificacoes maquinaId={m.id} />}
     </div>

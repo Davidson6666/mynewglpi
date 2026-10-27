@@ -28,6 +28,7 @@ import {
 import type { DadosPasso10 } from './dados-passo-10.js';
 import type { DadosPasso11 } from './dados-passo-11.js';
 import type { DadosAgente } from './dados-agente.js';
+import type { DadosPessoas } from './dados-pessoas.js';
 import {
   ANYDESK_PASSO_13,
   IP_PASSO_13,
@@ -705,16 +706,52 @@ for (const projeto of ['celular', 'desktop']) {
   };
 }
 
+// Stage 5, step 9: a company with two computers and one customer account, to link a name to the account in the team screen and see
+// "Seu computador" and the warning in the portal (pessoas-da-maquina.spec.ts), one company per project name.
+const dadosPessoas: Record<string, DadosPessoas> = {};
+for (const projeto of ['celular', 'desktop']) {
+  const empresa = await criarCliente(`Empresa Pessoas ${projeto} (fictícia)`);
+  const minha = await criarMaquina(
+    { id: empresa.id, unidadeId: empresa.unidadeId },
+    { nome: `PESSOA-A-${projeto}` },
+  );
+  const outra = await criarMaquina(
+    { id: empresa.id, unidadeId: empresa.unidadeId },
+    { nome: `PESSOA-B-${projeto}` },
+  );
+  const conta = await criarUsuario({
+    perfis: ['cliente'],
+    email: `cliente-pessoas-${projeto}@e2e.local`,
+    clientes: [empresa.id],
+    unidades: [{ clienteId: empresa.id, unidadeId: empresa.unidadeId }],
+    senhaHash: cliente.senhaHash,
+  });
+  dadosPessoas[projeto] = {
+    empresa: empresa.razaoSocial,
+    maquinaMinhaId: minha.id,
+    maquinaMinhaNome: minha.nome,
+    maquinaOutraId: outra.id,
+    maquinaOutraNome: outra.nome,
+    clienteEmail: conta.email,
+  };
+}
+
 // Stage 5, step 6: two published versions of the agent for the administrator's screen (agente-versoes.spec.ts). They are global (no
 // customer), stored the way the publishing tool stores them; the signature text here is a placeholder: the screen never reads it.
-for (const [versao, tamanho] of [['0.6.0', 4_200_000], ['0.7.0', 4_300_000]] as const) {
+for (const [versao, tamanho] of [
+  ['0.6.0', 4_200_000],
+  ['0.7.0', 4_300_000],
+] as const) {
   const sha = (versao === '0.6.0' ? 'a' : 'b').repeat(64);
   const { rows } = await owner.pool.query<{ id: string }>(
     `insert into agente_versoes (plataforma, versao, manifesto, assinatura, tamanho, sha256, emitido_em, publicado_por)
      values ('windows-amd64', $1, 'manifesto-de-teste', 'assinatura-de-teste', $2, $3, now(), 'e2e@seed') returning id`,
     [versao, tamanho, sha],
   );
-  await owner.pool.query(`insert into agente_arquivos (versao_id, conteudo) values ($1, $2)`, [rows[0]?.id, Buffer.from('x')]);
+  await owner.pool.query(`insert into agente_arquivos (versao_id, conteudo) values ($1, $2)`, [
+    rows[0]?.id,
+    Buffer.from('x'),
+  ]);
 }
 
 // The step 9 customer's e-mail and ticket ids, for the specs and for the screenshots. The step
@@ -729,6 +766,7 @@ writeFileSync(
       portalAvisos: dadosPasso11,
       portalLgpd: dadosPasso13,
       portalAgente: dadosAgente,
+      portalPessoas: dadosPessoas,
     },
     null,
     2,

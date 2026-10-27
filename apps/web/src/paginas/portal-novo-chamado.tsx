@@ -120,7 +120,10 @@ function estadoDoRascunho(
   rascunho: CamposRascunho | null,
 ): CamposRascunho {
   if (!rascunho) {
-    const unicaMaquina = f.maquinas.length === 1 ? f.maquinas[0] : undefined;
+    // One machine in the company, or exactly one the team linked to this person: that one is chosen to start with.
+    const minhas = f.maquinas.filter((m) => m.minha);
+    const unicaMaquina =
+      f.maquinas.length === 1 ? f.maquinas[0] : minhas.length === 1 ? minhas[0] : undefined;
     return { ...CAMPOS_VAZIOS, maquinaId: unicaMaquina?.id ?? '' };
   }
   const urgencia = URGENCIAS_PORTAL.some((u) => u.valor === rascunho.urgencia)
@@ -209,6 +212,11 @@ function FormularioChamado({
   });
 
   const mostrarUnidade = f.unidades.length > 1 && campos.maquinaId === '';
+  // "Your" computers (the team linked them to this account) and the warning for the choice of another one.
+  const minhasMaquinas = f.maquinas.filter((m) => m.minha);
+  const escolhida = f.maquinas.find((m) => m.id === campos.maquinaId);
+  const escolhidaDeOutro =
+    minhasMaquinas.length > 0 && escolhida && !escolhida.minha ? escolhida : null;
 
   const gravar = () => {
     clearTimeout(temporizador.current);
@@ -463,12 +471,52 @@ function FormularioChamado({
           className="min-w-0"
         >
           <option value="">Sem máquina específica</option>
-          {f.maquinas.map((m) => (
-            <option key={m.id} value={m.id}>
-              {m.setor ? `${m.nome} (${m.setor})` : m.nome}
-            </option>
-          ))}
+          {minhasMaquinas.length > 0 ? (
+            <>
+              <optgroup
+                label={minhasMaquinas.length === 1 ? 'Seu computador' : 'Seus computadores'}
+              >
+                {minhasMaquinas.map((m) => (
+                  <option key={m.id} value={m.id}>
+                    {m.setor ? `${m.nome} (${m.setor})` : m.nome}
+                  </option>
+                ))}
+              </optgroup>
+              <optgroup label="Outros computadores da empresa">
+                {f.maquinas
+                  .filter((m) => !m.minha)
+                  .map((m) => (
+                    <option key={m.id} value={m.id}>
+                      {m.setor ? `${m.nome} (${m.setor})` : m.nome}
+                    </option>
+                  ))}
+              </optgroup>
+            </>
+          ) : (
+            f.maquinas.map((m) => (
+              <option key={m.id} value={m.id}>
+                {m.setor ? `${m.nome} (${m.setor})` : m.nome}
+              </option>
+            ))
+          )}
         </Selecao>
+      )}
+
+      {/* Never blocks: the person may know better (a colleague's computer, a shared one). It only makes them look twice. */}
+      {escolhidaDeOutro && (
+        <div role="status">
+          <Alerta tipo="aviso">
+            <p>
+              Você costuma usar {minhasMaquinas.length === 1 ? 'o computador' : 'os computadores'}{' '}
+              <strong className="break-words">
+                {minhasMaquinas.map((m) => m.nome).join(', ')}
+              </strong>
+              . O computador escolhido,{' '}
+              <strong className="break-words">{escolhidaDeOutro.nome}</strong>, não é um deles. Tem
+              certeza de que o problema é nele? Se for, é só continuar.
+            </p>
+          </Alerta>
+        </div>
       )}
 
       {mostrarUnidade && (

@@ -26,9 +26,11 @@ export function PortalMaquinas() {
     queryKey: ['portal', 'maquinas'],
     queryFn: () => api<MaquinaPortalResumo[]>('/api/portal/maquinas'),
   });
+  // The computers the team linked to this person come first and apart; the rest keep the grouping by unit and sector.
+  const minhas = useMemo(() => (q.data ?? []).filter((m) => m.minha), [q.data]);
   const unidades = useMemo(() => {
     const porUnidade = new Map<string, Map<string, MaquinaPortalResumo[]>>();
-    for (const m of q.data ?? []) {
+    for (const m of (q.data ?? []).filter((x) => !x.minha)) {
       const setores = porUnidade.get(m.unidade) ?? new Map<string, MaquinaPortalResumo[]>();
       const chave = m.setor ?? '';
       setores.set(chave, [...(setores.get(chave) ?? []), m]);
@@ -51,6 +53,21 @@ export function PortalMaquinas() {
         <ErroAoCarregar mensagem={mensagemDeErro(q.error)} tentarDeNovo={() => void q.refetch()} />
       )}
       {q.data?.length === 0 && <Vazio titulo="Nenhuma máquina cadastrada nas suas unidades." />}
+      {minhas.length > 0 && (
+        <section aria-labelledby="seus-computadores" className="mb-4">
+          <h2 id="seus-computadores" className="mb-2 font-semibold">
+            {minhas.length === 1 ? 'Seu computador' : 'Seus computadores'}
+          </h2>
+          <ul className="flex flex-col divide-y divide-border rounded-card border border-border">
+            {minhas.map((m) => (
+              <LinhaDaMaquina key={m.id} maquina={m} podeAbrir={podeAbrir} destaque />
+            ))}
+          </ul>
+        </section>
+      )}
+      {minhas.length > 0 && unidades.length > 0 && (
+        <h2 className="mb-2 font-semibold">Outros computadores da empresa</h2>
+      )}
       <div className="flex flex-col gap-3">
         {unidades.map((u) => (
           <details key={u.nome} open className="rounded-card border border-border">
@@ -83,9 +100,12 @@ export function PortalMaquinas() {
 function LinhaDaMaquina({
   maquina: m,
   podeAbrir,
+  destaque = false,
 }: {
   maquina: MaquinaPortalResumo;
   podeAbrir: boolean;
+  /** The person's own computer: bold name and a label. */
+  destaque?: boolean;
 }) {
   return (
     <li className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-3">
@@ -93,11 +113,18 @@ function LinhaDaMaquina({
         to={`/minhas-maquinas/${m.id}`}
         className="flex min-h-11 min-w-0 flex-1 basis-60 flex-col justify-center gap-0.5 no-underline hover:underline"
       >
-        <span className="flex items-center gap-1 font-medium break-words">
+        <span
+          className={`flex items-center gap-1 break-words ${destaque ? 'font-bold' : 'font-medium'}`}
+        >
           {m.nome}
           <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden />
         </span>
         <span className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-sm text-muted-foreground">
+          {destaque && (
+            <span className="inline-flex rounded-control bg-accent px-2 py-0.5 text-xs font-medium text-accent-foreground">
+              Seu computador
+            </span>
+          )}
           <span className="inline-flex rounded-control border border-border bg-surface px-2 py-0.5 text-xs font-medium text-foreground">
             {m.status}
           </span>
