@@ -246,6 +246,13 @@
       "when": 1793114876866,
       "tag": "0034_qr_da_maquina",
       "breakpoints": true
+    },
+    {
+      "idx": 35,
+      "version": "7",
+      "when": 1793124395563,
+      "tag": "0035_relatorio_em_pdf",
+      "breakpoints": true
     }
   ]
 }

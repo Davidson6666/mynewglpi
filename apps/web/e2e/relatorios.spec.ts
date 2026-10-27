@@ -43,6 +43,18 @@ test('o gestor escolhe o relatório, vê na tela e baixa o CSV', async ({ page }
   expect(texto).toContain('Relatório de atendimento');
   expect(texto).toContain('Trocar o roteador');
   await expect(page.getByText('O download ficou registrado na auditoria.')).toBeVisible();
+
+  // The same report as a PDF: a real PDF file with the right name.
+  const baixandoPdf = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Baixar PDF' }).click();
+  const pdf = await baixandoPdf;
+  expect(pdf.suggestedFilename()).toMatch(
+    /^relatorio-mensal_cliente-\d{4}-\d{2}-\d{2}-a-\d{4}-\d{2}-\d{2}\.pdf$/,
+  );
+  const bytes = readFileSync((await pdf.path()) ?? '');
+  expect(bytes.subarray(0, 5).toString()).toBe('%PDF-');
+  expect(bytes.length).toBeGreaterThan(1000);
+  await semRolagemHorizontal(page);
 });
 
 test('SLA, reaberturas e produtividade abrem sem escolher cliente, e um período invertido é recusado em português', async ({

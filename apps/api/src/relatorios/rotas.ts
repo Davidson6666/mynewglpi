@@ -17,6 +17,7 @@ import { exigir, usuarioObrigatorio } from '../autorizacao.js';
 import { clientes } from '../db/schema.js';
 import { ErroHttp, MENSAGENS } from '../erros.js';
 import { relatorioParaCsv } from './csv.js';
+import { relatorioParaPdf } from './pdf.js';
 import {
   relatorioDeReaberturas,
   relatorioDeSla,
@@ -98,10 +99,17 @@ export function rotasRelatorios(appBase: FastifyInstance): void {
           detalhes: { relatorio: { tipo, de: consulta.de, ate: consulta.ate, formato } },
         }),
       );
-      const nome = `relatorio-${tipo}-${consulta.de}-a-${consulta.ate}.csv`;
+      const nome = `relatorio-${tipo}-${consulta.de}-a-${consulta.ate}.${formato}`;
+      const anexo = `attachment; filename="${nome}"`;
+      if (formato === 'pdf') {
+        return reply
+          .header('content-type', 'application/pdf')
+          .header('content-disposition', anexo)
+          .send(await relatorioParaPdf(rel));
+      }
       return reply
         .header('content-type', 'text/csv; charset=utf-8')
-        .header('content-disposition', `attachment; filename="${nome}"`)
+        .header('content-disposition', anexo)
         .send(relatorioParaCsv(rel));
     },
   );

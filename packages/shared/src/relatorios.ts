@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { DESLOCAMENTO_BRASILIA_MIN } from './calendario.js';
 
 // Reports (stage 6, docs/etapa-6.md "Relatórios"). A report is a title, a period and a list of sections, each one a plain table: the
-// same structure is drawn on the screen and written to CSV (and to PDF when the library is approved), so the three always agree.
+// same structure is drawn on the screen and written to CSV and to PDF, so the three always agree.
 
 export const TIPOS_RELATORIO = ['mensal_cliente', 'tecnicos', 'sla', 'reaberturas'] as const;
 export type TipoRelatorio = (typeof TIPOS_RELATORIO)[number];
@@ -14,7 +14,7 @@ export const ROTULO_TIPO_RELATORIO: Record<TipoRelatorio, string> = {
   reaberturas: 'Reaberturas',
 };
 
-export const FORMATOS_RELATORIO = ['csv'] as const;
+export const FORMATOS_RELATORIO = ['csv', 'pdf'] as const;
 export type FormatoRelatorio = (typeof FORMATOS_RELATORIO)[number];
 
 /** The longest period a report may cover, in days. */
@@ -66,7 +66,7 @@ export type ConsultaRelatorio = z.infer<typeof consultaRelatorioSchema>;
 export const exportarRelatorioSchema = periodoBase
   .extend({
     clienteId: z.uuid().optional(),
-    formato: z.enum(FORMATOS_RELATORIO).default('csv'),
+    formato: z.enum(FORMATOS_RELATORIO, { error: 'Escolha CSV ou PDF.' }).default('csv'),
     /** Written by the team for the monthly report of a customer; goes into the file, is never stored. */
     recomendacoes: z
       .string()

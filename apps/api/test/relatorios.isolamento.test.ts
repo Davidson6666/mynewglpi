@@ -82,6 +82,9 @@ describe('o que a auditoria de uma exportação aceita', () => {
     await inserir({
       relatorio: { tipo: 'sla', de: '2026-10-01', ate: '2026-10-31', formato: 'csv' },
     });
+    await inserir({
+      relatorio: { tipo: 'sla', de: '2026-10-01', ate: '2026-10-31', formato: 'pdf' },
+    });
     const ruins: object[] = [
       { relatorio: { tipo: 'sla', de: '2026-10-01', ate: '2026-10-31', formato: 'csv', total: 5 } },
       {
@@ -96,7 +99,7 @@ describe('o que a auditoria de uma exportação aceita', () => {
       { relatorio: { tipo: 'sla', de: '2026-10-01', ate: '2026-10-31' } },
       { relatorio: { tipo: 'inventado', de: '2026-10-01', ate: '2026-10-31', formato: 'csv' } },
       { relatorio: { tipo: 'sla', de: 'ontem', ate: '2026-10-31', formato: 'csv' } },
-      { relatorio: { tipo: 'sla', de: '2026-10-01', ate: '2026-10-31', formato: 'pdf' } },
+      { relatorio: { tipo: 'sla', de: '2026-10-01', ate: '2026-10-31', formato: 'docx' } },
       { relatorio: 'sla' },
       { valores: [1, 2, 3] },
     ];

@@ -2,6 +2,7 @@ import {
   ROTULO_TIPO_RELATORIO,
   TIPOS_RELATORIO,
   mesDaData,
+  type FormatoRelatorio,
   type RelatorioGerado,
   type SecaoDoRelatorio,
   type TipoRelatorio,
@@ -93,17 +94,17 @@ export function Relatorios() {
   });
 
   const baixar = useMutation({
-    mutationFn: () =>
+    mutationFn: (formato: FormatoRelatorio) =>
       baixarArquivo(
         `/api/relatorios/${consulta.tipo}/exportar`,
         {
           ...corpoDaConsulta(consulta),
-          formato: 'csv',
+          formato,
           ...(consulta.tipo === 'mensal_cliente' && consulta.recomendacoes.trim()
             ? { recomendacoes: consulta.recomendacoes }
             : {}),
         },
-        `relatorio-${consulta.tipo}.csv`,
+        `relatorio-${consulta.tipo}.${formato}`,
       ),
   });
 
@@ -200,10 +201,20 @@ export function Relatorios() {
             variante="secundario"
             disabled={!pronto}
             carregando={baixar.isPending}
-            onClick={() => baixar.mutate()}
+            onClick={() => baixar.mutate('csv')}
           >
             <Download className="size-4" aria-hidden />
             Baixar CSV
+          </Button>
+          <Button
+            type="button"
+            variante="secundario"
+            disabled={!pronto}
+            carregando={baixar.isPending}
+            onClick={() => baixar.mutate('pdf')}
+          >
+            <Download className="size-4" aria-hidden />
+            Baixar PDF
           </Button>
         </div>
         {baixar.isError && <Alerta tipo="erro">{mensagemDoPedido(baixar.error)}</Alerta>}

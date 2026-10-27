@@ -6,6 +6,7 @@ import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { auditoria, chamados, usuarios } from '../src/db/schema.js';
 import { celulaCsv, relatorioParaCsv } from '../src/relatorios/csv.js';
+import { relatorioParaPdf, textoParaPdf } from '../src/relatorios/pdf.js';
 import {
   ORIGEM,
   criarAppTeste,
@@ -462,4 +463,143 @@ describe('o texto do CSV', () => {
     expect(r.body).not.toMatch(/(^|;|\n)=CMD/);
   });
   void hoje;
+});
+
+/** The text of an uncompressed PDF: each `[<hex> n <hex>] TJ` of the built-in font, joined and read as Latin-1 (WinAnsi). */
+function textosDoPdf(pdf: Buffer): string[] {
+  return [...pdf.toString('latin1').matchAll(/^\[(.*)\] TJ$/gm)].map((m) =>
+    [...m[1]!.matchAll(/<([0-9a-f]*)>/g)]
+      .map((h) => Buffer.from(h[1]!, 'hex').toString('latin1'))
+      .join(''),
+  );
+}
+
+const RELATORIO_PDF = {
+  tipo: 'sla' as const,
+  titulo: 'Relatório de atendimento',
+  periodo: { de: '2026-10-01', ate: '2026-10-31' },
+  cliente: 'Hospital A',
+  geradoEm: '2026-10-31T12:00:00.000Z',
+  nota: null,
+  secoes: [
+    {
+      titulo: 'Resumo',
+      colunas: [
+        { chave: 'a', rotulo: 'Indicador' },
+        { chave: 'b', rotulo: 'Valor' },
+      ],
+      linhas: [
+        { a: 'Chamados atendidos', b: 3 },
+        { a: 'Ação concluída 😀', b: null },
+      ],
+    },
+  ],
+};
+
+describe('o PDF do relatório', () => {
+  it('é um PDF de verdade, com título, período, cliente, cabeçalhos e linhas (acentos intactos; o que a fonte não desenha vira "?")', async () => {
+    const pdf = await relatorioParaPdf(RELATORIO_PDF, { comprimir: false });
+    expect(pdf.subarray(0, 5).toString()).toBe('%PDF-');
+    expect(pdf.subarray(-8).toString()).toContain('%%EOF');
+    const textos = textosDoPdf(pdf);
+    for (const esperado of [
+      'Relatório de atendimento',
+      'Período: 2026-10-01 a 2026-10-31',
+      'Cliente: Hospital A',
+      'Resumo',
+      'Indicador',
+      'Valor',
+      'Chamados atendidos',
+      '3',
+      'Ação concluída ?',
+    ]) {
+      expect(textos, esperado).toContain(esperado);
+    }
+  });
+
+  it('não leva link, script, anexo nem ação automática', async () => {
+    const pdf = (await relatorioParaPdf(RELATORIO_PDF, { comprimir: false })).toString('latin1');
+    expect(pdf).not.toMatch(/\/(JavaScript|JS|URI|Launch|OpenAction|AA|EmbeddedFile|Annots)\b/);
+  });
+
+  it('um título que parece fórmula, marcação ou controle sai como texto comum', async () => {
+    const pdf = await relatorioParaPdf(
+      { ...RELATORIO_PDF, titulo: '=CMD|calc!A1 <script>x</script>\u0000\u0007' },
+      { comprimir: false },
+    );
+    expect(textosDoPdf(pdf)).toContain('=CMD|calc!A1 <script>x</script>');
+    expect(textoParaPdf('a\u0000b\u0085c\r\nd')).toBe('abc\nd');
+    expect(textoParaPdf('— “ok” € ф')).toBe('— “ok” € ?');
+    expect(textoParaPdf(null)).toBe('');
+    expect(textoParaPdf(12.5)).toBe('12.5');
+  });
+
+  it('uma tabela longa passa para as páginas seguintes sem perder linhas', async () => {
+    const linhas = Array.from({ length: 120 }, (_, i) => ({ a: `Linha ${i + 1}`, b: i }));
+    const pdf = await relatorioParaPdf(
+      { ...RELATORIO_PDF, secoes: [{ ...RELATORIO_PDF.secoes[0]!, linhas }] },
+      { comprimir: false },
+    );
+    const textos = textosDoPdf(pdf);
+    expect(textos).toContain('Linha 1');
+    expect(textos).toContain('Linha 120');
+    expect(pdf.toString('latin1').match(/\/Type \/Page\b/g)!.length).toBeGreaterThan(1);
+  });
+
+  it('a rota entrega application/pdf com o nome certo e grava na auditoria o formato pdf, sem valores', async () => {
+    const x = await cenario();
+    const p = PERIODO();
+    const r = await t.app.inject({
+      method: 'POST',
+      url: '/api/relatorios/mensal_cliente/exportar',
+      cookies: gestor,
+      headers: { origin: ORIGEM },
+      payload: { ...p, clienteId: x.a.id, formato: 'pdf', recomendacoes: 'RECOMENDACAO-SECRETA' },
+    });
+    expect(r.statusCode).toBe(200);
+    expect(r.headers['content-type']).toBe('application/pdf');
+    expect(r.headers['content-disposition']).toBe(
+      `attachment; filename="relatorio-mensal_cliente-${p.de}-a-${p.ate}.pdf"`,
+    );
+    expect(r.rawPayload.subarray(0, 5).toString()).toBe('%PDF-');
+    const registros = (await owner.db.select().from(auditoria)).filter(
+      (a) => a.acao === 'relatorio_exportado',
+    );
+    expect(registros).toHaveLength(1);
+    expect(registros[0]).toMatchObject({
+      clienteId: x.a.id,
+      detalhes: { relatorio: { tipo: 'mensal_cliente', de: p.de, ate: p.ate, formato: 'pdf' } },
+    });
+    expect(JSON.stringify(registros[0])).not.toMatch(/Impressora|Hospital|RECOMENDACAO|Tecnico/);
+  });
+
+  it('a mesma regra de acesso do CSV vale para o PDF: o técnico não exporta os relatórios gerais e nada é auditado como entregue', async () => {
+    const x = await cenario();
+    const tec = await usuarioLogado(t.app, { perfis: ['tecnico'], carteira: [x.a.id] });
+    const r = await t.app.inject({
+      method: 'POST',
+      url: '/api/relatorios/mensal_cliente/exportar',
+      cookies: tec.cookies,
+      headers: { origin: ORIGEM },
+      payload: { ...PERIODO(), clienteId: x.a.id, formato: 'pdf' },
+    });
+    expect(r.statusCode).toBe(403);
+    expect(r.rawPayload.subarray(0, 5).toString()).not.toBe('%PDF-');
+    expect(
+      (await owner.db.select().from(auditoria)).filter((a) => a.acao === 'relatorio_exportado'),
+    ).toHaveLength(0);
+  });
+
+  it('um formato desconhecido é recusado em português', async () => {
+    const x = await cenario();
+    const r = await t.app.inject({
+      method: 'POST',
+      url: '/api/relatorios/mensal_cliente/exportar',
+      cookies: gestor,
+      headers: { origin: ORIGEM },
+      payload: { ...PERIODO(), clienteId: x.a.id, formato: 'docx' },
+    });
+    expect(r.statusCode).toBe(400);
+    expect(r.body).not.toMatch(/Invalid|expected/i);
+  });
 });
