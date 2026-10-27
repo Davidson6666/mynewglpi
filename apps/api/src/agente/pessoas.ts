@@ -69,6 +69,7 @@ export function rotasPessoasDaMaquina(appBase: FastifyInstance): void {
         id: maquinaPessoas.id,
         nome: maquinaPessoas.nome,
         setor: maquinaPessoas.setor,
+        email: maquinaPessoas.email,
         informadoPor: maquinaPessoas.informadoPor,
         usuarioId: maquinaPessoas.usuarioId,
         usuarioNome: usuarios.nome,
@@ -142,6 +143,7 @@ export function rotasPessoasDaMaquina(appBase: FastifyInstance): void {
             maquinaId: req.params.id,
             nome: req.body.nome,
             setor: req.body.setor ?? null,
+            email: req.body.email ?? null,
             informadoPor: 'equipe',
           });
           await auditar(tx, req, req.params.id, m.clienteId);

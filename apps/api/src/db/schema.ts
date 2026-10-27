@@ -527,6 +527,8 @@ export const maquinaPessoas = pgTable(
     maquinaId: uuid('maquina_id').notNull(),
     nome: text('nome').notNull(),
     setor: text('setor'),
+    // Optional e-mail of the person (typed at the installation or by the team): only prefills "Criar acesso ao portal".
+    email: text('email'),
     // The portal account this name is, when the team linked it.
     usuarioId: uuid('usuario_id').references(() => usuarios.id),
     // 'instalador' (typed at the installation of the agent) or 'equipe' (typed or linked by the team).
@@ -550,6 +552,10 @@ export const maquinaPessoas = pgTable(
     check(
       'maquina_pessoas_setor',
       sql`${t.setor} is null or char_length(btrim(${t.setor})) between 1 and 60`,
+    ),
+    check(
+      'maquina_pessoas_email',
+      sql`${t.email} is null or (char_length(${t.email}) <= 120 and ${t.email} = lower(btrim(${t.email})) and ${t.email} ~ '^[^@[:space:]]+@[^@[:space:]]+[.][^@[:space:]]+$')`,
     ),
     check('maquina_pessoas_origem', sql`${t.informadoPor} in ('instalador', 'equipe')`),
     check('maquina_pessoas_ligacao', sql`(${t.usuarioId} is null) = (${t.ligadoEm} is null)`),

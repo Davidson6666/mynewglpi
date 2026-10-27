@@ -1559,6 +1559,8 @@ O David perguntou por que a ficha não mostrava RAM, CPU, antivírus e GPU e apr
 
 ### Etapas 2 e 3 (2026-10-27): quem usa cada computador
 
+**Acrescentado depois (2026-10-27, pedido do David): o e-mail de cada pessoa e "Criar acesso ao portal".** O instalador do kit (agente **0.13.0**) pergunta também "E-mail dela (Enter se não souber)". O e-mail só pré-preenche o botão **Criar acesso ao portal** que aparece, para quem pode convidar usuários (gestor e admin), ao lado de cada nome sem conta na ficha da máquina e dentro de "Máquinas aguardando aprovação". Um clique cria um convite de usuário do cliente da máquina, **já com a unidade da máquina liberada**; o link vem na tela (enquanto não há provedor de e-mail) ou por e-mail. Depois que a pessoa aceita, o nome oferece "Ligar à conta do mesmo e-mail". O **instalador nunca cria conta** (o código de implantação não ganha esse poder). Migração `0037` (`maquina_pessoas.email`, restrição de formato, função do instalador). Técnico não vê o botão por padrão (falta `convidar_usuarios`); dar essa permissão a técnicos é decisão do David. Testes: `pessoas-acesso.test.ts` (11), `pessoas.go` (e-mail), `acesso-pela-maquina.spec.ts`.
+
 **Construído** (David aprovou o plano em 2026-10-27):
 
 - **Instalador** (`instalar.ps1` do kit, `apps/agente/kit-producao/`): com código `IMPL-...`, pergunta "Nome completo da pessoa N" e "Setor", até 5, só Enter para pular; chama `agente pessoas informar --pessoa "Nome|Setor"`. O serviço envia a lista uma vez (agente **0.12.0**); contrato em `docs/agente-contrato.md`.

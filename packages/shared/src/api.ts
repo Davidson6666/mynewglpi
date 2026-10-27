@@ -41,6 +41,9 @@ export const aceitarConviteSchema = z.object({
   senha: senhaNova,
 });
 
+/** "Criar acesso ao portal" for a name of a machine: the customer and the unit come from the machine, only the e-mail is typed. */
+export const criarAcessoDaPessoaSchema = z.object({ email }).strict();
+
 export const criarConviteSchema = z.object({
   email,
   perfil: z.enum(PERFIS),

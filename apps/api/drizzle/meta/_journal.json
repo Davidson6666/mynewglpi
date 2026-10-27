@@ -260,6 +260,13 @@
       "when": 1793128858509,
       "tag": "0036_relatorio_inventario",
       "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "7",
+      "when": 1793133780032,
+      "tag": "0037_pessoas_email",
+      "breakpoints": true
     }
   ]
 }

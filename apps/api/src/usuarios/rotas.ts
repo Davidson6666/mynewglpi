@@ -5,8 +5,10 @@ import {
   alterarPerfisSchema,
   alterarPermissoesSchema,
   contemTodas,
+  criarAcessoDaPessoaSchema,
   criarConviteSchema,
   idParamSchema,
+  idPessoaParamSchema,
   permissoesEfetivas,
   type CriarConviteInput,
   type Perfil,
@@ -16,6 +18,7 @@ import {
 import { and, desc, eq, gt, inArray, isNull, sql } from 'drizzle-orm';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
+import { naoEncontrado } from '../acesso.js';
 import { registrarAuditoria } from '../auditoria.js';
 import { revogarSessoesDoUsuario, type UsuarioAtual } from '../auth/sessoes.js';
 import { exigir, usuarioObrigatorio } from '../autorizacao.js';
@@ -23,6 +26,8 @@ import type { Tx } from '../db/cliente.js';
 import {
   clientes,
   convites,
+  maquinaPessoas,
+  maquinas,
   perfis,
   permissoes,
   usuarioCliente,
@@ -91,7 +96,12 @@ export function rotasUsuarios(appBase: FastifyInstance): void {
   const app = appBase.withTypeProvider<ZodTypeProvider>();
   const { config, mailer } = app.deps;
 
-  async function criarConvite(req: FastifyRequest, atual: UsuarioAtual, dados: CriarConviteInput) {
+  async function criarConvite(
+    req: FastifyRequest,
+    atual: UsuarioAtual,
+    dados: CriarConviteInput,
+    unidadeIds: string[] = [],
+  ) {
     const def = DEFINICAO_PERFIS[dados.perfil];
     if ((def.tipo === 'cliente') !== (dados.clienteId !== null)) {
       throw new ErroHttp(
@@ -138,6 +148,7 @@ export function rotasUsuarios(appBase: FastifyInstance): void {
           criadoPorId: atual.id,
           tokenHash: hashToken(token),
           expiraEm: new Date(Date.now() + config.CONVITE_HORAS * 3600_000),
+          unidadeIds,
         })
         .returning();
       if (!c) throw new Error('invitation not created');
@@ -176,6 +187,47 @@ export function rotasUsuarios(appBase: FastifyInstance): void {
     { config: exigir('convidar_usuarios'), schema: { body: criarConviteSchema } },
     async (req, reply) =>
       reply.status(201).send(await criarConvite(req, usuarioObrigatorio(req), req.body)),
+  );
+
+  // "Criar acesso ao portal" on a name of a machine ("Quem usa este computador"): an invitation of a customer user of THE machine's customer,
+  // already released to THE machine's unit, so the person sees this computer as soon as they accept. Same rules as any invitation (who may
+  // invite, link on screen or e-mail, audit). The name stays unlinked: the team links it to the account once it exists.
+  app.post(
+    '/api/maquinas/:id/pessoas/:pessoaId/acesso',
+    {
+      config: exigir('convidar_usuarios'),
+      schema: { params: idPessoaParamSchema, body: criarAcessoDaPessoaSchema },
+    },
+    async (req, reply) => {
+      const alvo = await req.comoUsuario(async (tx) => {
+        const [m] = await tx
+          .select({ clienteId: maquinas.clienteId, unidadeId: maquinas.unidadeId })
+          .from(maquinas)
+          .where(eq(maquinas.id, req.params.id));
+        if (!m) return null;
+        const [p] = await tx
+          .select({ usuarioId: maquinaPessoas.usuarioId })
+          .from(maquinaPessoas)
+          .where(
+            and(
+              eq(maquinaPessoas.id, req.params.pessoaId),
+              eq(maquinaPessoas.maquinaId, req.params.id),
+            ),
+          );
+        return p ? { ...m, ligada: p.usuarioId !== null } : null;
+      });
+      if (!alvo) return naoEncontrado(req, 'maquinas', req.params.id);
+      if (alvo.ligada) {
+        throw new ErroHttp(409, 'Esta pessoa já tem uma conta ligada. Não precisa de convite.');
+      }
+      const r = await criarConvite(
+        req,
+        usuarioObrigatorio(req),
+        { email: req.body.email, perfil: 'cliente', clienteId: alvo.clienteId },
+        [alvo.unidadeId],
+      );
+      return reply.status(201).send(r);
+    },
   );
 
   app.get(

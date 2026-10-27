@@ -12,7 +12,7 @@ import { formatarDataHora } from '@/lib/utils';
 import type { PerfilDisponivel } from '@/lib/tipos';
 
 /** What the server answers to an invitation. `link` comes only when e-mail is off (CONVITE_LINK_NA_TELA): it is shown once, here. */
-interface ConviteCriado {
+export interface ConviteCriado {
   email: string;
   expiraEm: string;
   link?: string;
@@ -28,13 +28,40 @@ export function BotaoConvidar({ rota }: { rota: '/api/usuarios' | '/api/convites
         <UserPlus className="size-4" aria-hidden />
         Convidar usuário
       </Button>
+      <AvisoDoConvite criado={criado} aoFechar={() => setCriado(null)} />
+      <Dialogo aberto={aberto} aoFechar={() => setAberto(false)} titulo="Convidar usuário">
+        <FormConvite
+          rota={rota}
+          aoEnviar={(r) => {
+            setCriado(r);
+            setAberto(false);
+          }}
+        />
+      </Dialogo>
+    </>
+  );
+}
+
+/**
+ * What happened to an invitation: "sent by e-mail", or, when e-mail is off, the link of the invitation shown once. Used by the invitation
+ * form and by "Criar acesso ao portal" on the machine record.
+ */
+export function AvisoDoConvite({
+  criado,
+  aoFechar,
+}: {
+  criado: ConviteCriado | null;
+  aoFechar: () => void;
+}) {
+  return (
+    <>
       {criado && !criado.link && (
         <Alerta tipo="sucesso" className="w-full">
           Convite enviado para {criado.email}.
         </Alerta>
       )}
       {criado?.link && (
-        <Dialogo aberto aoFechar={() => setCriado(null)} titulo="Link do convite">
+        <Dialogo aberto aoFechar={() => aoFechar()} titulo="Link do convite">
           <div className="flex flex-col gap-3">
             <p>
               O convite para <strong>{criado.email}</strong> foi criado, mas{' '}
@@ -50,19 +77,10 @@ export function BotaoConvidar({ rota }: { rota: '/api/usuarios' | '/api/convites
               {formatarDataHora(criado.expiraEm)}. Quem tiver o link consegue criar a conta, então
               não o poste em grupo.
             </Alerta>
-            <Button onClick={() => setCriado(null)}>Já copiei, fechar</Button>
+            <Button onClick={() => aoFechar()}>Já copiei, fechar</Button>
           </div>
         </Dialogo>
       )}
-      <Dialogo aberto={aberto} aoFechar={() => setAberto(false)} titulo="Convidar usuário">
-        <FormConvite
-          rota={rota}
-          aoEnviar={(r) => {
-            setCriado(r);
-            setAberto(false);
-          }}
-        />
-      </Dialogo>
     </>
   );
 }
