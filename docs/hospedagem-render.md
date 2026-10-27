@@ -81,3 +81,11 @@ Cada `git push` na `main` faz a Render montar uma versão nova; a migração rod
 - Banco e API ficam nos EUA: cada tela leva ~120 a 150 ms a mais por consulta ao banco que passe pela internet. Na Render, API e banco ficam na **mesma região**, na rede privada, então a latência entre eles é baixa; a que sobra é entre a loja e a Virginia.
 - Os testes automáticos **contra o banco remoto** ficam inviáveis (a suíte dura horas e estoura o tempo de cada teste). Os testes continuam rodando no banco local, com os mesmos papéis.
 - O banco de teste que criamos (`glpi-teste`, plano gratuito) **deve ser apagado** quando acabarmos: a senha dele passou por uma conversa.
+
+## Telegram (aviso de chamado novo para a equipe)
+
+O código já está pronto (`apps/api/src/chamados/telegram.ts`): a mensagem leva só **número, cliente, urgência, título e link**, nunca a descrição. Para ligar na Render:
+
+1. O David cria um bot novo no @BotFather e um grupo da equipe com o bot; descobre o ID do grupo (`node scripts/telegram-chat-id.mjs` no PC dele, com o token no `.env` local).
+2. No painel, `glpi-api` > Environment: `TELEGRAM_BOT_TOKEN` e `TELEGRAM_CHAT_ID` (segredos digitados só ali; nunca no chat, no Cowork nem no repositório).
+3. Com `TELEGRAM_ENVIO_ATIVO='false'` no `render.yaml` o envio continua simulado. Depois do OK do David para a primeira mensagem real, troca-se para `'true'` no `render.yaml` (commit), e um chamado fictício confirma o conteúdo.

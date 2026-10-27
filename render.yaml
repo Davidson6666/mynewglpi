@@ -73,6 +73,12 @@ services:
         value: chamados@exemplo.com.br
       - key: AVISOS_EMAIL_ATIVO
         value: 'false'
+      # Telegram: the token and the group id are typed by the David in the dashboard (Environment), never in the repository. The switch below
+      # is turned to 'true' here, in git, only after the David approves the first real message (docs/hospedagem-render.md, Telegram).
+      - key: TELEGRAM_BOT_TOKEN
+        sync: false
+      - key: TELEGRAM_CHAT_ID
+        sync: false
       - key: TELEGRAM_ENVIO_ATIVO
         value: 'false'
       - key: CONTATO_TELEFONE
