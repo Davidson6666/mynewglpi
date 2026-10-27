@@ -80,7 +80,7 @@ services:
       - key: TELEGRAM_CHAT_ID
         sync: false
       - key: TELEGRAM_ENVIO_ATIVO
-        value: 'false'
+        value: 'true'
       - key: CONTATO_TELEFONE
         sync: false
       - key: CONTATO_WHATSAPP
