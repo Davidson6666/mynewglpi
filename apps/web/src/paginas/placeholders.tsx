@@ -1,3 +1,4 @@
+import { PainelDoGestorTela } from '@/components/painel/gestor';
 import type { ReactNode } from 'react';
 import { MaquinasPendentes } from '@/components/implantacao/aprovacao';
 import { CartaoSemContato, ResumoDasMaquinasDoPainel } from '@/components/painel/resumo-maquinas';
@@ -25,6 +26,10 @@ export function Painel() {
   return (
     <>
       <Cabecalho titulo="Painel" />
+      {/* The tickets first (stage 6): the four numbers, the queue by risk, the load, the customers, the pauses and the last hour. */}
+      <div className="mb-6">
+        <PainelDoGestorTela />
+      </div>
       {verMaquinas && (
         <div className="mb-4 flex flex-col gap-4">
           <ResumoDasMaquinasDoPainel />
@@ -35,11 +40,6 @@ export function Painel() {
         {verMaquinas && <CartaoSemContato />}
         {verMaquinas && <CartaoSerialDivergente />}
         {verAuditoria && <CartaoRetencaoInventario />}
-      </div>
-      <div className="mt-4">
-        <Vazio titulo="Outros indicadores em construção">
-          Os demais indicadores da equipe chegam numa etapa futura.
-        </Vazio>
       </div>
     </>
   );

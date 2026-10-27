@@ -3,6 +3,7 @@ import {
   RESULTADOS_ENCERRAMENTO,
   ROTULO_MODO_ACESSO,
   ROTULO_RESULTADO_SESSAO,
+  ROTULO_EVENTO_CHAMADO,
   ROTULO_STATUS,
   ROTULO_URGENCIA,
   URGENCIAS,
@@ -777,30 +778,6 @@ function Visitas({ c, podeRegistrar }: { c: ChamadoDetalhe; podeRegistrar: boole
   );
 }
 
-const ROTULO_EVENTO: Record<TipoEventoChamado, string> = {
-  aberto: 'Chamado aberto',
-  status_alterado: 'Status alterado',
-  assumido: 'Chamado assumido',
-  atribuido: 'Chamado atribuído',
-  urgencia_confirmada: 'Urgência confirmada',
-  urgencia_alterada: 'Urgência alterada',
-  primeiro_atendimento: 'Primeiro atendimento',
-  comentario: 'Comentário',
-  visita_registrada: 'Visita',
-  sessao_iniciada: 'Conexão remota iniciada',
-  sessao_encerrada: 'Conexão remota encerrada',
-  modo_acesso_alterado: 'Modo de acesso diferente do padrão',
-  resolvido: 'Marcado como resolvido',
-  confirmado: 'Solução confirmada',
-  fechado_automaticamente: 'Fechado automaticamente',
-  reaberto: 'Reaberto',
-  reaberto_como_novo: 'Reaberto como chamado novo',
-  sla_alerta: 'Alerta de prazo',
-  sla_estourado: 'Prazo estourado',
-  escalonado: 'Escalonado ao gestor',
-  correcao: 'Correção',
-};
-
 function detalheEvento(tipo: TipoEventoChamado, d: Record<string, unknown> | null): string | null {
   if (!d) return null;
   if (tipo === 'status_alterado') {
@@ -822,7 +799,7 @@ function LinhaDoTempo({ c }: { c: ChamadoDetalhe }) {
       <ol className="flex flex-col gap-2">
         {[...c.eventos].reverse().map((e) => (
           <li key={e.id} className="text-sm">
-            <span className="font-medium">{ROTULO_EVENTO[e.tipo]}</span>
+            <span className="font-medium">{ROTULO_EVENTO_CHAMADO[e.tipo]}</span>
             {detalheEvento(e.tipo, e.dados) && (
               <span className="break-words"> · {detalheEvento(e.tipo, e.dados)}</span>
             )}

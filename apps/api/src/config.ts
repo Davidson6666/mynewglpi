@@ -1,4 +1,8 @@
-import { RETENCAO_INVENTARIO_MINIMO_DIAS, RETENCAO_INVENTARIO_PADRAO_DIAS } from '@glpi/shared';
+import {
+  PAUSA_ALERTA_HORAS_PADRAO,
+  RETENCAO_INVENTARIO_MINIMO_DIAS,
+  RETENCAO_INVENTARIO_PADRAO_DIAS,
+} from '@glpi/shared';
 import { z } from 'zod';
 
 const minutos = z.coerce.number().int().positive();
@@ -46,6 +50,8 @@ const schema = z.object({
   LIMITE_AUTENTICADO_POR_MIN: minutos.default(600),
   // Collection agents (stage 5): per address, since many machines of one customer share it.
   LIMITE_AGENTE_POR_MIN: minutos.default(120),
+  // Stage 6: a ticket paused for this many hours is shown with an alert on the manager dashboard.
+  PAUSA_ALERTA_HORAS: minutos.default(PAUSA_ALERTA_HORAS_PADRAO),
   // Stage 3: Telegram. The token is a secret: never logged, printed or stored.
   TELEGRAM_BOT_TOKEN: z.string().optional(),
   TELEGRAM_CHAT_ID: z.string().optional(),

@@ -96,6 +96,31 @@ export const TIPOS_EVENTO_CHAMADO = [
 ] as const;
 export type TipoEventoChamado = (typeof TIPOS_EVENTO_CHAMADO)[number];
 
+/** What each ticket event is called on the screens of the team (the ticket timeline and the manager dashboard). */
+export const ROTULO_EVENTO_CHAMADO: Record<TipoEventoChamado, string> = {
+  aberto: 'Chamado aberto',
+  status_alterado: 'Status alterado',
+  assumido: 'Chamado assumido',
+  atribuido: 'Chamado atribuído',
+  urgencia_confirmada: 'Urgência confirmada',
+  urgencia_alterada: 'Urgência alterada',
+  primeiro_atendimento: 'Primeiro atendimento',
+  comentario: 'Comentário',
+  visita_registrada: 'Visita',
+  sessao_iniciada: 'Conexão remota iniciada',
+  sessao_encerrada: 'Conexão remota encerrada',
+  modo_acesso_alterado: 'Modo de acesso diferente do padrão',
+  resolvido: 'Marcado como resolvido',
+  confirmado: 'Solução confirmada',
+  fechado_automaticamente: 'Fechado automaticamente',
+  reaberto: 'Reaberto',
+  reaberto_como_novo: 'Reaberto como chamado novo',
+  sla_alerta: 'Alerta de prazo',
+  sla_estourado: 'Prazo estourado',
+  escalonado: 'Escalonado ao gestor',
+  correcao: 'Correção',
+};
+
 export const MODOS_ACESSO = ['com_confirmacao', 'nao_atendido'] as const;
 export type ModoAcesso = (typeof MODOS_ACESSO)[number];
 export const ROTULO_MODO_ACESSO: Record<ModoAcesso, string> = {
