@@ -18,6 +18,7 @@ services:
     name: glpi-api
     runtime: docker
     region: virginia
+    autoDeployTrigger: off # a new version goes live only when the David clicks Manual Deploy (a push never changes production by itself)
     plan: 0.5c-512mb # CONFIRM
     dockerfilePath: ./deploy/Dockerfile
     dockerContext: .
@@ -105,6 +106,7 @@ services:
     name: glpi-web
     runtime: docker
     region: virginia
+    autoDeployTrigger: off # a new version goes live only when the David clicks Manual Deploy (a push never changes production by itself)
     plan: 0.5c-512mb # CONFIRM
     dockerfilePath: ./deploy/Dockerfile
     dockerContext: .

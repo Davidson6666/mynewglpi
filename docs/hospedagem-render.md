@@ -74,7 +74,7 @@ O endereço do sistema novo é o mesmo onde estava o GLPI antigo. **Trocar o DNS
 
 ## 7. Atualizar
 
-Cada `git push` na `main` faz a Render montar uma versão nova; a migração roda no pré-deploy. **Migração em produção só com a sua autorização** (regra do projeto): avise antes de dar o push de uma versão com migração nova.
+O deploy automático está **desligado** (`autoDeployTrigger: off`): um `git push` **não** muda a produção. Para publicar uma versão: painel da Render, `glpi-api` e `glpi-web`, **Manual Deploy > Deploy latest commit** (primeiro o `glpi-api`, que aplica a migração no pré-deploy; depois o `glpi-web`). **Migração em produção só com a sua autorização** (regra do projeto): avise antes de dar o push de uma versão com migração nova.
 
 ## 8. Limites conhecidos
 
