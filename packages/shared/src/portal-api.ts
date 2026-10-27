@@ -224,7 +224,14 @@ export interface FormularioChamadoPortal {
   /** Units released to the user. */
   unidades: { id: string; nome: string }[];
   /** Machines the user may pick (name and sector only: no technical data). */
-  maquinas: { id: string; nome: string; setor: string | null; unidadeId: string }[];
+  maquinas: {
+    id: string;
+    nome: string;
+    setor: string | null;
+    unidadeId: string;
+    /** Linked to the person's own account: listed first, and the others trigger a warning (never a block). */
+    minha: boolean;
+  }[];
   categorias: { id: string; nome: string }[];
   /** Account data used to prefill "Contato para retorno". */
   conta: { nome: string; email: string };
@@ -319,6 +326,8 @@ export interface MaquinaPortalResumo {
   status: string;
   /** Date of the latest ticket on this machine that the user may see; null when none. */
   ultimoChamadoEm: string | null;
+  /** The team linked this computer to the person's own account ("Quem usa"). Never says who uses the others. */
+  minha: boolean;
 }
 
 export interface MaquinaPortalDetalhe extends MaquinaPortalResumo {

@@ -24,6 +24,7 @@ import type { Tx } from '../db/cliente.js';
 import {
   chamados,
   clientes,
+  maquinaPessoas,
   maquinas,
   setores,
   unidades,
@@ -56,6 +57,15 @@ export function rotasPortalEmpresa(appBase: FastifyInstance): void {
       .leftJoin(setores, eq(setores.id, maquinas.setorId));
   }
 
+  /** Ids of the machines the team linked to THIS account. RLS lets a customer read only their own rows, never the other names. */
+  async function minhasMaquinas(tx: Tx, usuarioId: string): Promise<Set<string>> {
+    const r = await tx
+      .select({ maquinaId: maquinaPessoas.maquinaId })
+      .from(maquinaPessoas)
+      .where(eq(maquinaPessoas.usuarioId, usuarioId));
+    return new Set(r.map((x) => x.maquinaId));
+  }
+
   // ---------- My machines ----------
   app.get(
     '/api/portal/maquinas',
@@ -83,14 +93,19 @@ export function rotasPortalEmpresa(appBase: FastifyInstance): void {
               .groupBy(chamados.maquinaId)
           : [];
         const porMaquina = new Map(ultimos.map((x) => [x.maquinaId, x.em]));
-        return ms.map((m) => ({
-          id: m.id,
-          nome: m.nome,
-          setor: m.setor,
-          unidade: m.unidade,
-          status: statusMaquinaParaCliente(estadoDoAgente(m.statusAgente, m.ultimoContatoEm)),
-          ultimoChamadoEm: porMaquina.get(m.id)?.toISOString() ?? null,
-        }));
+        const minhas = await minhasMaquinas(tx, u.id);
+        // The person's own computers come first; the order inside each group is the unit and the name, as before.
+        return ms
+          .map((m) => ({
+            id: m.id,
+            nome: m.nome,
+            setor: m.setor,
+            unidade: m.unidade,
+            status: statusMaquinaParaCliente(estadoDoAgente(m.statusAgente, m.ultimoContatoEm)),
+            ultimoChamadoEm: porMaquina.get(m.id)?.toISOString() ?? null,
+            minha: minhas.has(m.id),
+          }))
+          .sort((a, b) => Number(b.minha) - Number(a.minha));
       });
     },
   );
@@ -115,6 +130,7 @@ export function rotasPortalEmpresa(appBase: FastifyInstance): void {
           unidade: m.unidade,
           status: statusMaquinaParaCliente(estadoDoAgente(m.statusAgente, m.ultimoContatoEm)),
           ultimoChamadoEm: linhas[0]?.abertoEm.toISOString() ?? null,
+          minha: (await minhasMaquinas(tx, u.id)).has(m.id),
           chamados: await resumos(tx, linhas),
         };
       });

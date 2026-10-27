@@ -411,7 +411,7 @@ describe('form data and home blocks', () => {
     const f = r.json();
     expect(f.unidades).toEqual([{ id: c.unidadeId, nome: expect.stringContaining('Matriz') }]);
     expect(f.maquinas).toEqual([
-      { id: maquina.id, nome: 'FIN-01', setor: 'Financeiro', unidadeId: c.unidadeId },
+      { id: maquina.id, nome: 'FIN-01', setor: 'Financeiro', unidadeId: c.unidadeId, minha: false },
     ]);
     expect(f.categorias.map((x: { nome: string }) => x.nome).sort()).toEqual(
       [...CATEGORIAS_PADRAO].sort(),

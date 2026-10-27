@@ -56,6 +56,7 @@ import {
   chamadoEventos,
   chamados,
   clientes,
+  maquinaPessoas,
   maquinas,
   setores,
   unidades,
@@ -430,9 +431,20 @@ export function rotasPortal(appBase: FastifyInstance): void {
           .select({ id: categorias.id, nome: categorias.nome })
           .from(categorias)
           .orderBy(asc(categorias.nome));
+        // RLS lets a customer read only the rows linked to their own account, so this never reveals who uses the others.
+        const minhas = new Set(
+          (
+            await tx
+              .select({ maquinaId: maquinaPessoas.maquinaId })
+              .from(maquinaPessoas)
+              .where(eq(maquinaPessoas.usuarioId, u.id))
+          ).map((x) => x.maquinaId),
+        );
         return {
           unidades: unids,
-          maquinas: maqs,
+          maquinas: maqs
+            .map((m) => ({ ...m, minha: minhas.has(m.id) }))
+            .sort((x, y) => Number(y.minha) - Number(x.minha)),
           categorias: cats,
           conta: { nome: u.nome, email: u.email },
           anexos: {

@@ -50,6 +50,8 @@ describe('every registered route', () => {
         // Self-update (step 6): the offer, the file of the stable version and the report of the result.
         'GET /api/agente/acoes',
         'GET /api/agente/eu',
+        // Who uses this computer (step 9): typed in the installer, sent by the service.
+        'POST /api/agente/pessoas',
         'POST /api/agente/acoes/:id/resultado',
         'GET /api/agente/atualizacao',
         'GET /api/agente/atualizacao/arquivo',

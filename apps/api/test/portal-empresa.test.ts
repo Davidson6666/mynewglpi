@@ -104,6 +104,7 @@ describe('my machines', () => {
         unidade: expect.stringContaining('Matriz'),
         status: 'Não informado',
         ultimoChamadoEm: antigo.abertoEm.toISOString(), // the colleague's later ticket is not counted
+        minha: false,
       },
       {
         id: x.m2.id,
@@ -112,6 +113,7 @@ describe('my machines', () => {
         unidade: expect.stringContaining('Matriz'),
         status: 'Não informado',
         ultimoChamadoEm: null,
+        minha: false,
       },
     ]);
     // The manager sees every ticket of the released units.
@@ -177,6 +179,8 @@ describe('my machines', () => {
       'unidade',
       'status',
       'ultimoChamadoEm',
+      // "Is it mine" (step 9): true or false, never who uses the others.
+      'minha',
       'chamados',
       'numero',
       'titulo',

@@ -110,6 +110,19 @@ export class AgenteFalso {
     };
   }
 
+  /** Step 9: "Quem usa este computador?" typed in the installer (only while the machine waits for approval). */
+  informarPessoas(
+    pessoas: unknown[],
+    cabecalhos: Record<string, string> = {},
+  ): Promise<LightMyRequestResponse> {
+    return this.app.inject({
+      method: 'POST',
+      url: '/api/agente/pessoas',
+      payload: { pessoas },
+      headers: this.cabecalhos(cabecalhos),
+    });
+  }
+
   batimento(
     corpo: object = { versao: this.versao },
     cabecalhos: Record<string, string> = {},

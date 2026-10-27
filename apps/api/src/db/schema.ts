@@ -514,6 +514,46 @@ export const eventosMaquina = pgTable(
 // The agent has no user: it is known by its token, and only the database functions in
 // drizzle/0022_agente.sql write these tables for it (docs/etapa-5.md, D3).
 
+// Stage 5, step 9, parts 2 and 3: who uses each computer. The installer (or the team) writes a name and a sector; the team may link a
+// name to a customer account of the portal. Plain editable data, NOT a history table. A customer user reads only the rows linked to
+// their own account (never the names of the other people), and a customer account of ANOTHER customer cannot be linked (trigger).
+export const maquinaPessoas = pgTable(
+  'maquina_pessoas',
+  {
+    id: id(),
+    clienteId: uuid('cliente_id').notNull(),
+    maquinaId: uuid('maquina_id').notNull(),
+    nome: text('nome').notNull(),
+    setor: text('setor'),
+    // The portal account this name is, when the team linked it.
+    usuarioId: uuid('usuario_id').references(() => usuarios.id),
+    // 'instalador' (typed at the installation of the agent) or 'equipe' (typed or linked by the team).
+    informadoPor: text('informado_por').notNull(),
+    criadoEm: agora('criado_em'),
+    ligadoPorId: uuid('ligado_por_id').references(() => usuarios.id),
+    ligadoEm: ts('ligado_em'),
+  },
+  (t) => [
+    foreignKey({
+      name: 'maquina_pessoas_maquina_fk',
+      columns: [t.maquinaId, t.clienteId],
+      foreignColumns: [maquinas.id, maquinas.clienteId],
+    }),
+    uniqueIndex('maquina_pessoas_conta_unica')
+      .on(t.maquinaId, t.usuarioId)
+      .where(sql`${t.usuarioId} is not null`),
+    index('maquina_pessoas_maquina_idx').on(t.maquinaId),
+    index('maquina_pessoas_usuario_idx').on(t.usuarioId),
+    check('maquina_pessoas_nome', sql`char_length(btrim(${t.nome})) between 2 and 80`),
+    check(
+      'maquina_pessoas_setor',
+      sql`${t.setor} is null or char_length(btrim(${t.setor})) between 1 and 60`,
+    ),
+    check('maquina_pessoas_origem', sql`${t.informadoPor} in ('instalador', 'equipe')`),
+    check('maquina_pessoas_ligacao', sql`(${t.usuarioId} is null) = (${t.ligadoEm} is null)`),
+  ],
+);
+
 export const agentes = pgTable(
   'agentes',
   {
@@ -649,7 +689,10 @@ export const agenteVersoes = pgTable(
   (t) => [
     unique('agente_versoes_unica').on(t.plataforma, t.versao),
     check('agente_versoes_plataforma', sql`${t.plataforma} in ('windows-amd64')`),
-    check('agente_versoes_formato', sql`${t.versao} ~ '^(0|[1-9][0-9]{0,3})[.](0|[1-9][0-9]{0,3})[.](0|[1-9][0-9]{0,3})$'`),
+    check(
+      'agente_versoes_formato',
+      sql`${t.versao} ~ '^(0|[1-9][0-9]{0,3})[.](0|[1-9][0-9]{0,3})[.](0|[1-9][0-9]{0,3})$'`,
+    ),
     check('agente_versoes_sha256', sql`${t.sha256} ~ '^[0-9a-f]{64}$'`),
     check('agente_versoes_tamanho', sql`${t.tamanho} between 1 and 67108864`),
   ],
@@ -663,7 +706,9 @@ export const agenteArquivos = pgTable(
       .references(() => agenteVersoes.id),
     conteudo: bytea('conteudo').notNull(),
   },
-  (t) => [check('agente_arquivos_tamanho', sql`octet_length(${t.conteudo}) between 1 and 67108864`)],
+  (t) => [
+    check('agente_arquivos_tamanho', sql`octet_length(${t.conteudo}) between 1 and 67108864`),
+  ],
 );
 
 // One row per platform: the version offered to the agents (null = paused: nothing is offered).
@@ -701,7 +746,10 @@ export const agenteAtualizacoes = pgTable(
       columns: [t.maquinaId, t.clienteId],
       foreignColumns: [maquinas.id, maquinas.clienteId],
     }),
-    check('agente_atualizacoes_resultado', sql`${t.resultado} in ('aplicada', 'recusada', 'revertida')`),
+    check(
+      'agente_atualizacoes_resultado',
+      sql`${t.resultado} in ('aplicada', 'recusada', 'revertida')`,
+    ),
     index('agente_atualizacoes_maquina_idx').on(t.maquinaId, t.ocorridaEm),
   ],
 );
@@ -732,7 +780,10 @@ export const codigosImplantacao = pgTable(
       foreignColumns: [unidades.id, unidades.clienteId],
     }),
     check('codigos_implantacao_hash_formato', sql`${t.codigoHash} ~ '^[0-9a-f]{64}$'`),
-    check('codigos_implantacao_limite', sql`${t.limite} between 1 and 200 and ${t.usadas} between 0 and ${t.limite}`),
+    check(
+      'codigos_implantacao_limite',
+      sql`${t.limite} between 1 and 200 and ${t.usadas} between 0 and ${t.limite}`,
+    ),
     check('codigos_implantacao_validade', sql`${t.expiraEm} > ${t.criadoEm}`),
     index('codigos_implantacao_cliente_idx').on(t.clienteId),
   ],
@@ -768,11 +819,11 @@ export const acoesRemotas = pgTable(
       columns: [t.maquinaId, t.clienteId],
       foreignColumns: [maquinas.id, maquinas.clienteId],
     }),
-    check('acoes_remotas_prazo', sql`${t.prazoSegundos} is null or ${t.prazoSegundos} between 60 and 1800`),
     check(
-      'acoes_remotas_fechamento',
-      sql`(${t.concluidaEm} is null) = (${t.resultado} is null)`,
+      'acoes_remotas_prazo',
+      sql`${t.prazoSegundos} is null or ${t.prazoSegundos} between 60 and 1800`,
     ),
+    check('acoes_remotas_fechamento', sql`(${t.concluidaEm} is null) = (${t.resultado} is null)`),
     index('acoes_remotas_maquina_idx').on(t.maquinaId, t.pedidaEm),
   ],
 );
