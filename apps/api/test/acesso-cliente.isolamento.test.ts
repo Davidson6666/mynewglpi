@@ -56,6 +56,9 @@ const ROTAS_ABERTAS_AO_CLIENTE = [
   'POST /api/portal/lgpd',
   'GET /api/portal/lgpd/:id/copia',
   'GET /api/portal/acessos',
+  // Stage 6 (D5): the PUBLIC articles of the knowledge base, suggested while opening a ticket (reviewed: artigos*.test.ts).
+  'GET /api/portal/artigos',
+  'GET /api/portal/artigos/:id',
   'GET /api/chamados/:id/anexos',
   'POST /api/chamados/:id/anexos',
   'POST /api/anexos/:id/link',

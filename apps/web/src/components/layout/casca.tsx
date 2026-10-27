@@ -66,6 +66,7 @@ function Navegacao({ usuario }: { usuario: SessaoUsuario }) {
       mostrar: tem(usuario, 'ver_clientes_carteira', 'ver_todos_clientes'),
     },
     { para: '/carteira', rotulo: 'Carteira', mostrar: tem(usuario, 'gerenciar_carteira') },
+    { para: '/artigos', rotulo: 'Artigos', mostrar: tem(usuario, 'atender_chamados') },
     {
       para: '/relatorios',
       rotulo: 'Relatórios',

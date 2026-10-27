@@ -12,7 +12,7 @@ import {
   type StatusChamado,
   type TipoEventoChamado,
 } from '@glpi/shared';
-import { useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery } from '@tanstack/react-query';
 import { ArrowLeft, ExternalLink, MonitorPlay } from 'lucide-react';
 import { useState, type FormEvent, type ReactNode } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
@@ -87,6 +87,31 @@ function useAcao(c: ChamadoDetalhe, caminho: string, aoConcluir?: () => void) {
     (corpo: unknown) => api(`/api/chamados/${c.id}${caminho}`, { metodo: 'POST', corpo }),
     [['chamado', c.id], ['chamados']],
     aoConcluir,
+  );
+}
+
+/** "Create an article from this ticket": the solution summary becomes a draft internal article, and the person goes to it. */
+function CriarArtigoDoChamado({ c }: { c: ChamadoDetalhe }) {
+  const navegar = useNavigate();
+  const criar = useMutation({
+    mutationFn: () =>
+      api<{ id: string }>(`/api/chamados/${c.id}/artigo`, { metodo: 'POST', corpo: {} }),
+    onSuccess: (r) => navegar(`/artigos/${r.id}`),
+  });
+  return (
+    <>
+      <Button
+        variante="secundario"
+        tamanho="pequeno"
+        carregando={criar.isPending}
+        onClick={() => criar.mutate()}
+      >
+        Criar artigo
+      </Button>
+      {criar.error && (
+        <p className="w-full text-xs text-destructive">{mensagemDeErro(criar.error)}</p>
+      )}
+    </>
   );
 }
 
@@ -213,6 +238,9 @@ function Detalhe({ c }: { c: ChamadoDetalhe }) {
                 />
               )}
             </Acao>
+          )}
+          {(c.status === 'resolvido' || c.status === 'fechado') && c.resumoSolucao && (
+            <CriarArtigoDoChamado c={c} />
           )}
           {(c.status === 'resolvido' || c.status === 'fechado') && (
             <Acao rotulo="O problema continua" titulo="Reabrir chamado">

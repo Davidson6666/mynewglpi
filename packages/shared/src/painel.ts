@@ -109,6 +109,13 @@ export interface AtividadeRecente {
   autor: string | null;
 }
 
+/** Knowledge base articles not reviewed for more than six months (docs/etapa-6.md): the warning for who is in charge. */
+export interface ArtigosParaRevisar {
+  total: number;
+  /** The oldest first, at most five. */
+  itens: { id: string; titulo: string; responsavel: string; ultimaRevisaoEm: string }[];
+}
+
 export interface PainelDoGestor {
   geradoEm: string;
   indicadores: IndicadoresDoPainel;
@@ -117,6 +124,7 @@ export interface PainelDoGestor {
   saudePorCliente: SaudeDoCliente[];
   pausas: ChamadoEmPausa[];
   atividadeRecente: AtividadeRecente[];
+  artigosParaRevisar: ArtigosParaRevisar;
   /** The alert threshold of the pauses, in hours. */
   pausaAlertaHoras: number;
 }

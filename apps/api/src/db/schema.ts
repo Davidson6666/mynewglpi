@@ -23,6 +23,7 @@ import {
   TIPOS_NOTIFICACAO,
   TIPOS_USUARIO,
   URGENCIAS,
+  VISIBILIDADES_ARTIGO,
 } from '@glpi/shared';
 import { sql, type SQL } from 'drizzle-orm';
 import {
@@ -64,6 +65,7 @@ export const urgencia = pgEnum('urgencia', URGENCIAS);
 export const statusChamado = pgEnum('status_chamado', STATUS_CHAMADO);
 export const motivoPausa = pgEnum('motivo_pausa', STATUS_PAUSA);
 export const tipoEventoChamado = pgEnum('tipo_evento_chamado', TIPOS_EVENTO_CHAMADO);
+export const visibilidadeArtigo = pgEnum('visibilidade_artigo', VISIBILIDADES_ARTIGO);
 export const resultadoSessao = pgEnum('resultado_sessao', RESULTADOS_SESSAO);
 export const canalNotificacao = pgEnum('canal_notificacao', CANAIS_NOTIFICACAO);
 export const tipoNotificacao = pgEnum('tipo_notificacao', TIPOS_NOTIFICACAO);
@@ -1049,6 +1051,66 @@ export const pausas = pgTable(
       foreignColumns: [chamados.id, chamados.clienteId],
     }),
     index('pausas_chamado_idx').on(t.chamadoId),
+  ],
+);
+
+// Stage 6 (docs/etapa-6.md, "Base de conhecimento"; D5): knowledge base articles. Internal = the team; public = the customers read it in
+// the portal, which the database allows only for a GENERIC, reviewed article without customer names, addresses, IPs, AnyDesk ids or
+// passwords (trigger in migration 0032). The text is plain text. Nothing is deleted: an article is archived.
+export const artigos = pgTable(
+  'artigos',
+  {
+    id: id(),
+    titulo: text('titulo').notNull(),
+    corpo: text('corpo').notNull().default(''),
+    categoriaId: uuid('categoria_id').references(() => categorias.id),
+    // Null = generic. A public article is always generic.
+    clienteId: uuid('cliente_id').references(() => clientes.id),
+    modeloEquipamento: text('modelo_equipamento'),
+    visibilidade: visibilidadeArtigo('visibilidade').notNull().default('interno'),
+    responsavelId: uuid('responsavel_id')
+      .notNull()
+      .references(() => usuarios.id),
+    // The ticket the article was made from (the link stays).
+    chamadoOrigemId: uuid('chamado_origem_id').references(() => chamados.id),
+    criadoEm: agora('criado_em'),
+    atualizadoEm: agora('atualizado_em'),
+    // The last deliberate review (a person looked at it and said it is still right); publishing needs one.
+    revisadoEm: ts('revisado_em'),
+    revisadoPorId: uuid('revisado_por_id').references(() => usuarios.id),
+    publicadoEm: ts('publicado_em'),
+    arquivado: boolean('arquivado').notNull().default(false),
+  },
+  (t) => [
+    index('artigos_visibilidade_idx').on(t.visibilidade),
+    index('artigos_cliente_idx').on(t.clienteId),
+    index('artigos_chamado_origem_idx').on(t.chamadoOrigemId),
+    check('artigos_titulo', sql`char_length(${t.titulo}) between 3 and 120`),
+    check('artigos_corpo', sql`char_length(${t.corpo}) <= 20000`),
+    check(
+      'artigos_publico_generico_e_revisado',
+      sql`${t.visibilidade} <> 'publico' or (${t.clienteId} is null and ${t.revisadoEm} is not null and ${t.revisadoPorId} is not null and ${t.publicadoEm} is not null)`,
+    ),
+  ],
+);
+
+// What each article said BEFORE each edit. Insert only (a trigger writes it; the application has no UPDATE or DELETE on it).
+export const artigoVersoes = pgTable(
+  'artigo_versoes',
+  {
+    id: id(),
+    artigoId: uuid('artigo_id')
+      .notNull()
+      .references(() => artigos.id),
+    versao: integer('versao').notNull(),
+    titulo: text('titulo').notNull(),
+    corpo: text('corpo').notNull(),
+    autorId: uuid('autor_id').references(() => usuarios.id),
+    criadoEm: agora('criado_em'),
+  },
+  (t) => [
+    unique('artigo_versoes_unica').on(t.artigoId, t.versao),
+    index('artigo_versoes_artigo_idx').on(t.artigoId),
   ],
 );
 

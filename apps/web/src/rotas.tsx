@@ -11,6 +11,9 @@ import { Cliente } from './paginas/cliente';
 import { Clientes } from './paginas/clientes';
 import { Convite } from './paginas/convite';
 import { Importar } from './paginas/importar';
+import { Artigo } from './paginas/artigo';
+import { Artigos } from './paginas/artigos';
+import { PortalArtigo } from './paginas/portal-artigo';
 import { Relatorios } from './paginas/relatorios';
 import { Maquina } from './paginas/maquina';
 import { Convites } from './paginas/convites';
@@ -292,6 +295,38 @@ export const roteador = createBrowserRouter([
           <ExigePermissao permissoes={['gerenciar_configuracoes']}>
             <AgenteVersoes />
           </ExigePermissao>
+        ),
+      },
+      {
+        path: '/artigos',
+        element: (
+          <ExigePermissao permissoes={['atender_chamados']}>
+            <Artigos />
+          </ExigePermissao>
+        ),
+      },
+      {
+        path: '/artigos/novo',
+        element: (
+          <ExigePermissao permissoes={['atender_chamados']}>
+            <Artigo />
+          </ExigePermissao>
+        ),
+      },
+      {
+        path: '/artigos/:id',
+        element: (
+          <ExigePermissao permissoes={['atender_chamados']}>
+            <Artigo />
+          </ExigePermissao>
+        ),
+      },
+      {
+        path: '/ajuda/:id',
+        element: (
+          <ExigeVisao visao="meus_chamados">
+            <PortalArtigo />
+          </ExigeVisao>
         ),
       },
       {

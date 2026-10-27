@@ -4,6 +4,7 @@
 import {
   destacarPorCriticos,
   minutosDeResolucao,
+  type ArtigosParaRevisar,
   type AtividadeRecente,
   type CargaDoTecnico,
   type ChamadoEmPausa,
@@ -281,6 +282,29 @@ async function atividadeRecente(tx: Tx): Promise<AtividadeRecente[]> {
   }));
 }
 
+/** Articles whose last review (or creation) is older than six months, oldest first. */
+async function artigosParaRevisar(tx: Tx): Promise<ArtigosParaRevisar> {
+  const filtro = sql`not a.arquivado and coalesce(a.revisado_em, a.criado_em) < now() - interval '6 months'`;
+  const total = await tx.execute<{ n: string }>(
+    sql`select count(*) as n from artigos a where ${filtro}`,
+  );
+  const r = await tx.execute<{ id: string; titulo: string; responsavel: string; ultima: Date }>(sql`
+    select a.id, a.titulo, u.nome as responsavel, coalesce(a.revisado_em, a.criado_em) as ultima
+    from artigos a join usuarios u on u.id = a.responsavel_id
+    where ${filtro}
+    order by ultima
+    limit 5`);
+  return {
+    total: Number(total.rows[0]?.n ?? 0),
+    itens: r.rows.map((l) => ({
+      id: l.id,
+      titulo: l.titulo,
+      responsavel: l.responsavel,
+      ultimaRevisaoEm: iso(l.ultima),
+    })),
+  };
+}
+
 export function rotasPainelDoGestor(app: FastifyInstance): void {
   app.get('/api/painel/gestor', { config: exigir('ver_relatorios') }, async (req) => {
     const alertaHoras = app.deps.config.PAUSA_ALERTA_HORAS;
@@ -293,6 +317,7 @@ export function rotasPainelDoGestor(app: FastifyInstance): void {
         saudePorCliente: await saudePorCliente(tx),
         pausas: await pausas(tx, alertaHoras),
         atividadeRecente: await atividadeRecente(tx),
+        artigosParaRevisar: await artigosParaRevisar(tx),
         pausaAlertaHoras: alertaHoras,
       };
     });

@@ -225,6 +225,13 @@
       "when": 1793111199906,
       "tag": "0031_relatorio_exportado",
       "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "7",
+      "when": 1793112318370,
+      "tag": "0032_base_de_conhecimento",
+      "breakpoints": true
     }
   ]
 }

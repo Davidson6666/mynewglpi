@@ -12,7 +12,7 @@ import { BadgeStatus, Urgencia } from '@/components/chamados/marcadores';
 import { Carregando, ErroAoCarregar, Vazio } from '@/components/ui/estados';
 import { api, mensagemDeErro } from '@/lib/api';
 import { tem, useSessao } from '@/lib/sessao';
-import { cn, formatarDataHora, formatarMinutos } from '@/lib/utils';
+import { cn, formatarData, formatarDataHora, formatarMinutos } from '@/lib/utils';
 
 /**
  * The manager dashboard (stage 6): the four numbers, the general queue by risk, the load per technician, the health of each customer,
@@ -45,6 +45,7 @@ export function PainelDoGestorTela() {
         <Pausas linhas={p.pausas} alertaHoras={p.pausaAlertaHoras} />
       </div>
       <SaudeDosClientes linhas={p.saudePorCliente} />
+      <ArtigosParaRevisar a={p.artigosParaRevisar} />
       <AtividadeRecente linhas={p.atividadeRecente} />
     </div>
   );
@@ -268,6 +269,40 @@ function SaudeDosClientes({ linhas }: { linhas: PainelDoGestor['saudePorCliente'
             </li>
           ))}
         </ul>
+      )}
+    </Secao>
+  );
+}
+
+function ArtigosParaRevisar({ a }: { a: PainelDoGestor['artigosParaRevisar'] }) {
+  return (
+    <Secao id="painel-artigos" titulo="Artigos para revisar">
+      {a.total === 0 ? (
+        <Vazio titulo="Nenhum artigo esperando revisão." />
+      ) : (
+        <>
+          <p className="text-xs text-muted-foreground">
+            {a.total === 1 ? '1 artigo está' : `${a.total} artigos estão`} sem revisão há mais de
+            seis meses. O responsável de cada um deve ler e confirmar que ainda está certo.
+          </p>
+          <ul className="flex flex-col divide-y divide-border rounded-card border border-border">
+            {a.itens.map((i) => (
+              <li key={i.id} className="flex flex-wrap items-baseline justify-between gap-x-3 p-3">
+                <Link to={`/artigos/${i.id}`} className="font-medium break-words">
+                  {i.titulo}
+                </Link>
+                <span className="text-xs text-muted-foreground">
+                  {i.responsavel} · última revisão {formatarData(i.ultimaRevisaoEm)}
+                </span>
+              </li>
+            ))}
+          </ul>
+          {a.total > a.itens.length && (
+            <p className="text-sm">
+              <Link to="/artigos">Ver todos na base de conhecimento</Link>
+            </p>
+          )}
+        </>
       )}
     </Secao>
   );

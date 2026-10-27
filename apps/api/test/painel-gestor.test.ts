@@ -341,3 +341,23 @@ describe('as pausas e a atividade recente', () => {
     expect(texto).not.toMatch(/SEGREDO-DO-COMENTARIO|FORA-DA-HORA|Descrição de teste/);
   });
 });
+
+describe('os artigos para revisar', () => {
+  it('lista, do mais antigo ao mais novo, os artigos sem revisão há mais de seis meses (e só esses), com o total e o responsável', async () => {
+    const autor = await tecnico('Tecnico Autor');
+    const inserir = (titulo: string, meses: number, extra = '') =>
+      owner.pool.query(
+        `insert into artigos (titulo, corpo, responsavel_id, criado_em, atualizado_em ${extra ? ', arquivado' : ''})
+         values ($1, 'texto', $2, now() - ($3 || ' months')::interval, now() ${extra ? ', true' : ''})`,
+        [titulo, autor.id, String(meses)],
+      );
+    await inserir('Muito antigo', 14);
+    await inserir('Antigo', 8);
+    await inserir('Recente', 2);
+    await inserir('Antigo e arquivado', 20, 'arquivado');
+    const p = await painel();
+    expect(p.artigosParaRevisar.total).toBe(2);
+    expect(p.artigosParaRevisar.itens.map((i) => i.titulo)).toEqual(['Muito antigo', 'Antigo']);
+    expect(p.artigosParaRevisar.itens[0]).toMatchObject({ responsavel: 'Tecnico Autor' });
+  });
+});

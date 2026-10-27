@@ -29,6 +29,8 @@ export const PERMISSOES = [
   'atender_solicitacoes_lgpd',
   // Stage 5, step 8 (docs/etapa-5.md "Passo 8")
   'executar_acoes_remotas',
+  // Stage 6 (docs/etapa-6.md, D5): review and publish a knowledge base article for the customers to read.
+  'publicar_artigos',
 ] as const;
 
 export type Permissao = (typeof PERMISSOES)[number];
@@ -154,4 +156,5 @@ export const ROTULO_PERMISSAO: Record<Permissao, string> = {
   gerenciar_equipe_cliente: 'Gerenciar a equipe do próprio cliente (gestor do cliente)',
   atender_solicitacoes_lgpd: 'Atender solicitações de cópia e exclusão de dados',
   executar_acoes_remotas: 'Executar ações remotas nas máquinas (impressora, rede, reiniciar)',
+  publicar_artigos: 'Revisar e publicar artigos da base de conhecimento para os clientes',
 };

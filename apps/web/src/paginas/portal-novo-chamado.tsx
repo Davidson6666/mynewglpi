@@ -11,6 +11,7 @@ import {
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link, useSearchParams } from 'react-router';
+import { SugestoesDeArtigos } from '@/components/portal/sugestoes-de-artigos';
 import { Alerta } from '@/components/ui/alerta';
 import { Button } from '@/components/ui/button';
 import { AreaTexto, Campo, Selecao } from '@/components/ui/campo';
@@ -581,6 +582,8 @@ function FormularioChamado({
         erro={erros.titulo}
         ajuda={<span className="tabular-nums">{tamanhoTitulo}/80</span>}
       />
+
+      <SugestoesDeArtigos titulo={campos.titulo} />
 
       <Selecao
         id="chamado-categoria"
