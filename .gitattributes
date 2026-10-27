@@ -3,3 +3,6 @@
 *.ico binary
 docs/modelos-importacao/*.csv -text
 apps/agente/internal/atualizacao/testdata/* -text
+
+# The kit scripts of the pendrive keep Windows line endings (the .bat files need them)
+apps/agente/kit-producao/* text eol=crlf
