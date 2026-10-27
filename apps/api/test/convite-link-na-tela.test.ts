@@ -37,18 +37,16 @@ const aceitar = (link: string, nome = 'Pessoa Convidada') =>
 
 describe('o link na tela', () => {
   it('o admin recebe o link uma vez, nenhum e-mail sai, e o link cria a conta uma única vez', async () => {
-    const r = await convidar(admin, 'maria@exemplo.test');
+    const r = await convidar(admin, 'maria@teste.local');
     expect(r.statusCode).toBe(201);
     const { link, email, expiraEm } = r.json<{ link: string; email: string; expiraEm: string }>();
-    expect(email).toBe('maria@exemplo.test');
+    expect(email).toBe('maria@teste.local');
     expect(Date.parse(expiraEm)).toBeGreaterThan(Date.now());
     expect(link).toMatch(/^http:\/\/localhost:5173\/convite#token=[A-Za-z0-9_-]{30,}$/);
     expect(t.mailer.enviadas).toHaveLength(0);
 
     expect((await aceitar(link)).statusCode).toBe(201);
-    const u = (await owner.db.select().from(usuarios)).find(
-      (x) => x.email === 'maria@exemplo.test',
-    );
+    const u = (await owner.db.select().from(usuarios)).find((x) => x.email === 'maria@teste.local');
     expect(u).toMatchObject({ nome: 'Pessoa Convidada' });
     // Used: the same link does nothing a second time.
     const de_novo = await aceitar(link, 'Outra Pessoa');
@@ -57,7 +55,7 @@ describe('o link na tela', () => {
   });
 
   it('só o hash do código fica no banco, e o código não aparece em log nem na auditoria', async () => {
-    const { link } = (await convidar(admin, 'maria@exemplo.test')).json<{ link: string }>();
+    const { link } = (await convidar(admin, 'maria@teste.local')).json<{ link: string }>();
     const token = tokenDe(link);
     const [c] = await owner.db.select().from(convites);
     expect(JSON.stringify(c)).not.toContain(token);
@@ -66,8 +64,8 @@ describe('o link na tela', () => {
   });
 
   it('um convite novo para o mesmo e-mail cancela o link anterior', async () => {
-    const primeiro = (await convidar(admin, 'maria@exemplo.test')).json<{ link: string }>();
-    const segundo = (await convidar(admin, 'maria@exemplo.test')).json<{ link: string }>();
+    const primeiro = (await convidar(admin, 'maria@teste.local')).json<{ link: string }>();
+    const segundo = (await convidar(admin, 'maria@teste.local')).json<{ link: string }>();
     expect(tokenDe(primeiro.link)).not.toBe(tokenDe(segundo.link));
     expect((await aceitar(primeiro.link)).statusCode).toBe(400);
     expect((await aceitar(segundo.link)).statusCode).toBe(201);
@@ -75,10 +73,10 @@ describe('o link na tela', () => {
 
   it('o gestor também recebe o link ao convidar (e não consegue convidar quem tem mais poder que ele)', async () => {
     const gestor = (await usuarioLogado(t.app, { perfis: ['gestor'] })).cookies;
-    const r = await convidar(gestor, 'cliente@exemplo.test', 'cliente', '/api/convites');
+    const r = await convidar(gestor, 'cliente@teste.local', 'cliente', '/api/convites');
     expect(r.statusCode).toBe(201);
     expect(r.json()).toHaveProperty('link');
-    const acima = await convidar(gestor, 'outro-admin@exemplo.test', 'admin', '/api/convites');
+    const acima = await convidar(gestor, 'outro-admin@teste.local', 'admin', '/api/convites');
     expect(acima.statusCode).toBe(403);
     expect(acima.body).not.toContain('link');
   });
@@ -86,7 +84,7 @@ describe('o link na tela', () => {
   it('quem não pode convidar não recebe nada, e sem login é 401', async () => {
     const tecnico = (await usuarioLogado(t.app, { perfis: ['tecnico'], carteira: [a.id] })).cookies;
     for (const rota of ['/api/usuarios', '/api/convites']) {
-      const r = await convidar(tecnico, 'x@exemplo.test', 'cliente', rota);
+      const r = await convidar(tecnico, 'x@teste.local', 'cliente', rota);
       expect(r.statusCode, rota).toBe(403);
       expect(r.body).not.toContain('#token=');
     }
@@ -98,13 +96,13 @@ describe('o link na tela', () => {
       })
     ).cookies;
     // A customer user gets the same "not found" as for any team route.
-    const doCliente = await convidar(cliente, 'x@exemplo.test');
+    const doCliente = await convidar(cliente, 'x@teste.local');
     expect(doCliente.statusCode).toBe(404);
     expect(doCliente.body).not.toContain('#token=');
     expect(
       (
         await post(t.app, '/api/usuarios', {
-          email: 'x@exemplo.test',
+          email: 'x@teste.local',
           perfil: 'cliente',
           clienteId: a.id,
         })
@@ -124,12 +122,12 @@ describe('o link na tela', () => {
     const r = await post(
       t.app,
       '/api/equipe-cliente/convites',
-      { email: 'colega@exemplo.test', clienteId: a.id, unidadeIds: [a.unidadeId] },
+      { email: 'colega@teste.local', clienteId: a.id, unidadeIds: [a.unidadeId] },
       gestorDoCliente,
     );
     expect(r.body).not.toContain('#token=');
     expect(r.body).not.toContain('"link"');
-    expect(t.mailer.para('colega@exemplo.test')).toHaveLength(1);
+    expect(t.mailer.para('colega@teste.local')).toHaveLength(1);
   });
 });
 
@@ -139,12 +137,12 @@ describe('com a chave desligada (o normal, com e-mail funcionando)', () => {
     const r = await post(
       semLink.app,
       '/api/usuarios',
-      { email: 'joao@exemplo.test', perfil: 'cliente', clienteId: a.id },
+      { email: 'joao@teste.local', perfil: 'cliente', clienteId: a.id },
       adminSemLink,
     );
     expect(r.statusCode).toBe(201);
     expect(r.json()).not.toHaveProperty('link');
-    expect(semLink.mailer.para('joao@exemplo.test')).toHaveLength(1);
-    expect(semLink.mailer.para('joao@exemplo.test')[0]!.texto).toContain('/convite#token=');
+    expect(semLink.mailer.para('joao@teste.local')).toHaveLength(1);
+    expect(semLink.mailer.para('joao@teste.local')[0]!.texto).toContain('/convite#token=');
   });
 });
