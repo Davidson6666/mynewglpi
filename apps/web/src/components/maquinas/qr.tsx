@@ -1,15 +1,33 @@
 import type { QrDaMaquina } from '@glpi/shared';
 import { useQuery } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Alerta } from '@/components/ui/alerta';
 import { Button } from '@/components/ui/button';
 import { Copiar } from '@/components/ui/copiar';
 import { Dialogo } from '@/components/ui/dialogo';
 import { Carregando, ErroAoCarregar } from '@/components/ui/estados';
 import { api, mensagemDeErro } from '@/lib/api';
+import { desenharQr } from '@/lib/qr-svg';
 import { useEnvio } from '@/lib/envio';
 import { tem, useSessao } from '@/lib/sessao';
 import { formatarDataHora } from '@/lib/utils';
+
+/** The drawn code. It encodes `texto` and nothing else; the label around it never names the machine or the customer. */
+function Desenho({ texto }: { texto: string }) {
+  const { lado, caminho } = useMemo(() => desenharQr(texto), [texto]);
+  return (
+    <svg
+      viewBox={`0 0 ${lado} ${lado}`}
+      role="img"
+      aria-label="Desenho do QR code"
+      shapeRendering="crispEdges"
+      className="h-auto w-full max-w-56 rounded-md bg-white"
+    >
+      <rect width={lado} height={lado} fill="#fff" />
+      <path d={caminho} fill="#000" />
+    </svg>
+  );
+}
 
 /**
  * The QR code of a machine (stage 6, D7): the label to stick on the equipment. The code carries only an address with a random code (no
@@ -47,19 +65,28 @@ export function QrDaMaquinaTela({ maquinaId }: { maquinaId: string }) {
             máquina recebe &quot;não encontrado&quot;. O endereço abaixo é tudo o que o código
             carrega.
           </p>
+          <div className="etiqueta-qr flex flex-col items-start gap-1">
+            <Desenho texto={atual.url} />
+            <p className="hidden text-sm font-medium print:block">
+              Cybertec Informática: escaneie para abrir a ficha
+            </p>
+          </div>
           <p className="text-sm break-all">
             <Copiar valor={atual.url} rotulo="Copiar o endereço do QR code" mono />
           </p>
           <p className="text-xs text-muted-foreground">
             Versão {atual.versao}, gerada em {formatarDataHora(atual.geradoEm)}.
           </p>
-          {pode && (
-            <p>
+          <p className="flex flex-wrap gap-2">
+            <Button variante="secundario" tamanho="pequeno" onClick={() => window.print()}>
+              Imprimir etiqueta
+            </Button>
+            {pode && (
               <Button variante="secundario" tamanho="pequeno" onClick={() => setConfirmando(true)}>
                 Gerar um código novo
               </Button>
-            </p>
-          )}
+            )}
+          </p>
         </>
       ) : (
         <>

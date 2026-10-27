@@ -34,6 +34,11 @@ test('gerar o QR code na ficha, abrir o endereço sem login pede o login e depoi
   expect(endereco).toMatch(/\/m\/[A-Za-z0-9_-]{22}$/);
   // The text holds nothing but the address and the random code.
   expect(endereco).not.toContain(maquinaId);
+  // The drawing is on the screen, big enough to scan, and the label can be printed.
+  const desenho = qr.getByRole('img', { name: 'Desenho do QR code' });
+  await expect(desenho).toBeVisible();
+  expect((await desenho.boundingBox())!.width).toBeGreaterThan(120);
+  await expect(qr.getByRole('button', { name: 'Imprimir etiqueta' })).toBeVisible();
   await semRolagemHorizontal(page);
 
   // Scanning it, signed out: the login comes first, and the machine opens after it.

@@ -47,7 +47,12 @@ test('stage 6 screens at 360 and 390 px', async ({ page }) => {
 
     await page.goto(`/maquinas/${credenciais().maquinaId}`);
     await expect(page.getByRole('region', { name: 'QR code da máquina' })).toBeVisible();
-    await page.getByRole('region', { name: 'QR code da máquina' }).scrollIntoViewIfNeeded();
+    const qr = page.getByRole('region', { name: 'QR code da máquina' });
+    if (await qr.getByRole('button', { name: 'Gerar QR code' }).count()) {
+      await qr.getByRole('button', { name: 'Gerar QR code' }).click();
+    }
+    await expect(qr.getByRole('img', { name: 'Desenho do QR code' })).toBeVisible();
+    await qr.scrollIntoViewIfNeeded();
     await foto('ficha-da-maquina-qr', largura);
 
     await page.goto('/fila');
