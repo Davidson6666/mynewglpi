@@ -30,6 +30,7 @@
     "fastify-type-provider-zod": "7.0.0",
     "nodemailer": "10.1.1",
     "otpauth": "9.5.2",
+    "pdfkit": "0.20.2",
     "pg": "8.23.1",
     "read-excel-file": "9.3.12",
     "sharp": "0.35.5",
@@ -38,6 +39,7 @@
   "devDependencies": {
     "@types/node": "26.6.5",
     "@types/nodemailer": "8.0.2",
+    "@types/pdfkit": "0.17.7",
     "@types/pg": "8.23.1",
     "drizzle-kit": "0.31.11",
     "fflate": "0.8.3",
