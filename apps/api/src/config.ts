@@ -25,6 +25,11 @@ const schema = z.object({
   SMTP_HOST: z.string().min(1),
   SMTP_PORT: z.coerce.number().int(),
   SMTP_FROM: z.string().min(3),
+  // Amazon SES (or any provider) asks for a login and an encrypted connection. Both user and password are given or neither; with a
+  // login the connection MUST be encrypted (the password never travels in the clear), see problemasSmtp.
+  SMTP_USUARIO: z.preprocess(vazioVira, z.string().min(1).optional()),
+  SMTP_SENHA: z.preprocess(vazioVira, z.string().min(1).optional()),
+  SMTP_EXIGE_TLS: z.enum(['true', 'false']).default('false'),
   SESSAO_EQUIPE_INATIVIDADE_MIN: minutos.default(120),
   SESSAO_EQUIPE_ABSOLUTA_MIN: minutos.default(720),
   SESSAO_CLIENTE_INATIVIDADE_MIN: minutos.default(120),
@@ -103,6 +108,25 @@ function problemasRetencao(c: z.infer<typeof schema>): string[] {
     : [];
 }
 
+const SMTP_LOCAL = new Set(['localhost', '127.0.0.1', '::1']);
+
+/** Cross-field rules for the e-mail connection. Returns the offending variable names (never values). */
+export function problemasSmtp(c: z.infer<typeof schema>): string[] {
+  const p: string[] = [];
+  if (Boolean(c.SMTP_USUARIO) !== Boolean(c.SMTP_SENHA)) p.push('SMTP_USUARIO', 'SMTP_SENHA');
+  if (c.SMTP_USUARIO && c.SMTP_EXIGE_TLS !== 'true') p.push('SMTP_EXIGE_TLS');
+  // In production a real mail server (not this machine) must be reached over an encrypted connection.
+  if (
+    c.NODE_ENV === 'production' &&
+    !SMTP_LOCAL.has(c.SMTP_HOST) &&
+    c.SMTP_EXIGE_TLS !== 'true' &&
+    !p.includes('SMTP_EXIGE_TLS')
+  ) {
+    p.push('SMTP_EXIGE_TLS');
+  }
+  return p;
+}
+
 /** Cross-field rules for attachments. Returns the offending variable names. */
 function problemasAnexos(c: z.infer<typeof schema>): string[] {
   const p: string[] = [];
@@ -130,7 +154,11 @@ export function carregarConfig(env: NodeJS.ProcessEnv = process.env): Config {
     const campos = r.error.issues.map((i) => i.path.join('.')).join(', ');
     throw new Error(`Invalid environment configuration: ${campos}`);
   }
-  const problemas = [...problemasAnexos(r.data), ...problemasRetencao(r.data)];
+  const problemas = [
+    ...problemasAnexos(r.data),
+    ...problemasRetencao(r.data),
+    ...problemasSmtp(r.data),
+  ];
   if (problemas.length) {
     throw new Error(`Invalid environment configuration: ${problemas.join(', ')}`);
   }

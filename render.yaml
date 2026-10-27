@@ -65,13 +65,21 @@ services:
       # Public address (suporte.cybertecinformatica.com.br, with https://)
       - key: APP_URL
         sync: false
-      # E-mail and Telegram stay OFF until the David approves a provider and the first real message (docs/go-live.md items 6 and 7)
+      # E-mail: Amazon SES, São Paulo (docs/hospedagem-render.md "E-mail"). The login and the sender are typed by the David in the dashboard
+      # (Environment), never here. Without SMTP_USUARIO/SMTP_SENHA nothing leaves: the server refuses the login. The notices of ticket status
+      # to customers stay OFF (AVISOS_EMAIL_ATIVO) until the David approves the first real message.
       - key: SMTP_HOST
-        value: localhost
+        value: email-smtp.sa-east-1.amazonaws.com
       - key: SMTP_PORT
         value: '587'
+      - key: SMTP_EXIGE_TLS
+        value: 'true'
+      - key: SMTP_USUARIO
+        sync: false
+      - key: SMTP_SENHA
+        sync: false
       - key: SMTP_FROM
-        value: chamados@exemplo.com.br
+        sync: false
       - key: AVISOS_EMAIL_ATIVO
         value: 'false'
       # Telegram: the token and the group id are typed by the David in the dashboard (Environment), never in the repository. The switch below

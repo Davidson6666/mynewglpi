@@ -14,6 +14,9 @@ const mailer = criarMailerSmtp({
   host: config.SMTP_HOST,
   port: config.SMTP_PORT,
   from: config.SMTP_FROM,
+  usuario: config.SMTP_USUARIO,
+  senha: config.SMTP_SENHA,
+  exigeTls: config.SMTP_EXIGE_TLS === 'true',
 });
 
 const anexos = montarAnexos(config);
