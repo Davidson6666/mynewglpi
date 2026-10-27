@@ -295,3 +295,15 @@ Escolhas de implementação feitas sem decisão nova (cabem na etapa e podem ser
 | 17  | Service worker não guarda a API da equipe                                                    | `apps/web/src/sw/sw.test.ts` ("stage 6: no answer of the team API...")                                     |
 
 **Migrações da etapa 6** (todas só no banco de testes, até o David autorizar o de desenvolvimento): `0031_relatorio_exportado`, `0032_base_de_conhecimento`, `0033_equipamentos_emprestimo`, `0034_qr_da_maquina`, `0035_relatorio_em_pdf` (e a `0030` do passo 9 do agente). Bibliotecas aprovadas pelo David: `pdfkit` 0.20.2 (PDF, D3) e `qrcode-generator` 2.0.4 (desenho do QR).
+
+## Inventário de máquinas (pedido do David em 2026-10-27)
+
+Relatório novo, o quinto, em **Relatórios > Inventário de máquinas**: uma linha por máquina de **um cliente**, com os dados técnicos que o agente coletou ao lado do cadastro, em tela, **CSV e PDF**.
+
+- **Filtros:** cliente (obrigatório), unidade e etiqueta (opcionais). Só máquinas ativas e já aprovadas. Não tem período: é a posição de hoje.
+- **Colunas:** máquina, unidade/setor, usuário, sistema, modelo, série, processador (núcleos e threads), memória (total e pentes), discos (SSD ou HDD, tamanho e espaço livre), placa de vídeo, antivírus, IP e estado do agente. Máquina sem agente mostra só o cadastro (a exportação do GLPI não trouxe hardware; o agente completa depois).
+- **Nunca sai no arquivo:** ID do AnyDesk, lista de programas, serviços, MAC e serial dos discos (continuam atrás de "Ver inventário" e "Mostrar ID", que são auditados). Teste planta esses valores e confere tela, CSV e PDF.
+- **Quem baixa:** a mesma regra dos outros relatórios gerais (gestor e admin; técnico recebe 403; cliente do portal não recebe nada). Todo arquivo vai para a auditoria (`relatorio_exportado`, tipo `inventario`, sem valores). Migração `0036` (só amplia o tipo aceito no detalhe da auditoria).
+- **PDF:** A4 deitado, larguras por peso de coluna, letra menor com muitas colunas, cabeçalho repetido a cada página. Conferido renderizado (páginas 1 e última).
+- **Testes:** `relatorios-inventario.test.ts` (11) e `relatorios.spec.ts` (celular e desktop).
+
