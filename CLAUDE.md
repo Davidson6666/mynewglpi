@@ -6,6 +6,7 @@
 - Se uma skill importante para o projeto não estiver disponível, ou se você perceber que alguma ferramenta agregaria valor (testes, segurança, design, documentação, acessibilidade, etc.), você pode pesquisar e propor a instalação.
 - Ao pesquisar, use apenas fontes oficiais ou amplamente confiáveis (repositórios oficiais do Anthropic, do framework ou da ferramenta). Nunca instale código de fonte desconhecida sem antes mostrar ao David o nome, a origem e o que ele faz, e aguardar aprovação.
 - Registre no README quais skills e plugins foram usados e por quê.
+- **Plugin superpowers (obra/superpowers, instalado na versão 7.0.1, a mais recente no marketplace em 2026-10-28):** a pedido do David, use-o em toda ação do projeto. No início de cada sessão e antes de qualquer resposta ou ação, invoque `superpowers:using-superpowers`, e depois a skill que se encaixa: `brainstorming` antes de criar funcionalidade, `writing-plans` para trabalho em várias etapas, `test-driven-development` antes de implementar, `systematic-debugging` para bugs, `verification-before-completion` antes de afirmar que algo funciona ou foi commitado. Atualizar o plugin ou instalar outro de fonte não oficial exige o aviso e a aprovação da seção 11, como qualquer outra ferramenta.
 
 ## 2. Contexto do projeto
 
