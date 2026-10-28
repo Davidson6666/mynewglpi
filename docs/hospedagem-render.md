@@ -105,13 +105,15 @@ O deploy automático está **desligado** (`autoDeployTrigger: off`): um `git pus
 5. No painel da Render, `glpi-api` > Environment: digitar **só ali** `SMTP_USUARIO`, `SMTP_SENHA` e `SMTP_FROM` (no formato `Cybertec Chamados <nao-responda@DOMINIO-VERIFICADO>`, com o domínio da loja verificado no passo 2; o endereço completo fica só no painel, não aqui). **Nunca** no chat, no Cowork nem no repositório.
 6. Deploy do `glpi-api` (o `render.yaml` traz o servidor, a porta e o TLS).
 
-**Primeira mensagem real:** só com o OK explícito do David (regra do projeto). Teste sugerido: na tela de login, "Esqueci minha senha" com o e-mail dele. Se o SES ainda estiver no modo de teste (sandbox), o destino também precisa estar verificado.
+**Primeira mensagem real (feita em 2026-10-28, funcionou: aviso de novo dispositivo e recuperação de senha chegaram, com o remetente do domínio da loja):** só com o OK explícito do David (regra do projeto). Teste sugerido: na tela de login, "Esqueci minha senha" com o e-mail dele. Se o SES ainda estiver no modo de teste (sandbox), o destino também precisa estar verificado.
 
 **Cuidados:** manter a taxa de e-mails devolvidos baixa (o SES suspende contas com muitas devoluções); `AVISOS_EMAIL_ATIVO` continua `false` até o David aprovar os avisos aos clientes; `SMTP_SENHA` não aparece em log (a API só nomeia variáveis ao recusar uma configuração).
 
-## Convite sem e-mail (enquanto o SES não está pronto)
+## Convite sem e-mail (plano B, desligado desde 2026-10-28)
 
-Com `CONVITE_LINK_NA_TELA='true'` (já no `render.yaml`), **Usuários > Convidar usuário** (admin) e **Convites** (gestor) não mandam e-mail: depois de **Criar convite**, o sistema mostra o **link uma única vez**, com o botão Copiar. Você manda o link para a pessoa pelo WhatsApp dela ou pessoalmente; ela abre, escolhe a senha (e, na equipe, cadastra o autenticador).
+**Estado atual:** o SES está em produção e os convites vão por e-mail (`CONVITE_LINK_NA_TELA='false'` no `render.yaml`). O que segue é o plano B para se o e-mail falhar: basta voltar a variável para `'true'` no painel da `glpi-api` (ou no `render.yaml`) e fazer o deploy.
+
+Com `CONVITE_LINK_NA_TELA='true'`, **Usuários > Convidar usuário** (admin) e **Convites** (gestor) não mandam e-mail: depois de **Criar convite**, o sistema mostra o **link uma única vez**, com o botão Copiar. Você manda o link para a pessoa pelo WhatsApp dela ou pessoalmente; ela abre, escolhe a senha (e, na equipe, cadastra o autenticador).
 
 - **Uso único e com prazo** (72 horas). Só o hash do código fica no banco; o link não vai para o log nem para a auditoria.
 - **Perdeu o link?** Convide de novo: o convite novo cancela o anterior.
