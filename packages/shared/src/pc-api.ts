@@ -23,3 +23,19 @@ export interface ChamadoDoPc {
   aguardandoConfirmacao: boolean;
   prazoConfirmacao: string | null;
 }
+
+/** The panel of the team on the machine record: is the portal of this computer on, and when was it last used. */
+export interface AcessoPcDaMaquina {
+  /** The machine was approved by the team (a machine that waits for approval gets no link). */
+  aprovada: boolean;
+  /** The machine has an agent: without it nothing keeps the shortcut fresh. */
+  comAgente: boolean;
+  /** The team has not switched the access off. */
+  ligado: boolean;
+  desligadoEm: string | null;
+  desligadoPor: string | null;
+  /** ISO date of the last time a person opened the portal of this computer; null if never. */
+  ultimoAcessoEm: string | null;
+  /** How many tickets this computer opened itself (the ones with a person's name told on the screen). */
+  chamadosAbertos: number;
+}

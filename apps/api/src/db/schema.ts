@@ -209,6 +209,13 @@ export const maquinas = pgTable(
     // Stage 5, step 7: a machine created by an installer waits for the team (docs/etapa-5.md, "Passo 7"). The customer never
     // sees it (the read policy of customers excludes it); only the functions of the owner change this column (a trigger refuses the rest).
     pendenteAprovacao: boolean('pendente_aprovacao').notNull().default(false),
+    // The portal of this computer (docs/acesso-pelo-pc.md): when the team switched it off (and who), and when a person last opened it. The
+    // application cannot write them: only pc_revogar_acesso(), pc_religar_acesso() and the use of a link do.
+    acessoPcRevogadoEm: ts('acesso_pc_revogado_em'),
+    acessoPcRevogadoPorId: uuid('acesso_pc_revogado_por_id').references(
+      (): AnyPgColumn => usuarios.id,
+    ),
+    ultimoAcessoPcEm: ts('ultimo_acesso_pc_em'),
   },
   (t) => [
     foreignKey({

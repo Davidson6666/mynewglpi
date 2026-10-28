@@ -273,6 +273,8 @@ export function rotasChamados(appBase: FastifyInstance): void {
             },
             responsavel: usuarios.nome,
             clienteRespondeu: CLIENTE_RESPONDEU,
+            // Opened on the portal of a computer: the name in "Quem pediu" was told by the person, not proven.
+            viaComputador: sql<boolean>`coalesce((select true from ${usuarios} s where s.id = ${chamados.solicitanteId} and s.maquina_id is not null), false)`,
           })
           .from(chamados)
           .innerJoin(clientes, eq(clientes.id, chamados.clienteId))
@@ -382,6 +384,7 @@ export function rotasChamados(appBase: FastifyInstance): void {
         ...base,
         maquina: c.chamado.maquinaId ? c.maquina : null,
         solicitanteNome: c.chamado.solicitanteNome,
+        viaComputador: c.viaComputador,
         // The other phone or extension the customer typed on the portal form (step 8): the team needs it
         // to call back. Customers never get this route (it is closed to them).
         contatoRetorno: c.chamado.contatoRetorno,

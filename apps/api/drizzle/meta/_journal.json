@@ -288,6 +288,13 @@
       "when": 1793194652800,
       "tag": "0040_pc_link_reutilizavel",
       "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "7",
+      "when": 1793195866427,
+      "tag": "0041_pc_painel",
+      "breakpoints": true
     }
   ]
 }

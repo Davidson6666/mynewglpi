@@ -3,17 +3,20 @@
 // session (POST /api/pc/entrar, in auth/rotas.ts). Nothing here is typed or kept by a person: there is no key file and no password.
 import {
   ROTULO_STATUS,
+  idParamSchema,
   numeroExibido,
+  type AcessoPcDaMaquina,
   type ChamadoDoPc,
   type PcEu,
   type StatusChamado,
 } from '@glpi/shared';
-import { sql } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
-import { agente, autenticadoCliente, usuarioObrigatorio } from '../autorizacao.js';
-import { clientes } from '../db/schema.js';
+import { naoEncontrado } from '../acesso.js';
+import { agente, autenticadoCliente, exigir, usuarioObrigatorio } from '../autorizacao.js';
+import { chamados, clientes, maquinas, usuarios } from '../db/schema.js';
 import { ErroHttp, MENSAGENS } from '../erros.js';
 import { gerarToken, hashToken } from '../seguranca/tokens.js';
 
@@ -45,6 +48,9 @@ export function rotasPc(appBase: FastifyInstance): void {
         const m = mensagemDoBanco(e);
         if (m.includes('maquina_nao_aprovada')) {
           throw new ErroHttp(409, 'Esta máquina ainda aguarda a aprovação da equipe.');
+        }
+        if (m.includes('acesso_pc_revogado')) {
+          throw new ErroHttp(409, 'O acesso por este computador foi desligado pela equipe.');
         }
         if (m.includes('links_demais')) {
           throw new ErroHttp(429, 'Muitos pedidos em pouco tempo. Aguarde alguns minutos.');
@@ -107,4 +113,72 @@ export function rotasPc(appBase: FastifyInstance): void {
       }));
     },
   );
+
+  // ---------- The panel of the team on the machine record ----------
+  app.get(
+    '/api/maquinas/:id/acesso-pc',
+    { config: exigir('ver_maquinas'), schema: { params: idParamSchema } },
+    async (req): Promise<AcessoPcDaMaquina> => {
+      const r = await req.comoUsuario(async (tx) => {
+        const [m] = await tx
+          .select({
+            pendente: maquinas.pendenteAprovacao,
+            agente: maquinas.statusAgente,
+            desligadoEm: maquinas.acessoPcRevogadoEm,
+            desligadoPor: maquinas.acessoPcRevogadoPorId,
+            ultimoAcessoEm: maquinas.ultimoAcessoPcEm,
+          })
+          .from(maquinas)
+          .where(eq(maquinas.id, req.params.id));
+        if (!m) return null;
+        const [quem] = m.desligadoPor
+          ? await tx
+              .select({ nome: usuarios.nome })
+              .from(usuarios)
+              .where(eq(usuarios.id, m.desligadoPor))
+          : [];
+        const [n] = await tx
+          .select({ n: sql<number>`count(*)::int` })
+          .from(chamados)
+          .innerJoin(usuarios, eq(usuarios.id, chamados.solicitanteId))
+          .where(eq(usuarios.maquinaId, req.params.id));
+        return { m, quem: quem?.nome ?? null, n: n?.n ?? 0 };
+      });
+      if (!r) return naoEncontrado(req, 'maquinas', req.params.id);
+      return {
+        aprovada: !r.m.pendente,
+        comAgente: r.m.agente === 'com_agente',
+        ligado: r.m.desligadoEm === null,
+        desligadoEm: r.m.desligadoEm ? r.m.desligadoEm.toISOString() : null,
+        desligadoPor: r.quem,
+        ultimoAcessoEm: r.m.ultimoAcessoEm ? r.m.ultimoAcessoEm.toISOString() : null,
+        chamadosAbertos: r.n,
+      };
+    },
+  );
+
+  // Switch the access of one computer off or on (a lost machine, a person who should not open tickets from it). Done by the database
+  // function, which also checks that the team may edit machines of this customer: anyone else gets "not found".
+  for (const [caminho, funcao] of [
+    ['desligar', 'pc_revogar_acesso'],
+    ['religar', 'pc_religar_acesso'],
+  ] as const) {
+    app.post(
+      `/api/maquinas/:id/acesso-pc/${caminho}`,
+      {
+        config: exigir('editar_maquinas'),
+        schema: { params: idParamSchema, body: z.object({}).strict() },
+      },
+      async (req, reply) => {
+        const ok = await req.comoUsuario(async (tx) => {
+          const x = await tx.execute<{ ok: boolean }>(
+            sql`select ${sql.raw(funcao)}(${req.params.id}::uuid) as ok`,
+          );
+          return x.rows[0]?.ok === true;
+        });
+        if (!ok) return naoEncontrado(req, 'maquinas', req.params.id);
+        return reply.status(204).send();
+      },
+    );
+  }
 }
