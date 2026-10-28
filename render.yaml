@@ -67,7 +67,7 @@ services:
         sync: false
       # E-mail: Amazon SES, São Paulo (docs/hospedagem-render.md "E-mail"). The login and the sender are typed by the David in the dashboard
       # (Environment), never here. Without SMTP_USUARIO/SMTP_SENHA nothing leaves: the server refuses the login. The notices of ticket status
-      # to customers stay OFF (AVISOS_EMAIL_ATIVO) until the David approves the first real message.
+      # to customers (AVISOS_EMAIL_ATIVO) were approved by the David on 2026-10-28: the number, a fixed sentence and a login link, never the description.
       - key: SMTP_HOST
         value: email-smtp.sa-east-1.amazonaws.com
       - key: SMTP_PORT
@@ -81,7 +81,7 @@ services:
       - key: SMTP_FROM
         sync: false
       - key: AVISOS_EMAIL_ATIVO
-        value: 'false'
+        value: 'true'
       # Stopgap for when e-mail is down: with 'true' an invitation made by the TEAM shows its link once on the screen of who invited
       # (nothing is e-mailed). 'false' since 2026-10-28, when the first real e-mails (new device, password recovery) arrived through the SES
       # (docs/hospedagem-render.md, "Convite sem e-mail").

@@ -107,7 +107,7 @@ O deploy automático está **desligado** (`autoDeployTrigger: off`): um `git pus
 
 **Primeira mensagem real (feita em 2026-10-28, funcionou: aviso de novo dispositivo e recuperação de senha chegaram, com o remetente do domínio da loja):** só com o OK explícito do David (regra do projeto). Teste sugerido: na tela de login, "Esqueci minha senha" com o e-mail dele. Se o SES ainda estiver no modo de teste (sandbox), o destino também precisa estar verificado.
 
-**Cuidados:** manter a taxa de e-mails devolvidos baixa (o SES suspende contas com muitas devoluções); `AVISOS_EMAIL_ATIVO` continua `false` até o David aprovar os avisos aos clientes; `SMTP_SENHA` não aparece em log (a API só nomeia variáveis ao recusar uma configuração).
+**Cuidados:** manter a taxa de e-mails devolvidos baixa (o SES suspende contas com muitas devoluções); `AVISOS_EMAIL_ATIVO` está `true` desde 2026-10-28 (aprovado pelo David: o aviso ao cliente tem só o número do chamado, uma frase fixa e o link do portal, nunca a descrição; cada pessoa desliga os avisos em "Minha empresa" > "Avisos"; um computador e uma pessoa desativada nunca recebem); `SMTP_SENHA` não aparece em log (a API só nomeia variáveis ao recusar uma configuração).
 
 ## Convite sem e-mail (plano B, desligado desde 2026-10-28)
 
