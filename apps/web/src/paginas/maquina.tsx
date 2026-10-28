@@ -20,6 +20,7 @@ import { BadgeStatus, Urgencia } from '@/components/chamados/marcadores';
 import { NovoChamado } from '@/components/chamados/novo-chamado';
 import { AcoesDeAprovacao } from '@/components/implantacao/aprovacao';
 import { AbaAgente, AvisoSerialDivergente, Origem, useAgente } from '@/components/maquinas/agente';
+import { PortalDoComputador } from '@/components/maquinas/portal-pc';
 import { QuemUsa } from '@/components/maquinas/quem-usa';
 import { QrDaMaquinaTela } from '@/components/maquinas/qr';
 import { AcoesRemotas } from '@/components/maquinas/acoes-remotas';
@@ -325,6 +326,11 @@ function VisaoGeral({ m, equipe }: { m: MaquinaFicha; equipe: boolean }) {
       {equipe && (
         <Grupo titulo="Quem usa este computador">
           <QuemUsa maquinaId={m.id} titulo={false} />
+        </Grupo>
+      )}
+      {equipe && (
+        <Grupo titulo="Portal do computador">
+          <PortalDoComputador maquinaId={m.id} />
         </Grupo>
       )}
       {equipe && (

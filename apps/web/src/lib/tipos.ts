@@ -230,6 +230,8 @@ export interface ChamadoDetalhe {
     modoAcessoPadrao: import('@glpi/shared').ModoAcesso;
   } | null;
   solicitanteNome: string | null;
+  /** Opened on the portal of a computer: the name was told by the person, not proven. */
+  viaComputador?: boolean;
   /** Other phone or extension the customer gave for the reply (portal, step 8). */
   contatoRetorno?: string | null;
   titulo: string;

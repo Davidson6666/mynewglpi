@@ -686,6 +686,7 @@ for (const projeto of ['celular', 'desktop']) {
   const alvo = { id: empresa.id, unidadeId: empresa.unidadeId };
   const maquina = await criarMaquina(alvo, { nome: `PC-PORTAL-${projeto}` });
   const vizinha = await criarMaquina(alvo, { nome: `PC-VIZINHO-${projeto}` });
+  const painel = await criarMaquina(alvo, { nome: `PC-PAINEL-${projeto}` });
   await owner.db.insert(maquinaPessoas).values([
     {
       clienteId: empresa.id,
@@ -713,6 +714,8 @@ for (const projeto of ['celular', 'desktop']) {
     maquinaId: maquina.id,
     maquinaNome: maquina.nome,
     vizinhaNome: vizinha.nome,
+    maquinaPainelId: painel.id,
+    maquinaPainelNome: painel.nome,
     tituloDaEquipe: `Chamado da equipe ${projeto}`,
     tituloDaVizinha: `Chamado do vizinho ${projeto}`,
     descricaoSecreta,

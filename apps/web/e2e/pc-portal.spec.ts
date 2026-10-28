@@ -1,40 +1,9 @@
 // The portal of a COMPUTER (docs/acesso-pelo-pc.md), end to end in a real browser, desktop and phone: the agent's link opens the portal of
 // the machine with nothing typed, the person picks a name and opens a ticket, sees the tickets of THIS computer (and not the neighbour's),
 // and confirms when the technician says it is solved. The agent is a plain HTTP client, like the Go one.
-import { expect, test, type APIRequestContext } from '@playwright/test';
+import { expect, test } from '@playwright/test';
 import { dadosPc, entrarComo, semRolagemHorizontal } from './apoio';
-
-const IMPRESSAO = 'c'.repeat(64);
-
-/** The agent of the machine: enrolls with a code the team made, and asks for the link of the portal. */
-async function agenteDoPc(
-  page: import('@playwright/test').Page,
-  request: APIRequestContext,
-  maquinaId: string,
-) {
-  const origem = new URL(page.url()).origin;
-  const gerar = await page.request.post(`/api/maquinas/${maquinaId}/agente/codigo`, {
-    data: {},
-    headers: { origin: origem },
-  });
-  expect(gerar.status()).toBe(201);
-  const { codigo } = (await gerar.json()) as { codigo: string };
-  const registro = await request.post('/api/agente/registrar', {
-    data: { codigo, impressao: IMPRESSAO, versao: '0.14.0' },
-  });
-  expect(registro.status()).toBe(201);
-  const { token } = (await registro.json()) as { token: string };
-  const headers = { authorization: `Bearer ${token}`, 'x-agente-impressao': IMPRESSAO };
-  return {
-    async link(): Promise<string> {
-      const r = await request.post('/api/agente/link-pc', { headers, data: {} });
-      expect(r.status()).toBe(200);
-      const { url } = (await r.json()) as { url: string };
-      const u = new URL(url);
-      return `${u.pathname}${u.hash}`;
-    },
-  };
-}
+import { agenteDoPc } from './pc-apoio';
 
 test('o atalho abre o portal do computador sem digitar nada: abrir chamado, ver os do computador e confirmar a solução', async ({
   page,

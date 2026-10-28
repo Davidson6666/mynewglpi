@@ -7,6 +7,9 @@ export interface DadosPc {
   maquinaNome: string;
   /** A second computer of the same company and unit, with a ticket of its own that the first one must never see. */
   vizinhaNome: string;
+  /** A third computer, only for the team panel spec (pc-painel.spec.ts), so that switching it off never touches the other specs. */
+  maquinaPainelId: string;
+  maquinaPainelNome: string;
   tituloDaEquipe: string;
   tituloDaVizinha: string;
   descricaoSecreta: string;

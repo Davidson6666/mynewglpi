@@ -270,7 +270,14 @@ function Detalhe({ c }: { c: ChamadoDetalhe }) {
           {c.maquina ? <Link to={`/maquinas/${c.maquina.id}`}>{c.maquina.nome}</Link> : '—'}
         </Dado>
         <Dado rotulo="Responsável">{c.responsavel?.nome ?? 'Sem responsável'}</Dado>
-        <Dado rotulo="Quem pediu">{c.solicitanteNome ?? '—'}</Dado>
+        <Dado rotulo="Quem pediu">
+          {c.solicitanteNome ?? '—'}
+          {c.viaComputador && (
+            <span className="mt-0.5 block text-xs text-muted-foreground">
+              Nome informado pela pessoa no computador. Não foi comprovado.
+            </span>
+          )}
+        </Dado>
         {c.contatoRetorno && <Dado rotulo="Contato para retorno">{c.contatoRetorno}</Dado>}
         <Dado rotulo="Aberto em">{formatarDataHora(c.abertoEm)}</Dado>
         <div className="sm:col-span-3">
