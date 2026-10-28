@@ -42,6 +42,14 @@ func SDDLDados(sidServico string) string {
 	return "D:PAI(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;FA;;;" + sidServico + ")"
 }
 
+// SDDLAtalho is the permission of the file of the shortcut "Abrir chamado" on the public desktop (protected, nothing inherited). The
+// service keeps a fresh link inside it, so ITS SID gets read and write over this one file (the service runs with a restricted token, so
+// the permission has to name its SID); nothing over the folder. Everybody can read and open the shortcut; only the service and the
+// administrators can change it.
+func SDDLAtalho(sidServico string) string {
+	return "D:P(A;;FA;;;SY)(A;;FA;;;BA)(A;;GRGW;;;" + sidServico + ")(A;;GRGX;;;BU)"
+}
+
 // SDDLPrograma is the permission of the program folder: only administrators (and SYSTEM) write;
 // everybody can read and run. The service cannot replace its own program file, which is deliberate.
 const SDDLPrograma = "D:PAI(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;GRGX;;;BU)"

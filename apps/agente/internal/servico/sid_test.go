@@ -46,6 +46,27 @@ func TestPermissoesDaPastaDeDadosNaoDaoAcessoAUsuariosComuns(t *testing.T) {
 	}
 }
 
+func TestPermissoesDoAtalhoDeixamOServicoGravarSoNeleEUsuariosSoLerem(t *testing.T) {
+	sid := SIDDoServico(Nome)
+	sddl := SDDLAtalho(sid)
+	if !strings.HasPrefix(sddl, "D:P") {
+		t.Errorf("a permissão deve ser protegida (sem herança): %s", sddl)
+	}
+	// The service needs read AND write on this file (its restricted token checks its own SID); not full control, not the owner.
+	if !strings.Contains(sddl, "(A;;GRGW;;;"+sid+")") || strings.Contains(sddl, "FA;;;"+sid) {
+		t.Errorf("o serviço deve ter leitura e gravação, não controle total: %s", sddl)
+	}
+	// Everybody opens the shortcut (read, execute); nobody but SYSTEM, the Administrators and the service can change it.
+	if !strings.Contains(sddl, "(A;;GRGX;;;BU)") {
+		t.Errorf("os usuários devem poder abrir o atalho: %s", sddl)
+	}
+	for _, proibido := range []string{"GW;;;BU", "FA;;;BU", "GA;;;BU", ";WD)", ";AU)", ";IU)", "OICI"} {
+		if strings.Contains(sddl, proibido) {
+			t.Errorf("permissão demais no atalho (%s): %s", proibido, sddl)
+		}
+	}
+}
+
 func TestPermissoesDoProgramaSoDeixamAdministradoresGravar(t *testing.T) {
 	// Users get read and execute (GRGX) only; nobody but SYSTEM and the Administrators has write.
 	if !strings.Contains(SDDLPrograma, "(A;OICI;GRGX;;;BU)") {

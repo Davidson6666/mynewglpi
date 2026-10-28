@@ -201,3 +201,57 @@ func TestOCicloDoAtalhoParaComOContexto(t *testing.T) {
 	}
 	_ = srv
 }
+
+func TestSeOServicoNaoConseguirGravarOAtalhoODiarioDizUmaVezESemCriarArquivoNaPasta(t *testing.T) {
+	a, srv, caminho := atalhoDeTeste(t, atalhoVazio, 0)
+	// Read-only: the service may read the file but not write it (what happened on a real machine, where the folder and the file did not
+	// name its account).
+	if err := os.Chmod(caminho, 0o400); err != nil {
+		t.Fatal(err)
+	}
+	var ultimo string
+	for i := 0; i < 4; i++ {
+		if !a.ag.renovarAtalhoPc(context.Background(), "t", &ultimo) {
+			t.Error("falha de gravação deve pedir espera maior")
+		}
+	}
+	if n := strings.Count(a.log.String(), "atalho_pc_nao_gravou"); n != 1 {
+		t.Errorf("o diário devia dizer uma vez só, disse %d: %s", n, a.log.String())
+	}
+	if lido(t, caminho) != atalhoVazio {
+		t.Error("o atalho não pode mudar quando a gravação falha")
+	}
+	if _, err := os.Stat(caminho + ".tmp"); err == nil {
+		t.Error("o serviço não cria arquivo na pasta da área de trabalho pública")
+	}
+	_ = srv
+}
+
+func TestDepoisDeUmaFalhaOCicloEsperaMaisAntesDePedirOutroLink(t *testing.T) {
+	a, srv, _ := atalhoDeTeste(t, atalhoVazio, 0)
+	srv.erro = &servidor.ErroRecusado{Status: 409, Mensagem: "x"}
+	a.ag.AtalhoPc.Periodo = 5 * time.Millisecond
+	a.ag.AtalhoPc.AposFalha = time.Hour
+	ctx, parar := context.WithCancel(context.Background())
+	feito := make(chan struct{})
+	go func() { a.ag.cicloAtalhoPc(ctx, "t"); close(feito) }()
+	time.Sleep(300 * time.Millisecond)
+	parar()
+	<-feito
+	// Without the wait it would have asked dozens of times and eaten the server's limit of links per hour.
+	if n := srv.quantos(); n != 1 {
+		t.Errorf("depois de uma falha devia esperar, mas pediu %d vezes", n)
+	}
+}
+
+func TestSemSucessoOuArquivoAusenteNaoViraFalha(t *testing.T) {
+	a, srv, _ := atalhoDeTeste(t, "", 0)
+	var ultimo string
+	if a.ag.renovarAtalhoPc(context.Background(), "t", &ultimo) || ultimo != "" || srv.quantos() != 0 {
+		t.Errorf("sem arquivo não é falha nem aviso: %q", ultimo)
+	}
+	a, _, _ = atalhoDeTeste(t, atalhoVazio, 0)
+	if a.ag.renovarAtalhoPc(context.Background(), "t", &ultimo) {
+		t.Error("renovar com sucesso não é falha")
+	}
+}

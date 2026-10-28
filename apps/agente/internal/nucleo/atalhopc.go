@@ -3,6 +3,7 @@ package nucleo
 import (
 	"context"
 	"errors"
+	"io/fs"
 	"os"
 	"time"
 
@@ -23,6 +24,9 @@ const (
 	// RenovarDoAtalho is how old the link inside the shortcut may get before the service replaces it. The server's links live longer
 	// than this (LINK_PC_MIN), so the shortcut always holds a link with minutes to spare.
 	RenovarDoAtalho = 4 * time.Minute
+	// EsperaAposFalha is how long the service waits to ask again after a failure. The server allows 30 links per hour per machine, and a
+	// renewal every 4 minutes uses 15: a retry every 3 minutes (20 an hour) never goes over.
+	EsperaAposFalha = 3 * time.Minute
 	maxAtalho       = 8 << 10
 )
 
@@ -37,9 +41,10 @@ type ConfigAtalhoPc struct {
 	// CaminhoDoAtalho is the file of the shortcut on the public desktop; CaminhoDoIcone the icon next to agente.exe ("" = none).
 	CaminhoDoAtalho func() (string, error)
 	CaminhoDoIcone  func() string
-	// Periodo and Renovar are replaceable in tests (0 = the constants above).
-	Periodo time.Duration
-	Renovar time.Duration
+	// Periodo, Renovar and AposFalha are replaceable in tests (0 = the constants above).
+	Periodo   time.Duration
+	Renovar   time.Duration
+	AposFalha time.Duration
 }
 
 func (c ConfigAtalhoPc) periodo() time.Duration {
@@ -56,9 +61,17 @@ func (c ConfigAtalhoPc) renovar() time.Duration {
 	return RenovarDoAtalho
 }
 
+func (c ConfigAtalhoPc) aposFalha() time.Duration {
+	if c.AposFalha > 0 {
+		return c.AposFalha
+	}
+	return EsperaAposFalha
+}
+
 // cicloAtalhoPc runs next to the heartbeat: every PeriodoDoAtalho it renews the link of the shortcut when it is missing (the shortcut
 // was just made, with only the entry page) or old. It never creates the shortcut: if the file is not there, or is not a shortcut of ours,
-// it does nothing.
+// it does nothing. After a failure it waits EsperaAposFalha before asking the server again, so a problem that lasts (a machine not yet
+// approved, a file it cannot write) never eats the server's limit of links per hour.
 func (a *Agente) cicloAtalhoPc(ctx context.Context, token string) {
 	c := a.AtalhoPc
 	if c.Servidor == nil || c.CaminhoDoAtalho == nil {
@@ -66,54 +79,73 @@ func (a *Agente) cicloAtalhoPc(ctx context.Context, token string) {
 	}
 	ultimoErro := ""
 	for {
-		a.renovarAtalhoPc(ctx, token, &ultimoErro)
+		espera := c.periodo()
+		if a.renovarAtalhoPc(ctx, token, &ultimoErro) && c.aposFalha() > espera {
+			espera = c.aposFalha()
+		}
 		select {
 		case <-ctx.Done():
 			return
-		case <-time.After(c.periodo()):
+		case <-time.After(espera):
 		}
 	}
 }
 
-func (a *Agente) renovarAtalhoPc(ctx context.Context, token string, ultimoErro *string) {
+// avisarAtalho writes ONE diary line per kind of problem, not one per half minute: a kind that was already told is not told again.
+func (a *Agente) avisarAtalho(ultimoErro *string, tipo string) {
+	if *ultimoErro != tipo {
+		*ultimoErro = tipo
+		a.Diario.Evento(tipo)
+	}
+}
+
+// renovarAtalhoPc does one round and says whether it FAILED in a way that asks for a longer wait (the server refused or failed, or the
+// file could not be written). A file that is simply not there, or is not the shortcut of the computer, is not a failure.
+func (a *Agente) renovarAtalhoPc(ctx context.Context, token string, ultimoErro *string) (falhou bool) {
 	c := a.AtalhoPc
 	caminho, err := c.CaminhoDoAtalho()
 	if err != nil {
-		return
+		a.avisarAtalho(ultimoErro, "atalho_pc_sem_pasta")
+		return false
 	}
 	info, err := os.Stat(caminho)
-	if err != nil || !info.Mode().IsRegular() || info.Size() > maxAtalho {
-		return
+	if err != nil {
+		// A missing file is normal (no shortcut on this machine); anything else, such as a refused permission, is told.
+		if !errors.Is(err, fs.ErrNotExist) {
+			a.avisarAtalho(ultimoErro, "atalho_pc_sem_acesso")
+		}
+		return false
+	}
+	if !info.Mode().IsRegular() || info.Size() > maxAtalho {
+		return false
 	}
 	atual, err := os.ReadFile(caminho)
 	if err != nil {
-		return
+		a.avisarAtalho(ultimoErro, "atalho_pc_sem_acesso")
+		return false
 	}
 	ehNosso, temLink := atalho.TemLink(string(atual))
 	if !ehNosso {
-		return
+		return false
 	}
 	// Fresh enough: a link already in the file, written less than RenovarDoAtalho ago (the file's own time survives a restart).
 	if temLink && time.Since(info.ModTime()) < c.renovar() {
-		return
+		return false
 	}
 	imp, err := impressao.Calcular(a.Fonte)
 	if err != nil {
-		return
+		a.avisarAtalho(ultimoErro, "atalho_pc_sem_identidade")
+		return false
 	}
 	link, err := c.Servidor.LinkPc(ctx, token, imp, c.HostsExtras...)
 	if err != nil {
-		// One line per KIND of problem, not one per half minute.
 		tipo := "atalho_pc_falhou:" + tipoDoErro(err)
 		var recusado *servidor.ErroRecusado
 		if errors.As(err, &recusado) {
 			tipo = "atalho_pc_recusado"
 		}
-		if *ultimoErro != tipo {
-			*ultimoErro = tipo
-			a.Diario.Evento(tipo)
-		}
-		return
+		a.avisarAtalho(ultimoErro, tipo)
+		return true
 	}
 	icone := ""
 	if c.CaminhoDoIcone != nil {
@@ -124,15 +156,17 @@ func (a *Agente) renovarAtalhoPc(ctx context.Context, token string, ultimoErro *
 	}
 	conteudo, err := atalho.ConteudoComLink(link, icone)
 	if err != nil {
-		a.Diario.Evento("atalho_pc_link_invalido")
-		return
+		a.avisarAtalho(ultimoErro, "atalho_pc_link_invalido")
+		return true
 	}
-	if err := arquivo.EscreverAtomico(caminho, []byte(conteudo)); err != nil {
-		a.Diario.Evento("atalho_pc_nao_gravou")
-		return
+	// In place: the service has permission over this one file and not over the public desktop (the installer gives it: SDDLAtalho).
+	if err := arquivo.RegravarNoLugar(caminho, []byte(conteudo)); err != nil {
+		a.avisarAtalho(ultimoErro, "atalho_pc_nao_gravou")
+		return true
 	}
 	if *ultimoErro != "" {
 		a.Diario.Evento("atalho_pc_voltou")
 		*ultimoErro = ""
 	}
+	return false
 }

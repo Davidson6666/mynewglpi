@@ -112,6 +112,13 @@ func criarAtalho(doComputador bool, portal string, espera time.Duration) (string
 	if err := arquivo.EscreverAtomico(caminho, []byte(conteudo)); err != nil {
 		return "", fmt.Errorf("gravar o atalho: %w", err)
 	}
+	if doComputador {
+		// The service rewrites THIS file every few minutes with a fresh link, and it runs as a restricted virtual account that the
+		// public desktop does not name: without this, it cannot even read the file (found on a real machine, 2026-10-28).
+		if err := aplicarDACL(caminho, SDDLAtalho(SIDDoServico(Nome))); err != nil {
+			return "", fmt.Errorf("ajustar a permissão do atalho: %w", err)
+		}
+	}
 	return caminho, nil
 }
 
