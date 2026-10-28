@@ -68,3 +68,5 @@ Mostrar um aviso na tela exige um programa rodando na sessão da pessoa. O agent
 - **Quem não tem agente** (Mac, Linux, celular, impressora): precisa de outro caminho (telefone, página de emergência).
 - **Histórico em PC compartilhado:** os chamados de outras origens aparecem só como linha (título, situação e data), nunca a descrição.
 - **Agente 0.14.0 só depois do deploy:** um servidor anterior não tem `link-pc` nem o campo de e-mail da pessoa.
+
+**Provado em máquina real (2026-10-28):** agente 0.14.1 atualizado por cima, máquina aprovada, o atalho recebeu o link e o David abriu um chamado por ele.
