@@ -69,6 +69,9 @@ type Agente struct {
 	Atualizacao ConfigAtualizacao
 	// Acoes is the remote actions (stage 5, step 8). The zero value is off.
 	Acoes ConfigAcoes
+	// AtalhoPc keeps the desktop shortcut "Abrir chamado" with a fresh link to the portal of this computer (docs/acesso-pelo-pc.md).
+	// The zero value is off.
+	AtalhoPc ConfigAtalhoPc
 	// NomeDoComputador is the name sent when the machine is deployed by a customer code. nil = the host name of the system.
 	NomeDoComputador func() (string, error)
 
@@ -328,6 +331,8 @@ func (a *Agente) Executar(ctx context.Context) error {
 	}
 	// The remote actions wait for work on their own connection, next to the heartbeat (only when the switch is on).
 	go a.cicloAcoes(ctx, token)
+	// The shortcut "Abrir chamado" always holds a fresh link: the person opens the portal of THIS machine, with nothing typed.
+	go a.cicloAtalhoPc(ctx, token)
 	falhas := 0
 	for {
 		imp, err := impressao.Calcular(a.Fonte)

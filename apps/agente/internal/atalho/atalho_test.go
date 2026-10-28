@@ -118,3 +118,55 @@ func TestIconeEmbutidoEUmIcoComBitmapsEPNGDe256(t *testing.T) {
 		t.Errorf("tamanhos %v: faltam o de 32 e o de 256", tamanhos)
 	}
 }
+
+func TestAtalhoDoComputadorLevaOLinkDoServidorOuSoAPaginaDeEntrada(t *testing.T) {
+	icone := `C:\Program Files\Cybertec\Agente\` + NomeDoIcone
+	link := "https://glpi.exemplo.com.br/pc#token=AbCdEfGhIjKlMnOpQrStUvWxYz0123456789_-abcde"
+	c, err := ConteudoComLink(link, icone)
+	if err != nil {
+		t.Fatal(err)
+	}
+	quer := "[InternetShortcut]\r\nURL=" + link + "\r\nIconFile=" + icone + "\r\nIconIndex=0\r\n"
+	if c != quer {
+		t.Errorf("conteúdo: %q", c)
+	}
+	ehNosso, temLink := TemLink(c)
+	if !ehNosso || !temLink {
+		t.Errorf("devia reconhecer o atalho com link: %v %v", ehNosso, temLink)
+	}
+	// Until the service puts a link in it, the shortcut holds only the entry page: no secret.
+	e, err := EnderecoDoPc("https://glpi.exemplo.com.br/")
+	if err != nil || e != "https://glpi.exemplo.com.br/pc" {
+		t.Fatalf("endereço de entrada: %q %v", e, err)
+	}
+	sem, _ := ConteudoComLink(e, "")
+	if ehNosso, temLink := TemLink(sem); !ehNosso || temLink {
+		t.Errorf("sem link: %v %v", ehNosso, temLink)
+	}
+	if strings.Contains(sem, "IconFile") {
+		t.Error("sem ícone, sem a linha do ícone")
+	}
+	// The old shortcut (sign-in portal, with the machine id) is not the shortcut of the computer: the service must leave it alone.
+	antigo, _ := Conteudo("https://glpi.exemplo.com.br", maquina, "")
+	if ehNosso, _ := TemLink(antigo); ehNosso {
+		t.Error("o atalho antigo com conta não é o atalho do computador")
+	}
+	// A file that is not a shortcut of ours is not touched.
+	if ehNosso, _ := TemLink("MZ\x90\x00 isto é um programa"); ehNosso {
+		t.Error("não é um atalho: não pode ser tratado como nosso")
+	}
+}
+
+func TestAtalhoDoComputadorRecusaEnderecoEIconeQueNaoServem(t *testing.T) {
+	for _, ruim := range []string{
+		"", "http://glpi.exemplo.com.br/pc#token=x", "https://glpi.exemplo.com.br/outro#token=x", "https://glpi.exemplo.com.br/pc?a=1#token=x",
+		"https://usuario:senha@chamados.exemplo.com.br/pc", "javascript:alert(1)", "https://glpi.exemplo.com.br/pc#token=x\r\nURL=https://mal.exemplo",
+	} {
+		if _, err := ConteudoComLink(ruim, ""); err == nil {
+			t.Errorf("%q devia ser recusado", ruim)
+		}
+	}
+	if _, err := ConteudoComLink("https://glpi.exemplo.com.br/pc", "cybertec.ico"); err == nil {
+		t.Error("ícone sem caminho completo devia ser recusado")
+	}
+}

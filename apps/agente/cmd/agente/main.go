@@ -19,8 +19,10 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"net/url"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"strings"
 	"syscall"
 	"time"
@@ -28,6 +30,7 @@ import (
 	"golang.org/x/sys/windows/svc"
 
 	"cybertec/agente/internal/acoes"
+	"cybertec/agente/internal/atalho"
 	"cybertec/agente/internal/atualizacao"
 	"cybertec/agente/internal/coleta_windows"
 	"cybertec/agente/internal/config"
@@ -175,6 +178,12 @@ func montar(pasta string, servidorURL string) (*nucleo.Agente, *diario.Diario, e
 			Plataforma:         atualizacao.PlataformaWindows,
 			IniciarAtualizador: servico.IniciarAtualizador,
 		},
+		AtalhoPc: nucleo.ConfigAtalhoPc{
+			Servidor:        cliente,
+			HostsExtras:     hostsDoPortal(cfg.Portal),
+			CaminhoDoAtalho: servico.CaminhoDoAtalho,
+			CaminhoDoIcone:  caminhoDoIcone,
+		},
 		Acoes: nucleo.ConfigAcoes{
 			Ativa:        cfg.AcoesRemotas,
 			Servidor:     cliente,
@@ -182,6 +191,27 @@ func montar(pasta string, servidorURL string) (*nucleo.Agente, *diario.Diario, e
 			LerResultado: func(id string) (acoes.Resultado, bool) { return servico.LerResultadoDaAcao(caminhos.Pasta, id) },
 		},
 	}, log, nil
+}
+
+// hostsDoPortal is the host of the portal address an administrator set (empty when none): the link of the shortcut may point to it.
+func hostsDoPortal(portal string) []string {
+	if portal == "" {
+		return nil
+	}
+	u, err := url.Parse(portal)
+	if err != nil || u.Host == "" {
+		return nil
+	}
+	return []string{u.Host}
+}
+
+// caminhoDoIcone is where the icon of the shortcut lives (next to agente.exe), or "" when that folder is unknown.
+func caminhoDoIcone() string {
+	programa, err := servico.PastaPrograma()
+	if err != nil {
+		return ""
+	}
+	return filepath.Join(programa, atalho.NomeDoIcone)
 }
 
 func rodarComoServico() int {
@@ -274,7 +304,7 @@ func cmdRegistrar(args []string) error {
 // cmdAtalho makes or removes the desktop shortcut "Abrir chamado" (administrator).
 func cmdAtalho(args []string) error {
 	if len(args) < 1 || (args[0] != "criar" && args[0] != "remover") {
-		return errors.New("use: agente atalho criar [--portal https://endereço]   ou   agente atalho remover")
+		return errors.New("use: agente atalho criar [--conta [--portal https://endereço]]   ou   agente atalho remover")
 	}
 	if args[0] == "remover" {
 		if err := servico.RemoverAtalho(); err != nil {
@@ -284,11 +314,18 @@ func cmdAtalho(args []string) error {
 		return nil
 	}
 	fs := flag.NewFlagSet("atalho criar", flag.ContinueOnError)
-	portal := fs.String("portal", "", "endereço do portal do cliente, se for diferente do endereço do servidor")
+	portal := fs.String("portal", "", "endereço do portal do cliente, se for diferente do endereço do servidor (só com --conta)")
+	conta := fs.Bool("conta", false, "atalho antigo: abre o portal com entrada por e-mail e senha, em vez do portal deste computador")
 	if err := fs.Parse(args[1:]); err != nil {
 		return err
 	}
-	caminho, err := servico.CriarAtalho(*portal, 90*time.Second)
+	var caminho string
+	var err error
+	if *conta || *portal != "" {
+		caminho, err = servico.CriarAtalho(*portal, 90*time.Second)
+	} else {
+		caminho, err = servico.CriarAtalhoDoComputador()
+	}
 	if err != nil {
 		return err
 	}

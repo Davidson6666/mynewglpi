@@ -583,3 +583,49 @@ func (c *Cliente) Identidade(ctx context.Context, token, impressao string) (stri
 	}
 	return r.MaquinaID, nil
 }
+
+// LinkPc asks the server for the link that opens the portal of THIS computer (POST /api/agente/link-pc). The server answers only for an
+// approved machine with a valid agent, and the link works once for a few minutes. What comes back is checked before anybody opens it:
+// https, a host the agent already trusts (the server's own, or the one of the portal set by an administrator), the path /pc and only the
+// secret in the fragment. 409 (the team has not approved the machine yet) and 429 (too many links) come back as *ErroRecusado, and
+// 401 as ErrNaoAutorizado, so the caller can tell the person in plain words.
+func (c *Cliente) LinkPc(ctx context.Context, token, impressao string, hostsExtras ...string) (string, error) {
+	bruto, err := c.pedirLinkPc(ctx, token, impressao)
+	if err != nil {
+		return "", err
+	}
+	hosts := append([]string{c.base.Host}, hostsExtras...)
+	if err := ValidarLinkPc(bruto, hosts...); err != nil {
+		return "", err
+	}
+	return bruto, nil
+}
+
+// pedirLinkPc makes the request and returns the address as the server wrote it, NOT yet checked (LinkPc checks it).
+func (c *Cliente) pedirLinkPc(ctx context.Context, token, impressao string) (string, error) {
+	if !formatoImpressao.MatchString(impressao) {
+		return "", &ErroResposta{Motivo: "impressão digital inválida"}
+	}
+	cab := map[string]string{
+		"Authorization":      "Bearer " + token,
+		"X-Agente-Impressao": impressao,
+	}
+	status, dados, err := c.enviar(ctx, "/api/agente/link-pc", map[string]any{}, cab)
+	if err != nil {
+		return "", err
+	}
+	switch status {
+	case http.StatusOK:
+		var r struct {
+			URL string `json:"url"`
+		}
+		if json.Unmarshal(dados, &r) != nil {
+			return "", &ErroResposta{Motivo: "link fora do contrato"}
+		}
+		return r.URL, nil
+	case http.StatusConflict, http.StatusTooManyRequests:
+		return "", &ErroRecusado{Status: status, Mensagem: mensagemDe(dados)}
+	default:
+		return "", erroDoStatus(status, dados)
+	}
+}

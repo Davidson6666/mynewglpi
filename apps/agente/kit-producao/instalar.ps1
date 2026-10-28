@@ -5,7 +5,7 @@ param([switch]$SoVerificar)
 
 $ErrorActionPreference = 'Stop'
 $Servidor = 'https://glpi-web-oy72.onrender.com'
-$SomaEsperada = '86f74b1d1583a88d40ffd1d5e7b13d1103cb1bb443edd574edf82162b9fc045e'
+$SomaEsperada = '0334e37cd4e6fbbb0f8eb7f9422b8e6337e32497337c96727e90cacd93b1acbd'
 $Pasta = $PSScriptRoot
 
 function Titulo($t) { Write-Host ''; Write-Host "== $t" -ForegroundColor Cyan }
@@ -123,13 +123,11 @@ if ($resp -match '^[sS]') {
 }
 
 Titulo 'Atalho "Abrir chamado" na área de trabalho'
-Write-Host '   O atalho abre o portal do cliente já com ESTE computador escolhido, para a pessoa não abrir chamado na máquina errada.'
+Write-Host '   O atalho abre o portal DESTE computador, sem senha e sem conta: a pessoa escolhe o próprio nome, escreve o problema e envia.'
+Write-Host '   Ele só funciona depois que a equipe aprovar esta máquina no sistema (página do cliente, "Máquinas aguardando aprovação").'
 $criarAtalho = Read-Host '   Criar o atalho agora? (Enter para criar, N para pular)'
 if ($criarAtalho -notmatch '^[nN]') {
-  $portal = Read-Host '   Endereço do portal do cliente (só Enter = o mesmo do servidor, que é o certo)'
-  $argsAtalho = @('atalho', 'criar')
-  if ($portal) { $argsAtalho += @('--portal', $portal) }
-  & $exeInstalado @argsAtalho 2>&1 | ForEach-Object { Write-Host "   $_" }
+  & $exeInstalado atalho criar 2>&1 | ForEach-Object { Write-Host "   $_" }
 } else {
   Write-Host '   Pulei. Para criar depois: agente.exe atalho criar (como administrador).'
 }

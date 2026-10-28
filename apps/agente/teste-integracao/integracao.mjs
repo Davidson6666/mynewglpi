@@ -244,8 +244,9 @@ try {
   );
   const chavesDoSnapshot = snaps.length > 0 ? Object.keys(snaps[0].dados).sort().join(',') : '';
   confere(
-    chavesDoSnapshot === 'agente,anydesk,hardware,maquina,rede,servicos,sistema,software,usuario',
-    'máquina 3: o snapshot tem exatamente os 9 grupos do contrato',
+    chavesDoSnapshot === 'agente,anydesk,hardware,maquina,rede,servicos,sistema,software',
+    // 8 groups: since 2026-10-24 the agent does not read who is logged in (docs/etapa-5.md), so there is no "usuario" group.
+    'máquina 3: o snapshot tem exatamente os 8 grupos do contrato',
   );
   confere(
     typeof m3?.sistema_operacional === 'string' &&

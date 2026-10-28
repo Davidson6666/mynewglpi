@@ -70,4 +70,19 @@ func TestIntegracaoComAAPIReal(t *testing.T) {
 			t.Fatalf("batimento 2: %v", err)
 		}
 	}
+
+	// --- The portal of this computer (docs/acesso-pelo-pc.md): the real server makes the link of ITS machine ---
+	bruto, err := c.pedirLinkPc(ctx, r2.Token, impressaoA)
+	if err != nil {
+		t.Fatalf("link do portal do computador: %v", err)
+	}
+	// The test API runs with an http address (APP_URL); in production it is https, which ValidarLinkPc requires.
+	u, err := url.Parse(bruto)
+	if err != nil || u.Path != "/pc" || u.RawQuery != "" {
+		t.Fatalf("link fora do contrato: %q", bruto)
+	}
+	u.Scheme = "https"
+	if err := ValidarLinkPc(u.String(), u.Host); err != nil {
+		t.Fatalf("o link do servidor devia passar na validação do agente: %v", err)
+	}
 }

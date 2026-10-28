@@ -13,7 +13,7 @@ O que tem nesta pasta
 ---------------------
   INSTALAR.bat   faz a instalação inteira (é só este que você precisa)
   REMOVER.bat    tira o agente da máquina
-  agente.exe     o programa do agente (versão 0.13.1)
+  agente.exe     o programa do agente (versão 0.14.0)
   instalar.ps1 e remover.ps1   os roteiros que os .bat usam (não precisa abrir)
 
 
@@ -40,7 +40,7 @@ NA MÁQUINA ONDE VAI INSTALAR
 4. Na etapa 4/4 digite o código IMPL-... e aperte ENTER.
 5. Depois ele pergunta:
      - "Ligar as ações remotas NESTA máquina?": só Enter (deixa DESLIGADO). Ações remotas ainda não foram provadas em cliente.
-     - "Criar o atalho Abrir chamado?": Enter cria o atalho na área de trabalho. Quando perguntar o endereço do portal, só Enter.
+     - "Criar o atalho Abrir chamado?": Enter cria o atalho na área de trabalho. Ele abre o portal DESTE computador, sem senha: a pessoa escolhe o nome e escreve o problema. Só funciona depois que a equipe aprovar a máquina.
 6. No sistema, na página do cliente, a máquina aparece em "Máquinas aguardando aprovação": confira o nome e clique em APROVAR.
    Em alguns minutos ela fica ONLINE e o inventário aparece em "Ver inventário".
 

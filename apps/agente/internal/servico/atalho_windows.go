@@ -31,6 +31,17 @@ func CaminhoDoAtalho() (string, error) {
 // its first good heartbeat and keeps in estado.json: it waits up to `espera` for it. `portal` empty = the one of config.json (or the
 // server's address); a `portal` given is validated and kept in config.json for the next time.
 func CriarAtalho(portal string, espera time.Duration) (string, error) {
+	return criarAtalho(false, portal, espera)
+}
+
+// CriarAtalhoDoComputador writes the usual shortcut: it opens the portal of THIS computer, with nothing typed (docs/acesso-pelo-pc.md).
+// It starts with only the entry page of the portal (no secret): the SERVICE keeps the file fresh, putting in it a link that the server
+// makes for this computer every few minutes (internal/nucleo, cicloAtalhoPc). It needs no machine id and no network.
+func CriarAtalhoDoComputador() (string, error) {
+	return criarAtalho(true, "", 0)
+}
+
+func criarAtalho(doComputador bool, portal string, espera time.Duration) (string, error) {
 	if !EhAdministrador() {
 		return "", errors.New("execute como administrador")
 	}
@@ -61,14 +72,14 @@ func CriarAtalho(portal string, espera time.Duration) (string, error) {
 	}
 	var maquina string
 	fim := time.Now().Add(espera)
-	for {
+	for !doComputador {
 		e, _ := estado.Carregar(caminhos.Estado)
 		if maquina = e.MaquinaID; maquina != "" || !time.Now().Before(fim) {
 			break
 		}
 		time.Sleep(2 * time.Second)
 	}
-	if maquina == "" {
+	if !doComputador && maquina == "" {
 		return "", errors.New("o agente ainda não soube o código desta máquina: espere uns minutos (o agente precisa falar com o servidor) e rode de novo")
 	}
 	// The icon goes next to agente.exe (the program folder: everybody reads, only administrators write). Without that folder (a run from
@@ -82,7 +93,15 @@ func CriarAtalho(portal string, espera time.Duration) (string, error) {
 			}
 		}
 	}
-	conteudo, err := atalho.Conteudo(destino, maquina, icone)
+	var conteudo string
+	if doComputador {
+		var entrada string
+		if entrada, err = atalho.EnderecoDoPc(destino); err == nil {
+			conteudo, err = atalho.ConteudoComLink(entrada, icone)
+		}
+	} else {
+		conteudo, err = atalho.Conteudo(destino, maquina, icone)
+	}
 	if err != nil {
 		return "", err
 	}

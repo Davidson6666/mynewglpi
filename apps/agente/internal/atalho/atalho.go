@@ -86,3 +86,55 @@ func Conteudo(portal, maquinaID, icone string) (string, error) {
 	}
 	return "[InternetShortcut]\r\nURL=" + e + "\r\n" + linhaIcone + "IconIndex=0\r\n", nil
 }
+
+// MarcaDoLink is what identifies the secret in the address of the shortcut of the computer.
+const MarcaDoLink = "/pc#token="
+
+// EnderecoDoPc is the address of the entry page of the portal of the computer, with NO secret: what the shortcut holds until the service
+// puts a fresh link in it (and what it holds, in plain words for the person, if the service cannot).
+func EnderecoDoPc(portal string) (string, error) {
+	base, err := ValidarPortal(portal)
+	if err != nil {
+		return "", err
+	}
+	return base.JoinPath("pc").String(), nil
+}
+
+// ConteudoComLink is the text of the .url file of the shortcut of the computer (docs/acesso-pelo-pc.md): no sign-in and no password.
+// `endereco` is either the link the server made for this computer (https://<host>/pc#token=...) or the plain entry page.
+func ConteudoComLink(endereco, icone string) (string, error) {
+	u, err := url.Parse(endereco)
+	if err != nil || u.Scheme != "https" || u.Host == "" || u.User != nil || u.Path != "/pc" || u.RawQuery != "" ||
+		strings.ContainsAny(endereco, "\r\n\x00") {
+		return "", ErroPortal
+	}
+	linhaIcone := ""
+	if icone != "" {
+		if !formatoIcone.MatchString(icone) {
+			return "", ErroIcone
+		}
+		linhaIcone = "IconFile=" + icone + "\r\n"
+	}
+	return "[InternetShortcut]\r\nURL=" + endereco + "\r\n" + linhaIcone + "IconIndex=0\r\n", nil
+}
+
+// TemLink tells whether the text of a shortcut file is the shortcut OF THE COMPUTER (its address is the entry page /pc of an https host:
+// the old shortcut that opens the sign-in portal is NOT, and is never touched) and whether it already holds a link (a secret).
+func TemLink(conteudo string) (ehNosso, temLink bool) {
+	texto := strings.TrimPrefix(conteudo, "\ufeff")
+	if !strings.HasPrefix(texto, "[InternetShortcut]") {
+		return false, false
+	}
+	for _, linha := range strings.Split(texto, "\n") {
+		linha = strings.TrimRight(linha, "\r")
+		if !strings.HasPrefix(linha, "URL=") {
+			continue
+		}
+		u, err := url.Parse(strings.TrimPrefix(linha, "URL="))
+		if err != nil || u.Scheme != "https" || u.Host == "" || u.Path != "/pc" || u.RawQuery != "" {
+			return false, false
+		}
+		return true, strings.HasPrefix(u.Fragment, "token=") && len(u.Fragment) > len("token=")
+	}
+	return false, false
+}
