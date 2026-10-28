@@ -370,13 +370,14 @@ export function rotasAuth(appBase: FastifyInstance): void {
       schema: { body: z.object({ token: z.string().min(20).max(200) }).strict() },
     },
     async (req, reply) => {
+      const idDispositivo = req.cookies[COOKIE_DISPOSITIVO] ?? gerarToken();
+      // The first browser to use the link keeps it for the minutes it lives; another browser is told it was used (same answer as unknown).
       const r = await db.execute<{ id: string | null }>(
-        sql`select pc_consumir_link(${hashToken(req.body.token)}, ${req.ip}::inet) as id`,
+        sql`select pc_consumir_link(${hashToken(req.body.token)}, ${req.ip}::inet, ${hashToken(idDispositivo)}) as id`,
       );
       const usuarioId = r.rows[0]?.id ?? null;
       const u = usuarioId ? await carregarUsuario(db, usuarioId) : null;
       if (!u?.maquina) throw new ErroHttp(400, MSG_LINK_PC_INVALIDO);
-      const idDispositivo = req.cookies[COOKIE_DISPOSITIVO] ?? gerarToken();
       const { token, expiraEm } = await db.transaction((tx) =>
         criarSessao(tx, config, u, hashToken(idDispositivo), req.ip),
       );

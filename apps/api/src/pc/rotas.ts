@@ -1,11 +1,19 @@
 // The portal of a COMPUTER (docs/acesso-pelo-pc.md): the agent proves "I am this machine" with the identity it already has and gets back a
 // link that opens the portal of that machine. The link works once and lives a few minutes (LINK_PC_MIN); the first use swaps it for a short
 // session (POST /api/pc/entrar, in auth/rotas.ts). Nothing here is typed or kept by a person: there is no key file and no password.
+import {
+  ROTULO_STATUS,
+  numeroExibido,
+  type ChamadoDoPc,
+  type PcEu,
+  type StatusChamado,
+} from '@glpi/shared';
 import { sql } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
-import { agente } from '../autorizacao.js';
+import { agente, autenticadoCliente, usuarioObrigatorio } from '../autorizacao.js';
+import { clientes } from '../db/schema.js';
 import { ErroHttp, MENSAGENS } from '../erros.js';
 import { gerarToken, hashToken } from '../seguranca/tokens.js';
 
@@ -49,6 +57,54 @@ export function rotasPc(appBase: FastifyInstance): void {
         url: `${config.APP_URL}/pc#token=${token}`,
         expiraEm: new Date(expira).toISOString(),
       };
+    },
+  );
+
+  // ---------- What the screens of the computer read (session of a computer only; for anyone else: "not found") ----------
+  app.get('/api/pc/eu', { config: autenticadoCliente }, async (req): Promise<PcEu> => {
+    const u = usuarioObrigatorio(req);
+    if (!u.maquina) throw new ErroHttp(404, MENSAGENS.naoEncontrado);
+    const maquina = u.maquina;
+    return req.comoUsuario(async (tx) => {
+      const [c] = await tx.select({ nome: clientes.razaoSocial }).from(clientes);
+      const p = await tx.execute<{ id: string; nome: string; setor: string | null }>(
+        sql`select id, nome, setor from pc_pessoas()`,
+      );
+      return { maquina, cliente: c?.nome ?? '', pessoas: p.rows };
+    });
+  });
+
+  // Every ticket about this computer, whoever opened it, as a line (no description, no comment, no author): see pc_chamados_da_maquina().
+  app.get(
+    '/api/pc/chamados',
+    { config: autenticadoCliente },
+    async (req): Promise<ChamadoDoPc[]> => {
+      const u = usuarioObrigatorio(req);
+      if (!u.maquina) throw new ErroHttp(404, MENSAGENS.naoEncontrado);
+      const r = await req.comoUsuario((tx) =>
+        tx.execute<{
+          id: string;
+          numero: number;
+          codigo_cliente: string;
+          titulo: string;
+          status: StatusChamado;
+          aberto_em: Date;
+          resolvido_em: Date | null;
+          prazo_confirmacao: Date | null;
+          minha: boolean;
+        }>(sql`select * from pc_chamados_da_maquina()`),
+      );
+      return r.rows.map((x) => ({
+        id: x.id,
+        numero: numeroExibido(x.codigo_cliente, x.numero),
+        titulo: x.titulo,
+        status: ROTULO_STATUS[x.status],
+        abertoEm: new Date(x.aberto_em).toISOString(),
+        resolvidoEm: x.resolvido_em ? new Date(x.resolvido_em).toISOString() : null,
+        minha: x.minha,
+        aguardandoConfirmacao: x.minha && x.status === 'resolvido',
+        prazoConfirmacao: x.prazo_confirmacao ? new Date(x.prazo_confirmacao).toISOString() : null,
+      }));
     },
   );
 }

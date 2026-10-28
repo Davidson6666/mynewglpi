@@ -205,6 +205,21 @@ export const abrirChamadoPortalSchema = z
     // again with the same key returns the ticket already created; the same key with other content
     // is refused.
     chaveEnvio: z.uuid({ error: 'Recarregue a página e tente de novo.' }).optional(),
+    // Only the session of a COMPUTER sends it (docs/acesso-pelo-pc.md): the name the person picked from the list or typed ("outra pessoa").
+    // It is told, never proven. The API refuses it for anyone else and requires it for a computer.
+    pessoaInformada: z.preprocess(
+      (v) => (typeof v === 'string' && v.trim() === '' ? undefined : v),
+      z
+        .string({ error: 'Escolha quem está abrindo o chamado.' })
+        .transform((v) => v.replace(/\p{Cc}/gu, '').trim())
+        .pipe(
+          z
+            .string()
+            .min(2, { error: 'Escreva o nome de quem está abrindo o chamado.' })
+            .max(80, { error: 'O nome pode ter até 80 letras.' }),
+        )
+        .optional(),
+    ),
     contatoRetorno: z.preprocess(
       (v) => (typeof v === 'string' && v.trim() === '' ? null : v),
       z

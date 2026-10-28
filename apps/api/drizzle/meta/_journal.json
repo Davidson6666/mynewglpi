@@ -274,6 +274,20 @@
       "when": 1793191250117,
       "tag": "0038_acesso_pelo_pc",
       "breakpoints": true
+    },
+    {
+      "idx": 39,
+      "version": "7",
+      "when": 1793193440998,
+      "tag": "0039_pc_telas",
+      "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "7",
+      "when": 1793194652800,
+      "tag": "0040_pc_link_reutilizavel",
+      "breakpoints": true
     }
   ]
 }

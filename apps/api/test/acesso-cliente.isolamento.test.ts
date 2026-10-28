@@ -57,6 +57,10 @@ const ROTAS_ABERTAS_AO_CLIENTE = [
   'GET /api/portal/lgpd/:id/copia',
   'GET /api/portal/acessos',
   // Stage 6 (D5): the PUBLIC articles of the knowledge base, suggested while opening a ticket (reviewed: artigos*.test.ts).
+  // The portal of a COMPUTER (docs/acesso-pelo-pc.md): the names to pick and the tickets of the machine; both answer "not found" to a person
+  // and to anyone but the session of a computer (reviewed: pc-acesso*.test.ts).
+  'GET /api/pc/eu',
+  'GET /api/pc/chamados',
   'GET /api/portal/artigos',
   'GET /api/portal/artigos/:id',
   // Stage 6 (D7): where a scanned QR code leads, after the login; a machine the customer may not see answers like an unknown code (reviewed: qr*.test.ts).

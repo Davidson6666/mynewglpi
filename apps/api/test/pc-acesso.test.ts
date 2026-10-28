@@ -6,6 +6,7 @@ import {
   auditoria,
   chamados,
   linksPc,
+  maquinaPessoas,
   maquinas,
   sessoesLogin,
   unidades,
@@ -79,8 +80,9 @@ describe('o link que o agente pede', () => {
     for (const proibido of [maquina.id, maquina.nome, a.id, 'Hospital'])
       expect(url).not.toContain(proibido);
     const minutos = (Date.parse(expiraEm) - Date.now()) / 60_000;
-    expect(minutos).toBeGreaterThan(3);
-    expect(minutos).toBeLessThanOrEqual(5.1);
+    // It lives a little longer than the renewal of the shortcut (the agent renews it every few minutes).
+    expect(minutos).toBeGreaterThan(10);
+    expect(minutos).toBeLessThanOrEqual(12.1);
     // Only the hash of the secret is kept.
     const [l] = await owner.db.select().from(linksPc);
     expect(JSON.stringify(l)).not.toContain(tokenDoLink(url));
@@ -110,32 +112,57 @@ describe('o link que o agente pede', () => {
     expect(await owner.db.select().from(linksPc)).toHaveLength(0);
   });
 
-  it('no máximo 20 por hora para a mesma máquina', async () => {
+  it('no máximo 30 por hora para a mesma máquina (a renovação do atalho usa 15)', async () => {
     const { agente } = await maquinaComAgente();
-    for (let i = 0; i < 20; i++) expect((await agente.linkPc()).statusCode).toBe(200);
+    for (let i = 0; i < 30; i++) expect((await agente.linkPc()).statusCode).toBe(200);
     const r = await agente.linkPc();
     expect(r.statusCode).toBe(429);
   });
 });
 
 describe('abrir o portal com o link', () => {
-  it('o link vale uma vez; depois, desconhecido ou vencido dá a mesma resposta, em português', async () => {
+  it('o mesmo navegador reabre o link enquanto ele vale; outro navegador, um link desconhecido ou um vencido recebem a mesma recusa, em português', async () => {
     const { agente } = await maquinaComAgente();
     const token = tokenDoLink((await agente.linkPc()).json<{ url: string }>().url);
     const primeira = await entrar(token);
     expect(primeira.statusCode).toBe(204);
     expect(cookiesDe(primeira).glpi_sessao).toBeTruthy();
-    const segunda = await entrar(token);
+    const dispositivo = cookiesDe(primeira).glpi_dispositivo;
+    expect(dispositivo).toBeTruthy();
+    // The person clicks the shortcut again in the same browser: it works (a new session), nothing to wait for.
+    const mesmoNavegador = await post(
+      t.app,
+      '/api/pc/entrar',
+      { token },
+      { glpi_dispositivo: dispositivo! },
+    );
+    expect(mesmoNavegador.statusCode).toBe(204);
+    expect(cookiesDe(mesmoNavegador).glpi_sessao).toBeTruthy();
+    // Another browser (a copy of the file taken elsewhere) is refused, in the same words as an unknown link.
+    const outroNavegador = await entrar(token);
     const desconhecido = await entrar('x'.repeat(43));
-    expect(segunda.statusCode).toBe(400);
-    expect(segunda.body).toBe(desconhecido.body);
-    expect(segunda.json().mensagem).toContain('Clique de novo no atalho');
-    // Expired: the same answer.
-    const outro = tokenDoLink((await agente.linkPc()).json<{ url: string }>().url);
+    expect(outroNavegador.statusCode).toBe(400);
+    expect(outroNavegador.body).toBe(desconhecido.body);
+    expect(outroNavegador.json().mensagem).toContain('Clique de novo no atalho');
+    // Expired: the same answer, even for the browser that used it.
     await owner.db.update(linksPc).set({ expiraEm: new Date(Date.now() - 1000) });
-    const vencido = await entrar(outro);
+    const vencido = await post(
+      t.app,
+      '/api/pc/entrar',
+      { token },
+      { glpi_dispositivo: dispositivo! },
+    );
     expect(vencido.statusCode).toBe(400);
     expect(vencido.body).toBe(desconhecido.body);
+  });
+
+  it('os links vencidos de um computador são apagados quando ele pede um novo, então a tabela não cresce', async () => {
+    const { agente } = await maquinaComAgente();
+    await agente.linkPc();
+    await agente.linkPc();
+    await owner.db.update(linksPc).set({ expiraEm: new Date(Date.now() - 2 * 3_600_000) });
+    await agente.linkPc();
+    expect(await owner.db.select().from(linksPc)).toHaveLength(1);
   });
 
   it('a sessão é do computador: cliente, sem senha, presa àquela máquina e à unidade dela, curta, e fica na auditoria', async () => {
@@ -202,6 +229,7 @@ describe('o computador não tem senha nem login', () => {
 
 describe('abrir e ver chamados pelo computador', () => {
   const valido = {
+    pessoaInformada: 'Maria da Silva',
     urgencia: 'alta',
     titulo: 'Impressora parada',
     descricao: 'A impressora da recepção não imprime desde hoje cedo e a fila está parada.',
@@ -273,5 +301,190 @@ describe('quando a máquina deixa de valer', () => {
       [u!.id],
     );
     expect(ligadas.rows.map((r) => r.unidade_id)).toEqual([filial!.id]);
+  });
+});
+
+describe('as telas do computador: quem abre, a lista de nomes, os chamados da máquina e a confirmação', () => {
+  const valido = {
+    urgencia: 'media',
+    titulo: 'Teclado sem resposta',
+    descricao: 'Algumas teclas do teclado não respondem desde ontem à tarde.',
+  };
+
+  it('o chamado guarda o nome escolhido, marcado como informado no computador; sem nome é recusado; pessoa com conta não pode usar o campo', async () => {
+    const { agente } = await maquinaComAgente('PC-RECEPCAO');
+    const cookies = await abrirPortalDoPc(agente);
+    const sem = await post(t.app, '/api/portal/chamados', valido, cookies);
+    expect(sem.statusCode).toBe(400);
+    expect(sem.json().campos.pessoaInformada).toContain('quem está abrindo');
+    const ok = await post(
+      t.app,
+      '/api/portal/chamados',
+      { ...valido, pessoaInformada: '  Maria da Silva ', contatoRetorno: 'ramal 21' },
+      cookies,
+    );
+    expect(ok.statusCode).toBe(201);
+    const [c] = await owner.db.select().from(chamados);
+    expect(c).toMatchObject({
+      solicitanteNome: 'Maria da Silva (informado no PC-RECEPCAO)',
+      contatoRetorno: 'ramal 21',
+    });
+    // The team sees it as "who asked".
+    const detalhe = await get(t.app, `/api/chamados/${c!.id}`, tecnico);
+    expect(JSON.stringify(detalhe.json())).toContain('Maria da Silva (informado no PC-RECEPCAO)');
+    // A person with an account cannot use the field.
+    const pessoa = await usuarioLogado(t.app, {
+      perfis: ['cliente'],
+      clientes: [a.id],
+      unidades: [{ clienteId: a.id, unidadeId: a.unidadeId }],
+    });
+    const r = await post(
+      t.app,
+      '/api/portal/chamados',
+      { ...valido, pessoaInformada: 'Fulano' },
+      pessoa.cookies,
+    );
+    expect(r.statusCode).toBe(400);
+  });
+
+  it('a lista de nomes traz nome e setor do computador, nunca e-mail, e só para o computador', async () => {
+    const { maquina, agente } = await maquinaComAgente('PC-RECEPCAO');
+    await owner.db.insert(maquinaPessoas).values([
+      {
+        clienteId: a.id,
+        maquinaId: maquina.id,
+        nome: 'Maria da Silva',
+        setor: 'Financeiro',
+        email: 'maria@teste.local',
+        informadoPor: 'equipe',
+      },
+      { clienteId: a.id, maquinaId: maquina.id, nome: 'Ana Lima', informadoPor: 'instalador' },
+    ]);
+    const cookies = await abrirPortalDoPc(agente);
+    const eu = await get(t.app, '/api/pc/eu', cookies);
+    expect(eu.statusCode).toBe(200);
+    expect(eu.json()).toMatchObject({
+      maquina: { id: maquina.id, nome: 'PC-RECEPCAO' },
+      cliente: 'Hospital A',
+    });
+    expect(
+      eu.json().pessoas.map((p: { nome: string; setor: string | null }) => [p.nome, p.setor]),
+    ).toEqual([
+      ['Ana Lima', null],
+      ['Maria da Silva', 'Financeiro'],
+    ]);
+    expect(eu.body).not.toContain('teste.local');
+    // A person of the customer and the team get "not found".
+    const pessoa = await usuarioLogado(t.app, {
+      perfis: ['cliente'],
+      clientes: [a.id],
+      unidades: [{ clienteId: a.id, unidadeId: a.unidadeId }],
+    });
+    expect((await get(t.app, '/api/pc/eu', pessoa.cookies)).statusCode).toBe(404);
+    expect([403, 404]).toContain((await get(t.app, '/api/pc/eu', tecnico)).statusCode);
+  });
+
+  it('os chamados da máquina vêm de todas as origens, mas os dos outros só como linha (título, situação, data), sem descrição nem autor', async () => {
+    const { maquina, agente } = await maquinaComAgente('PC-RECEPCAO');
+    const outra = await criarMaquina(a, { nome: 'PC-OUTRA' });
+    const cookies = await abrirPortalDoPc(agente);
+    await post(
+      t.app,
+      '/api/portal/chamados',
+      { ...valido, titulo: 'Do computador', pessoaInformada: 'Maria' },
+      cookies,
+    );
+    const pessoa = await usuarioLogado(t.app, {
+      perfis: ['cliente'],
+      clientes: [a.id],
+      unidades: [{ clienteId: a.id, unidadeId: a.unidadeId }],
+    });
+    const base = {
+      clienteId: a.id,
+      unidadeId: a.unidadeId,
+      urgenciaDeclarada: 'media' as const,
+      prazoPrimeiroAtendimento: new Date(Date.now() + 3_600_000),
+    };
+    await owner.db.insert(chamados).values([
+      {
+        ...base,
+        maquinaId: maquina.id,
+        solicitanteId: pessoa.usuario.id,
+        solicitanteNome: 'SEGREDO-AUTOR',
+        titulo: 'Aberto por uma pessoa',
+        descricao: 'SEGREDO-DESCRICAO',
+      },
+      {
+        ...base,
+        maquinaId: maquina.id,
+        solicitanteNome: 'SEGREDO-AUTOR',
+        titulo: 'Aberto pela equipe',
+        descricao: 'SEGREDO-DESCRICAO',
+      },
+      { ...base, maquinaId: outra.id, titulo: 'De outra máquina', descricao: 'x' },
+    ]);
+    const r = await get(t.app, '/api/pc/chamados', cookies);
+    expect(r.statusCode).toBe(200);
+    const linhas: { titulo: string; minha: boolean; numero: string }[] = r.json();
+    expect(linhas.map((l) => [l.titulo, l.minha]).sort()).toEqual([
+      ['Aberto pela equipe', false],
+      ['Aberto por uma pessoa', false],
+      ['Do computador', true],
+    ]);
+    expect(linhas[0]!.numero).toMatch(/^[A-Z0-9-]+-\d+$/);
+    for (const proibido of ['SEGREDO-DESCRICAO', 'SEGREDO-AUTOR', 'De outra máquina', 'PC-OUTRA']) {
+      expect(r.body).not.toContain(proibido);
+    }
+    // Only its own ticket opens in full.
+    const alheio = linhas.find((l) => !l.minha)!;
+    const [doBanco] = await owner.db
+      .select()
+      .from(chamados)
+      .where(eq(chamados.titulo, alheio.titulo));
+    expect((await get(t.app, `/api/portal/chamados/${doBanco!.id}`, cookies)).statusCode).toBe(404);
+  });
+
+  it('quando o técnico resolve, o computador vê "aguardando confirmação" e pode confirmar (fecha) ou dizer que o problema continua (reabre)', async () => {
+    const { agente } = await maquinaComAgente('PC-RECEPCAO');
+    const cookies = await abrirPortalDoPc(agente);
+    const aberto = async (titulo: string) => {
+      const r = await post(
+        t.app,
+        '/api/portal/chamados',
+        { ...valido, titulo, pessoaInformada: 'Maria' },
+        cookies,
+      );
+      const id = r.json<{ id: string }>().id;
+      await owner.db
+        .update(chamados)
+        .set({
+          status: 'resolvido',
+          resolvidoEm: new Date(),
+          prazoConfirmacao: new Date(Date.now() + 3 * 86_400_000),
+          resumoSolucao: 'Trocamos o teclado.',
+        })
+        .where(eq(chamados.id, id));
+      return id;
+    };
+    const um = await aberto('Teclado um');
+    const dois = await aberto('Teclado dois');
+    const lista = (await get(t.app, '/api/pc/chamados', cookies)).json<
+      { titulo: string; aguardandoConfirmacao: boolean }[]
+    >();
+    expect(lista.every((l) => l.aguardandoConfirmacao)).toBe(true);
+    expect([200, 204]).toContain(
+      (await post(t.app, `/api/portal/chamados/${um}/confirmar`, {}, cookies)).statusCode,
+    );
+    const reabrir = await post(
+      t.app,
+      `/api/portal/chamados/${dois}/reabrir`,
+      { descricao: 'O teclado continua falhando depois da troca.' },
+      cookies,
+    );
+    expect([200, 204]).toContain(reabrir.statusCode);
+    const [c1] = await owner.db.select().from(chamados).where(eq(chamados.id, um));
+    const [c2] = await owner.db.select().from(chamados).where(eq(chamados.id, dois));
+    expect(c1!.status).toBe('fechado');
+    expect(c2!.status).not.toBe('resolvido');
   });
 });

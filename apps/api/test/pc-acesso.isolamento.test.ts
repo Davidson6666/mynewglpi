@@ -3,7 +3,14 @@
 // of any list, and nobody can edit it as if it were a person. The checks run in the database (the application role, with RLS) and on the API.
 import { eq, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { chamados, linksPc, maquinas, unidades, usuarios } from '../src/db/schema.js';
+import {
+  chamados,
+  linksPc,
+  maquinaPessoas,
+  maquinas,
+  unidades,
+  usuarios,
+} from '../src/db/schema.js';
 import { AgenteFalso, gerarCodigo } from './helpers/agente-falso.js';
 import {
   ORIGEM,
@@ -48,6 +55,7 @@ let maquinaDeB: { id: string };
 let unidadeA2: { id: string };
 
 const valido = {
+  pessoaInformada: 'Maria da Silva',
   urgencia: 'alta',
   titulo: 'Impressora parada',
   descricao: 'A impressora da recepção não imprime desde hoje cedo e a fila está parada.',
@@ -286,5 +294,38 @@ describe('o computador não aparece como pessoa, e ninguém o edita como se foss
     }
     const [u] = await owner.db.select().from(usuarios).where(eq(usuarios.id, id));
     expect(u!.ativo).toBe(true);
+  });
+});
+
+describe('as telas do computador não vazam nomes nem chamados de outros', () => {
+  it('a lista de nomes e a de chamados são só da máquina dele; uma pessoa do cliente não lê nada pelas funções do computador', async () => {
+    await owner.db.insert(maquinaPessoas).values([
+      { clienteId: a.id, maquinaId: pc1.id, nome: 'Nome do UM', informadoPor: 'equipe' },
+      { clienteId: a.id, maquinaId: pc2.id, nome: 'Nome do DOIS', informadoPor: 'equipe' },
+    ]);
+    await criarChamado(a, { titulo: 'Chamado do UM', maquinaId: pc1.id });
+    await criarChamado(a, { titulo: 'Chamado do DOIS', maquinaId: pc2.id });
+    await criarChamado(b, { titulo: 'Chamado de B', maquinaId: maquinaDeB.id });
+    const eu1 = await get(t.app, '/api/pc/eu', pc1.cookies);
+    expect(eu1.json().pessoas.map((p: { nome: string }) => p.nome)).toEqual(['Nome do UM']);
+    const chamadosUm = await get(t.app, '/api/pc/chamados', pc1.cookies);
+    expect(chamadosUm.json().map((c: { titulo: string }) => c.titulo)).toEqual(['Chamado do UM']);
+    for (const proibido of ['Nome do DOIS', 'Chamado do DOIS', 'Chamado de B']) {
+      expect(eu1.body + chamadosUm.body).not.toContain(proibido);
+    }
+    // The same functions answer nothing to a person (even of the same customer and unit) and to nobody.
+    const pessoa = await usuarioLogado(t.app, {
+      perfis: ['cliente'],
+      clientes: [a.id],
+      unidades: [{ clienteId: a.id, unidadeId: a.unidadeId }],
+      gestorCliente: true,
+    });
+    for (const usuarioId of [pessoa.usuario.id, null]) {
+      const vazio = await comoApp(usuarioId, async (tx) => ({
+        pessoas: (await tx.execute(sql`select * from pc_pessoas()`)).rows.length,
+        chamados: (await tx.execute(sql`select * from pc_chamados_da_maquina()`)).rows.length,
+      }));
+      expect(vazio).toEqual({ pessoas: 0, chamados: 0 });
+    }
   });
 });

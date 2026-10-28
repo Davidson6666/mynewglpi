@@ -584,6 +584,8 @@ export const linksPc = pgTable(
     criadoEm: agora('criado_em'),
     expiraEm: ts('expira_em').notNull(),
     usadoEm: ts('usado_em'),
+    // Hash of the device cookie of the browser that used the link first: only that browser may use it again while it is valid.
+    dispositivoHash: text('dispositivo_hash'),
   },
   (t) => [index('links_pc_maquina_idx').on(t.maquinaId, t.criadoEm)],
 );

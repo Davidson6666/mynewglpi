@@ -37,8 +37,9 @@ const schema = z.object({
   // The session of a COMPUTER (the portal opened by the shortcut): short, because the shortcut makes a new one in one click.
   SESSAO_PC_INATIVIDADE_MIN: minutos.default(60),
   SESSAO_PC_ABSOLUTA_MIN: minutos.default(480),
-  // The link that opens the portal of a computer lives only a few minutes and works once.
-  LINK_PC_MIN: minutos.default(5),
+  // The link that opens the portal of a computer: the agent renews the one inside the shortcut every few minutes (docs/acesso-pelo-pc.md),
+  // so each lives a bit longer than that. The first browser to use it keeps it for the minutes that remain; any other is refused.
+  LINK_PC_MIN: minutos.default(12),
   LOGIN_FALHAS_POR_EMAIL: minutos.default(5),
   LOGIN_FALHAS_POR_IP: minutos.default(20),
   LOGIN_JANELA_MIN: minutos.default(15),

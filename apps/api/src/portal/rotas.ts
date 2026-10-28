@@ -470,6 +470,15 @@ export function rotasPortal(appBase: FastifyInstance): void {
       if (!u.permissoes.includes('abrir_chamados')) {
         throw new ErroHttp(403, MENSAGENS.semPermissao);
       }
+      // Who is opening it: a computer must say which person (told, not proven); nobody else may use the field.
+      if (u.maquina && !req.body.pessoaInformada) {
+        throw new ErroHttp(400, 'Escolha quem está abrindo o chamado.', {
+          campos: { pessoaInformada: 'Escolha quem está abrindo o chamado.' },
+        });
+      }
+      if (!u.maquina && req.body.pessoaInformada) {
+        throw new ErroHttp(400, MENSAGENS.camposInvalidos);
+      }
       // The session of a COMPUTER opens tickets about that computer, whatever the request says (the database also refuses any other).
       const b = u.maquina ? { ...req.body, maquinaId: u.maquina.id } : req.body;
       const chave = b.chaveEnvio ?? null;
@@ -578,7 +587,9 @@ export function rotasPortal(appBase: FastifyInstance): void {
               setorId,
               maquinaId: b.maquinaId ?? null,
               solicitanteId: u.id,
-              solicitanteNome: u.nome,
+              solicitanteNome: u.maquina
+                ? `${b.pessoaInformada} (informado no ${u.maquina.nome})`.slice(0, 120)
+                : u.nome,
               titulo: b.titulo,
               descricao: b.descricao,
               urgenciaDeclarada: b.urgencia,
