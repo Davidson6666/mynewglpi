@@ -236,6 +236,10 @@ Resposta `200 { "maquinaId": "<uuid>" }`: o código da **própria** máquina do 
 
 O instalador pergunta "Quem usa este computador?" (nome completo e setor, até 5, só Enter para pular). É texto digitado por uma pessoa: nada é coletado da máquina.
 
+### `POST /api/agente/link-pc` (com credencial)
+
+Corpo `{}` (a máquina vem da credencial, nada do que o agente manda a escolhe). Resposta `200 { "url": "https://<servidor>/pc#token=<segredo>", "expiraEm": "<ISO>" }`: o link que abre o **portal deste computador** (`docs/acesso-pelo-pc.md`). Vale **12 minutos**. O serviço o pede a cada 4 minutos e grava dentro do arquivo do atalho "Abrir chamado Cybertec" da área de trabalho pública; **o agente não abre porta, não inicia programa e não guarda o link em outro lugar**. Respostas: `401` (agente desconhecido, revogado, cópia de disco ou máquina desativada), `409` (a máquina ainda aguarda a aprovação da equipe) e `429` (mais de 30 links na última hora). **O agente só aceita** `https`, o host do servidor (ou o do portal configurado), o caminho `/pc` e, no fragmento, só `token=<segredo>`: qualquer outra resposta é descartada.
+
 ### `POST /api/agente/pessoas` (com credencial)
 
 Corpo `{ "pessoas": [ { "nome": "Maria da Silva", "setor": "Financeiro", "email": "maria@empresa.com.br" } ] }`. `setor` e `email` são opcionais; a lista pode ser vazia. `email` (acrescentado em 2026-10-27, **aprovado pelo David**, agente 0.13.0) é digitado por quem instala, vai em minúsculas e só serve para **pré-preencher** o botão "Criar acesso ao portal" da ficha da máquina: o instalador **não cria conta nem envia nada** a esse endereço. **O servidor precisa estar atualizado (migração `0037`) antes de um agente 0.13.0 enviar a lista**, porque um servidor anterior recusa o campo novo com `400`. Limites (os mesmos no servidor e no agente): no máximo **5** pessoas, nome de **2 a 80** letras, setor de até **60**, e-mail de até **120** letras no formato simples de endereço (texto, uma arroba, texto, ponto, texto) (sem espaço, sem `|`); caracteres de controle são tirados e os espaços das pontas também. Campo a mais ou formato errado: `400`.
