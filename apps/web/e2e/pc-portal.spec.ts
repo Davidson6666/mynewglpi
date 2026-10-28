@@ -36,6 +36,13 @@ test('o atalho abre o portal do computador sem digitar nada: abrir chamado, ver 
   await expect(outra.getByText('Este link venceu ou já foi usado')).toBeVisible();
   await outra.close();
 
+  // The team shares this browser on a visit: the footer has the way to the usual sign-in, which shows even with the computer's session.
+  await page.getByRole('link', { name: 'Sou da equipe Cybertec: entrar' }).click();
+  await expect(page).toHaveURL(/\/entrar$/);
+  await expect(page.getByRole('heading', { name: 'Entrar' })).toBeVisible();
+  await page.goto(caminho);
+  await expect(page).toHaveURL(/\/pc\/novo$/);
+
   // The names listed for this computer, and "outra pessoa".
   const quem = page.getByLabel('Quem está abrindo o chamado?');
   await expect(quem.locator('option')).toHaveText([

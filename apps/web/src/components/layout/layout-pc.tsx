@@ -62,7 +62,13 @@ function CascaDoPc({
         <Outlet />
       </main>
       <footer className="px-4 pb-6 text-center text-xs text-muted-foreground">
-        Cybertec Soluções em Informática
+        <p>Cybertec Soluções em Informática</p>
+        {/* The team shares the browser with the computer's session on a visit: the way out is the usual sign-in (it replaces this session). */}
+        <p className="mt-1">
+          <Link to="/entrar" className="underline">
+            Sou da equipe Cybertec: entrar
+          </Link>
+        </p>
       </footer>
     </div>
   );
