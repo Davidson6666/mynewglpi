@@ -52,12 +52,12 @@ Cada abertura do portal do PC grava `acesso_pc_aberto` (máquina, cliente, ender
 1. ~~Base de segurança~~ (feita: migrações `0038` a `0040`, rotas, testes de isolamento).
 2. ~~Agente e atalho~~ (feito, agente 0.14.0): o serviço mantém o link do atalho; verificado com as regras do agente e com a API real.
 3. ~~Telas do PC~~ (feitas): escolher o nome (lista do "quem usa" mais "outra pessoa"), título, descrição, urgência (começa em "Média"), telefone opcional; "Chamados deste computador"; confirmação "Sim, está funcionando" / "O problema continua".
-4. **Painel da equipe:** "revogar acesso deste PC", último uso, e mostrar na ficha do chamado que o nome foi informado no PC. *(falta)*
-5. **Aviso do Windows** quando o técnico resolve ("Chamado resolvido, clique para confirmar"). *(falta, e tem um obstáculo: ver abaixo)*
+4. ~~Painel da equipe~~ (feito, migração `0041`): na ficha da máquina, **"Portal do computador"** mostra a situação, o **último uso** e quantos chamados ele abriu, e permite **desligar** e **religar** o acesso (pede confirmação; desligar tira a pessoa do portal na hora, o agente passa a receber 409 e os links ainda não usados morrem). Só quem pode editar máquinas do cliente; fica na auditoria como mudança da máquina. As colunas são somente-leitura para a aplicação. Na ficha do chamado, "Quem pediu" ganha a nota **"Nome informado pela pessoa no computador. Não foi comprovado."**
+5. **Aviso do Windows** quando o técnico resolve ("Chamado resolvido, clique para confirmar"). *(adiado por decisão do David em 2026-10-28: por enquanto vale o aviso no topo da página, opção (b); ver abaixo)*
 
 ### O aviso do Windows e as regras do agente
 
-Mostrar um aviso na tela exige um programa rodando na sessão da pessoa. O agente **não pode** iniciar programas (regra do projeto). Caminhos possíveis, a decidir com o David: (a) um componente separado, instalado pelo instalador como tarefa agendada no logon, fora do agente; (b) o próprio atalho abrir a página de confirmação (a pessoa só vê quando clica); (c) e-mail à pessoa escolhida, quando o SES estiver pronto. Hoje vale (b): a confirmação aparece no topo da página.
+Mostrar um aviso na tela exige um programa rodando na sessão da pessoa. O agente **não pode** iniciar programas (regra do projeto). Caminhos possíveis, a decidir com o David: (a) um componente separado, instalado pelo instalador como tarefa agendada no logon, fora do agente; (b) o próprio atalho abrir a página de confirmação (a pessoa só vê quando clica); (c) e-mail à pessoa escolhida, quando o SES estiver pronto. **Decisão do David (2026-10-28): fica a (b) por enquanto**: a confirmação aparece no topo da página "Chamados deste computador", que o atalho abre. A (c) vem com o SES.
 
 ## Pontos em aberto
 
