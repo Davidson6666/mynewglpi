@@ -48,6 +48,8 @@ export const MSG_RECUPERACAO =
 const MSG_DESAFIO_EXPIRADO = 'O tempo para informar o código acabou. Entre de novo.';
 const MSG_CODIGO = 'Código incorreto. Confira o aplicativo autenticador e tente de novo.';
 const MSG_LINK_INVALIDO = 'Este link expirou ou já foi usado. Peça um novo.';
+const MSG_LINK_PC_INVALIDO =
+  'Este link venceu ou já foi usado. Clique de novo no atalho "Abrir chamado" do computador.';
 const MSG_CONVITE_INVALIDO = 'Este convite expirou ou já foi usado. Peça um novo convite.';
 
 const cookieSeguro = { httpOnly: true, secure: true, sameSite: 'strict', path: '/' } as const;
@@ -146,8 +148,9 @@ export function rotasAuth(appBase: FastifyInstance): void {
         throw new ErroHttp(429, MSG_BLOQUEIO);
       }
 
-      const senhaOk = await verificarSenha(u?.senhaHash ?? null, senha);
-      if (!u || !senhaOk || !u.ativo) {
+      // The technical user of a computer (usuarios.maquina_id) has no password and no login: it is treated as unknown.
+      const senhaOk = await verificarSenha(u && !u.maquinaId ? u.senhaHash : null, senha);
+      if (!u || !senhaOk || !u.ativo || u.maquinaId) {
         await comoUsuario(db, null, async (tx) => {
           await registrarFalha(tx, email, req.ip);
           await registrarAuditoria(tx, {
@@ -243,7 +246,7 @@ export function rotasAuth(appBase: FastifyInstance): void {
     const [u] = await db
       .select()
       .from(usuarios)
-      .where(and(eq(usuarios.email, email), eq(usuarios.ativo, true)));
+      .where(and(eq(usuarios.email, email), eq(usuarios.ativo, true), isNull(usuarios.maquinaId)));
     if (!u) return;
     // At most 3 links per 15 minutes per account, to avoid e-mail flooding.
     const [recentes] = await db
@@ -356,6 +359,33 @@ export function rotasAuth(appBase: FastifyInstance): void {
       const c = r.rows[0];
       if (!c || !c.valido) throw new ErroHttp(400, MSG_CONVITE_INVALIDO);
       return { email: c.email };
+    },
+  );
+
+  // ---------- The portal of a computer: the link made by the agent opens a short session (docs/acesso-pelo-pc.md) ----------
+  app.post(
+    '/api/pc/entrar',
+    {
+      config: publico,
+      schema: { body: z.object({ token: z.string().min(20).max(200) }).strict() },
+    },
+    async (req, reply) => {
+      const r = await db.execute<{ id: string | null }>(
+        sql`select pc_consumir_link(${hashToken(req.body.token)}, ${req.ip}::inet) as id`,
+      );
+      const usuarioId = r.rows[0]?.id ?? null;
+      const u = usuarioId ? await carregarUsuario(db, usuarioId) : null;
+      if (!u?.maquina) throw new ErroHttp(400, MSG_LINK_PC_INVALIDO);
+      const idDispositivo = req.cookies[COOKIE_DISPOSITIVO] ?? gerarToken();
+      const { token, expiraEm } = await db.transaction((tx) =>
+        criarSessao(tx, config, u, hashToken(idDispositivo), req.ip),
+      );
+      reply.setCookie(COOKIE_SESSAO, token, { ...cookieSeguro, expires: expiraEm });
+      reply.setCookie(COOKIE_DISPOSITIVO, idDispositivo, {
+        ...cookieSeguro,
+        maxAge: 400 * 24 * 3600,
+      });
+      return reply.status(204).send();
     },
   );
 

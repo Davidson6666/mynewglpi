@@ -52,6 +52,8 @@ describe('every registered route', () => {
         'GET /api/agente/eu',
         // Who uses this computer (step 9): typed in the installer, sent by the service.
         'POST /api/agente/pessoas',
+        // The portal of this computer (docs/acesso-pelo-pc.md): the agent asks for the link that opens it.
+        'POST /api/agente/link-pc',
         'POST /api/agente/acoes/:id/resultado',
         'GET /api/agente/atualizacao',
         'GET /api/agente/atualizacao/arquivo',

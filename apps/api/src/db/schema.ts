@@ -27,6 +27,7 @@ import {
 } from '@glpi/shared';
 import { sql, type SQL } from 'drizzle-orm';
 import {
+  type AnyPgColumn,
   boolean,
   check,
   customType,
@@ -296,8 +297,15 @@ export const usuarios = pgTable(
     // withdrawal is recorded separately so both moments can be proven.
     consentimentoWhatsappEm: ts('consentimento_whatsapp_em'),
     consentimentoWhatsappRetiradoEm: ts('consentimento_whatsapp_retirado_em'),
+    // Set only for the technical user of a COMPUTER (the portal opened by the shortcut): it has no password, cannot log in, and is
+    // tied to this one machine (docs/acesso-pelo-pc.md).
+    maquinaId: uuid('maquina_id').references((): AnyPgColumn => maquinas.id),
   },
   (t) => [
+    uniqueIndex('usuarios_maquina_unica')
+      .on(t.maquinaId)
+      .where(sql`${t.maquinaId} is not null`),
+    check('usuarios_maquina_so_cliente', sql`${t.maquinaId} is null or ${t.tipo} = 'cliente'`),
     check('usuarios_email_minusculo', sql`${t.email} = lower(${t.email})`),
     check(
       'usuarios_consentimento_whatsapp',
@@ -560,6 +568,24 @@ export const maquinaPessoas = pgTable(
     check('maquina_pessoas_origem', sql`${t.informadoPor} in ('instalador', 'equipe')`),
     check('maquina_pessoas_ligacao', sql`(${t.usuarioId} is null) = (${t.ligadoEm} is null)`),
   ],
+);
+
+// One-time links that open the portal of a computer: the agent asks for one, the shortcut opens it, the first use swaps it for a short
+// session. Only the hash of the secret is kept. No policy and no grant for the application: only the functions of migration 0038 touch it.
+export const linksPc = pgTable(
+  'links_pc',
+  {
+    id: id(),
+    maquinaId: uuid('maquina_id')
+      .notNull()
+      .references(() => maquinas.id),
+    clienteId: uuid('cliente_id').notNull(),
+    tokenHash: text('token_hash').notNull().unique(),
+    criadoEm: agora('criado_em'),
+    expiraEm: ts('expira_em').notNull(),
+    usadoEm: ts('usado_em'),
+  },
+  (t) => [index('links_pc_maquina_idx').on(t.maquinaId, t.criadoEm)],
 );
 
 export const agentes = pgTable(

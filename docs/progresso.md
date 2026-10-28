@@ -339,3 +339,10 @@ David approved `docs/etapa-5.md` with answers (24-hour code, the field list, man
 - Shortcut "Abrir chamado Cybertec" now has the brand icon (agent 0.13.1, icon embedded in agente.exe and written next to it). Checked with Windows itself; `agente atalho criar` on a machine with the service installed is still to be seen on the next real installation.
 - New report "Inventário de máquinas" (screen, CSV, PDF): technical data from the agent per machine of one customer, filters by unit and label, never the AnyDesk ID, programs, services or MAC. Migration 0036 (audit detail accepts the kind `inventario`) is only on the test database; the development database waits for the David's OK.
 
+## 2026-10-28 — Portal of a computer (no accounts, no passwords): step 1, the security base
+
+- David's decision: the COMPUTER is the "user". A person at the PC opens a ticket from the desktop shortcut, picks their name from a list and writes the title and the description; no e-mail and no password. Design, risks and plan in `docs/acesso-pelo-pc.md`.
+- Built (step 1): migration 0038 (technical customer user per machine `usuarios.maquina_id`, one-time links `links_pc`, functions `agente_gerar_link_pc` and `pc_consumir_link`, two RLS restrictions: a computer sees only its machine and opens tickets only about it, triggers that switch it off with the machine or its agent), routes `POST /api/agente/link-pc` (agent) and `POST /api/pc/entrar` (public, single use), short session (8 h, 1 h idle), the computer left out of every list of people and out of e-mail notices.
+- The mandatory isolation test found a hole before release: a customer's manager could deactivate the computer's user by id; fixed in the same migration.
+- Next: agent and shortcut (local channel), the PC screens, the team panel (revoke, last use, "pessoa informada"), and the Windows notification for the resolution confirmation. Nothing of this is on the development or production database yet.
+

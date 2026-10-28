@@ -470,7 +470,8 @@ export function rotasPortal(appBase: FastifyInstance): void {
       if (!u.permissoes.includes('abrir_chamados')) {
         throw new ErroHttp(403, MENSAGENS.semPermissao);
       }
-      const b = req.body;
+      // The session of a COMPUTER opens tickets about that computer, whatever the request says (the database also refuses any other).
+      const b = u.maquina ? { ...req.body, maquinaId: u.maquina.id } : req.body;
       const chave = b.chaveEnvio ?? null;
 
       // Send key (step 12): the same key from the same user is the same attempt. The ticket made

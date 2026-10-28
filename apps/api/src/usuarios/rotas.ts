@@ -57,6 +57,7 @@ async function buscarUsuarioVisivel(tx: Tx, id: string) {
     .where(
       and(
         eq(usuarios.id, id),
+        isNull(usuarios.maquinaId),
         sql`(${usuarios.tipo} = 'equipe' or exists (select 1 from ${usuarioCliente} uc where uc.usuario_id = ${usuarios.id}))`,
       ),
     );
@@ -282,7 +283,10 @@ export function rotasUsuarios(appBase: FastifyInstance): void {
         })
         .from(usuarios)
         .where(
-          sql`(${usuarios.tipo} = 'equipe' or exists (select 1 from ${usuarioCliente} uc where uc.usuario_id = ${usuarios.id}))`,
+          and(
+            isNull(usuarios.maquinaId),
+            sql`(${usuarios.tipo} = 'equipe' or exists (select 1 from ${usuarioCliente} uc where uc.usuario_id = ${usuarios.id}))`,
+          ),
         )
         .orderBy(usuarios.nome);
       if (lista.length === 0) return [];

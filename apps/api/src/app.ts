@@ -12,6 +12,7 @@ import { rotasDistribuicaoAgente } from './agente/distribuicao.js';
 import { rotasAcoesRemotas } from './agente/acoes.js';
 import { rotasImplantacao } from './agente/implantacao.js';
 import { rotasPessoasDaMaquina } from './agente/pessoas.js';
+import { rotasPc } from './pc/rotas.js';
 import { rotasPainelDoGestor } from './painel/gestor.js';
 import { rotasArtigos } from './artigos/rotas.js';
 import { rotasEquipamentos } from './equipamentos/rotas.js';
@@ -153,6 +154,7 @@ export async function construirApp(
   rotasImplantacao(app);
   rotasAcoesRemotas(app);
   rotasPessoasDaMaquina(app);
+  rotasPc(app);
   rotasPainelDoGestor(app);
   rotasRelatorios(app);
   rotasArtigos(app);

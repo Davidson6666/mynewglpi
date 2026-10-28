@@ -256,7 +256,12 @@ export async function enviarEmailsPendentes(
     const tentativa = n.tentativas + 1;
     const [u] = n.destinatarioId
       ? await db
-          .select({ email: usuarios.email, ativo: usuarios.ativo, tipo: usuarios.tipo })
+          .select({
+            email: usuarios.email,
+            ativo: usuarios.ativo,
+            tipo: usuarios.tipo,
+            maquinaId: usuarios.maquinaId,
+          })
           .from(usuarios)
           .where(eq(usuarios.id, n.destinatarioId))
       : [];
@@ -284,7 +289,7 @@ export async function enviarEmailsPendentes(
     let estado: 'enviada' | 'cancelada' | 'tentar_de_novo' = 'enviada';
     let erro: string | null = null;
     const querEmail = n.tipo === 'comentario' ? (pref?.resposta ?? true) : (pref?.status ?? true);
-    if (!u || !u.ativo || u.tipo !== 'cliente' || !c) {
+    if (!u || !u.ativo || u.tipo !== 'cliente' || u.maquinaId || !c) {
       estado = 'cancelada';
       erro = 'destinatario_ou_chamado_indisponivel';
     } else if (!querEmail) {

@@ -34,6 +34,11 @@ const schema = z.object({
   SESSAO_EQUIPE_ABSOLUTA_MIN: minutos.default(720),
   SESSAO_CLIENTE_INATIVIDADE_MIN: minutos.default(120),
   SESSAO_CLIENTE_ABSOLUTA_MIN: minutos.default(10080),
+  // The session of a COMPUTER (the portal opened by the shortcut): short, because the shortcut makes a new one in one click.
+  SESSAO_PC_INATIVIDADE_MIN: minutos.default(60),
+  SESSAO_PC_ABSOLUTA_MIN: minutos.default(480),
+  // The link that opens the portal of a computer lives only a few minutes and works once.
+  LINK_PC_MIN: minutos.default(5),
   LOGIN_FALHAS_POR_EMAIL: minutos.default(5),
   LOGIN_FALHAS_POR_IP: minutos.default(20),
   LOGIN_JANELA_MIN: minutos.default(15),

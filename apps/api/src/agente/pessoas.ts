@@ -10,7 +10,7 @@ import {
   pessoaDaMaquinaEntradaSchema,
   type PessoasDaMaquina,
 } from '@glpi/shared';
-import { and, asc, eq, sql } from 'drizzle-orm';
+import { and, asc, eq, isNull, sql } from 'drizzle-orm';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { naoEncontrado } from '../acesso.js';
@@ -87,6 +87,7 @@ export function rotasPessoasDaMaquina(appBase: FastifyInstance): void {
           eq(usuarioCliente.clienteId, m.clienteId),
           eq(usuarios.tipo, 'cliente'),
           eq(usuarios.ativo, true),
+          isNull(usuarios.maquinaId),
         ),
       )
       .orderBy(asc(usuarios.nome));

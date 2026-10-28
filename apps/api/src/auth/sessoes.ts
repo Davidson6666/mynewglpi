@@ -20,13 +20,21 @@ export interface UsuarioAtual {
   perfis: Perfil[];
   permissoes: Permissao[];
   sessaoId: string;
+  /** Set when the session is the one of a COMPUTER (see docs/acesso-pelo-pc.md). */
+  maquina: { id: string; nome: string } | null;
 }
 
 const MINUTO = 60_000;
 // Avoids a write on every request; inactivity precision of one minute is enough.
 const INTERVALO_TOQUE_MS = MINUTO;
 
-export function limitesSessao(config: Config, tipo: TipoUsuario) {
+export function limitesSessao(config: Config, tipo: TipoUsuario, ehPc = false) {
+  if (ehPc) {
+    return {
+      inatividadeMs: config.SESSAO_PC_INATIVIDADE_MIN * MINUTO,
+      absolutaMs: config.SESSAO_PC_ABSOLUTA_MIN * MINUTO,
+    };
+  }
   return tipo === 'equipe'
     ? {
         inatividadeMs: config.SESSAO_EQUIPE_INATIVIDADE_MIN * MINUTO,
@@ -41,12 +49,14 @@ export function limitesSessao(config: Config, tipo: TipoUsuario) {
 export async function criarSessao(
   tx: Tx,
   config: Config,
-  u: { id: string; tipo: TipoUsuario },
+  u: { id: string; tipo: TipoUsuario; maquina?: { id: string } | null },
   dispositivoHash: string,
   ip: string,
 ): Promise<{ token: string; expiraEm: Date }> {
   const token = gerarToken();
-  const expiraEm = new Date(Date.now() + limitesSessao(config, u.tipo).absolutaMs);
+  const expiraEm = new Date(
+    Date.now() + limitesSessao(config, u.tipo, Boolean(u.maquina)).absolutaMs,
+  );
   await tx.insert(sessoesLogin).values({
     usuarioId: u.id,
     tokenHash: hashToken(token),
@@ -73,6 +83,7 @@ export async function validarSessao(
       ultimaAtividadeEm: sessoesLogin.ultimaAtividadeEm,
       usuarioId: usuarios.id,
       tipo: usuarios.tipo,
+      maquinaId: usuarios.maquinaId,
     })
     .from(sessoesLogin)
     .innerJoin(usuarios, eq(usuarios.id, sessoesLogin.usuarioId))
@@ -87,7 +98,10 @@ export async function validarSessao(
   if (!s) return null;
 
   const agora = Date.now();
-  if (agora - s.ultimaAtividadeEm.getTime() > limitesSessao(config, s.tipo).inatividadeMs) {
+  if (
+    agora - s.ultimaAtividadeEm.getTime() >
+    limitesSessao(config, s.tipo, s.maquinaId !== null).inatividadeMs
+  ) {
     return null;
   }
   if (agora - s.ultimaAtividadeEm.getTime() > INTERVALO_TOQUE_MS) {
@@ -108,7 +122,13 @@ export async function carregarUsuario(
 ): Promise<Omit<UsuarioAtual, 'sessaoId'> | null> {
   return comoUsuario(db, usuarioId, async (tx) => {
     const [u] = await tx
-      .select({ id: usuarios.id, nome: usuarios.nome, email: usuarios.email, tipo: usuarios.tipo })
+      .select({
+        id: usuarios.id,
+        nome: usuarios.nome,
+        email: usuarios.email,
+        tipo: usuarios.tipo,
+        maquinaId: usuarios.maquinaId,
+      })
       .from(usuarios)
       .where(and(eq(usuarios.id, usuarioId), eq(usuarios.ativo, true)));
     if (!u) return null;
@@ -118,8 +138,10 @@ export async function carregarUsuario(
       .innerJoin(perfis, eq(perfis.id, usuarioPerfis.perfilId))
       .where(eq(usuarioPerfis.usuarioId, usuarioId));
     const r = await tx.execute<{ p: string[] }>(sql`select app_permissoes() as p`);
+    const { maquinaId, ...pessoa } = u;
     return {
-      ...u,
+      ...pessoa,
+      maquina: maquinaId ? { id: maquinaId, nome: u.nome } : null,
       perfis: ps.map((p) => p.codigo as Perfil),
       permissoes: (r.rows[0]?.p ?? []) as Permissao[],
     };
@@ -153,5 +175,6 @@ export async function montarSessaoUsuario(
     visoes: visoesDisponiveis(u.tipo, u.permissoes),
     visaoInicial: visaoInicial(u.tipo, u.permissoes),
     clientes: visiveis,
+    maquina: u.maquina,
   };
 }

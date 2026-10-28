@@ -212,6 +212,7 @@ export function rotasPortalEmpresa(appBase: FastifyInstance): void {
                   ),
                   eq(usuarios.ativo, true),
                   eq(usuarios.tipo, 'cliente'),
+                  isNull(usuarios.maquinaId),
                 ),
               )
               .orderBy(asc(usuarios.nome))

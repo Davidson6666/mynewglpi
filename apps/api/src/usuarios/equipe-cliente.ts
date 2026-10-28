@@ -75,7 +75,13 @@ export function rotasEquipeCliente(appBase: FastifyInstance): void {
           })
           .from(usuarioCliente)
           .innerJoin(usuarios, eq(usuarios.id, usuarioCliente.usuarioId))
-          .where(and(eq(usuarioCliente.clienteId, c.id), eq(usuarios.tipo, 'cliente')))
+          .where(
+            and(
+              eq(usuarioCliente.clienteId, c.id),
+              eq(usuarios.tipo, 'cliente'),
+              isNull(usuarios.maquinaId),
+            ),
+          )
           .orderBy(asc(usuarios.nome));
         const vinculos = await tx
           .select({
@@ -293,6 +299,7 @@ export function rotasEquipeCliente(appBase: FastifyInstance): void {
               eq(usuarioCliente.usuarioId, req.params.id),
               eq(usuarioCliente.clienteId, clienteId),
               eq(usuarios.tipo, 'cliente'),
+              isNull(usuarios.maquinaId),
             ),
           );
         if (!v) throw new ErroHttp(404, MENSAGENS.naoEncontrado);

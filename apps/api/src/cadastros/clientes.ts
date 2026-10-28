@@ -7,7 +7,7 @@ import {
   unidadeSchema,
   MINUTOS_SEM_CONTATO_OFFLINE,
 } from '@glpi/shared';
-import { and, asc, eq, ilike, inArray, or, sql, type SQL } from 'drizzle-orm';
+import { and, asc, eq, ilike, inArray, isNull, or, sql, type SQL } from 'drizzle-orm';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { naoEncontrado } from '../acesso.js';
@@ -176,7 +176,7 @@ export function rotasClientes(appBase: FastifyInstance): void {
             })
             .from(usuarioCliente)
             .innerJoin(usuarios, eq(usuarios.id, usuarioCliente.usuarioId))
-            .where(eq(usuarioCliente.clienteId, id))
+            .where(and(eq(usuarioCliente.clienteId, id), isNull(usuarios.maquinaId)))
             .orderBy(asc(usuarios.nome));
           const vinculos = linhas.length
             ? await tx

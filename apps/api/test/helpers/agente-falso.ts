@@ -123,6 +123,16 @@ export class AgenteFalso {
     });
   }
 
+  /** The portal of this computer (docs/acesso-pelo-pc.md): asks for the link that opens it. */
+  linkPc(cabecalhos: Record<string, string> = {}): Promise<LightMyRequestResponse> {
+    return this.app.inject({
+      method: 'POST',
+      url: '/api/agente/link-pc',
+      payload: {},
+      headers: this.cabecalhos(cabecalhos),
+    });
+  }
+
   batimento(
     corpo: object = { versao: this.versao },
     cabecalhos: Record<string, string> = {},

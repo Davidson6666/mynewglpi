@@ -87,6 +87,8 @@ export const ACOES_AUDITORIA = [
   'acoes_remotas_desligadas',
   // Stage 6: a report was exported (its kind, period and format; never a value of the report).
   'relatorio_exportado',
+  // The portal of a machine (docs/acesso-pelo-pc.md): a person opened the shortcut of this computer.
+  'acesso_pc_aberto',
 ] as const;
 export type AcaoAuditoria = (typeof ACOES_AUDITORIA)[number];
 

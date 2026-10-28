@@ -104,6 +104,8 @@ export const sessaoUsuarioSchema = z.object({
   visoes: z.array(z.enum(VISOES)),
   visaoInicial: z.enum(VISOES).nullable(),
   clientes: z.array(z.object({ id: z.uuid(), nome: z.string() })),
+  /** Set only for the session of a COMPUTER (the portal opened by the shortcut): the machine this session speaks for. */
+  maquina: z.object({ id: z.uuid(), nome: z.string() }).nullable().default(null),
 });
 
 export type LoginInput = z.infer<typeof loginSchema>;
