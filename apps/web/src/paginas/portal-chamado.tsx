@@ -4,6 +4,7 @@ import { ArrowLeft } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useState } from 'react';
 import { Link, useParams } from 'react-router';
+import { useBaseDosChamados } from '@/lib/pc';
 import {
   BlocoConfirmar,
   BlocoEncerrado,
@@ -38,8 +39,12 @@ const classeLigacao =
   'inline-flex min-h-11 items-center font-medium underline underline-offset-4 break-all';
 
 function Voltar() {
+  const base = useBaseDosChamados();
   return (
-    <Link to="/meus-chamados/todos" className={cn(classeVoltar, 'mb-4 -ml-2')}>
+    <Link
+      to={base === '/pc/chamados' ? base : '/meus-chamados/todos'}
+      className={cn(classeVoltar, 'mb-4 -ml-2')}
+    >
       <ArrowLeft className="size-4" aria-hidden />
       Voltar
     </Link>
@@ -140,6 +145,7 @@ export function PortalChamado() {
 }
 
 function DetalheChamado({ chamadoId }: { chamadoId: string }) {
+  const base = useBaseDosChamados();
   const q = useQuery({
     queryKey: ['portal', 'chamado', chamadoId],
     queryFn: () => api<ChamadoPortalDetalhe>(`/api/portal/chamados/${chamadoId}`),
@@ -185,14 +191,14 @@ function DetalheChamado({ chamadoId }: { chamadoId: string }) {
         <ul className="mb-4 flex flex-col">
           {c.origem && (
             <li>
-              <Link to={`/meus-chamados/${c.origem.id}`} className={classeLigacao}>
+              <Link to={`${base}/${c.origem.id}`} className={classeLigacao}>
                 Continuação do chamado {c.origem.numero}
               </Link>
             </li>
           )}
           {c.continuacoes.map((ligado) => (
             <li key={ligado.id}>
-              <Link to={`/meus-chamados/${ligado.id}`} className={classeLigacao}>
+              <Link to={`${base}/${ligado.id}`} className={classeLigacao}>
                 Continuado no chamado {ligado.numero}
               </Link>
             </li>

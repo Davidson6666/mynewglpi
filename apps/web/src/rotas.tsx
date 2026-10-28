@@ -2,6 +2,7 @@ import type { Permissao, Visao } from '@glpi/shared';
 import type { ReactNode } from 'react';
 import { createBrowserRouter, Navigate, Outlet, useLocation } from 'react-router';
 import { Casca } from './components/layout/casca';
+import { ProtegidaPc } from './components/layout/layout-pc';
 import { TelaPublica } from './components/layout/tela-publica';
 import { Carregando, ErroAoCarregar } from './components/ui/estados';
 import { mensagemDeErro } from './lib/api';
@@ -37,6 +38,9 @@ import { PortalInicio } from './paginas/portal-inicio';
 import { PortalMaquina } from './paginas/portal-maquina';
 import { PortalMaquinas } from './paginas/portal-maquinas';
 import { PortalNovoChamado } from './paginas/portal-novo-chamado';
+import { PcChamados } from './paginas/pc-chamados';
+import { PcEntrar } from './paginas/pc-entrar';
+import { PcNovoChamado } from './paginas/pc-novo-chamado';
 import { RecuperarSenha } from './paginas/recuperar-senha';
 import { RedefinirSenha } from './paginas/redefinir-senha';
 import { UsuarioDetalhe } from './paginas/usuario-detalhe';
@@ -55,6 +59,8 @@ function Protegida() {
         : `?volta=${encodeURIComponent(local.pathname + local.search)}`;
     return <Navigate to={`/entrar${volta}`} replace />;
   }
+  // The session of a COMPUTER (the shortcut "Abrir chamado") has its own pages.
+  if (data.maquina) return <Navigate to="/pc/novo" replace />;
   return (
     <Casca usuario={data}>
       <Outlet />
@@ -94,6 +100,15 @@ export const roteador = createBrowserRouter([
       { path: '/redefinir-senha', element: <RedefinirSenha /> },
       { path: '/convite', element: <Convite /> },
       { path: '/emergencia', element: <Emergencia /> },
+      { path: '/pc', element: <PcEntrar /> },
+    ],
+  },
+  {
+    element: <ProtegidaPc />,
+    children: [
+      { path: '/pc/novo', element: <PcNovoChamado /> },
+      { path: '/pc/chamados', element: <PcChamados /> },
+      { path: '/pc/chamados/:id', element: <PortalChamado /> },
     ],
   },
   {

@@ -12,6 +12,7 @@ import {
   auditoria,
   chamadoComentarios,
   chamadoEventos,
+  maquinaPessoas,
   unidades,
   usuarios,
 } from '../../api/src/db/schema.js';
@@ -28,6 +29,7 @@ import {
 import type { DadosPasso10 } from './dados-passo-10.js';
 import type { DadosPasso11 } from './dados-passo-11.js';
 import type { DadosAgente } from './dados-agente.js';
+import type { DadosPc } from './dados-pc.js';
 import type { DadosPessoas } from './dados-pessoas.js';
 import {
   ANYDESK_PASSO_13,
@@ -676,6 +678,47 @@ for (const projeto of ['celular', 'desktop']) {
   };
 }
 
+// The portal of a computer (docs/acesso-pelo-pc.md): a company with two computers in the same unit. The first has two names listed and a
+// ticket opened by the team; the second has a ticket of its own. The spec opens the shortcut of the first one.
+const dadosPc: Record<string, DadosPc> = {};
+for (const projeto of ['celular', 'desktop']) {
+  const empresa = await criarCliente(`Empresa PC ${projeto} (fictícia)`);
+  const alvo = { id: empresa.id, unidadeId: empresa.unidadeId };
+  const maquina = await criarMaquina(alvo, { nome: `PC-PORTAL-${projeto}` });
+  const vizinha = await criarMaquina(alvo, { nome: `PC-VIZINHO-${projeto}` });
+  await owner.db.insert(maquinaPessoas).values([
+    {
+      clienteId: empresa.id,
+      maquinaId: maquina.id,
+      nome: 'Maria Souza',
+      setor: 'Recepção',
+      informadoPor: 'equipe',
+    },
+    { clienteId: empresa.id, maquinaId: maquina.id, nome: 'João Lima', informadoPor: 'instalador' },
+  ]);
+  const descricaoSecreta = `Descricao-que-so-a-equipe-conhece-${projeto}`;
+  await criarChamado(alvo, {
+    titulo: `Chamado da equipe ${projeto}`,
+    descricao: descricaoSecreta,
+    maquinaId: maquina.id,
+    solicitanteNome: 'Alguém da loja',
+  });
+  await criarChamado(alvo, {
+    titulo: `Chamado do vizinho ${projeto}`,
+    descricao: 'texto do vizinho',
+    maquinaId: vizinha.id,
+  });
+  dadosPc[projeto] = {
+    empresa: empresa.razaoSocial,
+    maquinaId: maquina.id,
+    maquinaNome: maquina.nome,
+    vizinhaNome: vizinha.nome,
+    tituloDaEquipe: `Chamado da equipe ${projeto}`,
+    tituloDaVizinha: `Chamado do vizinho ${projeto}`,
+    descricaoSecreta,
+  };
+}
+
 // Stage 5, step 1: a company with one machine for the collection agent's screens (one per project
 // name). The machine has typed values the agent will overwrite; the customer sees only Online/Offline.
 const dadosAgente: Record<string, DadosAgente> = {};
@@ -767,6 +810,7 @@ writeFileSync(
       portalLgpd: dadosPasso13,
       portalAgente: dadosAgente,
       portalPessoas: dadosPessoas,
+      portalPc: dadosPc,
     },
     null,
     2,

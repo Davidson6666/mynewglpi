@@ -13,6 +13,7 @@ import { Button } from '@/components/ui/button';
 import { AreaTexto } from '@/components/ui/campo';
 import { Dialogo } from '@/components/ui/dialogo';
 import { api, mensagemDeErro } from '@/lib/api';
+import { useBaseDosChamados } from '@/lib/pc';
 
 // Customer actions on a ticket (docs/etapa-4.md, step 9). What the customer may do comes from
 // the server (`acoes`): this file only draws the controls. Every text from the API is plain
@@ -151,6 +152,7 @@ function FormularioReabrir({
 }) {
   const qc = useQueryClient();
   const navegar = useNavigate();
+  const base = useBaseDosChamados();
   const [descricao, setDescricao] = useState('');
   const [tentou, setTentou] = useState(false);
   const [enviando, setEnviando] = useState(false);
@@ -184,7 +186,7 @@ function FormularioReabrir({
       if (r.novo) {
         void qc.invalidateQueries({ queryKey: ['portal'] });
         aoFechar();
-        navegar(`/meus-chamados/${r.id}`);
+        navegar(`${base}/${r.id}`);
         return;
       }
       aoFechar();
