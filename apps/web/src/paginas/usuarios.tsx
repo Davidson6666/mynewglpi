@@ -1,6 +1,7 @@
 import { DEFINICAO_PERFIS } from '@glpi/shared';
 import { useQuery } from '@tanstack/react-query';
 import { ChevronRight } from 'lucide-react';
+import { useState } from 'react';
 import { Link } from 'react-router';
 import { BotaoConvidar } from '@/components/convidar';
 import { ConvitesPendentes } from '@/components/convites-pendentes';
@@ -15,6 +16,10 @@ export function Usuarios() {
     queryKey: ['usuarios'],
     queryFn: () => api<UsuarioResumo[]>('/api/usuarios'),
   });
+  // Deactivated people are hidden unless asked for (the way back to reactivate one is the checkbox).
+  const [desativados, setDesativados] = useState(false);
+  const quantosDesativados = q.data?.filter((u) => !u.ativo).length ?? 0;
+  const lista = q.data?.filter((u) => desativados || u.ativo) ?? [];
 
   return (
     <>
@@ -26,10 +31,25 @@ export function Usuarios() {
       {q.data?.length === 0 && (
         <Vazio titulo="Nenhum usuário ainda">Convide a equipe pelo botão acima.</Vazio>
       )}
-      {q.data && q.data.length > 0 && (
+      {quantosDesativados > 0 && (
+        <label className="mb-3 flex min-h-9 items-center gap-2 text-sm">
+          <input
+            type="checkbox"
+            checked={desativados}
+            onChange={(e) => setDesativados(e.target.checked)}
+          />
+          Mostrar desativados ({quantosDesativados})
+        </label>
+      )}
+      {q.data && q.data.length > 0 && lista.length === 0 && (
+        <Vazio titulo="Nenhum usuário ativo">
+          Marque "Mostrar desativados" para ver os demais.
+        </Vazio>
+      )}
+      {lista.length > 0 && (
         // A list of rows (not a wide table): stacks on phones, aligns in columns on larger screens.
         <ul className="divide-y divide-border rounded-card border border-border">
-          {q.data.map((u) => (
+          {lista.map((u) => (
             <li key={u.id}>
               <Link
                 to={`/usuarios/${u.id}`}
