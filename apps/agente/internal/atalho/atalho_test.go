@@ -44,7 +44,7 @@ func TestMaquinaQueNaoEUmCodigoNaoVaiParaOAtalho(t *testing.T) {
 }
 
 func TestConteudoEhUmAtalhoDeInternetSemMaisNada(t *testing.T) {
-	c, err := Conteudo("https://chamados.exemplo.com.br", maquina)
+	c, err := Conteudo("https://chamados.exemplo.com.br", maquina, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -54,5 +54,67 @@ func TestConteudoEhUmAtalhoDeInternetSemMaisNada(t *testing.T) {
 	}
 	if strings.Count(c, "URL=") != 1 {
 		t.Error("o atalho só pode ter uma linha de endereço")
+	}
+}
+
+func TestConteudoComIconeApontaParaOArquivoDoIcone(t *testing.T) {
+	icone := `C:\Program Files\Cybertec\Agente\` + NomeDoIcone
+	c, err := Conteudo("https://chamados.exemplo.com.br", maquina, icone)
+	if err != nil {
+		t.Fatal(err)
+	}
+	quer := "[InternetShortcut]\r\nURL=https://chamados.exemplo.com.br/meus-chamados/novo?maquina=" + maquina +
+		"\r\nIconFile=" + icone + "\r\nIconIndex=0\r\n"
+	if c != quer {
+		t.Errorf("conteúdo: %q", c)
+	}
+}
+
+func TestIconeQueNaoServeNaoVaiParaOAtalho(t *testing.T) {
+	for _, ruim := range []string{
+		"cybertec.ico", `\\servidor\pasta\cybertec.ico`, `C:\Programas\icone.png`, `C:\x\a.ico` + "\r\nURL=https://mal.exemplo",
+		`C:\x\a"b.ico`, `C:\x\*.ico`, "C:\\x\\a\x00.ico", `C:\x\a.ico\..\b.ico` + "\n",
+	} {
+		if _, err := Conteudo("https://chamados.exemplo.com.br", maquina, ruim); err == nil {
+			t.Errorf("%q devia ser recusado", ruim)
+		}
+	}
+}
+
+// The icon carried inside agente.exe is a real .ico: the header says "icon, N images", the 256 one is a PNG, the others bitmaps, and the sizes include the
+// small one of the desktop (32) and the large one (256).
+func TestIconeEmbutidoEUmIcoComBitmapsEPNGDe256(t *testing.T) {
+	b := Icone
+	if len(b) < 22 || b[0] != 0 || b[1] != 0 || b[2] != 1 || b[3] != 0 {
+		t.Fatalf("cabeçalho de .ico inválido: % x", b[:min(len(b), 6)])
+	}
+	n := int(b[4]) | int(b[5])<<8
+	if n < 4 {
+		t.Fatalf("poucas imagens: %d", n)
+	}
+	tamanhos := map[int]bool{}
+	for i := 0; i < n; i++ {
+		e := 6 + 16*i
+		larg := int(b[e])
+		if larg == 0 {
+			larg = 256
+		}
+		tamanhos[larg] = true
+		tam := int(b[e+8]) | int(b[e+9])<<8 | int(b[e+10])<<16 | int(b[e+11])<<24
+		off := int(b[e+12]) | int(b[e+13])<<8 | int(b[e+14])<<16 | int(b[e+15])<<24
+		if off+tam > len(b) || tam < 40 {
+			t.Fatalf("imagem %d fora do arquivo", i)
+		}
+		// 256 is a PNG; the small ones are the classic bitmap (header of 40 bytes, 32 bits, height twice the width), read by every program.
+		if larg == 256 {
+			if string(b[off+1:off+4]) != "PNG" {
+				t.Fatalf("a imagem de 256 devia ser PNG")
+			}
+		} else if b[off] != 40 || int(b[e+6]) != 32 || int(b[off+8])|int(b[off+9])<<8 != 2*larg {
+			t.Fatalf("a imagem de %d devia ser um bitmap de 32 bits com máscara", larg)
+		}
+	}
+	if !tamanhos[32] || !tamanhos[256] {
+		t.Errorf("tamanhos %v: faltam o de 32 e o de 256", tamanhos)
 	}
 }

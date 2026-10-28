@@ -5,7 +5,7 @@ param([switch]$SoVerificar)
 
 $ErrorActionPreference = 'Stop'
 $Servidor = 'https://glpi-web-oy72.onrender.com'
-$SomaEsperada = 'ca66e96d575e75da4dc08065842e599e0fafe545a59dc23a832510cc5f52b6f3'
+$SomaEsperada = '86f74b1d1583a88d40ffd1d5e7b13d1103cb1bb443edd574edf82162b9fc045e'
 $Pasta = $PSScriptRoot
 
 function Titulo($t) { Write-Host ''; Write-Host "== $t" -ForegroundColor Cyan }

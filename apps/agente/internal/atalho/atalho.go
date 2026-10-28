@@ -5,6 +5,7 @@
 package atalho
 
 import (
+	_ "embed"
 	"errors"
 	"fmt"
 	"net/url"
@@ -14,6 +15,20 @@ import (
 
 // NomeDoArquivo is the name of the shortcut on the desktop.
 const NomeDoArquivo = "Abrir chamado Cybertec.url"
+
+// NomeDoIcone is the name of the icon file kept in the program folder, next to agente.exe: a .url shortcut can only point to an icon
+// file (the browser's own icon shows when it has none).
+const NomeDoIcone = "cybertec.ico"
+
+// Icone is the icon of the shortcut (the red "C" of the brand, 16 to 256 pixels), made by scripts/gerar-icone-atalho.mjs and carried
+// inside agente.exe, so the installer needs no extra file.
+//
+//go:embed cybertec.ico
+var Icone []byte
+
+// formatoIcone is an absolute Windows path to an .ico file: no quotes, no control characters (a line break would add a line to the
+// shortcut), no wildcards.
+var formatoIcone = regexp.MustCompile(`^[A-Za-z]:\\[^"<>|*?\x00-\x1f]+\.ico$`)
 
 var formatoMaquina = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
 
@@ -52,11 +67,22 @@ func Endereco(portal, maquinaID string) (string, error) {
 	return base.JoinPath("meus-chamados", "novo").String() + "?maquina=" + maquinaID, nil
 }
 
-// Conteudo is the text of the .url file (Windows reads it as an internet shortcut).
-func Conteudo(portal, maquinaID string) (string, error) {
+// ErroIcone is an icon path that the agent refuses to put in a shortcut.
+var ErroIcone = errors.New("caminho do ícone inválido")
+
+// Conteudo is the text of the .url file (Windows reads it as an internet shortcut). `icone` is the full path of the .ico file; empty
+// leaves the shortcut with the default icon.
+func Conteudo(portal, maquinaID, icone string) (string, error) {
 	e, err := Endereco(portal, maquinaID)
 	if err != nil {
 		return "", err
 	}
-	return "[InternetShortcut]\r\nURL=" + e + "\r\nIconIndex=0\r\n", nil
+	linhaIcone := ""
+	if icone != "" {
+		if !formatoIcone.MatchString(icone) {
+			return "", ErroIcone
+		}
+		linhaIcone = "IconFile=" + icone + "\r\n"
+	}
+	return "[InternetShortcut]\r\nURL=" + e + "\r\n" + linhaIcone + "IconIndex=0\r\n", nil
 }

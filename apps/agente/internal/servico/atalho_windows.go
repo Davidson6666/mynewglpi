@@ -71,7 +71,18 @@ func CriarAtalho(portal string, espera time.Duration) (string, error) {
 	if maquina == "" {
 		return "", errors.New("o agente ainda não soube o código desta máquina: espere uns minutos (o agente precisa falar com o servidor) e rode de novo")
 	}
-	conteudo, err := atalho.Conteudo(destino, maquina)
+	// The icon goes next to agente.exe (the program folder: everybody reads, only administrators write). Without that folder (a run from
+	// somewhere else) the shortcut keeps the default icon instead of pointing to a file that is not there.
+	icone := ""
+	if programa, err := PastaPrograma(); err == nil {
+		if info, err := os.Stat(programa); err == nil && info.IsDir() {
+			caminhoIcone := filepath.Join(programa, atalho.NomeDoIcone)
+			if err := arquivo.EscreverAtomico(caminhoIcone, atalho.Icone); err == nil {
+				icone = caminhoIcone
+			}
+		}
+	}
+	conteudo, err := atalho.Conteudo(destino, maquina, icone)
 	if err != nil {
 		return "", err
 	}
