@@ -45,3 +45,7 @@ Quem usa esse computador consegue instalar em todas as máquinas da rede. Por is
 ## Remoção
 
 O `REMOVER.bat` do kit continua valendo, por máquina. A remoção em lote **ainda não existe** nesta ferramenta.
+
+## Atalhos de preparação do teste (pendrive)
+
+Na pasta `instalador de rede teste 1` do pendrive há dois `.bat` que fazem a preparação do WinRM sem digitar comandos: `1 - PREPARAR MAQUINA ALVO.bat` (liga o acesso remoto na máquina-alvo, mostra o IP, copia e grava em `ip-alvo.txt`) e `2 - PREPARAR PC DOS TECNICOS.bat` (lê o `ip-alvo.txt`, acrescenta o IP à lista de confiança do computador da equipe, sem usar `*`, e abre o instalador). Os dois têm a opção `D` para desfazer. São para o teste; no hospital, quem liga o WinRM nas máquinas é a TI deles.
