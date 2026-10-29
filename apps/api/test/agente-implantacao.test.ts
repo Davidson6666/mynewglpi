@@ -97,7 +97,7 @@ describe('o código de implantação', () => {
       headers: { origin: ORIGEM },
     });
     expect(r1.statusCode).toBe(404);
-    for (const ruim of [{ dias: 0 }, { dias: 31 }, { limite: 0 }, { limite: 201 }, { dias: 2.5 }]) {
+    for (const ruim of [{ dias: 0 }, { dias: 31 }, { limite: 0 }, { limite: 100001 }, { dias: 2.5 }]) {
       const r = await t.app.inject({
         method: 'POST',
         url: `/api/clientes/${cliente.id}/implantacao`,

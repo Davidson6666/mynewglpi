@@ -1,7 +1,9 @@
 ﻿# Instalação do agente Cybertec nesta máquina (feita pelo INSTALAR.bat), apontando para o SERVIDOR DE VERDADE (Render).
 # Faz, na ordem: confere o arquivo, confere que o servidor responde, pede o código, instala o agente e mostra a situação.
 # O certificado do servidor é de verdade: não instala autoridade nenhuma nesta máquina.
-param([switch]$SoVerificar)
+# -Silencioso: roda sem perguntas (a ferramenta do instalador de rede chama assim). Pede o código pela variável de ambiente
+# CYBERTEC_CODIGO, que é apagada logo depois de lida, e não pela linha de comando (ela fica visível para outros processos).
+param([switch]$SoVerificar, [switch]$Silencioso)
 
 $ErrorActionPreference = 'Stop'
 $Servidor = 'https://glpi-web-oy72.onrender.com'
@@ -61,11 +63,17 @@ if ($SoVerificar) {
 # 5. Instalar
 Titulo '4/4  Instalando o agente'
 if (-not $atualizando) {
+  if ($Silencioso) {
+    $codigo = $env:CYBERTEC_CODIGO
+    Remove-Item Env:\CYBERTEC_CODIGO -ErrorAction SilentlyContinue
+    if (-not $codigo) { Parar 'modo silencioso sem o código (variável CYBERTEC_CODIGO vazia).' }
+  } else {
   Write-Host '   Há dois tipos de código:'
   Write-Host '     - IMPL-XXXX-XXXX-XXXX-XXXX: na página do CLIENTE, botão "Gerar código de implantação". A máquina se cadastra sozinha nesse cliente.'
   Write-Host '     - 16 letras e números: na FICHA de uma máquina já cadastrada, botão "Gerar código de instalação".'
   $codigo = Read-Host '   Digite o código'
   if (-not $codigo) { Parar 'nenhum código digitado.' }
+  }
   # Only the machine that registers itself by customer code (IMPL-...) waits for approval, and only then is it asked who uses it.
   $implantacao = [bool]($codigo -match '^\s*[iI][mM][pP][lL]')
 }
@@ -90,7 +98,7 @@ if ($saiu -ne 0) {
 }
 
 $exeInstalado = 'C:\Program Files\Cybertec\Agente\agente.exe'
-if ($implantacao) {
+if ($implantacao -and -not $Silencioso) {
   Titulo 'Quem usa este computador'
   Write-Host '   Escreva o nome completo de cada pessoa que usa este computador (até 5). Só Enter para pular.'
   Write-Host '   O sistema usa isso para mostrar a cada pessoa os computadores dela primeiro e avisar quando ela abrir um chamado em outro.'
@@ -115,7 +123,7 @@ if ($implantacao) {
 Titulo 'Ações remotas'
 Write-Host '   O agente 0.10.0 sabe fazer ações de suporte (impressora, rede, arquivos temporários, reiniciar), mas só se você ligar aqui E o cliente'
 Write-Host '   estiver com as ações ligadas no sistema (página do cliente, aba Implantação). Nada é ligado sem você responder.'
-$resp = Read-Host '   Ligar as ações remotas NESTA máquina? (S para ligar, só Enter para deixar desligado)'
+$resp = if ($Silencioso) { '' } else { Read-Host '   Ligar as ações remotas NESTA máquina? (S para ligar, só Enter para deixar desligado)' }
 if ($resp -match '^[sS]') {
   & $exeInstalado acoes-remotas ligar 2>&1 | ForEach-Object { Write-Host "   $_" }
 } else {
@@ -125,7 +133,7 @@ if ($resp -match '^[sS]') {
 Titulo 'Atalho "Abrir chamado" na área de trabalho'
 Write-Host '   O atalho abre o portal DESTE computador, sem senha e sem conta: a pessoa escolhe o próprio nome, escreve o problema e envia.'
 Write-Host '   Ele só funciona depois que a equipe aprovar esta máquina no sistema (página do cliente, "Máquinas aguardando aprovação").'
-$criarAtalho = Read-Host '   Criar o atalho agora? (Enter para criar, N para pular)'
+$criarAtalho = if ($Silencioso) { '' } else { Read-Host '   Criar o atalho agora? (Enter para criar, N para pular)' }
 if ($criarAtalho -notmatch '^[nN]') {
   & $exeInstalado atalho criar 2>&1 | ForEach-Object { Write-Host "   $_" }
 } else {

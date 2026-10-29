@@ -2,6 +2,7 @@
 // no customer user sees it (portal, ficha, direct database read) until the team approves it, and a refused one stays hidden. The
 // codes and the approval belong to the team, inside its portfolio: a technician of another customer cannot generate, list, revoke,
 // approve or refuse anything of customer A. The application role cannot touch the new column or the table of codes by itself.
+import { LIMITE_PADRAO_IMPLANTACAO } from '@glpi/shared';
 import { sql } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { AgenteFalso, gerarCodigoImplantacao } from './helpers/agente-falso.js';
@@ -285,7 +286,7 @@ describe('the application role cannot change the pending mark or the codes by it
         codigoId,
       ])
     ).rows[0];
-    expect(linha).toEqual({ limite: 20, usadas: 1 });
+    expect(linha).toEqual({ limite: LIMITE_PADRAO_IMPLANTACAO, usadas: 1 });
   });
 
   it('shows the codes of A only to the team of A (row level security)', async () => {

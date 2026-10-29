@@ -9,8 +9,9 @@ import { ALFABETO_CODIGO, TAMANHO_CODIGO, impressaoSchema } from './agente.js';
 export const PREFIXO_CODIGO_IMPLANTACAO = 'IMPL';
 export const DIAS_PADRAO_IMPLANTACAO = 7;
 export const DIAS_MAXIMOS_IMPLANTACAO = 30;
-export const LIMITE_PADRAO_IMPLANTACAO = 20;
-export const LIMITE_MAXIMO_IMPLANTACAO = 200;
+/** Sem limite na prática (David, 2026-10-29): o código vale pelos dias e pode ser revogado a qualquer momento. */
+export const LIMITE_PADRAO_IMPLANTACAO = 100000;
+export const LIMITE_MAXIMO_IMPLANTACAO = 100000;
 /** The longest machine name the server keeps from an installer. */
 export const TAMANHO_MAXIMO_NOME_MAQUINA = 120;
 
