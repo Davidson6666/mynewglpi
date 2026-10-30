@@ -5,25 +5,25 @@ import (
 	"strings"
 )
 
-// ModulosDeMemoria reads the memory devices (SMBIOS structure type 17) from the raw table that GetSystemFirmwareTable returns:
-// an 8-byte header (calling method, SMBIOS major and minor, DMI revision, table length) followed by the structures. Empty slots
-// are left out. The serial number of a stick is never read. Pure text/bytes: the collector reads the table, this only parses it.
-func ModulosDeMemoria(bruto []byte) []ModuloMemoria {
+// percorrerSMBIOS walks the structures of the raw table that GetSystemFirmwareTable returns: an 8-byte header (calling method,
+// SMBIOS major and minor, DMI revision, table length) followed by the structures. For each one it calls fn with the type, the
+// formatted part (header included) and the text strings that follow. fn returns false to stop; the walk also ends after the
+// end-of-table structure (type 127). Pure bytes: the collector reads the table, this only parses it.
+func percorrerSMBIOS(bruto []byte, fn func(tipo byte, formatada []byte, cadeias []string) bool) {
 	if len(bruto) < 8 {
-		return nil
+		return
 	}
 	tamanho := int(binary.LittleEndian.Uint32(bruto[4:8]))
 	tabela := bruto[8:]
 	if tamanho > 0 && tamanho < len(tabela) {
 		tabela = tabela[:tamanho]
 	}
-	var modulos []ModuloMemoria
 	pos := 0
 	for pos+4 <= len(tabela) {
 		tipo := tabela[pos]
 		comp := int(tabela[pos+1])
 		if comp < 4 || pos+comp > len(tabela) {
-			break
+			return
 		}
 		formatada := tabela[pos : pos+comp]
 		// The strings follow, each ending in NUL, and the set ends with a second NUL.
@@ -34,17 +34,26 @@ func ModulosDeMemoria(bruto []byte) []ModuloMemoria {
 		if fim+1 >= len(tabela) {
 			fim = len(tabela) - 2
 		}
+		cadeias := strings.Split(string(tabela[pos+comp:max(pos+comp, fim)]), "\x00")
+		if !fn(tipo, formatada, cadeias) || tipo == 127 {
+			return
+		}
+		pos = fim + 2
+	}
+}
+
+// ModulosDeMemoria reads the memory devices (SMBIOS structure type 17). Empty slots are left out. The serial number of a stick is
+// never read.
+func ModulosDeMemoria(bruto []byte) []ModuloMemoria {
+	var modulos []ModuloMemoria
+	percorrerSMBIOS(bruto, func(tipo byte, formatada []byte, cadeias []string) bool {
 		if tipo == 17 {
-			cadeias := strings.Split(string(tabela[pos+comp:max(pos+comp, fim)]), "\x00")
 			if m, ok := moduloDe(formatada, cadeias); ok {
 				modulos = append(modulos, m)
 			}
 		}
-		if tipo == 127 {
-			break
-		}
-		pos = fim + 2
-	}
+		return true
+	})
 	return modulos
 }
 

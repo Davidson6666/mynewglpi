@@ -31,6 +31,10 @@ var camposAprovados = []string{
 	"hardware.placaMae.fabricante", "hardware.placaMae.modelo",
 	"hardware.bios.fabricante", "hardware.bios.versao", "hardware.bios.data",
 	"sistema.instaladoEm", "sistema.antivirus.estado", "sistema.antivirus.produtos",
+	// Added on 2026-10-30, approved by the David (design of the extended inventory): equipment type, monitors and kind of connection.
+	"maquina.tipoEquipamento", "rede.conexao",
+	"hardware.monitores[].fabricante", "hardware.monitores[].modelo", "hardware.monitores[].polegadas",
+	"hardware.monitores[].larguraPx", "hardware.monitores[].alturaPx", "hardware.monitores[].hz", "hardware.monitores[].principal",
 }
 
 // caminhosDosTipos walks the struct types and returns every JSON path they can produce.
@@ -81,9 +85,10 @@ func completo() Inventario {
 	mhz := 2712
 	mem := int64(16) << 30
 	livre := int64(200_000_000_000)
+	pol, larg, alt, hz := 24.0, 1920, 1080, 60
 	return Inventario{
 		Agente:  Agente{Versao: "0.3.0", SegundosAtivo: 120},
-		Maquina: Maquina{Nome: "PC-FINANCEIRO", Fabricante: s("Dell Inc."), Modelo: s("OptiPlex 7090"), NumeroSerie: s("ABC123")},
+		Maquina: Maquina{Nome: "PC-FINANCEIRO", Fabricante: s("Dell Inc."), Modelo: s("OptiPlex 7090"), NumeroSerie: s("ABC123"), TipoEquipamento: s("desktop")},
 		Sistema: Sistema{Nome: "Windows 11 Pro", Versao: s("23H2"), Build: s("22631.4317"), Arquitetura: s("x64"), InstaladoEm: s("2024-03-05"), Antivirus: Antivirus{Estado: EstadoAVProtegido, Produtos: []string{"Microsoft Defender"}}},
 		Hardware: Hardware{
 			Processador: Processador{Modelo: s("Intel Core i5-11500"), Nucleos: &n}, Memoria: &mem,
@@ -94,8 +99,9 @@ func completo() Inventario {
 			GPUs:           []GPU{{Modelo: "Intel(R) UHD Graphics 750", MemoriaBytes: &mem, Driver: s("30.0.101.1340")}},
 			PlacaMae:       PlacaMae{Fabricante: s("Dell Inc."), Modelo: s("0K3CM7")},
 			BIOS:           BIOS{Fabricante: s("Dell Inc."), Versao: s("1.12.0"), Data: s("07/20/2021")},
+			Monitores:      []Monitor{{Fabricante: s("SAM"), Modelo: s("S24F350"), Polegadas: &pol, LarguraPx: &larg, AlturaPx: &alt, Hz: &hz, Principal: true}},
 		},
-		Rede:     Rede{MacPrincipal: s("AA:BB:CC:DD:EE:01"), IPv4: []string{"192.168.1.25", "10.0.0.4"}},
+		Rede:     Rede{MacPrincipal: s("AA:BB:CC:DD:EE:01"), IPv4: []string{"192.168.1.25", "10.0.0.4"}, Conexao: s("cabo")},
 		Software: []Program{{Nome: "Google Chrome", Versao: s("130.0.0.0"), Editor: s("Google LLC")}},
 		Servicos: []Servico{{Nome: "Spooler", Estado: "rodando"}},
 		AnyDesk:  AnyDesk{ID: s("123456789")},

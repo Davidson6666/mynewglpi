@@ -13,6 +13,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"math"
 	"regexp"
 	"sort"
 	"strings"
@@ -46,6 +47,8 @@ type Maquina struct {
 	Fabricante  *string `json:"fabricante"`
 	Modelo      *string `json:"modelo"`
 	NumeroSerie *string `json:"numeroSerie"`
+	// TipoEquipamento: desktop, notebook or outro, from the chassis type the firmware reports (agent 0.15.0).
+	TipoEquipamento *string `json:"tipoEquipamento"`
 }
 
 // Sistema: name, version, build and architecture. (The date of the last update was taken out of the
@@ -84,6 +87,19 @@ type Hardware struct {
 	GPUs           []GPU           `json:"gpus"`
 	PlacaMae       PlacaMae        `json:"placaMae"`
 	BIOS           BIOS            `json:"bios"`
+	// Monitores: the active monitors, the main one flagged (agent 0.15.0). Always a list, never null.
+	Monitores []Monitor `json:"monitores"`
+}
+
+// Monitor: what the monitor tells about itself (EDID) and how it is set. The serial number of a monitor is never read.
+type Monitor struct {
+	Fabricante *string  `json:"fabricante"`
+	Modelo     *string  `json:"modelo"`
+	Polegadas  *float64 `json:"polegadas"`
+	LarguraPx  *int     `json:"larguraPx"`
+	AlturaPx   *int     `json:"alturaPx"`
+	Hz         *int     `json:"hz"`
+	Principal  bool     `json:"principal"`
 }
 
 // ModuloMemoria: one memory stick (capacity, DDR generation, speed, maker and part number; never the serial number).
@@ -135,6 +151,8 @@ type Disco struct {
 type Rede struct {
 	MacPrincipal *string  `json:"macPrincipal"`
 	IPv4         []string `json:"ipv4"`
+	// Conexao: wifi, cabo or outro, the kind of the adapter of the main interface (never the name of a Wi-Fi network). Agent 0.15.0.
+	Conexao *string `json:"conexao"`
 }
 
 // Program: name, version and publisher of an installed program. No path, no date.
@@ -179,6 +197,9 @@ const (
 	maxMhz           = 20000
 	maxModulos       = 32
 	maxGPUs          = 8
+	maxMonitores     = 8
+	maxFabricanteMon = 60
+	maxModeloMonitor = 80
 	maxModeloGPU     = 160
 	maxProdutosAV    = 8
 	maxNomeProdutoAV = 80
@@ -240,6 +261,7 @@ func (inv *Inventario) Normalizar() {
 	inv.Maquina.Fabricante = refTexto(inv.Maquina.Fabricante, maxCurto)
 	inv.Maquina.Modelo = refTexto(inv.Maquina.Modelo, maxCurto)
 	inv.Maquina.NumeroSerie = refSerie(inv.Maquina.NumeroSerie)
+	inv.Maquina.TipoEquipamento = daLista(inv.Maquina.TipoEquipamento, "desktop", "notebook", "outro")
 
 	inv.Sistema.Nome = limpar(inv.Sistema.Nome, maxSistemaNome)
 	inv.Sistema.Versao = refTexto(inv.Sistema.Versao, maxVersaoCurta)
@@ -336,11 +358,14 @@ func (inv *Inventario) Normalizar() {
 		}
 	}
 	inv.Hardware.GPUs = gpus
+	inv.Hardware.Monitores = monitoresNormalizados(inv.Hardware.Monitores)
 	inv.Hardware.PlacaMae.Fabricante = refTexto(inv.Hardware.PlacaMae.Fabricante, maxCurto)
 	inv.Hardware.PlacaMae.Modelo = refTexto(inv.Hardware.PlacaMae.Modelo, maxCurto)
 	inv.Hardware.BIOS.Fabricante = refTexto(inv.Hardware.BIOS.Fabricante, maxCurto)
 	inv.Hardware.BIOS.Versao = refTexto(inv.Hardware.BIOS.Versao, maxCurto)
 	inv.Hardware.BIOS.Data = refTexto(inv.Hardware.BIOS.Data, 30)
+
+	inv.Rede.Conexao = daLista(inv.Rede.Conexao, "wifi", "cabo", "outro")
 
 	if inv.Rede.MacPrincipal != nil {
 		mac := strings.ToUpper(strings.TrimSpace(*inv.Rede.MacPrincipal))
@@ -418,6 +443,58 @@ func (inv *Inventario) Normalizar() {
 	if id := inv.AnyDesk.ID; id != nil && !AnyDeskValido(*id) {
 		inv.AnyDesk.ID = nil
 	}
+}
+
+// daLista keeps the value only when it is one of the allowed ones (the server refuses the whole inventory for a value outside the list).
+func daLista(p *string, permitidos ...string) *string {
+	if p == nil {
+		return nil
+	}
+	for _, v := range permitidos {
+		if *p == v {
+			return p
+		}
+	}
+	return nil
+}
+
+// monitoresNormalizados cleans the texts, turns values outside the limits into null (never an error), keeps at most maxMonitores and
+// at most ONE flagged as the main one (the first). The result is never nil: the contract takes an empty list, not null.
+func monitoresNormalizados(entrada []Monitor) []Monitor {
+	saida := []Monitor{}
+	principalVisto := false
+	for _, m := range entrada {
+		m.Fabricante = refTexto(m.Fabricante, maxFabricanteMon)
+		m.Modelo = refTexto(m.Modelo, maxModeloMonitor)
+		if p := m.Polegadas; p != nil {
+			v := math.Round(*p*10) / 10
+			if math.IsNaN(v) || v < 0.1 || v > 200 {
+				m.Polegadas = nil
+			} else {
+				m.Polegadas = &v
+			}
+		}
+		m.LarguraPx = dentro(m.LarguraPx, 1, 20000)
+		m.AlturaPx = dentro(m.AlturaPx, 1, 20000)
+		m.Hz = dentro(m.Hz, 1, 1000)
+		if m.Principal {
+			m.Principal = !principalVisto
+			principalVisto = true
+		}
+		saida = append(saida, m)
+		if len(saida) == maxMonitores {
+			break
+		}
+	}
+	return saida
+}
+
+// dentro keeps an integer only when it is inside [min, max].
+func dentro(p *int, min, max int) *int {
+	if p == nil || *p < min || *p > max {
+		return nil
+	}
+	return p
 }
 
 func refTexto(p *string, max int) *string {
