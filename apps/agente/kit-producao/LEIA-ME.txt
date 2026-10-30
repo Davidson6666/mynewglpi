@@ -13,7 +13,7 @@ O que tem nesta pasta
 ---------------------
   INSTALAR.bat   faz a instalação inteira (é só este que você precisa)
   REMOVER.bat    tira o agente da máquina
-  agente.exe     o programa do agente (versão 0.16.1)
+  agente.exe     o programa do agente (versão 0.17.0)
   instalar.ps1 e remover.ps1   os roteiros que os .bat usam (não precisa abrir)
 
 
@@ -43,6 +43,12 @@ NA MÁQUINA ONDE VAI INSTALAR
      - "Criar o atalho Abrir chamado?": Enter cria o atalho na área de trabalho. Ele abre o portal DESTE computador, sem senha: a pessoa escolhe o nome e escreve o problema. Só funciona depois que a equipe aprovar a máquina.
 6. No sistema, na página do cliente, a máquina aparece em "Máquinas aguardando aprovação": confira o nome e clique em APROVAR.
    Em alguns minutos ela fica ONLINE e o inventário aparece em "Ver inventário".
+
+RENOMEAR O COMPUTADOR (0.17.0)
+------------------------------
+Na ficha da máquina, aba "Ações", a equipe pode pedir um novo nome para um computador FORA de domínio. O nome aceita de 1 a 15 letras,
+números e hífen. A equipe pode escolher reiniciar depois, com aviso de 5 minutos, porque a mudança só vale depois de reiniciar.
+Não use em computador de domínio: o agente recusa e não muda nada. Só instale esta versão depois que a API e as telas novas estiverem no ar.
 
 
 SE A MÁQUINA JÁ TEM UM AGENTE DE TESTE (como a VENDAS)

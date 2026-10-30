@@ -81,7 +81,8 @@ export function rotasAcoesRemotas(appBase: FastifyInstance): void {
       try {
         const id = await req.comoUsuario(async (tx) => {
           const r = await tx.execute<{ r: string }>(
-            sql`select acao_remota_pedir(${req.params.id}::uuid, ${req.body.acao}, ${req.body.prazoSegundos ?? null}::integer) as r`,
+            sql`select acao_remota_pedir(${req.params.id}::uuid, ${req.body.acao}, ${req.body.prazoSegundos ?? null}::integer,
+              ${req.body.nomeNovo ?? null}, ${req.body.reiniciarDepois ?? false}::boolean, ${req.body.atualizarNomeSistema ?? false}::boolean) as r`,
           );
           return r.rows[0]?.r;
         });
@@ -152,12 +153,14 @@ export function rotasAcoesRemotas(appBase: FastifyInstance): void {
             id: acoesRemotas.id,
             acao: acoesRemotas.acao,
             prazoSegundos: acoesRemotas.prazoSegundos,
+            nomeNovo: acoesRemotas.nomeNovo,
             pedidaPor: usuarios.nome,
             pedidaEm: acoesRemotas.pedidaEm,
             expiraEm: acoesRemotas.expiraEm,
             entregueEm: acoesRemotas.entregueEm,
             concluidaEm: acoesRemotas.concluidaEm,
             resultado: acoesRemotas.resultado,
+            codigoResultado: acoesRemotas.codigoResultado,
             numeros: acoesRemotas.numeros,
           })
           .from(acoesRemotas)
@@ -170,6 +173,8 @@ export function rotasAcoesRemotas(appBase: FastifyInstance): void {
         id: a.id,
         acao: a.acao,
         prazoSegundos: a.prazoSegundos,
+        nomeNovo: a.nomeNovo,
+        codigoResultado: a.codigoResultado,
         pedidaPor: a.pedidaPor,
         pedidaEm: a.pedidaEm.toISOString(),
         estado: estadoDaAcao(a),

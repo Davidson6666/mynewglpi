@@ -2,6 +2,7 @@ import {
   ACOES_QUE_AVISAM,
   ACOES_REMOTAS,
   EXPLICACAO_ACAO_REMOTA,
+  NOME_COMPUTADOR_REGEX,
   PRAZO_REINICIAR_PADRAO_SEGUNDOS,
   ROTULO_ACAO_REMOTA,
   ROTULO_ESTADO_ACAO,
@@ -15,7 +16,7 @@ import { useState } from 'react';
 import { Link } from 'react-router';
 import { Alerta } from '@/components/ui/alerta';
 import { Button } from '@/components/ui/button';
-import { Selecao } from '@/components/ui/campo';
+import { Campo, Selecao } from '@/components/ui/campo';
 import { Dialogo } from '@/components/ui/dialogo';
 import { Carregando, ErroAoCarregar } from '@/components/ui/estados';
 import { api, mensagemDeErro } from '@/lib/api';
@@ -48,6 +49,20 @@ const ESTILO_ESTADO: Record<EstadoAcaoRemota, string> = {
 /** What an action did, in plain words (the numbers the agent reported). */
 function resumoDoResultado(a: AcaoRemotaDaMaquina): string | null {
   const n = a.numeros;
+  if (a.acao === 'renomear_computador') {
+    const nome = a.nomeNovo ? ` para ${a.nomeNovo}` : '';
+    if (a.codigoResultado === 'renomeado_sem_reinicio') {
+      return `Nome do Windows alterado${nome}, mas não foi possível agendar o reinício. Reinicie manualmente para a mudança valer.`;
+    }
+    if (a.codigoResultado === 'dominio') {
+      return 'A máquina faz parte de um domínio. O nome não foi alterado.';
+    }
+    if (a.codigoResultado === 'renomeado') {
+      return n?.prazoSegundos
+        ? `Nome do Windows alterado${nome}. Reinício marcado para daqui a ${Math.round(n.prazoSegundos / 60)} min.`
+        : `Nome do Windows alterado${nome}. Reinicie a máquina para a mudança valer.`;
+    }
+  }
   if (!n || a.estado !== 'concluida') return null;
   if (a.acao === 'limpar_temporarios') {
     return `${n.arquivos ?? 0} arquivos removidos (${formatarBytes(n.bytes ?? 0)})`;
@@ -71,6 +86,9 @@ export function AcoesRemotas({ m }: { m: MaquinaFicha }) {
   const pode = eu ? tem(eu, 'executar_acoes_remotas') : false;
   const [escolhida, setEscolhida] = useState<AcaoRemota | null>(null);
   const [prazo, setPrazo] = useState(PRAZO_REINICIAR_PADRAO_SEGUNDOS);
+  const [nomeNovo, setNomeNovo] = useState('');
+  const [reiniciarDepois, setReiniciarDepois] = useState(false);
+  const [atualizarNomeSistema, setAtualizarNomeSistema] = useState(false);
   const q = useQuery({
     queryKey: ['acoes', m.id],
     queryFn: () => api<AcaoRemotaDaMaquina[]>(`/api/maquinas/${m.id}/acoes`),
@@ -83,7 +101,16 @@ export function AcoesRemotas({ m }: { m: MaquinaFicha }) {
   const pedir = useEnvio(
     (acao: AcaoRemota) =>
       api<{ id: string }>(`/api/maquinas/${m.id}/acoes`, {
-        corpo: { acao, ...(acao === 'reiniciar' ? { prazoSegundos: prazo } : {}) },
+        corpo:
+          acao === 'renomear_computador'
+            ? {
+                acao,
+                nomeNovo,
+                reiniciarDepois,
+                atualizarNomeSistema,
+                ...(reiniciarDepois ? { prazoSegundos: prazo } : {}),
+              }
+            : { acao, ...(acao === 'reiniciar' ? { prazoSegundos: prazo } : {}) },
       }),
     [
       ['acoes', m.id],
@@ -131,6 +158,12 @@ export function AcoesRemotas({ m }: { m: MaquinaFicha }) {
                 disabled={!podeClicar}
                 onClick={() => {
                   pedir.reset();
+                  if (acao === 'renomear_computador') {
+                    setNomeNovo('');
+                    setReiniciarDepois(false);
+                    setAtualizarNomeSistema(false);
+                    setPrazo(PRAZO_REINICIAR_PADRAO_SEGUNDOS);
+                  }
                   setEscolhida(acao);
                 }}
               >
@@ -200,6 +233,63 @@ export function AcoesRemotas({ m }: { m: MaquinaFicha }) {
               Máquina <strong className="break-words">{m.nome}</strong>.
             </p>
             <p>{EXPLICACAO_ACAO_REMOTA[escolhida]}</p>
+            {escolhida === 'renomear_computador' && (
+              <>
+                <Campo
+                  rotulo="Novo nome"
+                  value={nomeNovo}
+                  onChange={(e) => setNomeNovo(e.target.value)}
+                  maxLength={15}
+                  autoComplete="off"
+                  erro={
+                    nomeNovo && !NOME_COMPUTADOR_REGEX.test(nomeNovo)
+                      ? 'Use de 1 a 15 letras, números ou hífen, sem espaço, sem começar nem terminar com hífen e sem ser só número.'
+                      : undefined
+                  }
+                  ajuda="De 1 a 15 letras, números ou hífen. Não use espaços e não deixe só números."
+                />
+                <label className="flex items-start gap-2 text-sm">
+                  <input
+                    type="checkbox"
+                    checked={reiniciarDepois}
+                    onChange={(e) => setReiniciarDepois(e.target.checked)}
+                    className="mt-0.5 size-4 shrink-0 accent-primary"
+                  />
+                  <span>Reiniciar depois</span>
+                </label>
+                {reiniciarDepois && (
+                  <>
+                    <Selecao
+                      rotulo="Aviso para quem está usando (tempo antes de reiniciar)"
+                      value={prazo}
+                      onChange={(e) => setPrazo(Number(e.target.value))}
+                    >
+                      {PRAZOS.map((p) => (
+                        <option key={p.segundos} value={p.segundos}>
+                          {p.texto}
+                        </option>
+                      ))}
+                    </Selecao>
+                    <Alerta tipo="aviso">
+                      Quem está no computador vê um aviso na tela com a contagem. Quando o tempo acabar,
+                      os programas abertos são fechados e o trabalho não salvo é perdido.
+                    </Alerta>
+                  </>
+                )}
+                <label className="flex items-start gap-2 text-sm">
+                  <input
+                    type="checkbox"
+                    checked={atualizarNomeSistema}
+                    onChange={(e) => setAtualizarNomeSistema(e.target.checked)}
+                    className="mt-0.5 size-4 shrink-0 accent-primary"
+                  />
+                  <span>Atualizar também o nome no sistema</span>
+                </label>
+                <p className="text-xs text-muted-foreground">
+                  Só atualizamos este cadastro se o Windows confirmar a troca.
+                </p>
+              </>
+            )}
             {escolhida === 'reiniciar' && (
               <>
                 <Selecao
@@ -224,7 +314,13 @@ export function AcoesRemotas({ m }: { m: MaquinaFicha }) {
               <Button variante="secundario" onClick={() => setEscolhida(null)}>
                 Cancelar
               </Button>
-              <Button carregando={pedir.isPending} onClick={() => pedir.mutate(escolhida)}>
+              <Button
+                carregando={pedir.isPending}
+                disabled={
+                  escolhida === 'renomear_computador' && !NOME_COMPUTADOR_REGEX.test(nomeNovo)
+                }
+                onClick={() => pedir.mutate(escolhida)}
+              >
                 Confirmar
               </Button>
             </div>

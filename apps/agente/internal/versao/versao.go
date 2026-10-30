@@ -4,4 +4,4 @@
 package versao
 
 // Atual is sent to the server on enrollment and on every heartbeat (1 to 40 characters).
-var Atual = "0.16.1"
+var Atual = "0.17.0"

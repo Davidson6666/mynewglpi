@@ -22,10 +22,13 @@ const (
 	// GerarNfo is the msinfo32 report (.nfo) of the machine (2026-10-30). The executor runs msinfo32.exe with fixed arguments; see
 	// internal/servico/msinfo_windows.go, the one place allowed to start a program.
 	GerarNfo = "gerar_nfo"
+	// RenomearComputador changes the Windows name of the computer (2026-10-30). The ONE action that carries a text from the server;
+	// the text is checked by NomeValido here, by the API and by the database.
+	RenomearComputador = "renomear_computador"
 )
 
 // Catalogo is the whole list.
-var Catalogo = []string{ImpressoraReiniciar, ImpressoraLimpar, RedeDNS, RedeRenovarIP, LimparTemporarios, Reiniciar, GerarNfo}
+var Catalogo = []string{ImpressoraReiniciar, ImpressoraLimpar, RedeDNS, RedeRenovarIP, LimparTemporarios, Reiniciar, GerarNfo, RenomearComputador}
 
 // The warning before a restart: 1 to 30 minutes, 5 when not said.
 const (
@@ -41,11 +44,14 @@ const (
 	ResultadoRecusada = "recusada"
 )
 
-// Pedido is one action to run. ID is the server's id (a UUID); Prazo only matters for a restart.
+// Pedido is one action to run. ID is the server's id (a UUID); Prazo only matters for a restart. NomeNovo and ReiniciarDepois only
+// exist for RenomearComputador.
 type Pedido struct {
-	ID    string `json:"id"`
-	Acao  string `json:"acao"`
-	Prazo int    `json:"prazoSegundos,omitempty"`
+	ID              string `json:"id"`
+	Acao            string `json:"acao"`
+	Prazo           int    `json:"prazoSegundos,omitempty"`
+	NomeNovo        string `json:"nomeNovo,omitempty"`
+	ReiniciarDepois bool   `json:"reiniciarDepois,omitempty"`
 }
 
 // Resultado is what goes back to the server: the outcome, a short code of what happened (never a path or a message of the
@@ -60,6 +66,10 @@ var formatoID = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f
 
 // ErrForaDoCatalogo is an action the agent does not know: it is refused, never guessed.
 var ErrForaDoCatalogo = errors.New("ação fora do catálogo")
+
+// ErrComputadorEmDominio is what the system work of a rename answers for a computer that belongs to a domain (it would need the
+// credentials of the domain, which the agent never has): the action fails with its own code.
+var ErrComputadorEmDominio = errors.New("computador em domínio")
 
 // ErrPedidoInvalido is an id or a warning time out of shape.
 var ErrPedidoInvalido = errors.New("pedido fora do formato")
@@ -77,6 +87,31 @@ func NoCatalogo(acao string) bool {
 	return false
 }
 
+// NomeValido says whether the text is a computer name this system accepts: 1 to 15 letters, digits or hyphen, never a hyphen at the
+// start or at the end, and not only digits. Stricter than Windows on purpose: nothing but a plain name can reach the system.
+func NomeValido(n string) bool {
+	if len(n) < 1 || len(n) > 15 {
+		return false
+	}
+	soDigitos := true
+	for i := 0; i < len(n); i++ {
+		c := n[i]
+		letra := (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')
+		digito := c >= '0' && c <= '9'
+		hifen := c == '-'
+		if !letra && !digito && !hifen {
+			return false
+		}
+		if hifen && (i == 0 || i == len(n)-1) {
+			return false
+		}
+		if !digito {
+			soDigitos = false
+		}
+	}
+	return !soDigitos
+}
+
 // Validar checks a request before anything runs and fills the default warning time of a restart.
 func Validar(p Pedido) (Pedido, error) {
 	if !formatoID.MatchString(p.ID) {
@@ -85,7 +120,13 @@ func Validar(p Pedido) (Pedido, error) {
 	if !NoCatalogo(p.Acao) {
 		return p, ErrForaDoCatalogo
 	}
-	if p.Acao == Reiniciar {
+	if p.Acao != RenomearComputador && (p.NomeNovo != "" || p.ReiniciarDepois) {
+		return p, ErrPedidoInvalido
+	}
+	if p.Acao == RenomearComputador && !NomeValido(p.NomeNovo) {
+		return p, ErrPedidoInvalido
+	}
+	if p.Acao == Reiniciar || (p.Acao == RenomearComputador && p.ReiniciarDepois) {
 		if p.Prazo == 0 {
 			p.Prazo = PrazoReiniciarPadrao
 		}
@@ -99,21 +140,38 @@ func Validar(p Pedido) (Pedido, error) {
 }
 
 // Argumentos is how the agent hands a request to the executor service: three fixed words, as start arguments of the service
-// (kept by the service manager, never in a file). DeArgumentos is the other side.
+// (kept by the service manager, never in a file). The rename adds two more: the new name and 0 or 1 for the restart afterwards.
+// DeArgumentos is the other side.
 func Argumentos(p Pedido) []string {
-	return []string{p.ID, p.Acao, strconv.Itoa(p.Prazo)}
+	args := []string{p.ID, p.Acao, strconv.Itoa(p.Prazo)}
+	if p.Acao == RenomearComputador {
+		reiniciar := "0"
+		if p.ReiniciarDepois {
+			reiniciar = "1"
+		}
+		args = append(args, p.NomeNovo, reiniciar)
+	}
+	return args
 }
 
-// DeArgumentos rebuilds and validates the request in the executor. Anything else than exactly three words is refused.
+// DeArgumentos rebuilds and validates the request in the executor. Exactly three words, or five for the rename: anything else is refused.
 func DeArgumentos(args []string) (Pedido, error) {
-	if len(args) != 3 {
+	if len(args) != 3 && len(args) != 5 {
 		return Pedido{}, ErrPedidoInvalido
 	}
 	prazo, err := strconv.Atoi(args[2])
 	if err != nil {
 		return Pedido{}, ErrPedidoInvalido
 	}
-	return Validar(Pedido{ID: args[0], Acao: args[1], Prazo: prazo})
+	p := Pedido{ID: args[0], Acao: args[1], Prazo: prazo}
+	if len(args) == 5 {
+		if args[1] != RenomearComputador || (args[4] != "0" && args[4] != "1") {
+			return Pedido{}, ErrPedidoInvalido
+		}
+		p.NomeNovo = args[3]
+		p.ReiniciarDepois = args[4] == "1"
+	}
+	return Validar(p)
 }
 
 // Sistema is the system work of each action, implemented by the executor on Windows and by a fake in the tests.
@@ -126,6 +184,9 @@ type Sistema interface {
 	// GerarNfo makes the msinfo32 file of the action `id` in the folder of the agent and returns its size. The path is built by the
 	// implementation (CaminhoDoNfo), never received from the server.
 	GerarNfo(id string) (bytes int64, err error)
+	// RenomearComputador sets the Windows name of the computer; it only takes effect after a restart. A computer that belongs to a domain
+	// answers ErrComputadorEmDominio.
+	RenomearComputador(nome string) error
 }
 
 // CaminhoDoNfo is where the .nfo of an action is written: the "nfo" folder inside the data folder of the agent, named by the id of
@@ -136,6 +197,9 @@ func CaminhoDoNfo(pastaDados, id string) (string, error) {
 	}
 	return filepath.Join(pastaDados, "nfo", id+".nfo"), nil
 }
+
+// MensagemReinicioRenomear is the warning of Windows when the restart comes after a rename.
+const MensagemReinicioRenomear = "A equipe de suporte da Cybertec trocou o nome deste computador e vai reiniciá-lo. Salve o que estiver aberto."
 
 // MensagemReinicio is what the person at the machine reads in the warning of Windows.
 const MensagemReinicio = "A equipe de suporte da Cybertec vai reiniciar este computador. Salve o que estiver aberto."
@@ -191,6 +255,21 @@ func Executar(p Pedido, s Sistema) Resultado {
 			return Resultado{Resultado: ResultadoFalhou, Codigo: "msinfo_vazio"}
 		}
 		return Resultado{Resultado: ResultadoOK, Codigo: "gerado", Numeros: map[string]int64{"bytes": n}}
+	case RenomearComputador:
+		if err := s.RenomearComputador(p.NomeNovo); err != nil {
+			if errors.Is(err, ErrComputadorEmDominio) {
+				return Resultado{Resultado: ResultadoFalhou, Codigo: "dominio"}
+			}
+			return Resultado{Resultado: ResultadoFalhou, Codigo: "renomear"}
+		}
+		if !p.ReiniciarDepois {
+			return Resultado{Resultado: ResultadoOK, Codigo: "renomeado"}
+		}
+		// The name is set; only the restart may fail now, and that is still a success with its own code.
+		if err := s.AgendarReinicio(p.Prazo, MensagemReinicioRenomear); err != nil {
+			return Resultado{Resultado: ResultadoOK, Codigo: "renomeado_sem_reinicio"}
+		}
+		return Resultado{Resultado: ResultadoOK, Codigo: "renomeado", Numeros: map[string]int64{"prazoSegundos": int64(p.Prazo)}}
 	}
 	return Resultado{Resultado: ResultadoRecusada, Codigo: "fora_do_catalogo"}
 }

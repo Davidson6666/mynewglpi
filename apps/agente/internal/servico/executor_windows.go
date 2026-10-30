@@ -317,6 +317,51 @@ func (sistemaDoExecutor) GerarNfo(id string) (int64, error) {
 	return GerarNfoEm(context.Background(), caminho, LimiteDoMsinfo)
 }
 
+var procSetComputerNameExW = windows.NewLazySystemDLL("kernel32.dll").NewProc("SetComputerNameExW")
+
+// computerNamePhysicalDnsHostname is the COMPUTER_NAME_FORMAT that sets the host name (the NetBIOS name follows from it).
+const computerNamePhysicalDnsHostname = 5
+
+// computadorEmDominio says whether this computer belongs to an Active Directory domain (it would need the domain's credentials to be
+// renamed, which the agent never has). Read only.
+func computadorEmDominio() (bool, error) {
+	var nome *uint16
+	var tipo uint32
+	if err := windows.NetGetJoinInformation(nil, &nome, &tipo); err != nil {
+		return false, err
+	}
+	if nome != nil {
+		_ = windows.NetApiBufferFree((*byte)(unsafe.Pointer(nome)))
+	}
+	return tipo == windows.NetSetupDomainName, nil
+}
+
+// RenomearComputador sets the Windows name of the computer (the same call the Settings use). It only takes effect after a restart. The
+// name is checked again here, whatever came before. A computer in a domain is refused.
+func (sistemaDoExecutor) RenomearComputador(nome string) error {
+	if !acoes.NomeValido(nome) {
+		return errors.New("nome fora do formato")
+	}
+	emDominio, err := computadorEmDominio()
+	if err != nil {
+		return err
+	}
+	if emDominio {
+		return acoes.ErrComputadorEmDominio
+	}
+	n, err := windows.UTF16PtrFromString(nome)
+	if err != nil {
+		return err
+	}
+	if err := procSetComputerNameExW.Find(); err != nil {
+		return err
+	}
+	if r, _, e := procSetComputerNameExW.Call(computerNamePhysicalDnsHostname, uintptr(unsafe.Pointer(n))); r == 0 {
+		return e
+	}
+	return nil
+}
+
 // AgendarReinicio asks Windows to restart after `prazo` seconds. Windows itself shows the warning with the message and the
 // countdown to whoever is using the machine; the programs left open are closed at the end of the time.
 func (sistemaDoExecutor) AgendarReinicio(prazo int, mensagem string) error {

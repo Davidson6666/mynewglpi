@@ -1579,3 +1579,7 @@ O David perguntou por que a ficha não mostrava RAM, CPU, antivírus e GPU e apr
 ## Ação gerar_nfo (2026-10-30, agente 0.16.0)
 
 A sexta ação do catálogo gera o relatório do msinfo32 e o envia ao sistema (ver `docs/agente-contrato.md`, `docs/retencao.md` e o desenho em `docs/superpowers/specs/2026-10-30-inventario-ampliado-e-nfo-design.md`). O executor espera até 8 minutos; o agente espera 9 e envia em até 3 tentativas (20 s e 40 s de espera), abaixo dos 15 minutos em que o servidor chama a ação de perdida.
+
+## Renomear computador (2026-10-30, agente 0.17.0)
+
+Migração 0044 aprovada: a ação fixa `renomear_computador` leva somente um nome local do Windows, validado no navegador, API, função do banco, restrição da tabela e agente. Aceita de 1 a 15 letras ASCII, números e hífen, sem hífen nas pontas e sem ser só número. Não entra em lote. Máquina em domínio responde `dominio` e não recebe tentativa de renomear nem reinício. O reinício com aviso (60 a 1800 segundos, padrão 5 min) e a atualização do nome no cadastro são escolhas desmarcadas; o cadastro só muda depois do retorno `concluida/renomeado`. O executor recebe argumentos fixos, sem shell e sem credenciais de domínio. Falta a prova controlada em uma máquina Windows fora de domínio, que possa ser renomeada de volta, depois de publicar API e web.

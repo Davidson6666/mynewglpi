@@ -123,3 +123,17 @@ func TestIdentidadeComRespostaForaDoContratoOuErroDoServidor(t *testing.T) {
 		}
 	}
 }
+
+func TestAcoesLeONomeNovoEOReinicioDoRenomear(t *testing.T) {
+	srv, _, _ := servidorFalso(t, func(w http.ResponseWriter, r *http.Request) {
+		_, _ = io.WriteString(w, `{"ativas":true,"acoes":[{"id":"`+idDaAcao+`","acao":"renomear_computador","prazoSegundos":300,"nomeNovo":"VENDAS-01","reiniciarDepois":true}]}`)
+	})
+	r, err := clienteDe(t, srv).Acoes(context.Background(), tokenOk, impressao, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := r.Acoes[0]
+	if p.Acao != acoes.RenomearComputador || p.NomeNovo != "VENDAS-01" || !p.ReiniciarDepois || p.Prazo != 300 {
+		t.Errorf("pedido: %+v", p)
+	}
+}

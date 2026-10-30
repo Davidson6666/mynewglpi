@@ -309,6 +309,13 @@
       "when": 1793369698890,
       "tag": "0043_nfo_da_maquina",
       "breakpoints": true
+    },
+    {
+      "idx": 44,
+      "version": "7",
+      "when": 1793388236775,
+      "tag": "0044_acao_renomear_computador",
+      "breakpoints": true
     }
   ]
 }

@@ -206,6 +206,8 @@ Espera por trabalho até `espera` segundos (0 a 25; o servidor responde na hora 
 - `ativas: false`: o cliente está com o recurso desligado; o servidor responde **na hora** e o agente espera 2 minutos para perguntar de novo (não segura conexão; é o atraso máximo entre ligar o recurso no sistema e a máquina passar a receber).
 - `401`: mesma resposta de sempre para agente desconhecido, revogado, máquina desativada ou cópia de disco. O ciclo de ações para (o batimento é quem põe o agente em espera).
 
+Para `renomear_computador`, a ação acrescenta somente `nomeNovo` (1 a 15 ASCII letters, digits or hyphens; never only digits or an edge hyphen) e `reiniciarDepois`. Quando `reiniciarDepois` é verdadeiro, `prazoSegundos` é 60 a 1800 (300 se não informado); quando é falso, o prazo é nulo. Nenhum texto de comando ou credencial de domínio atravessa o contrato.
+
 ### `POST /api/agente/acoes/:id/resultado` (com credencial)
 
 Corpo estrito: `{ "resultado": "concluida" | "falhou" | "recusada", "codigo": "ok", "numeros": { "arquivos": 12 } }`. O `codigo` é uma palavra curta (`^[a-z_]{1,30}$`), **nunca** caminho nem mensagem do sistema; `numeros` só tem inteiros. `200` quando fecha (ou quando já estava fechada); `404` se a ação não é desta máquina ou nunca foi entregue; `400` fora do contrato.
@@ -220,10 +222,11 @@ Corpo estrito: `{ "resultado": "concluida" | "falhou" | "recusada", "codigo": "o
 | `rede_renovar_ip` | `IpRenewAddress` em cada adaptador, **sem soltar** o endereço atual. | Sim |
 | `limpar_temporarios` | Só `Windows\Temp` e `AppData\Local\Temp` de cada perfil; só arquivos com **mais de 24 h**; não segue link nem junction; não abre arquivo. | Sim |
 | `reiniciar` | `InitiateSystemShutdownEx` com aviso na tela (1 a 30 min, padrão 5) e mensagem fixa. | Sim, com o prazo |
+| `renomear_computador` | Troca o nome local do Windows por `SetComputerNameEx`; só vale depois de reiniciar. Computador em domínio é recusado. | Sim; nome estrito, reinício e atualização do cadastro são opt-in |
 
 ### Como o agente executa (três serviços)
 
-O agente roda numa conta sem poder. Para cada ação ele **inicia o serviço `CybertecExecutor`** (parado, LocalSystem, só o SID do agente pode iniciá-lo), passando **três palavras** como argumentos de início: `id`, `código`, `prazo`. O executor valida de novo (catálogo e formato), faz a ação, grava o resultado em `<dados>\acoes\<id>.json` e termina. O agente lê e apaga o arquivo e relata ao servidor.
+O agente roda numa conta sem poder. Para cada ação ele **inicia o serviço `CybertecExecutor`** (parado, LocalSystem, só o SID do agente pode iniciá-lo), passando **três palavras** como argumentos de início: `id`, `código`, `prazo`; `renomear_computador` acrescenta exatamente `nomeNovo` e `0|1` para reiniciar. O executor valida de novo (catálogo e formato), faz a ação, grava o resultado em `<dados>\acoes\<id>.json` e termina. O agente lê e apaga o arquivo e relata ao servidor. `dominio` significa que o executor não chamou a troca nem agendou reinício; `renomeado_sem_reinicio` significa que a troca funcionou, mas o agendamento não.
 
 ### Travas
 

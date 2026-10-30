@@ -213,6 +213,8 @@ export interface AcaoRemotaDaMaquina {
   pedidaEm: string;
   /** Only renomear_computador: the name that was asked for. */
   nomeNovo?: string | null;
+  /** The agent's short, fixed result code. It is shown as a clear sentence by the team screen. */
+  codigoResultado?: string | null;
   estado: EstadoAcaoRemota;
   concluidaEm: string | null;
   /** Counts of what was done (files removed, bytes...), when the action has them. */

@@ -13,7 +13,11 @@ const idBom = "1c337c5b-789d-4b2f-8bfe-784851aba397"
 
 func TestValidarSoAceitaOCatalogoEUmIdDeVerdade(t *testing.T) {
 	for _, a := range Catalogo {
-		if _, err := Validar(Pedido{ID: idBom, Acao: a}); err != nil {
+		pedido := Pedido{ID: idBom, Acao: a}
+		if a == RenomearComputador {
+			pedido.NomeNovo = "VENDAS-01" // the only action that needs a text
+		}
+		if _, err := Validar(pedido); err != nil {
 			t.Errorf("%s: %v", a, err)
 		}
 	}
@@ -66,6 +70,9 @@ type sistemaFalso struct {
 	limpou   bool
 	nfoBytes int64
 	idDoNfo  string
+	// the rename (2026-10-30)
+	nomeRecebido string
+	erroNome     error
 }
 
 func (s *sistemaFalso) ReiniciarSpooler(limpar bool) (int64, error) {

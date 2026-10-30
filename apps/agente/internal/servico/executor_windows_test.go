@@ -84,3 +84,18 @@ func TestOAtalhoFicaNaAreaDeTrabalhoPublicaComUmNomeSo(t *testing.T) {
 		t.Errorf("caminho: %s", caminho)
 	}
 }
+
+// The rename itself is NOT called in tests (it would rename the machine that runs them): only the checks around it.
+func TestRenomearRecusaNomeForaDoFormatoSemTocarNoSistema(t *testing.T) {
+	for _, ruim := range []string{"", "PC 1", "12345", "PC;calc", "-PC", strings.Repeat("A", 16)} {
+		if err := (sistemaDoExecutor{}).RenomearComputador(ruim); err == nil {
+			t.Errorf("%q devia ser recusado antes de qualquer chamada ao Windows", ruim)
+		}
+	}
+}
+
+func TestSaberSeEstaEmDominioSoLeEFunciona(t *testing.T) {
+	if _, err := computadorEmDominio(); err != nil {
+		t.Errorf("a leitura do domínio falhou: %v", err)
+	}
+}

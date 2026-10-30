@@ -855,6 +855,10 @@ export const acoesRemotas = pgTable(
     resultado: text('resultado', { enum: RESULTADOS_ACAO }),
     codigoResultado: text('codigo_resultado'),
     numeros: jsonb('numeros'),
+    // Only renomear_computador (2026-10-30, migration 0044): the new Windows name and the two options of the technician.
+    nomeNovo: text('nome_novo'),
+    reiniciarDepois: boolean('reiniciar_depois').notNull().default(false),
+    atualizarNomeSistema: boolean('atualizar_nome_sistema').notNull().default(false),
   },
   (t) => [
     foreignKey({
@@ -865,6 +869,14 @@ export const acoesRemotas = pgTable(
     check(
       'acoes_remotas_prazo',
       sql`${t.prazoSegundos} is null or ${t.prazoSegundos} between 60 and 1800`,
+    ),
+    check(
+      'acoes_remotas_nome_novo',
+      sql`${t.nomeNovo} is null or ${t.nomeNovo} ~ '^(?=.{1,15}$)(?!\\d+$)[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?$'`,
+    ),
+    check(
+      'acoes_remotas_parametros',
+      sql`(${t.acao} = 'renomear_computador' and ${t.nomeNovo} is not null) or (${t.acao} <> 'renomear_computador' and ${t.nomeNovo} is null and not ${t.reiniciarDepois} and not ${t.atualizarNomeSistema})`,
     ),
     check('acoes_remotas_fechamento', sql`(${t.concluidaEm} is null) = (${t.resultado} is null)`),
     index('acoes_remotas_maquina_idx').on(t.maquinaId, t.pedidaEm),

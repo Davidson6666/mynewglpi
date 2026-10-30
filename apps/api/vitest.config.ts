@@ -11,6 +11,7 @@ export default defineConfig({
     globalSetup: ['./test/global-setup.ts'],
     fileParallelism: false,
     maxWorkers: 1,
+    maxConcurrency: 1,
     testTimeout: 20_000,
     hookTimeout: 60_000,
     env: { NODE_ENV: 'test' },
