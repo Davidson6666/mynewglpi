@@ -82,6 +82,10 @@ O envio do `.nfo` ao sistema foi **aprovado pelo David em 2026-10-30**, sabendo 
 - **Quem pode gerar:** a permissão atual `executar_acoes_remotas`. Quem pode **baixar** é a permissão nova, separada.
 - **Falha de envio.** Se o envio falhar, o `.nfo` fica na máquina e o agente tenta de novo até 3 vezes em 1 hora. Depois a ação aparece como "falhou" com o motivo, e o arquivo é apagado ao fim das tentativas, para não deixar sobra na máquina.
 
+## Medido em 2026-10-30 (notebook do David, `msinfo32 /nfo` rodando como usuário)
+
+O arquivo saiu com **32 MB** e levou **cerca de 5 minutos**; o cabeçalho é XML (`<MsInfo>`). Portanto: o limite de tamanho do envio não pode ser de "alguns MB" (compactar com gzip antes e aceitar no servidor pelo menos 64 MB já compactado ou 128 MB descompactado, a decidir), o tempo máximo da ação passa de 5 para **10 minutos**, e o envio tem de ser em pedaços ou por um fluxo que aguente a Render (limite de tempo da requisição). Ainda **não** foi medido como serviço (conta restrita, sessão 0): é a primeira prova da parte 2.
+
 ## Critérios de aceite
 
 **Parte 1:** agente 0.15.0 envia os campos novos em desktop e notebook reais; um agente antigo continua sendo aceito; a ficha e o relatório mostram tipo, monitores, conexão e navegador; o CSV tem as colunas da planilha da Sisnor; testes de contrato, de relatório e de isolamento passam; teste em máquina Windows real.
