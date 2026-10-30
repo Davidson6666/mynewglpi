@@ -155,7 +155,9 @@ BEGIN
   INSERT INTO eventos_maquina (maquina_id, cliente_id, autor_id, tipo, dados_novos)
   VALUES (v.maquina_id, v.cliente_id, NULL, 'acao_remota_concluida',
     jsonb_build_object('acao', v.acao, 'id', v.id, 'resultado', p_resultado, 'codigo', p_codigo, 'numeros', coalesce(p_numeros, '{}'::jsonb)));
-  IF v.acao = 'renomear_computador' AND p_resultado = 'concluida' AND v.atualizar_nome_sistema AND v.nome_novo IS NOT NULL THEN
+  IF v.acao = 'renomear_computador' AND p_resultado = 'concluida'
+     AND p_codigo IN ('renomeado', 'renomeado_sem_reinicio')
+     AND v.atualizar_nome_sistema AND v.nome_novo IS NOT NULL THEN
     UPDATE maquinas SET nome = v.nome_novo WHERE id = v.maquina_id AND cliente_id = v.cliente_id;
   END IF;
   RETURN 'ok';

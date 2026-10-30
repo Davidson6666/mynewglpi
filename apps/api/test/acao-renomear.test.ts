@@ -204,6 +204,14 @@ describe('o resultado e o nome da máquina no sistema', () => {
     expect(await nomeNoSistema()).toBe('VENDAS');
   });
 
+  it('só muda o nome no sistema com um código que confirma o renomeio do Windows', async () => {
+    await pedirEResponder(
+      { atualizarNomeSistema: true },
+      { resultado: 'concluida', codigo: 'ok' },
+    );
+    expect(await nomeNoSistema()).toBe('VENDAS');
+  });
+
   it('um segundo relato da mesma ação não renomeia de novo', async () => {
     await pedirEResponder(
       { atualizarNomeSistema: true },
