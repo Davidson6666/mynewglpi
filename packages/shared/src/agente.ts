@@ -63,8 +63,21 @@ const ipv4 = z.string().regex(/^(25[0-5]|2[0-4]\d|1?\d?\d)(\.(25[0-5]|2[0-4]\d|1
 
 const mac = z.string().regex(/^[0-9A-F]{2}(:[0-9A-F]{2}){5}$/);
 
+/** Kind of equipment, from the chassis type the firmware reports (SMBIOS). Added in agent 0.15.0 (David, 2026-10-30). */
+export const TIPOS_EQUIPAMENTO = ['desktop', 'notebook', 'outro'] as const;
+export type TipoEquipamento = (typeof TIPOS_EQUIPAMENTO)[number];
+
+/** How the main network interface connects: the kind of adapter only, never the name of a Wi-Fi network. Agent 0.15.0. */
+export const TIPOS_CONEXAO = ['wifi', 'cabo', 'outro'] as const;
+export type TipoConexao = (typeof TIPOS_CONEXAO)[number];
+
 /** The state of the antivirus as the Windows Security Center reports it (the agent translates the API's codes). */
-export const ESTADOS_ANTIVIRUS = ['protegido', 'atencao', 'nao_monitorado', 'desconhecido'] as const;
+export const ESTADOS_ANTIVIRUS = [
+  'protegido',
+  'atencao',
+  'nao_monitorado',
+  'desconhecido',
+] as const;
 export type EstadoAntivirus = (typeof ESTADOS_ANTIVIRUS)[number];
 export const ROTULO_ESTADO_ANTIVIRUS: Record<EstadoAntivirus, string> = {
   protegido: 'Protegido',
@@ -87,6 +100,8 @@ export const inventarioSchema = z
         fabricante: textoOuNulo(120),
         modelo: textoOuNulo(120),
         numeroSerie: textoOuNulo(120),
+        // Optional: agents older than 0.15.0 do not send it.
+        tipoEquipamento: z.enum(TIPOS_EQUIPAMENTO).nullable().optional(),
       })
       .strict(),
     sistema: z
@@ -161,6 +176,23 @@ export const inventarioSchema = z
           })
           .strict()
           .optional(),
+        // Optional (agent 0.15.0). Active monitors only, the main one flagged. Sibling of `processador` on purpose, like the other new keys.
+        monitores: z
+          .array(
+            z
+              .object({
+                fabricante: textoOuNulo(60),
+                modelo: textoOuNulo(80),
+                polegadas: z.number().min(0.1).max(200).nullable(),
+                larguraPx: z.number().int().min(1).max(20000).nullable(),
+                alturaPx: z.number().int().min(1).max(20000).nullable(),
+                hz: z.number().int().min(1).max(1000).nullable(),
+                principal: z.boolean(),
+              })
+              .strict(),
+          )
+          .max(8)
+          .optional(),
         discos: z
           .array(
             z
@@ -182,6 +214,8 @@ export const inventarioSchema = z
         macPrincipal: mac.nullable(),
         // Internal IPv4 of the active adapters; the first one is the main interface's.
         ipv4: z.array(ipv4).max(8),
+        // Optional (agent 0.15.0): how the main interface connects.
+        conexao: z.enum(TIPOS_CONEXAO).nullable().optional(),
       })
       .strict(),
     software: z

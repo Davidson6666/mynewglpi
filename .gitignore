@@ -40,3 +40,6 @@ test-results/
 playwright-report/
 deploy/backups/
 deploy/chave*
+
+# scratch of the implementation plans (superpowers)
+.superpowers/

@@ -140,6 +140,74 @@ describe('inventory', () => {
     expect(inventarioSchema.safeParse(mudar(inventario())).success).toBe(false);
   });
 
+  describe('extended equipment data (0.15.0)', () => {
+    const monitor: {
+      fabricante: string;
+      modelo: string;
+      polegadas: number | null;
+      larguraPx: number;
+      alturaPx: number;
+      hz: number | null;
+      principal: boolean;
+    } = {
+      fabricante: 'SAM',
+      modelo: 'S24F350',
+      polegadas: 24,
+      larguraPx: 1920,
+      alturaPx: 1080,
+      hz: 60,
+      principal: true,
+    };
+    const comNovos = () => {
+      const i = inventario();
+      return {
+        ...i,
+        maquina: { ...i.maquina, tipoEquipamento: 'notebook' },
+        hardware: { ...i.hardware, monitores: [monitor, { ...monitor, principal: false }] },
+        rede: { ...i.rede, conexao: 'wifi' },
+      };
+    };
+
+    it('is valid without the new fields (an agent older than 0.15.0)', () => {
+      expect(inventarioSchema.safeParse(inventario()).success).toBe(true);
+    });
+
+    it('accepts the equipment type, the monitors and the connection', () => {
+      expect(inventarioSchema.safeParse(comNovos()).success).toBe(true);
+    });
+
+    it('accepts a monitor of unknown size and a machine with no monitor', () => {
+      const i = comNovos();
+      i.hardware.monitores = [{ ...monitor, polegadas: null, hz: null }];
+      expect(inventarioSchema.safeParse(i).success).toBe(true);
+      i.hardware.monitores = [];
+      expect(inventarioSchema.safeParse(i).success).toBe(true);
+    });
+
+    it('refuses an equipment type or a connection outside the lists', () => {
+      const a = comNovos();
+      a.maquina.tipoEquipamento = 'servidor';
+      expect(inventarioSchema.safeParse(a).success).toBe(false);
+      const b = comNovos();
+      b.rede.conexao = 'bluetooth';
+      expect(inventarioSchema.safeParse(b).success).toBe(false);
+    });
+
+    it('refuses more than 8 monitors, a size or a rate of zero, and unknown keys in a monitor', () => {
+      const nove = comNovos();
+      nove.hardware.monitores = Array.from({ length: 9 }, () => ({ ...monitor }));
+      expect(inventarioSchema.safeParse(nove).success).toBe(false);
+      for (const ruim of [{ polegadas: 0 }, { hz: 0 }, { larguraPx: 0 }, { alturaPx: 20001 }]) {
+        const i = comNovos();
+        i.hardware.monitores = [{ ...monitor, ...ruim }];
+        expect(inventarioSchema.safeParse(i).success, JSON.stringify(ruim)).toBe(false);
+      }
+      const extra = comNovos();
+      extra.hardware.monitores = [{ ...monitor, serie: 'ABC' } as typeof monitor];
+      expect(inventarioSchema.safeParse(extra).success).toBe(false);
+    });
+  });
+
   it('accepts AnyDesk IDs of 8 to 12 digits only', () => {
     for (const [id, ok] of [
       ['12345678', true],

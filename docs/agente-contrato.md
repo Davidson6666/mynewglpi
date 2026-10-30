@@ -89,7 +89,8 @@ Todos os grupos são obrigatórios; todos os objetos são estritos. Texto vazio 
     "nome": "PC-FINANCEIRO",
     "fabricante": "Dell Inc.",
     "modelo": "OptiPlex 7090",
-    "numeroSerie": "ABC123"
+    "numeroSerie": "ABC123",
+    "tipoEquipamento": "desktop"
   },
   "sistema": {
     "nome": "Windows 11 Pro",
@@ -110,6 +111,9 @@ Todos os grupos são obrigatórios; todos os objetos são estritos. Texto vazio 
     "gpus": [{ "modelo": "NVIDIA GeForce RTX 3050", "memoriaBytes": 6442450944, "driver": "32.0.16.2101" }],
     "placaMae": { "fabricante": "Dell Inc.", "modelo": "0K3CM7" },
     "bios": { "fabricante": "Dell Inc.", "versao": "1.12.0", "data": "07/20/2021" },
+    "monitores": [
+      { "fabricante": "SAM", "modelo": "S24F350", "polegadas": 24.0, "larguraPx": 1920, "alturaPx": 1080, "hz": 60, "principal": true }
+    ],
     "discos": [
       {
         "nome": "C:",
@@ -120,7 +124,7 @@ Todos os grupos são obrigatórios; todos os objetos são estritos. Texto vazio 
       }
     ]
   },
-  "rede": { "macPrincipal": "AA:BB:CC:DD:EE:01", "ipv4": ["192.168.1.25"] },
+  "rede": { "macPrincipal": "AA:BB:CC:DD:EE:01", "ipv4": ["192.168.1.25"], "conexao": "cabo" },
   "software": [{ "nome": "Google Chrome", "versao": "130.0.0.0", "editor": "Google LLC" }],
   "servicos": [{ "nome": "Spooler", "estado": "rodando" }],
   "anydesk": { "id": "123456789" }
@@ -138,6 +142,9 @@ Todos os grupos são obrigatórios; todos os objetos são estritos. Texto vazio 
 | `hardware.memoriaModulos`                    | **Opcional.** Até 32 pentes: `capacidadeBytes`, `tipo` (DDR4...), `velocidadeMhz` (a configurada, senão a nominal), `fabricante`, `partNumber`. Vêm da tabela SMBIOS tipo 17; **o número de série do pente nunca é lido**. Slot vazio não entra. |
 | `hardware.gpus`                              | **Opcional.** Até 8: `modelo` (como o driver nomeia), `memoriaBytes` (dedicada, quando o driver informa) e `driver`. Vêm do registro (classe "Display adapters"). O adaptador de sessão remota fica de fora. |
 | `hardware.placaMae`, `hardware.bios`         | **Opcionais.** Fabricante e modelo da placa-mãe; fabricante, versão e data da BIOS, como o firmware escreve. |
+| `maquina.tipoEquipamento`                    | **Opcional (agente 0.15.0).** `desktop`, `notebook` ou `outro`, a partir do tipo de chassi que o firmware informa (SMBIOS tipo 3). |
+| `hardware.monitores`                         | **Opcional (agente 0.15.0).** Até 8 monitores **ativos**: `fabricante` (3 letras do EDID), `modelo` (nome do monitor), `polegadas` (diagonal calculada do tamanho físico, 1 casa decimal; `null` se o monitor não informa), `larguraPx`, `alturaPx`, `hz` e `principal`. Vêm do registro (EDID) e da configuração de vídeo; **nunca** o número de série do monitor. **Fora** do resumo de "hardware mudou". |
+| `rede.conexao`                               | **Opcional (agente 0.15.0).** `wifi`, `cabo` ou `outro`: o tipo do adaptador da **interface principal**, nunca o nome de uma rede Wi-Fi. |
 | `sistema.instaladoEm`                        | **Opcional.** Dia da instalação do Windows (`AAAA-MM-DD`). |
 | `sistema.antivirus`                          | **Opcional.** `estado` (`protegido`, `atencao`, `nao_monitorado`, `desconhecido`: o que o Centro de Segurança do Windows informa, sem WMI) e `produtos` (até 8 nomes **reconhecidos pelo nome** entre os programas instalados, mais "Microsoft Defender" quando o serviço WinDefend roda). |
 | `rede.macPrincipal`                   | `AA:BB:CC:DD:EE:FF` (maiúsculas) ou `null`; **só a interface principal**                 |

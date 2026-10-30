@@ -154,6 +154,96 @@ describe('o inventário com os dados técnicos novos', () => {
   });
 });
 
+/** An inventory like the one of agent 0.15.0: the technical data plus the equipment type, the monitors and the connection. */
+const monitorExemplo = {
+  fabricante: 'SAM',
+  modelo: 'S24F350',
+  polegadas: 24,
+  larguraPx: 1920,
+  alturaPx: 1080,
+  hz: 60,
+  principal: true,
+};
+
+function inventarioAmpliado() {
+  const inv = inventarioTecnico();
+  inv.maquina.tipoEquipamento = 'notebook';
+  inv.hardware.monitores = [
+    {
+      fabricante: 'SAM',
+      modelo: 'S24F350',
+      polegadas: 24,
+      larguraPx: 1920,
+      alturaPx: 1080,
+      hz: 60,
+      principal: true,
+    },
+    {
+      fabricante: 'BNQ',
+      modelo: null,
+      polegadas: null,
+      larguraPx: 1366,
+      alturaPx: 768,
+      hz: null,
+      principal: false,
+    },
+  ];
+  inv.rede.conexao = 'wifi';
+  return inv;
+}
+
+describe('o inventário com o equipamento ampliado (agente 0.15.0)', () => {
+  it('é aceito, e o de um agente anterior à 0.15.0 continua sendo aceito', async () => {
+    expect((await agente.inventario(inventarioTecnico())).statusCode).toBe(200);
+    expect((await agente.inventario(inventarioAmpliado())).statusCode).toBe(200);
+    expect((await owner.pool.query('select 1 from inventario_snapshot')).rowCount).toBe(2);
+  });
+
+  it('os campos novos aparecendo, ou mudando sozinhos, NÃO viram "troca de hardware" falsa', async () => {
+    await agente.inventario(inventarioTecnico());
+    await agente.inventario(inventarioAmpliado());
+    const outro = inventarioAmpliado();
+    outro.hardware.monitores = [];
+    outro.rede.conexao = 'cabo';
+    outro.maquina.tipoEquipamento = 'desktop';
+    await agente.inventario(outro);
+    expect(await trocas()).toHaveLength(0);
+  });
+
+  it('recusa valores fora do contrato nos campos novos e não grava nada', async () => {
+    const ruins: Array<(i: ReturnType<typeof inventarioAmpliado>) => unknown> = [
+      (i) => ({ ...i, maquina: { ...i.maquina, tipoEquipamento: 'servidor' } }),
+      (i) => ({ ...i, rede: { ...i.rede, conexao: 'bluetooth' } }),
+      (i) => ({
+        ...i,
+        hardware: {
+          ...i.hardware,
+          monitores: Array.from({ length: 9 }, () => monitorExemplo),
+        },
+      }),
+      (i) => ({
+        ...i,
+        hardware: {
+          ...i.hardware,
+          monitores: [{ ...monitorExemplo, hz: 0 }],
+        },
+      }),
+      (i) => ({
+        ...i,
+        hardware: {
+          ...i.hardware,
+          monitores: [{ ...monitorExemplo, serie: 'ABC123' }],
+        },
+      }),
+    ];
+    for (const [n, ruim] of ruins.entries()) {
+      const r = await agente.inventario(ruim(inventarioAmpliado()));
+      expect(r.statusCode, `caso ${n}`).toBe(400);
+    }
+    expect((await owner.pool.query('select 1 from inventario_snapshot')).rowCount).toBe(0);
+  });
+});
+
 describe('GET /api/maquinas/:id/especificacoes', () => {
   it('devolve o hardware, o sistema e o antivírus, e nada de programas, serviços ou AnyDesk', async () => {
     await agente.inventario(inventarioTecnico());
