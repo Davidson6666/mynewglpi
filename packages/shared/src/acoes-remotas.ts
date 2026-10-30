@@ -78,6 +78,36 @@ export const pedirAcaoRemotaSchema = z
   .strict();
 export type PedirAcaoRemota = z.infer<typeof pedirAcaoRemotaSchema>;
 
+/** The most machines one batch may carry (45 machines of a hospital fit with room to spare). */
+export const LOTE_MAXIMO_MAQUINAS = 100;
+
+/** A batch asks for ONE action on many machines. Only the msinfo32 file goes in a batch (David, 2026-10-30): never a restart. */
+export const pedirAcaoEmLoteSchema = z
+  .object({
+    acao: z.literal('gerar_nfo', { message: 'Só o arquivo msinfo32 pode ser pedido em lote.' }),
+    maquinaIds: z
+      .array(z.uuid())
+      .min(1, 'Marque ao menos uma máquina.')
+      .max(LOTE_MAXIMO_MAQUINAS, 'Marque no máximo 100 máquinas por vez.')
+      .refine((ids) => new Set(ids).size === ids.length, 'Há máquinas repetidas na seleção.'),
+  })
+  .strict();
+export type PedirAcaoEmLote = z.infer<typeof pedirAcaoEmLoteSchema>;
+
+/** What happened to each machine of a batch. A refusal on one never stops the others. */
+export interface ItemDoLote {
+  maquinaId: string;
+  ok: boolean;
+  acaoId?: string;
+  /** The code of the refusal (acao_em_andamento, maquina_offline...). */
+  motivo?: string;
+  /** The same refusal in a sentence for the technician. */
+  texto?: string;
+}
+export interface ResultadoDoLote {
+  itens: ItemDoLote[];
+}
+
 export const definirAcoesDoClienteSchema = z.object({ ativas: z.boolean() }).strict();
 
 // ---------- The agent's side ----------

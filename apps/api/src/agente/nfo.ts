@@ -8,6 +8,7 @@ import {
   NFO_LIMITE_DESCOMPACTADO_BYTES,
   idParamSchema,
   type NfoDaMaquina,
+  type NfoDoCliente,
 } from '@glpi/shared';
 import { and, desc, eq, sql } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
@@ -19,7 +20,7 @@ import { z } from 'zod';
 import { naoEncontrado } from '../acesso.js';
 import { registrarAuditoria } from '../auditoria.js';
 import { agente, exigir, usuarioObrigatorio } from '../autorizacao.js';
-import { maquinaNfo, maquinas, usuarios } from '../db/schema.js';
+import { clientes, maquinaNfo, maquinas, usuarios } from '../db/schema.js';
 import { ErroHttp } from '../erros.js';
 
 export class ErroNfoInvalido extends Error {}
@@ -196,6 +197,49 @@ export function rotasNfo(appBase: FastifyInstance): void {
         pedidoPor: l.pedidoPor,
         tamanhoBytes: l.tamanhoBytes,
         tamanhoCompactadoBytes: l.tamanhoCompactadoBytes,
+      }));
+    },
+  );
+
+  // ---------- The central list of a customer: every file of every machine, with the name of the machine ----------
+  app.get(
+    '/api/clientes/:id/nfo',
+    { config: exigir('baixar_nfo'), schema: { params: idParamSchema } },
+    async (req): Promise<NfoDoCliente[]> => {
+      const linhas = await req.comoUsuario(async (tx) => {
+        const [c] = await tx
+          .select({ id: clientes.id })
+          .from(clientes)
+          .where(eq(clientes.id, req.params.id));
+        if (!c) return null;
+        return tx
+          .select({
+            id: maquinaNfo.id,
+            acaoId: maquinaNfo.acaoId,
+            geradoEm: maquinaNfo.geradoEm,
+            pedidoPor: usuarios.nome,
+            tamanhoBytes: maquinaNfo.tamanhoBytes,
+            tamanhoCompactadoBytes: maquinaNfo.tamanhoCompactadoBytes,
+            maquinaId: maquinaNfo.maquinaId,
+            maquinaNome: maquinas.nome,
+          })
+          .from(maquinaNfo)
+          .innerJoin(maquinas, eq(maquinas.id, maquinaNfo.maquinaId))
+          .leftJoin(usuarios, eq(usuarios.id, maquinaNfo.pedidoPorId))
+          .where(eq(maquinaNfo.clienteId, req.params.id))
+          .orderBy(desc(maquinaNfo.geradoEm))
+          .limit(500);
+      });
+      if (!linhas) return naoEncontrado(req, 'clientes', req.params.id);
+      return linhas.map((l) => ({
+        id: l.id,
+        acaoId: l.acaoId,
+        geradoEm: l.geradoEm.toISOString(),
+        pedidoPor: l.pedidoPor,
+        tamanhoBytes: l.tamanhoBytes,
+        tamanhoCompactadoBytes: l.tamanhoCompactadoBytes,
+        maquinaId: l.maquinaId,
+        maquinaNome: l.maquinaNome,
       }));
     },
   );

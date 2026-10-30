@@ -6,9 +6,12 @@ import {
   definirAcoesDoClienteSchema,
   estadoDaAcao,
   idParamSchema,
+  pedirAcaoEmLoteSchema,
   pedirAcaoRemotaSchema,
   resultadoDaAcaoSchema,
   type AcaoRemotaDaMaquina,
+  type ItemDoLote,
+  type ResultadoDoLote,
   type RespostaAcoesDoAgente,
 } from '@glpi/shared';
 import { desc, eq, sql } from 'drizzle-orm';
@@ -94,6 +97,47 @@ export function rotasAcoesRemotas(appBase: FastifyInstance): void {
         }
         throw e;
       }
+    },
+  );
+
+  // The msinfo32 file of many machines at once (David, 2026-10-30): each machine goes through the SAME database function as a single
+  // request, in its own transaction, so one refusal (offline, already busy, no permission) never stops the others. Only gerar_nfo.
+  app.post(
+    '/api/acoes-remotas/lote',
+    { config: executar, schema: { body: pedirAcaoEmLoteSchema } },
+    async (req): Promise<ResultadoDoLote> => {
+      const itens: ItemDoLote[] = [];
+      for (const maquinaId of req.body.maquinaIds) {
+        try {
+          const id = await req.comoUsuario(async (tx) => {
+            const r = await tx.execute<{ r: string }>(
+              sql`select acao_remota_pedir(${maquinaId}::uuid, ${req.body.acao}, null::integer) as r`,
+            );
+            return r.rows[0]?.r;
+          });
+          if (!id) throw new Error('sem id');
+          itens.push({ maquinaId, ok: true, acaoId: id });
+        } catch (e) {
+          const m = mensagemDoBanco(e);
+          if (/sem_permissao/.test(m)) {
+            itens.push({
+              maquinaId,
+              ok: false,
+              motivo: 'sem_permissao',
+              texto: 'Máquina não encontrada ou sem permissão para pedir ações nela.',
+            });
+            continue;
+          }
+          const achada = Object.entries(RECUSAS).find(([codigo]) => m.includes(codigo));
+          itens.push({
+            maquinaId,
+            ok: false,
+            motivo: achada?.[0] ?? 'erro',
+            texto: achada?.[1].texto ?? MENSAGENS.interno,
+          });
+        }
+      }
+      return { itens };
     },
   );
 

@@ -7,3 +7,9 @@ export interface NfoDaMaquina {
   tamanhoBytes: number;
   tamanhoCompactadoBytes: number;
 }
+
+/** A file in the central list of a customer: the same data plus the machine it came from. */
+export interface NfoDoCliente extends NfoDaMaquina {
+  maquinaId: string;
+  maquinaNome: string;
+}
