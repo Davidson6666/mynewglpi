@@ -23,6 +23,7 @@ import { useEnvio } from '@/lib/envio';
 import { tem, useSessao } from '@/lib/sessao';
 import type { MaquinaFicha } from '@/lib/tipos';
 import { cn, formatarDataHora } from '@/lib/utils';
+import { ArquivosNfo } from '@/components/maquinas/arquivos-nfo';
 import { formatarBytes } from '@/components/maquinas/especificacoes';
 
 const PRAZOS = [
@@ -53,6 +54,8 @@ function resumoDoResultado(a: AcaoRemotaDaMaquina): string | null {
   }
   if (a.acao === 'impressora_limpar_fila') return `${n.arquivos ?? 0} documentos tirados da fila`;
   if (a.acao === 'rede_renovar_ip') return `${n.adaptadores ?? 0} placas de rede renovadas`;
+  if (a.acao === 'gerar_nfo' && n.bytes)
+    return `arquivo de ${formatarBytes(n.bytes)} enviado ao sistema`;
   if (a.acao === 'reiniciar' && n.prazoSegundos) {
     return `reinício marcado para daqui a ${Math.round(n.prazoSegundos / 60)} min`;
   }
@@ -85,6 +88,7 @@ export function AcoesRemotas({ m }: { m: MaquinaFicha }) {
     [
       ['acoes', m.id],
       ['historico', m.id],
+      ['nfo', m.id],
     ],
     () => setEscolhida(null),
   );
@@ -182,6 +186,8 @@ export function AcoesRemotas({ m }: { m: MaquinaFicha }) {
           </ul>
         )}
       </section>
+
+      <ArquivosNfo m={m} />
 
       <Dialogo
         aberto={escolhida !== null}
