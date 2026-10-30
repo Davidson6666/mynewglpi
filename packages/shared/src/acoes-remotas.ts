@@ -13,6 +13,9 @@ export const ACOES_REMOTAS = [
   'reiniciar',
   // Added on 2026-10-30: the msinfo32 report (.nfo) of the machine. The one action that runs an external program (msinfo32.exe, fixed).
   'gerar_nfo',
+  // Added on 2026-10-30: changes the Windows name of the computer. The ONE action that carries a text from the server (the new name),
+  // which is checked by the same strict rule here, in the database and in the agent.
+  'renomear_computador',
 ] as const;
 export type AcaoRemota = (typeof ACOES_REMOTAS)[number];
 
@@ -24,6 +27,7 @@ export const ROTULO_ACAO_REMOTA: Record<AcaoRemota, string> = {
   limpar_temporarios: 'Limpar arquivos temporários',
   reiniciar: 'Reiniciar o computador',
   gerar_nfo: 'Gerar arquivo msinfo32 (.nfo)',
+  renomear_computador: 'Renomear o computador',
 };
 
 /** What the technician reads before confirming: what the action does and what it does not. */
@@ -40,12 +44,21 @@ export const EXPLICACAO_ACAO_REMOTA: Record<AcaoRemota, string> = {
     'Apaga arquivos temporários com mais de 24 horas, só da pasta Temp do Windows e da pasta Temp de cada usuário. Não mexe em documentos, downloads nem na área de trabalho.',
   reiniciar:
     'Mostra um aviso na tela de quem está usando e reinicia o computador quando o prazo acabar. Programas abertos são fechados no fim do prazo.',
+  renomear_computador:
+    'Troca o nome do computador no Windows. O novo nome só vale depois que o computador reiniciar (você pode pedir o reinício com aviso). Não funciona em computador de domínio. Pode quebrar o que usa o nome antigo, como impressora compartilhada, acesso pela rede e licença.',
   gerar_nfo:
     'Gera o relatório completo do msinfo32 desta máquina e envia ao sistema. Leva de 3 a 8 minutos e não incomoda quem está usando. O arquivo traz programas em execução, variáveis de ambiente e nomes de usuários: fica só com a equipe, com permissão própria e registro de quem baixa.',
 };
 
 /** Actions that interrupt the person at the machine: the screen asks the technician to confirm and the person is warned. */
-export const ACOES_QUE_AVISAM: readonly AcaoRemota[] = ['reiniciar'];
+export const ACOES_QUE_AVISAM: readonly AcaoRemota[] = ['reiniciar', 'renomear_computador'];
+
+/**
+ * A Windows computer name as this system accepts it: 1 to 15 letters, digits or hyphen (never at the start or the end), and not only
+ * digits. Stricter than Windows on purpose: nothing but a plain name can reach the agent.
+ */
+export const NOME_COMPUTADOR_REGEX =
+  /^(?=.{1,15}$)(?!\d+$)[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?$/;
 
 export const PRAZO_REINICIAR_PADRAO_SEGUNDOS = 300;
 export const PRAZO_REINICIAR_MIN_SEGUNDOS = 60;
@@ -74,8 +87,41 @@ export const pedirAcaoRemotaSchema = z
       .min(PRAZO_REINICIAR_MIN_SEGUNDOS, 'O aviso mínimo é de 1 minuto.')
       .max(PRAZO_REINICIAR_MAX_SEGUNDOS, 'O aviso máximo é de 30 minutos.')
       .optional(),
+    /** Only for renomear_computador. */
+    nomeNovo: z
+      .string()
+      .regex(
+        NOME_COMPUTADOR_REGEX,
+        'Use de 1 a 15 letras, números ou hífen, sem espaço, sem começar nem terminar com hífen e sem ser só número.',
+      )
+      .optional(),
+    /** Only for renomear_computador: restart the computer afterwards, with the warning time, so that the name takes effect. */
+    reiniciarDepois: z.boolean().optional(),
+    /** Only for renomear_computador: also change the name of the machine in this system once Windows confirms. */
+    atualizarNomeSistema: z.boolean().optional(),
   })
-  .strict();
+  .strict()
+  .superRefine((v, ctx) => {
+    if (v.acao === 'renomear_computador') {
+      if (v.nomeNovo === undefined) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['nomeNovo'],
+          message: 'Informe o novo nome do computador.',
+        });
+      }
+      return;
+    }
+    for (const campo of ['nomeNovo', 'reiniciarDepois', 'atualizarNomeSistema'] as const) {
+      if (v[campo] !== undefined) {
+        ctx.addIssue({
+          code: 'custom',
+          path: [campo],
+          message: 'Esse campo só vale para renomear o computador.',
+        });
+      }
+    }
+  });
 export type PedirAcaoRemota = z.infer<typeof pedirAcaoRemotaSchema>;
 
 /** The most machines one batch may carry (45 machines of a hospital fit with room to spare). */
@@ -115,7 +161,14 @@ export const definirAcoesDoClienteSchema = z.object({ ativas: z.boolean() }).str
 /** What the agent receives when it asks for work. `ativas` false = the customer has the feature off: ask again later. */
 export interface RespostaAcoesDoAgente {
   ativas: boolean;
-  acoes: { id: string; acao: AcaoRemota; prazoSegundos: number | null }[];
+  acoes: {
+    id: string;
+    acao: AcaoRemota;
+    prazoSegundos: number | null;
+    /** Only renomear_computador. */
+    nomeNovo?: string | null;
+    reiniciarDepois?: boolean;
+  }[];
 }
 
 /** What the agent reports. The `codigo` is a short word about what happened (never a path or a text of the system). */
@@ -158,6 +211,8 @@ export interface AcaoRemotaDaMaquina {
   prazoSegundos: number | null;
   pedidaPor: string | null;
   pedidaEm: string;
+  /** Only renomear_computador: the name that was asked for. */
+  nomeNovo?: string | null;
   estado: EstadoAcaoRemota;
   concluidaEm: string | null;
   /** Counts of what was done (files removed, bytes...), when the action has them. */
