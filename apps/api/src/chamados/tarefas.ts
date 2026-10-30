@@ -8,6 +8,8 @@ import { enviarEmailsPendentes, enviarPendentes, gestores, notificar } from './n
 import { estadoSla, prazoDePrimeiroAtendimento, prazoDeResolucao } from './sla.js';
 import type { Telegram } from './telegram.js';
 import { verificarAnexosPendentes, type DependenciasVerificacao } from '../anexos/verificacao.js';
+import type { Armazenamento } from '../anexos/armazenamento.js';
+import { limparNfoVencidos } from '../agente/nfo-retencao.js';
 
 /**
  * Scheduled jobs (every minute): SLA alerts, escalations, overdue tickets, auto-close and
@@ -27,6 +29,8 @@ export interface DependenciasTarefas {
   anexos?: Omit<DependenciasVerificacao, 'db'>;
   /** Retention period of the inventory snapshots, in days (INVENTARIO_RETENCAO_DIAS). Absent: the job is off. */
   retencaoInventarioDias?: number;
+  /** The object store of the msinfo32 files: with it, the files that expired are removed. Absent: they stay (the job is off). */
+  armazenamentoNfo?: Armazenamento;
 }
 
 type Marca = { fase: 'primeiro_atendimento' | 'resolucao' | 'sem_responsavel' };
@@ -212,6 +216,12 @@ export async function executarTarefas(d: DependenciasTarefas, agora = new Date()
   }
 
   if (d.anexos) await verificarAnexosPendentes({ db, ...d.anexos });
+
+  // The msinfo32 files that expired: the object first, then the row (a failure of the store leaves the row for the next minute).
+  if (d.armazenamentoNfo) {
+    const armazenamento = d.armazenamentoNfo;
+    await limparNfoVencidos(db, (chave) => armazenamento.apagar(chave));
+  }
 
   // Retention of the inventory: the database function does the work, keeps the latest snapshot of every machine,
   // audits the run and refuses to run twice within 23 hours, so calling it every minute is harmless. It is the

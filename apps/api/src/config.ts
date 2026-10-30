@@ -1,4 +1,5 @@
 import {
+  NFO_RETENCAO_DIAS_PADRAO,
   PAUSA_ALERTA_HORAS_PADRAO,
   RETENCAO_INVENTARIO_MINIMO_DIAS,
   RETENCAO_INVENTARIO_PADRAO_DIAS,
@@ -58,6 +59,9 @@ const schema = z.object({
     .min(1)
     .max(36500)
     .default(RETENCAO_INVENTARIO_PADRAO_DIAS),
+  // 2026-10-30: how long the msinfo32 files (.nfo) of the machines are kept (docs/retencao.md). PROVISIONAL: 90 days until the
+  // accountant or the lawyer confirms.
+  NFO_RETENCAO_DIAS: z.coerce.number().int().min(1).max(3650).default(NFO_RETENCAO_DIAS_PADRAO),
   // Requests per minute per IP (in memory, per instance): an extra layer on top of the
   // database lockout, mainly against CPU abuse of public endpoints that hash passwords.
   LIMITE_PUBLICO_POR_MIN: minutos.default(30),

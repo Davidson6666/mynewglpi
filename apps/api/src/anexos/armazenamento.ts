@@ -4,6 +4,7 @@
 // Object keys are random UUIDs (chamado_anexos.arquivo_storage_key), never the file name.
 import {
   CreateBucketCommand,
+  DeleteObjectCommand,
   GetObjectCommand,
   HeadBucketCommand,
   PutObjectCommand,
@@ -13,6 +14,8 @@ import {
 export interface Armazenamento {
   gravar(chave: string, conteudo: Buffer, tipo: string): Promise<void>;
   ler(chave: string): Promise<Buffer>;
+  /** Removes an object (retention of the msinfo32 files). Removing one that is not there is not an error. */
+  apagar(chave: string): Promise<void>;
 }
 
 export interface ConfigS3 {
@@ -49,6 +52,9 @@ export function criarArmazenamentoS3(c: ConfigS3): Armazenamento & {
       const r = await s3.send(new GetObjectCommand({ Bucket: c.bucket, Key: chave }));
       if (!r.Body) throw new Error('empty object body');
       return Buffer.from(await r.Body.transformToByteArray());
+    },
+    async apagar(chave) {
+      await s3.send(new DeleteObjectCommand({ Bucket: c.bucket, Key: chave }));
     },
     /** Development and tests only: production buckets are created by the provider setup. */
     async garantirBucket() {

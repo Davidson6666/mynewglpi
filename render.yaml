@@ -113,6 +113,10 @@ services:
       # Approved parameters (docs/etapa-1.md): the defaults of the code are these values; INVENTARIO_RETENCAO_DIAS is PROVISIONAL.
       - key: INVENTARIO_RETENCAO_DIAS
         value: '365'
+      # The msinfo32 files (.nfo): 90 days is PROVISIONAL (docs/retencao.md). They need a REAL bucket: S3_BUCKET, S3_ACCESS_KEY_ID and
+      # S3_SECRET_ACCESS_KEY typed in the dashboard (and ANEXOS_LINK_SECRET); without them the API answers 503 to the agent.
+      - key: NFO_RETENCAO_DIAS
+        value: '90'
 
   # The screens + the door to the API. Public. The domain is added in the dashboard (Settings > Custom Domains).
   - type: web

@@ -188,6 +188,16 @@ export class AgenteFalso {
     });
   }
 
+  /** Sends the gzip of the msinfo32 file of an action (raw body, content type gzip). */
+  enviarNfo(acaoId: string, corpo: Buffer | string): Promise<LightMyRequestResponse> {
+    return this.app.inject({
+      method: 'POST',
+      url: `/api/agente/acoes/${acaoId}/nfo`,
+      headers: { ...this.cabecalhos(), 'content-type': 'application/gzip' },
+      payload: corpo,
+    });
+  }
+
   /** Reports how an action ended. */
   resultadoDaAcao(id: string, corpo: unknown): Promise<LightMyRequestResponse> {
     return this.app.inject({

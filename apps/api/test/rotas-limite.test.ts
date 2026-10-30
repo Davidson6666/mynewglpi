@@ -55,6 +55,8 @@ describe('every registered route', () => {
         // The portal of this computer (docs/acesso-pelo-pc.md): the agent asks for the link that opens it.
         'POST /api/agente/link-pc',
         'POST /api/agente/acoes/:id/resultado',
+        // The msinfo32 file (.nfo) of an action of the agent (2026-10-30): raw gzip body, up to 64 MB.
+        'POST /api/agente/acoes/:id/nfo',
         'GET /api/agente/atualizacao',
         'GET /api/agente/atualizacao/arquivo',
         'POST /api/agente/atualizacao/resultado',
