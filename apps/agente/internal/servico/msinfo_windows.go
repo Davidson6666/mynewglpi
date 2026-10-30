@@ -23,8 +23,8 @@ import (
 const (
 	programaMsinfo = "msinfo32.exe"
 	pastaDoSistema = "System32"
-	// LimiteDoMsinfo is how long the executor lets msinfo32 work (measured at about 5 minutes on 2026-10-30).
-	LimiteDoMsinfo = 8 * time.Minute
+	// LimiteDoMsinfo is how long the executor lets msinfo32 work. As SYSTEM it took 631 s (10.5 min) on 2026-10-30; 12 min leaves margin.
+	LimiteDoMsinfo = 12 * time.Minute
 	// tetoDoNfo is the largest report accepted (the server refuses more once expanded).
 	tetoDoNfo = 256 << 20
 )

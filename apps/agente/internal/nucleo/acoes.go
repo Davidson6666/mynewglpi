@@ -43,9 +43,9 @@ const (
 	esperaAcoesDesligadas = 2 * time.Minute
 	// prazoPadraoDoExecutor is how long the agent waits for the executor to leave its result. A restart only schedules, so it is fast.
 	prazoPadraoDoExecutor = 3 * time.Minute
-	// prazoDoExecutorNfo: msinfo32 takes minutes (measured on 2026-10-30); the executor itself gives up at 8. Waiting 9 plus up to
-	// ~4 of sending stays under the 15 minutes after which the server calls an action lost.
-	prazoDoExecutorNfo = 9 * time.Minute
+	// prazoDoExecutorNfo: msinfo32 as SYSTEM took 10.5 minutes (measured 2026-10-30: 631 s, 33 MB). The executor gives up at 12
+	// minutes (servico.LimiteDoMsinfo); the agent waits 13, under the 15 minutes after which the server calls an action lost.
+	prazoDoExecutorNfo = 13 * time.Minute
 	// maximoPorHora is a local limit: even a server that asked for more would not be obeyed (docs/etapa-5.md "Passo 8").
 	maximoPorHora = 10
 )

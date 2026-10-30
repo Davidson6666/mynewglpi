@@ -167,7 +167,7 @@ func TestOutraAcaoNaoPassaPeloEnvio(t *testing.T) {
 }
 
 func TestOPrazoDoExecutorEMaiorSoParaOMsinfo(t *testing.T) {
-	if prazoDoExecutor(acoes.GerarNfo) != 9*time.Minute {
+	if prazoDoExecutor(acoes.GerarNfo) != 13*time.Minute {
 		t.Errorf("gerar_nfo: %v", prazoDoExecutor(acoes.GerarNfo))
 	}
 	for _, a := range []string{acoes.RedeDNS, acoes.Reiniciar, acoes.LimparTemporarios} {
@@ -175,8 +175,9 @@ func TestOPrazoDoExecutorEMaiorSoParaOMsinfo(t *testing.T) {
 			t.Errorf("%s: %v", a, prazoDoExecutor(a))
 		}
 	}
-	// The whole action (waiting for the executor and sending) stays under the 15 minutes after which the server calls it lost.
-	if prazoDoExecutor(acoes.GerarNfo)+4*time.Minute >= 15*time.Minute {
-		t.Error("gerar e enviar têm de caber em menos de 15 minutos")
+	// The executor gives up at 12 minutes (servico.LimiteDoMsinfo); the agent waits 13 so that the executor's own limit always wins.
+	// The server calls an action lost at 15 minutes, so the wait itself must leave room for the sending.
+	if prazoDoExecutor(acoes.GerarNfo) >= 14*time.Minute {
+		t.Error("a espera do agente tem de ficar abaixo dos 14 minutos, para sobrar margem até os 15 do servidor")
 	}
 }
