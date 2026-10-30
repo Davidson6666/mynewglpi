@@ -15,6 +15,7 @@ import { FormMaquina } from '@/components/formularios/maquina';
 import { AcoesRemotasDoCliente } from '@/components/implantacao/acoes-do-cliente';
 import { CodigosDeImplantacao } from '@/components/implantacao/codigos';
 import { MaquinasPendentes } from '@/components/implantacao/aprovacao';
+import { ArquivosNfoDoCliente } from '@/components/maquinas/arquivos-nfo-cliente';
 import { MaquinasAgrupadas } from '@/components/maquinas/lista-agrupada';
 import { Abas } from '@/components/ui/abas';
 import { Button } from '@/components/ui/button';
@@ -163,6 +164,7 @@ function Ficha({ c }: { c: ClienteDetalhe }) {
                 <MaquinasAgrupadas
                   cliente={c}
                   podeCadastrar={tem(eu, 'cadastrar_maquinas') && c.unidades.some((u) => u.ativo)}
+                  podePedirLote={tem(eu, 'executar_acoes_remotas')}
                   aoNova={() => setEdicao({ tipo: 'maquina' })}
                 />
               </div>
@@ -282,6 +284,15 @@ function Ficha({ c }: { c: ClienteDetalhe }) {
               </Secao>
             ),
           },
+          ...(tem(eu, 'baixar_nfo')
+            ? [
+                {
+                  id: 'arquivos-nfo',
+                  rotulo: 'Arquivos msinfo32',
+                  conteudo: <ArquivosNfoDoCliente clienteId={c.id} />,
+                },
+              ]
+            : []),
           ...(tem(eu, 'cadastrar_maquinas')
             ? [
                 {

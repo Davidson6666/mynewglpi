@@ -4,6 +4,7 @@ import { ChevronRight, Plus } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router';
 import { EstadoDaMaquina, tempoDesde } from '@/components/maquinas/estado';
+import { BarraDoLote } from '@/components/maquinas/lote-msinfo';
 import { Button } from '@/components/ui/button';
 import { classeInput } from '@/components/ui/campo';
 import { Carregando, ErroAoCarregar, Vazio } from '@/components/ui/estados';
@@ -26,12 +27,32 @@ function resumoDe(lista: MaquinaResumo[]): string {
     .join(' · ');
 }
 
-function Linha({ m }: { m: MaquinaResumo }) {
+function Linha({
+  m,
+  marcavel,
+  marcada,
+  aoMarcar,
+}: {
+  m: MaquinaResumo;
+  marcavel: boolean;
+  marcada: boolean;
+  aoMarcar: (marcar: boolean) => void;
+}) {
   return (
-    <li>
+    <li className="flex items-stretch">
+      {marcavel && (
+        <label className="flex min-w-11 shrink-0 cursor-pointer items-center justify-center hover:bg-surface">
+          <input
+            type="checkbox"
+            checked={marcada}
+            onChange={(e) => aoMarcar(e.target.checked)}
+            aria-label={`Marcar ${m.nome}`}
+          />
+        </label>
+      )}
       <Link
         to={`/maquinas/${m.id}`}
-        className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-0.5 px-3 py-2 no-underline hover:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,1.6fr)_8.5rem_minmax(0,12rem)_1rem]"
+        className="min-w-0 flex-1 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-0.5 px-3 py-2 no-underline hover:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,1.6fr)_8.5rem_minmax(0,12rem)_1rem]"
       >
         <span className="min-w-0">
           <span className="block truncate font-medium">
@@ -96,14 +117,18 @@ function Titulos() {
 export function MaquinasAgrupadas({
   cliente,
   podeCadastrar,
+  podePedirLote = false,
   aoNova,
 }: {
   cliente: ClienteDetalhe;
   podeCadastrar: boolean;
+  /** Who may ask for actions: sees the check boxes and the bar of the batch. */
+  podePedirLote?: boolean;
   aoNova: () => void;
 }) {
   const [inativas, setInativas] = useState(false);
   const [filtro, setFiltro] = useState('');
+  const [marcadas, setMarcadas] = useState<Set<string>>(new Set());
   const q = useQuery({
     queryKey: ['maquinas', cliente.id, inativas],
     queryFn: () =>
@@ -141,6 +166,20 @@ export function MaquinasAgrupadas({
       .filter((g) => g.maquinas.length > 0 || (!texto && g.unidade.ativo));
   }, [q.data, cliente.unidades, filtro]);
 
+  // Only machines that can answer (active, approved) can be marked; the marks that are no longer on the list are dropped.
+  const marcaveis = useMemo(
+    () => grupos.flatMap((g) => g.maquinas).filter((m) => m.ativo && !m.pendenteAprovacao),
+    [grupos],
+  );
+  const selecionadas = marcaveis.filter((m) => marcadas.has(m.id));
+  const alternar = (id: string, marcar: boolean) =>
+    setMarcadas((antes) => {
+      const depois = new Set(antes);
+      if (marcar) depois.add(id);
+      else depois.delete(id);
+      return depois;
+    });
+
   return (
     <section className="rounded-card border border-border p-4">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
@@ -149,6 +188,21 @@ export function MaquinasAgrupadas({
           {q.data && <p className="text-xs text-muted-foreground">{resumoDe(q.data)}</p>}
         </div>
         <div className="flex flex-wrap items-center gap-3">
+          {podePedirLote && marcaveis.length > 0 && (
+            <Button
+              variante="secundario"
+              tamanho="pequeno"
+              onClick={() =>
+                setMarcadas(
+                  selecionadas.length === marcaveis.length
+                    ? new Set()
+                    : new Set(marcaveis.map((m) => m.id)),
+                )
+              }
+            >
+              {selecionadas.length === marcaveis.length ? 'Desmarcar todas' : 'Marcar todas'}
+            </Button>
+          )}
           <label className="flex min-h-9 items-center gap-2 text-sm">
             <input
               type="checkbox"
@@ -221,7 +275,13 @@ export function MaquinasAgrupadas({
                     )}
                     <ul className="flex flex-col divide-y divide-border">
                       {s.maquinas.map((m) => (
-                        <Linha key={m.id} m={m} />
+                        <Linha
+                          key={m.id}
+                          m={m}
+                          marcavel={podePedirLote && m.ativo && !m.pendenteAprovacao}
+                          marcada={marcadas.has(m.id)}
+                          aoMarcar={(marcar) => alternar(m.id, marcar)}
+                        />
                       ))}
                     </ul>
                   </div>
@@ -231,6 +291,10 @@ export function MaquinasAgrupadas({
           </details>
         ))}
       </div>
+
+      {podePedirLote && (
+        <BarraDoLote marcadas={selecionadas} aoLimpar={() => setMarcadas(new Set())} />
+      )}
     </section>
   );
 }
