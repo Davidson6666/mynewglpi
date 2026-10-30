@@ -3,6 +3,7 @@
 package servico
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -302,9 +303,18 @@ func pastasDosPerfis() ([]string, error) {
 	return pastas, nil
 }
 
-// GerarNfo is filled in by the msinfo32 task (internal/servico/msinfo_windows.go). Until then the executor refuses the action.
+// GerarNfo makes the msinfo32 report of the action in the "nfo" folder of the agent's data (msinfo_windows.go): the one program the
+// executor starts. The path is built here, never received.
 func (sistemaDoExecutor) GerarNfo(id string) (int64, error) {
-	return 0, errors.New("msinfo32 ainda nao ligado")
+	dados, err := PastaDados()
+	if err != nil {
+		return 0, err
+	}
+	caminho, err := acoes.CaminhoDoNfo(dados, id)
+	if err != nil {
+		return 0, err
+	}
+	return GerarNfoEm(context.Background(), caminho, LimiteDoMsinfo)
 }
 
 // AgendarReinicio asks Windows to restart after `prazo` seconds. Windows itself shows the warning with the message and the

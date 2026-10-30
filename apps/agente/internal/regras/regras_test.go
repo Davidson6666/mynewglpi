@@ -198,7 +198,7 @@ func TestNenhumaConfiguracaoPorVariavelDeAmbiente(t *testing.T) {
 func TestNenhumProgramaExternoNemShell(t *testing.T) {
 	for _, a := range codigoDeProducao(t) {
 		for _, imp := range importacoes(a) {
-			if imp == "os/exec" || imp == "plugin" || imp == "unsafe" && a.caminho != "internal/segredo/dpapi_windows.go" &&
+			if imp == "os/exec" && a.caminho != arquivoDoMsinfo || imp == "plugin" || imp == "unsafe" && a.caminho != "internal/segredo/dpapi_windows.go" &&
 				a.caminho != "internal/impressao/fonte_windows.go" && a.caminho != "internal/servico/servico_windows.go" && !doPacoteDeColeta(a.caminho) &&
 				a.caminho != arquivoDoExecutor {
 				t.Errorf("%s importa %q", a.caminho, imp)
@@ -206,6 +206,10 @@ func TestNenhumProgramaExternoNemShell(t *testing.T) {
 		}
 		codigo := strings.ToLower(semComentarios(a))
 		for _, p := range []string{"powershell", "cmd.exe", "wmic", "exec.command", "shellexecute", "createprocess", "winexec"} {
+			// The ONE exception (msinfo_test.go) may call exec.CommandContext; everything else about it is still forbidden here.
+			if a.caminho == arquivoDoMsinfo && p == "exec.command" {
+				continue
+			}
 			if strings.Contains(codigo, p) {
 				t.Errorf("%s menciona %q", a.caminho, p)
 			}

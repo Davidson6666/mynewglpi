@@ -15,6 +15,8 @@ import (
 type ServidorDeAcoes interface {
 	Acoes(ctx context.Context, token, impressao string, espera int) (servidor.RespostaAcoes, error)
 	RelatarAcao(ctx context.Context, token, impressao, id string, res acoes.Resultado) error
+	// EnviarNfo sends the gzip of the msinfo32 file of an action (action gerar_nfo).
+	EnviarNfo(ctx context.Context, token, impressao, id string, gz []byte) error
 }
 
 // ConfigAcoes is the remote actions of an agent (stage 5, step 8; docs/etapa-5.md "Passo 8"). The agent ASKS (a wait held by the
@@ -29,6 +31,8 @@ type ConfigAcoes struct {
 	Iniciar func(args []string) error
 	// LerResultado reads, and removes, the result the executor left for the action (false = not there yet).
 	LerResultado func(id string) (acoes.Resultado, bool)
+	// CaminhoDoNfo says where the executor leaves the .nfo of an action (nil = the agent cannot send it).
+	CaminhoDoNfo func(id string) (string, error)
 }
 
 const (
@@ -37,11 +41,22 @@ const (
 	// esperaAcoesDesligadas is how long the agent waits to ask again when the customer has the feature off. The answer is immediate and
 	// tiny, and it is how long a technician waits after turning the feature on in the system (found in the store test, 2026-10-26).
 	esperaAcoesDesligadas = 2 * time.Minute
-	// prazoDoExecutor is how long the agent waits for the executor to leave its result. A restart only schedules, so it is fast.
-	prazoDoExecutor = 3 * time.Minute
+	// prazoPadraoDoExecutor is how long the agent waits for the executor to leave its result. A restart only schedules, so it is fast.
+	prazoPadraoDoExecutor = 3 * time.Minute
+	// prazoDoExecutorNfo: msinfo32 takes minutes (measured on 2026-10-30); the executor itself gives up at 8. Waiting 9 plus up to
+	// ~4 of sending stays under the 15 minutes after which the server calls an action lost.
+	prazoDoExecutorNfo = 9 * time.Minute
 	// maximoPorHora is a local limit: even a server that asked for more would not be obeyed (docs/etapa-5.md "Passo 8").
 	maximoPorHora = 10
 )
+
+// prazoDoExecutor is how long the agent waits for the executor to finish this action.
+func prazoDoExecutor(acao string) time.Duration {
+	if acao == acoes.GerarNfo {
+		return prazoDoExecutorNfo
+	}
+	return prazoPadraoDoExecutor
+}
 
 // cicloAcoes runs in its own goroutine while the agent runs. It returns when the context ends or when the server does not
 // recognize the agent (the heartbeat loop then stops the agent for good).
@@ -84,6 +99,9 @@ func (a *Agente) cicloAcoes(ctx context.Context, token string) {
 		for _, p := range resp.Acoes {
 			feitas = recentes(feitas, a.agora())
 			res := a.fazerAcao(ctx, p, len(feitas) >= maximoPorHora)
+			if p.Acao == acoes.GerarNfo {
+				res = a.concluirNfo(ctx, token, imp, p.ID, res)
+			}
 			if res.Resultado != acoes.ResultadoRecusada {
 				feitas = append(feitas, a.agora())
 			}
@@ -128,7 +146,7 @@ func (a *Agente) fazerAcao(ctx context.Context, p acoes.Pedido, limiteAtingido b
 		a.Diario.Evento("acao_executor_nao_iniciou", "acao", p.Acao)
 		return acoes.Resultado{Resultado: acoes.ResultadoFalhou, Codigo: "executor_indisponivel"}
 	}
-	fim := a.agora().Add(prazoDoExecutor)
+	fim := a.agora().Add(prazoDoExecutor(p.Acao))
 	for a.agora().Before(fim) && ctx.Err() == nil {
 		if res, ok := c.LerResultado(p.ID); ok {
 			a.Diario.Evento("acao_terminou", "acao", p.Acao, "resultado", res.Resultado, "codigo", res.Codigo)

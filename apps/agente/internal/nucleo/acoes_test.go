@@ -22,6 +22,9 @@ type servidorDeAcoesFalso struct {
 	relatos   []acoes.Resultado
 	relatoIDs []string
 	errRelato []error
+	// The msinfo32 upload (2026-10-30): what arrived, and the errors to answer in turn.
+	enviados [][]byte
+	errEnvio []error
 }
 
 func (s *servidorDeAcoesFalso) Acoes(ctx context.Context, token, imp string, espera int) (servidor.RespostaAcoes, error) {
@@ -48,6 +51,16 @@ func (s *servidorDeAcoesFalso) RelatarAcao(_ context.Context, _, _, id string, r
 	if len(s.errRelato) > 0 {
 		e := s.errRelato[0]
 		s.errRelato = s.errRelato[1:]
+		return e
+	}
+	return nil
+}
+
+func (s *servidorDeAcoesFalso) EnviarNfo(_ context.Context, _, _, _ string, gz []byte) error {
+	s.enviados = append(s.enviados, append([]byte(nil), gz...))
+	if len(s.errEnvio) > 0 {
+		e := s.errEnvio[0]
+		s.errEnvio = s.errEnvio[1:]
 		return e
 	}
 	return nil

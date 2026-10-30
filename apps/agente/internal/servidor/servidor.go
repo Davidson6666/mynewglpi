@@ -394,6 +394,11 @@ func erroDoStatus(status int, dados []byte) error {
 
 // pedir makes a request with the agent's credentials and returns the response (the caller closes it).
 func (c *Cliente) pedir(ctx context.Context, metodo, caminho string, corpo []byte, token, impressao string, limite time.Duration) (*http.Response, error) {
+	return c.pedirComTipo(ctx, metodo, caminho, "", corpo, token, impressao, limite)
+}
+
+// pedirComTipo is pedir with the Content-Type of the body (empty = none).
+func (c *Cliente) pedirComTipo(ctx context.Context, metodo, caminho, tipo string, corpo []byte, token, impressao string, limite time.Duration) (*http.Response, error) {
 	if !formatoImpressao.MatchString(impressao) {
 		return nil, &ErroResposta{Motivo: "impressão digital inválida"}
 	}
@@ -406,6 +411,9 @@ func (c *Cliente) pedir(ctx context.Context, metodo, caminho string, corpo []byt
 	req, err := http.NewRequestWithContext(ctx, metodo, alvo.String(), bytes.NewReader(corpo))
 	if err != nil {
 		return nil, err
+	}
+	if tipo != "" {
+		req.Header.Set("Content-Type", tipo)
 	}
 	req.Header.Set("Accept", "application/json, application/octet-stream")
 	req.Header.Set("User-Agent", "cybertec-agente/"+c.versao)
@@ -530,6 +538,39 @@ func (c *Cliente) RelatarAcao(ctx context.Context, token, impressao, id string, 
 		return nil
 	}
 	return erroDoStatus(status, dados)
+}
+
+// LimiteNfoCompactado is the largest gzip the server takes for a msinfo32 file (it repeats the limit).
+const LimiteNfoCompactado = 64 << 20
+
+// tempoDoEnvioDoNfo is how long one upload of the msinfo32 file may take (the file is a few MB, the link of a shop may be slow).
+const tempoDoEnvioDoNfo = 3 * time.Minute
+
+// ErrNfoJaEnviado is the server saying it already has the file of this action (409): for the agent it is as good as sent.
+var ErrNfoJaEnviado = errors.New("o servidor já tem o arquivo desta ação")
+
+// EnviarNfo sends the gzip of the msinfo32 file of an action (POST /api/agente/acoes/:id/nfo, the gzip itself as the body). The
+// server checks it; 404, 400 and 413 are final answers (*ErroRecusado), 409 is ErrNfoJaEnviado, anything else may be tried again.
+func (c *Cliente) EnviarNfo(ctx context.Context, token, impressao, id string, gz []byte) error {
+	if !formatoImpressao.MatchString(impressao) || !acoes.IDValido(id) {
+		return &ErroResposta{Motivo: "impressão digital ou id inválido"}
+	}
+	if len(gz) == 0 || len(gz) > LimiteNfoCompactado {
+		return &ErroResposta{Motivo: "tamanho do arquivo fora do combinado"}
+	}
+	resp, err := c.pedirComTipo(ctx, http.MethodPost, "/api/agente/acoes/"+id+"/nfo", "application/gzip", gz, token, impressao, tempoDoEnvioDoNfo)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	dados, _ := io.ReadAll(io.LimitReader(resp.Body, 64<<10))
+	switch resp.StatusCode {
+	case http.StatusCreated, http.StatusOK:
+		return nil
+	case http.StatusConflict:
+		return ErrNfoJaEnviado
+	}
+	return erroDoStatus(resp.StatusCode, dados)
 }
 
 // Pessoas tells the server who uses this computer (POST /api/agente/pessoas): names and sectors typed at the installation, up to five.

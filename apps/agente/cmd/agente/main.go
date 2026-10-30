@@ -188,6 +188,7 @@ func montar(pasta string, servidorURL string) (*nucleo.Agente, *diario.Diario, e
 			Ativa:        cfg.AcoesRemotas,
 			Servidor:     cliente,
 			Iniciar:      servico.IniciarExecutor,
+			CaminhoDoNfo: func(id string) (string, error) { return acoes.CaminhoDoNfo(caminhos.Pasta, id) },
 			LerResultado: func(id string) (acoes.Resultado, bool) { return servico.LerResultadoDaAcao(caminhos.Pasta, id) },
 		},
 	}, log, nil
