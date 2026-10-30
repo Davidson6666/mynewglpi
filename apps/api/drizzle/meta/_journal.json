@@ -302,6 +302,13 @@
       "when": 1793300000000,
       "tag": "0042_implantacao_sem_limite",
       "breakpoints": true
+    },
+    {
+      "idx": 43,
+      "version": "7",
+      "when": 1793369698890,
+      "tag": "0043_nfo_da_maquina",
+      "breakpoints": true
     }
   ]
 }

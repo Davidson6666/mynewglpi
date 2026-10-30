@@ -871,6 +871,45 @@ export const acoesRemotas = pgTable(
   ],
 );
 
+// ---------- The msinfo32 file (.nfo) of a machine (2026-10-30; docs/superpowers/specs/2026-10-30-inventario-ampliado-e-nfo-design.md) ----------
+// One row per file the agent sent for an action `gerar_nfo`. INSERT ONLY for the application: the rows are made by nfo_registrar() and
+// removed, once expired, by nfo_apagar_vencidos() (retention). The file itself is in the private object store (`chave_objeto`), gzipped.
+// It carries processes, environment variables and user names, so only who has `baixar_nfo` sees these rows.
+
+export const maquinaNfo = pgTable(
+  'maquina_nfo',
+  {
+    id: id(),
+    clienteId: uuid('cliente_id').notNull(),
+    maquinaId: uuid('maquina_id').notNull(),
+    acaoId: uuid('acao_id')
+      .notNull()
+      .unique('maquina_nfo_acao_unica')
+      .references(() => acoesRemotas.id),
+    pedidoPorId: uuid('pedido_por_id').references(() => usuarios.id),
+    geradoEm: agora('gerado_em'),
+    tamanhoBytes: integer('tamanho_bytes').notNull(),
+    tamanhoCompactadoBytes: integer('tamanho_compactado_bytes').notNull(),
+    sha256: text('sha256').notNull(),
+    chaveObjeto: text('chave_objeto').notNull(),
+    expiraEm: ts('expira_em').notNull(),
+  },
+  (t) => [
+    foreignKey({
+      name: 'maquina_nfo_maquina_fk',
+      columns: [t.maquinaId, t.clienteId],
+      foreignColumns: [maquinas.id, maquinas.clienteId],
+    }),
+    check(
+      'maquina_nfo_tamanhos',
+      sql`${t.tamanhoBytes} between 1 and 268435456 and ${t.tamanhoCompactadoBytes} between 1 and 67108864`,
+    ),
+    check('maquina_nfo_sha256', sql`${t.sha256} ~ '^[0-9a-f]{64}$'`),
+    index('maquina_nfo_maquina_idx').on(t.maquinaId, t.geradoEm),
+    index('maquina_nfo_expira_idx').on(t.expiraEm),
+  ],
+);
+
 // ---------- Auditoria (histórico: insert only) ----------
 
 export const auditoria = pgTable(
