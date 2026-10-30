@@ -13,3 +13,7 @@ export interface NfoDoCliente extends NfoDaMaquina {
   maquinaId: string;
   maquinaNome: string;
 }
+
+/** The most files one zip may carry, and the most compressed bytes the server adds up before refusing (keeps the zip under 4 GiB). */
+export const NFO_ZIP_MAXIMO_ARQUIVOS = 50;
+export const NFO_ZIP_LIMITE_COMPACTADO_BYTES = 2 * 1024 * 1024 * 1024;

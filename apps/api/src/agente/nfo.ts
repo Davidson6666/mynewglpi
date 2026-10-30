@@ -5,12 +5,14 @@
 // names: it is never logged, never put in the audit and never offered as anything but a download.
 import {
   NFO_LIMITE_COMPACTADO_BYTES,
+  NFO_ZIP_LIMITE_COMPACTADO_BYTES,
+  NFO_ZIP_MAXIMO_ARQUIVOS,
   NFO_LIMITE_DESCOMPACTADO_BYTES,
   idParamSchema,
   type NfoDaMaquina,
   type NfoDoCliente,
 } from '@glpi/shared';
-import { and, desc, eq, sql } from 'drizzle-orm';
+import { and, desc, eq, inArray, sql } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { createHash, randomUUID } from 'node:crypto';
@@ -22,6 +24,7 @@ import { registrarAuditoria } from '../auditoria.js';
 import { agente, exigir, usuarioObrigatorio } from '../autorizacao.js';
 import { clientes, maquinaNfo, maquinas, usuarios } from '../db/schema.js';
 import { ErroHttp } from '../erros.js';
+import { zipDeGzips, type EntradaDoZip } from './zip.js';
 
 export class ErroNfoInvalido extends Error {}
 
@@ -92,6 +95,22 @@ export function nomeSeguroDeArquivo(nome: string): string {
     .slice(0, 80);
   return limpo || 'maquina';
 }
+
+// The ids of the files to put in one zip, as a comma list in the query (a plain link downloads it).
+const zipQuerySchema = z
+  .object({
+    ids: z
+      .string()
+      .transform((s) => s.split(','))
+      .pipe(
+        z
+          .array(z.uuid())
+          .min(1)
+          .max(NFO_ZIP_MAXIMO_ARQUIVOS)
+          .refine((ids) => new Set(ids).size === ids.length),
+      ),
+  })
+  .strict();
 
 const nfoParamsSchema = z.object({ id: z.uuid(), nfoId: z.uuid() }).strict();
 
@@ -241,6 +260,80 @@ export function rotasNfo(appBase: FastifyInstance): void {
         maquinaId: l.maquinaId,
         maquinaNome: l.maquinaNome,
       }));
+    },
+  );
+
+  // ---------- Many files of a customer in ONE zip (every file audited BEFORE the zip leaves) ----------
+  app.get(
+    '/api/clientes/:id/nfo/zip',
+    {
+      config: exigir('baixar_nfo'),
+      schema: { params: idParamSchema, querystring: zipQuerySchema },
+    },
+    async (req, reply) => {
+      const armazenamento = app.deps.anexos?.armazenamento;
+      if (!armazenamento) {
+        throw new ErroHttp(
+          503,
+          'O armazenamento de arquivos ainda não está configurado neste servidor.',
+        );
+      }
+      const usuario = usuarioObrigatorio(req);
+      const ids = req.query.ids;
+      const achados = await req.comoUsuario(async (tx) => {
+        const [c] = await tx
+          .select({ id: clientes.id, nome: clientes.nomeFantasia, razao: clientes.razaoSocial })
+          .from(clientes)
+          .where(eq(clientes.id, req.params.id));
+        if (!c) return null;
+        const linhas = await tx
+          .select({
+            id: maquinaNfo.id,
+            chave: maquinaNfo.chaveObjeto,
+            maquinaId: maquinaNfo.maquinaId,
+            geradoEm: maquinaNfo.geradoEm,
+            compactado: maquinaNfo.tamanhoCompactadoBytes,
+            maquina: maquinas.nome,
+          })
+          .from(maquinaNfo)
+          .innerJoin(maquinas, eq(maquinas.id, maquinaNfo.maquinaId))
+          .where(and(eq(maquinaNfo.clienteId, req.params.id), inArray(maquinaNfo.id, ids)));
+        // One id that is not of this customer (or does not exist) drops the whole request: nothing is delivered or audited.
+        if (linhas.length !== ids.length) return null;
+        if (linhas.reduce((n, l) => n + l.compactado, 0) > NFO_ZIP_LIMITE_COMPACTADO_BYTES) {
+          throw new ErroHttp(400, 'Os arquivos marcados somam demais. Baixe em duas partes.');
+        }
+        for (const l of linhas) {
+          await registrarAuditoria(tx, {
+            acao: 'nfo_baixado',
+            usuarioId: usuario.id,
+            entidade: 'maquinas',
+            entidadeId: l.maquinaId,
+            clienteId: req.params.id,
+            ip: req.ip,
+          });
+        }
+        return { cliente: c, linhas };
+      });
+      if (!achados) return naoEncontrado(req, 'clientes', req.params.id);
+
+      const porId = new Map(achados.linhas.map((l) => [l.id, l]));
+      const usados = new Set<string>();
+      const entradas: EntradaDoZip[] = ids.map((id) => {
+        const l = porId.get(id)!;
+        const base = `${nomeSeguroDeArquivo(l.maquina)}_${l.geradoEm.toISOString().slice(0, 10)}`;
+        let nome = `${base}.nfo`;
+        for (let n = 2; usados.has(nome); n++) nome = `${base}_${n}.nfo`;
+        usados.add(nome);
+        return { nome, data: l.geradoEm, gz: () => armazenamento.ler(l.chave) };
+      });
+      const arquivoZip = `msinfo32_${nomeSeguroDeArquivo(achados.cliente.nome ?? achados.cliente.razao)}_${new Date().toISOString().slice(0, 10)}.zip`;
+      return reply
+        .header('Content-Type', 'application/zip')
+        .header('Content-Disposition', `attachment; filename="${arquivoZip}"`)
+        .header('X-Content-Type-Options', 'nosniff')
+        .header('Cache-Control', 'no-store')
+        .send(Readable.from(zipDeGzips(entradas, NFO_LIMITE_DESCOMPACTADO_BYTES)));
     },
   );
 

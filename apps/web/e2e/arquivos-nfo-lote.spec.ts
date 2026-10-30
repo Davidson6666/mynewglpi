@@ -130,6 +130,26 @@ test('marca máquinas, pede o msinfo32 de todas de uma vez e vê os arquivos com
   expect(await arquivo.text()).toBe(XML);
   await lista.screenshot({ path: info.outputPath(`arquivos-nfo-lote-${info.project.name}.png`) });
 
+  // Marking files in the central list gives ONE zip with all of them (the real download, opened here without a library).
+  await lista.getByRole('button', { name: 'Marcar todos' }).click();
+  await expect(lista.getByText('2 arquivos marcados')).toBeVisible();
+  const zipLink = lista.getByRole('link', { name: 'Baixar marcados (.zip)' });
+  await expect(zipLink).toBeVisible();
+  await semRolagemHorizontal(page);
+  const zipHref = (await zipLink.getAttribute('href')) ?? '';
+  expect(zipHref).toMatch(
+    /^\/api\/clientes\/[0-9a-f-]{36}\/nfo\/zip\?ids=[0-9a-f-]{36},[0-9a-f-]{36}$/,
+  );
+  const zip = await page.request.get(zipHref);
+  expect(zip.status()).toBe(200);
+  expect(zip.headers()['content-type']).toBe('application/zip');
+  const corpoZip = await zip.body();
+  expect(corpoZip.readUInt32LE(0)).toBe(0x04034b50);
+  expect(corpoZip.includes(Buffer.from(nomes[0] ?? ''))).toBe(true);
+  expect(corpoZip.includes(Buffer.from(nomes[1] ?? ''))).toBe(true);
+  await lista.getByRole('button', { name: 'Desmarcar todos' }).click();
+  await expect(lista.getByRole('link', { name: 'Baixar marcados (.zip)' })).toHaveCount(0);
+
   // A second request while the machines are busy never duplicates: marks "Marcar todas" and sees the reasons.
   await page.getByRole('tab', { name: 'Máquinas' }).click();
   await page.getByRole('button', { name: 'Marcar todas' }).click();
