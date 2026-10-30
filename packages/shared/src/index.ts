@@ -15,6 +15,7 @@ export * from './agente.js';
 export * from './agente-atualizacao.js';
 export * from './agente-implantacao.js';
 export * from './acoes-remotas.js';
+export * from './nfo.js';
 export * from './pessoas-da-maquina.js';
 export * from './painel.js';
 export * from './relatorios.js';

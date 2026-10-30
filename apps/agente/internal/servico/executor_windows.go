@@ -302,6 +302,11 @@ func pastasDosPerfis() ([]string, error) {
 	return pastas, nil
 }
 
+// GerarNfo is filled in by the msinfo32 task (internal/servico/msinfo_windows.go). Until then the executor refuses the action.
+func (sistemaDoExecutor) GerarNfo(id string) (int64, error) {
+	return 0, errors.New("msinfo32 ainda nao ligado")
+}
+
 // AgendarReinicio asks Windows to restart after `prazo` seconds. Windows itself shows the warning with the message and the
 // countdown to whoever is using the machine; the programs left open are closed at the end of the time.
 func (sistemaDoExecutor) AgendarReinicio(prazo int, mensagem string) error {

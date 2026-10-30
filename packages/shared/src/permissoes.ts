@@ -31,6 +31,8 @@ export const PERMISSOES = [
   'executar_acoes_remotas',
   // Stage 6 (docs/etapa-6.md, D5): review and publish a knowledge base article for the customers to read.
   'publicar_artigos',
+  // 2026-10-30: list and download the msinfo32 file (.nfo) of a machine. It carries processes, environment variables and user names.
+  'baixar_nfo',
 ] as const;
 
 export type Permissao = (typeof PERMISSOES)[number];
@@ -157,4 +159,5 @@ export const ROTULO_PERMISSAO: Record<Permissao, string> = {
   atender_solicitacoes_lgpd: 'Atender solicitações de cópia e exclusão de dados',
   executar_acoes_remotas: 'Executar ações remotas nas máquinas (impressora, rede, reiniciar)',
   publicar_artigos: 'Revisar e publicar artigos da base de conhecimento para os clientes',
+  baixar_nfo: 'Listar e baixar o arquivo msinfo32 (.nfo) de uma máquina',
 };

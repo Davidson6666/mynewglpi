@@ -89,6 +89,9 @@ export const ACOES_AUDITORIA = [
   'relatorio_exportado',
   // The portal of a machine (docs/acesso-pelo-pc.md): a person opened the shortcut of this computer.
   'acesso_pc_aberto',
+  // The msinfo32 file (.nfo) of a machine (2026-10-30): received from the agent, downloaded by someone of the team. Never its content.
+  'nfo_recebido',
+  'nfo_baixado',
 ] as const;
 export type AcaoAuditoria = (typeof ACOES_AUDITORIA)[number];
 

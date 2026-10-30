@@ -64,6 +64,8 @@ type sistemaFalso struct {
 	prazo    int
 	msg      string
 	limpou   bool
+	nfoBytes int64
+	idDoNfo  string
 }
 
 func (s *sistemaFalso) ReiniciarSpooler(limpar bool) (int64, error) {
@@ -87,6 +89,12 @@ func (s *sistemaFalso) AgendarReinicio(prazo int, msg string) error {
 	s.chamadas = append(s.chamadas, "reiniciar")
 	s.prazo, s.msg = prazo, msg
 	return s.falha
+}
+
+func (s *sistemaFalso) GerarNfo(id string) (int64, error) {
+	s.chamadas = append(s.chamadas, "nfo")
+	s.idDoNfo = id
+	return s.nfoBytes, s.falha
 }
 
 func TestExecutarChamaSoOQueAAcaoPede(t *testing.T) {
@@ -179,5 +187,49 @@ func TestLimparPastaQueNaoExisteOuArquivoNaoFazNada(t *testing.T) {
 	escrever(t, f, 100*time.Hour)
 	if a, _ := LimparPasta(f, time.Now()); a != 0 {
 		t.Error("um arquivo no lugar da pasta não pode ser apagado")
+	}
+}
+
+// ---------- The msinfo32 action (2026-10-30) ----------
+
+func TestGerarNfoEstaNoCatalogoESemPrazo(t *testing.T) {
+	if !NoCatalogo(GerarNfo) || GerarNfo != "gerar_nfo" {
+		t.Fatalf("gerar_nfo fora do catálogo: %q", GerarNfo)
+	}
+	p, err := Validar(Pedido{ID: idBom, Acao: GerarNfo, Prazo: 999})
+	if err != nil || p.Prazo != 0 {
+		t.Errorf("o prazo só vale para reiniciar: %+v %v", p, err)
+	}
+}
+
+func TestCaminhoDoNfoFicaNaPastaNfoDosDados(t *testing.T) {
+	base := t.TempDir()
+	got, err := CaminhoDoNfo(base, idBom)
+	if err != nil || got != filepath.Join(base, "nfo", idBom+".nfo") {
+		t.Fatalf("caminho: %q %v", got, err)
+	}
+	for _, ruim := range []string{"", "x", "../" + idBom, idBom + "/..", idBom + ".nfo", "C:"} {
+		if c, err := CaminhoDoNfo(base, ruim); err == nil {
+			t.Errorf("id %q devia ser recusado, deu %q", ruim, c)
+		}
+	}
+}
+
+func TestExecutarGerarNfo(t *testing.T) {
+	s := &sistemaFalso{nfoBytes: 1234}
+	r := Executar(Pedido{ID: idBom, Acao: GerarNfo}, s)
+	if r.Resultado != ResultadoOK || r.Codigo != "gerado" || r.Numeros["bytes"] != 1234 {
+		t.Errorf("feliz: %+v", r)
+	}
+	if len(s.chamadas) != 1 || s.chamadas[0] != "nfo" || s.idDoNfo != idBom {
+		t.Errorf("chamou %v com o id %q", s.chamadas, s.idDoNfo)
+	}
+	r = Executar(Pedido{ID: idBom, Acao: GerarNfo}, &sistemaFalso{nfoBytes: 10, falha: errors.New("x")})
+	if r.Resultado != ResultadoFalhou || r.Codigo != "msinfo" {
+		t.Errorf("falha: %+v", r)
+	}
+	r = Executar(Pedido{ID: idBom, Acao: GerarNfo}, &sistemaFalso{nfoBytes: 0})
+	if r.Resultado != ResultadoFalhou || r.Codigo != "msinfo_vazio" {
+		t.Errorf("arquivo vazio: %+v", r)
 	}
 }

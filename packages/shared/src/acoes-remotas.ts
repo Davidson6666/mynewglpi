@@ -11,6 +11,8 @@ export const ACOES_REMOTAS = [
   'rede_renovar_ip',
   'limpar_temporarios',
   'reiniciar',
+  // Added on 2026-10-30: the msinfo32 report (.nfo) of the machine. The one action that runs an external program (msinfo32.exe, fixed).
+  'gerar_nfo',
 ] as const;
 export type AcaoRemota = (typeof ACOES_REMOTAS)[number];
 
@@ -21,6 +23,7 @@ export const ROTULO_ACAO_REMOTA: Record<AcaoRemota, string> = {
   rede_renovar_ip: 'Renovar o endereço IP',
   limpar_temporarios: 'Limpar arquivos temporários',
   reiniciar: 'Reiniciar o computador',
+  gerar_nfo: 'Gerar arquivo msinfo32 (.nfo)',
 };
 
 /** What the technician reads before confirming: what the action does and what it does not. */
@@ -37,6 +40,8 @@ export const EXPLICACAO_ACAO_REMOTA: Record<AcaoRemota, string> = {
     'Apaga arquivos temporários com mais de 24 horas, só da pasta Temp do Windows e da pasta Temp de cada usuário. Não mexe em documentos, downloads nem na área de trabalho.',
   reiniciar:
     'Mostra um aviso na tela de quem está usando e reinicia o computador quando o prazo acabar. Programas abertos são fechados no fim do prazo.',
+  gerar_nfo:
+    'Gera o relatório completo do msinfo32 desta máquina e envia ao sistema. Leva de 3 a 8 minutos e não incomoda quem está usando. O arquivo traz programas em execução, variáveis de ambiente e nomes de usuários: fica só com a equipe, com permissão própria e registro de quem baixa.',
 };
 
 /** Actions that interrupt the person at the machine: the screen asks the technician to confirm and the person is warned. */
@@ -45,6 +50,11 @@ export const ACOES_QUE_AVISAM: readonly AcaoRemota[] = ['reiniciar'];
 export const PRAZO_REINICIAR_PADRAO_SEGUNDOS = 300;
 export const PRAZO_REINICIAR_MIN_SEGUNDOS = 60;
 export const PRAZO_REINICIAR_MAX_SEGUNDOS = 1800;
+/** The msinfo32 file (.nfo): limits of what the server accepts and how long it keeps it (the 90 days are PROVISIONAL until the accountant confirms). */
+export const NFO_LIMITE_COMPACTADO_BYTES = 64 * 1024 * 1024;
+export const NFO_LIMITE_DESCOMPACTADO_BYTES = 256 * 1024 * 1024;
+export const NFO_RETENCAO_DIAS_PADRAO = 90;
+
 /** An action not taken by the agent in this time expires (it is never kept to run days later). */
 export const MINUTOS_VALIDADE_ACAO = 10;
 /** After this long without an answer an action counts as lost, and the next one may be asked for. */

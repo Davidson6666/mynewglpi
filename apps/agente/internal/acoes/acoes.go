@@ -6,6 +6,7 @@ package acoes
 
 import (
 	"errors"
+	"path/filepath"
 	"regexp"
 	"strconv"
 )
@@ -18,10 +19,13 @@ const (
 	RedeRenovarIP       = "rede_renovar_ip"
 	LimparTemporarios   = "limpar_temporarios"
 	Reiniciar           = "reiniciar"
+	// GerarNfo is the msinfo32 report (.nfo) of the machine (2026-10-30). The executor runs msinfo32.exe with fixed arguments; see
+	// internal/servico/msinfo_windows.go, the one place allowed to start a program.
+	GerarNfo = "gerar_nfo"
 )
 
 // Catalogo is the whole list.
-var Catalogo = []string{ImpressoraReiniciar, ImpressoraLimpar, RedeDNS, RedeRenovarIP, LimparTemporarios, Reiniciar}
+var Catalogo = []string{ImpressoraReiniciar, ImpressoraLimpar, RedeDNS, RedeRenovarIP, LimparTemporarios, Reiniciar, GerarNfo}
 
 // The warning before a restart: 1 to 30 minutes, 5 when not said.
 const (
@@ -119,6 +123,18 @@ type Sistema interface {
 	RenovarIP() (adaptadores int64, err error)
 	LimparTemporarios(idadeMinimaHoras int) (arquivos, bytes int64, err error)
 	AgendarReinicio(prazoSegundos int, mensagem string) error
+	// GerarNfo makes the msinfo32 file of the action `id` in the folder of the agent and returns its size. The path is built by the
+	// implementation (CaminhoDoNfo), never received from the server.
+	GerarNfo(id string) (bytes int64, err error)
+}
+
+// CaminhoDoNfo is where the .nfo of an action is written: the "nfo" folder inside the data folder of the agent, named by the id of
+// the action. An id that is not a UUID is refused (it goes into a file name, so nothing else is accepted).
+func CaminhoDoNfo(pastaDados, id string) (string, error) {
+	if !formatoID.MatchString(id) {
+		return "", ErrPedidoInvalido
+	}
+	return filepath.Join(pastaDados, "nfo", id+".nfo"), nil
 }
 
 // MensagemReinicio is what the person at the machine reads in the warning of Windows.
@@ -166,6 +182,15 @@ func Executar(p Pedido, s Sistema) Resultado {
 			return Resultado{Resultado: ResultadoFalhou, Codigo: "reinicio"}
 		}
 		return Resultado{Resultado: ResultadoOK, Codigo: "agendado", Numeros: map[string]int64{"prazoSegundos": int64(p.Prazo)}}
+	case GerarNfo:
+		n, err := s.GerarNfo(p.ID)
+		if err != nil {
+			return Resultado{Resultado: ResultadoFalhou, Codigo: "msinfo"}
+		}
+		if n <= 0 {
+			return Resultado{Resultado: ResultadoFalhou, Codigo: "msinfo_vazio"}
+		}
+		return Resultado{Resultado: ResultadoOK, Codigo: "gerado", Numeros: map[string]int64{"bytes": n}}
 	}
 	return Resultado{Resultado: ResultadoRecusada, Codigo: "fora_do_catalogo"}
 }
