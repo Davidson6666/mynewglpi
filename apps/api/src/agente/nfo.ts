@@ -25,6 +25,20 @@ import { ErroHttp } from '../erros.js';
 export class ErroNfoInvalido extends Error {}
 
 /**
+ * The text at the start of the file. msinfo32 writes UTF-16 LE with a byte-order mark (FF FE) on Windows, measured on 2026-10-30;
+ * UTF-8 (with or without its mark) is accepted too. Anything else is read as UTF-8 and refused by the checks that follow.
+ */
+export function textoDoComeco(comeco: Buffer): string {
+  if (comeco[0] === 0xff && comeco[1] === 0xfe) {
+    return comeco.subarray(2).toString('utf16le').replace(/^﻿/, '');
+  }
+  if (comeco[0] === 0xef && comeco[1] === 0xbb && comeco[2] === 0xbf) {
+    return comeco.subarray(3).toString('utf8');
+  }
+  return comeco.toString('utf8');
+}
+
+/**
  * Checks the gzip body: the gzip header, the expansion counted in a stream (never more than the limit, never all in memory) and the
  * start of the text (an XML whose root is MsInfo). Returns the expanded size and the SHA-256 of the gzip.
  */
@@ -54,7 +68,7 @@ export function validarNfoGzip(corpo: Buffer): Promise<{ tamanho: number; sha256
     gunzip.on('error', () => falhar('gzip_invalido'));
     gunzip.on('end', () => {
       if (acabou) return;
-      const texto = comeco.toString('utf8');
+      const texto = textoDoComeco(comeco);
       if (!texto.startsWith('<?xml') || !texto.includes('<MsInfo')) return falhar('nao_e_msinfo');
       acabou = true;
       resolve({ tamanho: total, sha256 });

@@ -189,6 +189,14 @@ describe('o que o servidor recusa no envio', () => {
     expect((await enviarNfo(agente, acaoId, GZ)).statusCode).toBe(201);
   });
 
+  it('aceita o .nfo que o msinfo32 grava de verdade: UTF-16 LE com BOM (como no notebook, 2026-10-30)', async () => {
+    const acaoId = await acaoEntregue();
+    // Measured: the first bytes are FF FE 3C 00 3F 00 (BOM, then "<?" in UTF-16 LE). The UTF-8 check refused it with 400.
+    const utf16 = Buffer.from('﻿' + XML, 'utf16le');
+    expect(utf16.subarray(0, 2).toString('hex')).toBe('fffe');
+    expect((await enviarNfo(agente, acaoId, gzipSync(utf16))).statusCode).toBe(201);
+  });
+
   it('um gzip que expande acima de 256 MB (bomba) é recusado sem estourar a memória', async () => {
     const acaoId = await acaoEntregue();
     const comeco = Buffer.from('<?xml version="1.0"?>\n<MsInfo>');
