@@ -95,7 +95,114 @@ export function antivirusEmTexto(s: Inventario['sistema'] | undefined): string |
   return juntar([produtos, `(${ESTADO_CURTO[av.estado]})`]);
 }
 
+// ---------- The columns of the spreadsheet of the parque de máquinas (Sisnor model) ----------
+
+export function tipoEquipamentoEmTexto(m: Inventario['maquina'] | undefined): string | null {
+  switch (m?.tipoEquipamento) {
+    case 'desktop':
+      return 'Desktop';
+    case 'notebook':
+      return 'Notebook';
+    case 'outro':
+      return 'Outro';
+    default:
+      return null;
+  }
+}
+
+export function conexaoEmTexto(r: Inventario['rede'] | undefined): string | null {
+  switch (r?.conexao) {
+    case 'wifi':
+      return 'Wi-Fi';
+    case 'cabo':
+      return 'Cabo';
+    case 'outro':
+      return 'Outro';
+    default:
+      return null;
+  }
+}
+
+/** Installed memory in whole GB (binary units, as the system shows it): 17179869184 bytes is 16. */
+export function memoriaEmGb(h: Inventario['hardware'] | undefined): number | null {
+  if (!h || h.memoriaTotalBytes === null) return null;
+  return Math.round(h.memoriaTotalBytes / GB);
+}
+
+/** All the disks summed, in GB as they are sold (decimal): 512110190592 bytes is 512. */
+export function armazenamentoTotalGb(h: Inventario['hardware'] | undefined): number | null {
+  const discos = h?.discos ?? [];
+  if (discos.length === 0) return null;
+  return Math.round(discos.reduce((soma, d) => soma + d.tamanhoBytes, 0) / 1e9);
+}
+
+export function tipoDeDiscoEmTexto(h: Inventario['hardware'] | undefined): string | null {
+  const discos = h?.discos ?? [];
+  const ssd = discos.some((d) => d.tipo === 'ssd');
+  const hdd = discos.some((d) => d.tipo === 'hdd');
+  if (ssd && hdd) return 'SSD + HD';
+  if (ssd) return 'SSD';
+  if (hdd) return 'HD';
+  return null;
+}
+
+type MonitorDoInventario = NonNullable<Inventario['hardware']['monitores']>[number];
+
+/** The monitor shown in the row of the machine: the one flagged as main, otherwise the one with the most pixels. */
+export function monitorPrincipal(
+  h: Inventario['hardware'] | undefined,
+): MonitorDoInventario | null {
+  const lista = h?.monitores ?? [];
+  if (lista.length === 0) return null;
+  const marcado = lista.find((m) => m.principal);
+  if (marcado) return marcado;
+  const pixels = (m: MonitorDoInventario) => (m.larguraPx ?? 0) * (m.alturaPx ?? 0);
+  return lista.reduce((melhor, m) => (pixels(m) > pixels(melhor) ? m : melhor));
+}
+
+/** The monitors as a line to read: 15,5" 1920×1080 144 Hz; 24" 1366×768. What the monitor did not tell is left out. */
+export function monitoresEmTexto(h: Inventario['hardware'] | undefined): string | null {
+  const textos = (h?.monitores ?? [])
+    .map((m) =>
+      juntar([
+        m.polegadas ? `${decimal.format(m.polegadas)}"` : null,
+        m.larguraPx && m.alturaPx ? `${m.larguraPx}×${m.alturaPx}` : null,
+        m.hz ? `${m.hz} Hz` : null,
+      ]),
+    )
+    .filter((t): t is string => t !== null);
+  return textos.length ? textos.join('; ') : null;
+}
+
+/** The number of active monitors; null when the agent is older than 0.15.0 and never said (an empty list is a real 0). */
+export function quantidadeDeMonitores(h: Inventario['hardware'] | undefined): number | null {
+  if (!h || h.monitores === undefined) return null;
+  return h.monitores.length;
+}
+
+const NAVEGADORES: Array<[string, RegExp]> = [
+  ['Brave', /^Brave/i],
+  ['Google Chrome', /^Google Chrome/i],
+  ['Microsoft Edge', /^Microsoft Edge(?! WebView)/i],
+  ['Mozilla Firefox', /^Mozilla Firefox/i],
+  ['Opera', /^Opera/i],
+  ['Vivaldi', /^Vivaldi/i],
+];
+
+/**
+ * The browsers installed, recognised by the name of the program. The agent cannot tell which one is the default (that is a choice
+ * of each user), so with more than one the text says "Instalados": it never claims one of them is the main browser.
+ */
+export function navegadoresEmTexto(software: Inventario['software'] | undefined): string | null {
+  const achados = NAVEGADORES.filter(([, padrao]) =>
+    (software ?? []).some((s) => padrao.test(s.nome)),
+  ).map(([nome]) => nome);
+  if (achados.length === 0) return null;
+  return achados.length === 1 ? (achados[0] ?? null) : `Instalados: ${achados.join(', ')}`;
+}
+
 interface LinhaDoBanco extends Record<string, unknown> {
+  patrimonio: string | null;
   nome: string;
   unidade: string;
   setor: string | null;
@@ -120,7 +227,7 @@ export async function relatorioDeInventario(
   filtros: FiltrosDoInventario = {},
 ): Promise<RelatorioGerado> {
   const r = await tx.execute<LinhaDoBanco>(sql`
-    select m.nome, u.nome as unidade, s.nome as setor, m.usuario_atual, m.sistema_operacional,
+    select m.patrimonio, m.nome, u.nome as unidade, s.nome as setor, m.usuario_atual, m.sistema_operacional,
            m.ip_interno, coalesce(m.serial, m.serial_coletado) as serial,
            m.status_agente, m.ultimo_contato_em, i.dados
       from maquinas m
@@ -158,8 +265,22 @@ export async function relatorioDeInventario(
     const sistema = d
       ? juntar([d.sistema.nome, d.sistema.versao ? `(${d.sistema.versao})` : null])
       : m.sistema_operacional;
+    const tela = monitorPrincipal(d?.hardware);
     return {
+      patrimonio: m.patrimonio,
       nome: m.nome,
+      tipo: tipoEquipamentoEmTexto(d?.maquina),
+      ramGb: memoriaEmGb(d?.hardware),
+      armazenamentoGb: armazenamentoTotalGb(d?.hardware),
+      tipoDisco: tipoDeDiscoEmTexto(d?.hardware),
+      monitorPol: tela?.polegadas ?? null,
+      larguraPx: tela?.larguraPx ?? null,
+      alturaPx: tela?.alturaPx ?? null,
+      hz: tela?.hz ?? null,
+      qtdMonitores: quantidadeDeMonitores(d?.hardware),
+      monitores: monitoresEmTexto(d?.hardware),
+      conexao: conexaoEmTexto(d?.rede),
+      navegador: navegadoresEmTexto(d?.software),
       local: juntar([m.unidade, m.setor], ' / '),
       usuario: m.usuario_atual,
       sistema,
@@ -184,7 +305,7 @@ export async function relatorioDeInventario(
     periodo: { de: hoje, ate: hoje },
     cliente: cliente.razaoSocial,
     geradoEm: new Date().toISOString(),
-    nota: 'Posição de hoje. Processador, memória, discos, vídeo e antivírus vêm do agente; máquina sem agente mostra só o cadastro.',
+    nota: 'Posição de hoje. Processador, memória, discos, monitores, conexão, navegadores, vídeo e antivírus vêm do agente; máquina sem agente mostra só o cadastro. Navegador: o agente não sabe qual é o padrão de cada pessoa, então com mais de um instalado a coluna diz "Instalados".',
     secoes: [
       {
         titulo: 'Resumo',
@@ -202,19 +323,41 @@ export async function relatorioDeInventario(
       {
         titulo: 'Máquinas',
         colunas: [
-          { chave: 'nome', rotulo: 'Máquina', peso: 2.0 },
-          { chave: 'local', rotulo: 'Unidade / setor', peso: 1.0 },
-          { chave: 'usuario', rotulo: 'Usuário', peso: 0.9 },
-          { chave: 'sistema', rotulo: 'Sistema', peso: 1.1 },
-          { chave: 'modelo', rotulo: 'Modelo', peso: 1.2 },
-          { chave: 'serial', rotulo: 'Série', peso: 1.5 },
-          { chave: 'processador', rotulo: 'Processador', peso: 1.7 },
-          { chave: 'memoria', rotulo: 'Memória', peso: 1.1 },
-          { chave: 'discos', rotulo: 'Discos', peso: 1.7 },
-          { chave: 'video', rotulo: 'Placa de vídeo', peso: 1.4 },
-          { chave: 'antivirus', rotulo: 'Antivírus', peso: 1.2 },
-          { chave: 'ip', rotulo: 'IP', peso: 1.5 },
-          { chave: 'agente', rotulo: 'Agente', peso: 1.1 },
+          // The 16 columns of the spreadsheet of the parque de máquinas (Sisnor model), in its order. `csv` ones are numbers for the
+          // spreadsheet only; the screen and the PDF show the monitors, memory and disks as readable text further on (`leitura`).
+          { chave: 'patrimonio', rotulo: 'ID / Patrimônio', peso: 0.8 },
+          { chave: 'nome', rotulo: 'Hostname', peso: 1.5 },
+          { chave: 'tipo', rotulo: 'Tipo de equipamento', peso: 0.8 },
+          { chave: 'modelo', rotulo: 'Fabricante / Modelo', peso: 1.3 },
+          { chave: 'sistema', rotulo: 'Sistema Operacional', peso: 1.1 },
+          { chave: 'processador', rotulo: 'Processador', peso: 1.5 },
+          { chave: 'ramGb', rotulo: 'Memória RAM (GB)', peso: 0.7, destino: 'csv' },
+          {
+            chave: 'armazenamentoGb',
+            rotulo: 'Armazenamento total (GB)',
+            peso: 0.9,
+            destino: 'csv',
+          },
+          { chave: 'tipoDisco', rotulo: 'Tipo de disco', peso: 0.7, destino: 'csv' },
+          { chave: 'monitorPol', rotulo: 'Monitor (polegadas)', peso: 0.7, destino: 'csv' },
+          { chave: 'larguraPx', rotulo: 'Resolução - Largura (px)', peso: 0.8, destino: 'csv' },
+          { chave: 'alturaPx', rotulo: 'Resolução - Altura (px)', peso: 0.8, destino: 'csv' },
+          { chave: 'hz', rotulo: 'Taxa de atualização (Hz)', peso: 0.8, destino: 'csv' },
+          { chave: 'qtdMonitores', rotulo: 'Qtd. de monitores', peso: 0.7, destino: 'csv' },
+          { chave: 'conexao', rotulo: 'Conexão de rede', peso: 0.7 },
+          { chave: 'navegador', rotulo: 'Navegador principal', peso: 1.2 },
+          // For reading (screen and PDF), not in the spreadsheet.
+          { chave: 'monitores', rotulo: 'Monitores', peso: 1.4, destino: 'leitura' },
+          { chave: 'memoria', rotulo: 'Memória (detalhe)', peso: 1.1, destino: 'leitura' },
+          { chave: 'discos', rotulo: 'Discos (detalhe)', peso: 1.4, destino: 'leitura' },
+          // What the report already had.
+          { chave: 'local', rotulo: 'Unidade / setor', peso: 1 },
+          { chave: 'usuario', rotulo: 'Usuário', peso: 0.8 },
+          { chave: 'serial', rotulo: 'Série', peso: 1.2 },
+          { chave: 'video', rotulo: 'Placa de vídeo', peso: 1.2 },
+          { chave: 'antivirus', rotulo: 'Antivírus', peso: 1.1 },
+          { chave: 'ip', rotulo: 'IP', peso: 1.1 },
+          { chave: 'agente', rotulo: 'Agente', peso: 1 },
         ],
         linhas,
       },

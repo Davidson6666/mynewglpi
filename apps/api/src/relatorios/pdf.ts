@@ -100,7 +100,18 @@ function tabela(doc: PDFKit.PDFDocument, s: SecaoDoRelatorio): void {
 }
 
 /** The whole report as a PDF (A4; landscape when the tables have many columns). */
-export function relatorioParaPdf(r: RelatorioGerado, opcoes: OpcoesDoPdf = {}): Promise<Buffer> {
+export function relatorioParaPdf(
+  completo: RelatorioGerado,
+  opcoes: OpcoesDoPdf = {},
+): Promise<Buffer> {
+  // The columns meant only for the spreadsheet (CSV) are not in the PDF: a page is for reading.
+  const r: RelatorioGerado = {
+    ...completo,
+    secoes: completo.secoes.map((s) => ({
+      ...s,
+      colunas: s.colunas.filter((c) => c.destino !== 'csv'),
+    })),
+  };
   const larga = r.secoes.some((s) => s.colunas.length > LIMITE_COLUNAS_RETRATO);
   const doc = new PDFDocument({
     size: 'A4',

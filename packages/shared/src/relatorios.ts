@@ -115,6 +115,11 @@ export interface ColunaDoRelatorio {
   rotulo: string;
   /** Relative width of the column in the PDF (1 when absent). The screen and the CSV ignore it. */
   peso?: number;
+  /**
+   * Where the column goes. Absent: everywhere. `csv`: only the CSV (the spreadsheet; the screen and the PDF do not show it). `leitura`: only the
+   * screen and the PDF (the CSV does not carry it). Lets one report keep a wide spreadsheet and a page that is still legible.
+   */
+  destino?: 'csv' | 'leitura';
 }
 export type CelulaDoRelatorio = string | number | null;
 export interface SecaoDoRelatorio {

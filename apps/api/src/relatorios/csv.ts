@@ -35,8 +35,10 @@ export function relatorioParaCsv(r: RelatorioGerado): string {
     ...(r.nota ? [linha([r.nota])] : []),
   ];
   for (const s of r.secoes) {
-    saida.push('', linha([s.titulo]), linha(s.colunas.map((c) => c.rotulo)));
-    for (const l of s.linhas) saida.push(linha(s.colunas.map((c) => l[c.chave] ?? null)));
+    // The columns meant only for reading (screen and PDF) are not in the spreadsheet.
+    const colunas = s.colunas.filter((c) => c.destino !== 'leitura');
+    saida.push('', linha([s.titulo]), linha(colunas.map((c) => c.rotulo)));
+    for (const l of s.linhas) saida.push(linha(colunas.map((c) => l[c.chave] ?? null)));
   }
   return `\uFEFF${saida.join('\r\n')}\r\n`;
 }

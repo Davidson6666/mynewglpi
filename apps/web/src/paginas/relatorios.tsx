@@ -317,7 +317,9 @@ function RelatorioNaTela({ r }: { r: RelatorioGerado }) {
 }
 
 /** A table on a wide screen; on a phone every row becomes a small card, so nothing scrolls sideways. */
-function SecaoDoRelatorioNaTela({ s }: { s: SecaoDoRelatorio }) {
+function SecaoDoRelatorioNaTela({ s: secao }: { s: SecaoDoRelatorio }) {
+  // The columns meant only for the spreadsheet (CSV) are not shown: the screen is for reading.
+  const s = { ...secao, colunas: secao.colunas.filter((c) => c.destino !== 'csv') };
   const [primeira, segunda] = s.colunas;
   return (
     <section aria-label={s.titulo} className="flex min-w-0 flex-col gap-2">
