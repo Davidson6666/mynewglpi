@@ -1,6 +1,7 @@
 import {
   ROTULO_ESTADO_AGENTE,
   estadoDoAgente,
+  navegadoresInstalados,
   type CelulaDoRelatorio,
   type Inventario,
   type RelatorioGerado,
@@ -180,23 +181,12 @@ export function quantidadeDeMonitores(h: Inventario['hardware'] | undefined): nu
   return h.monitores.length;
 }
 
-const NAVEGADORES: Array<[string, RegExp]> = [
-  ['Brave', /^Brave/i],
-  ['Google Chrome', /^Google Chrome/i],
-  ['Microsoft Edge', /^Microsoft Edge(?! WebView)/i],
-  ['Mozilla Firefox', /^Mozilla Firefox/i],
-  ['Opera', /^Opera/i],
-  ['Vivaldi', /^Vivaldi/i],
-];
-
 /**
- * The browsers installed, recognised by the name of the program. The agent cannot tell which one is the default (that is a choice
- * of each user), so with more than one the text says "Instalados": it never claims one of them is the main browser.
+ * The browsers installed. The agent cannot tell which one is the default (that is a choice of each user), so with more than one the
+ * text says "Instalados": it never claims one of them is the main browser.
  */
 export function navegadoresEmTexto(software: Inventario['software'] | undefined): string | null {
-  const achados = NAVEGADORES.filter(([, padrao]) =>
-    (software ?? []).some((s) => padrao.test(s.nome)),
-  ).map(([nome]) => nome);
+  const achados = navegadoresInstalados(software);
   if (achados.length === 0) return null;
   return achados.length === 1 ? (achados[0] ?? null) : `Instalados: ${achados.join(', ')}`;
 }

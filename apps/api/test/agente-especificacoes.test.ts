@@ -257,18 +257,45 @@ describe('GET /api/maquinas/:id/especificacoes', () => {
     expect(e.hardware.memoriaModulos).toHaveLength(2);
     expect(e.hardware.threads).toBe(12);
     expect(e.sistema.antivirus).toEqual({ estado: 'protegido', produtos: ['Microsoft Defender'] });
-    expect(e.maquina).toEqual({ fabricante: 'Dell Inc.', modelo: 'OptiPlex 7090' });
-    expect(e.rede).toEqual({ macPrincipal: 'AA:BB:CC:DD:EE:01' });
+    expect(e.maquina).toEqual({
+      fabricante: 'Dell Inc.',
+      modelo: 'OptiPlex 7090',
+      tipoEquipamento: null,
+    });
+    expect(e.rede).toEqual({ macPrincipal: 'AA:BB:CC:DD:EE:01', conexao: null });
+    // The list of programs never leaves: only the recognised browsers come as names (the example has Chrome and AnyDesk installed).
+    expect(e.navegadores).toEqual(['Google Chrome']);
     for (const proibido of [
       'software',
       'servicos',
       'anydesk',
+      'AnyDesk',
+      'philandro',
       '123456789',
-      'Google Chrome',
       'Spooler',
     ]) {
       expect(r.body, proibido).not.toContain(proibido);
     }
+  });
+
+  it('traz o tipo, a conexão, os monitores e os navegadores do agente 0.15.0, e nada de programas', async () => {
+    const inv = inventarioAmpliado();
+    inv.software = [
+      { nome: 'Google Chrome', versao: '130.0', editor: null },
+      { nome: 'Microsoft Edge', versao: '130.0', editor: null },
+      { nome: 'Microsoft Edge WebView2 Runtime', versao: '130.0', editor: null },
+      { nome: 'PROGRAMA-INTERNO-XYZ', versao: '1.0', editor: null },
+    ];
+    await agente.inventario(inv);
+    const r = await especificacoes();
+    const { especificacoes: e } = r.json();
+    expect(e.maquina.tipoEquipamento).toBe('notebook');
+    expect(e.rede.conexao).toBe('wifi');
+    expect(e.hardware.monitores).toHaveLength(2);
+    expect(e.hardware.monitores[0]).toMatchObject({ polegadas: 24, larguraPx: 1920, hz: 60 });
+    expect(e.navegadores).toEqual(['Google Chrome', 'Microsoft Edge']);
+    for (const proibido of ['PROGRAMA-INTERNO-XYZ', 'WebView2', 'software', 'servicos'])
+      expect(r.body, proibido).not.toContain(proibido);
   });
 
   it('sem agente ou sem inventário responde 200 com null, e de agente revogado não herda', async () => {

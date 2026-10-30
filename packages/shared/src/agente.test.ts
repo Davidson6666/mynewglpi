@@ -8,6 +8,7 @@ import {
   estadoDoAgente,
   formatarCodigo,
   inventarioSchema,
+  navegadoresInstalados,
   registrarAgenteSchema,
 } from './agente.js';
 
@@ -249,5 +250,30 @@ describe('agent state', () => {
   it('without an agent there is no online or offline, whatever the last contact says', () => {
     expect(estadoDoAgente('sem_agente', t0, apos(1))).toBe('sem_agente');
     expect(estadoDoAgente('qualquer_outro', t0, apos(1))).toBe('sem_agente');
+  });
+});
+
+describe('installed browsers', () => {
+  const sw = (...nomes: string[]) => nomes.map((nome) => ({ nome, versao: null, editor: null }));
+
+  it('are recognised by the name of the program, in alphabetical order, without repeats', () => {
+    expect(
+      navegadoresInstalados(
+        sw('Mozilla Firefox (x64 pt-BR)', 'Google Chrome', 'Microsoft Edge', 'Google Chrome Beta'),
+      ),
+    ).toEqual(['Google Chrome', 'Microsoft Edge', 'Mozilla Firefox']);
+    expect(navegadoresInstalados(sw('Opera GX', 'Brave', 'Vivaldi'))).toEqual([
+      'Brave',
+      'Opera',
+      'Vivaldi',
+    ]);
+  });
+
+  it('leave out what is not a browser, the web view component and anything unknown', () => {
+    expect(
+      navegadoresInstalados(sw('Microsoft Edge WebView2 Runtime', 'AnyDesk', 'Notepad++')),
+    ).toEqual([]);
+    expect(navegadoresInstalados([])).toEqual([]);
+    expect(navegadoresInstalados(undefined)).toEqual([]);
   });
 });

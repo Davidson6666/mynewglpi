@@ -1,8 +1,9 @@
 // The technical data of a machine in a real browser (2026-10-26): processor and memory with its modules, video adapters, disks,
-// board and BIOS, system and antivirus, all in "Dados técnicos". The machine is made the new way (deployment code, a fake
-// installer, approval), so the test needs no machine prepared by the seed. Both projects (celular and desktop).
+// board and BIOS, system and antivirus, all in "Dados técnicos". Extended on 2026-10-30 (agent 0.15.0): equipment type, monitors,
+// connection and installed browsers. The machine is made the new way (deployment code, a fake installer, approval), so the test
+// needs no machine prepared by the seed. Both projects (celular and desktop).
 import { randomBytes } from 'node:crypto';
-import { expect, test } from '@playwright/test';
+import { expect, test, type APIRequestContext, type Page, type TestInfo } from '@playwright/test';
 import { criarClienteDeTeste, entrarComo, semRolagemHorizontal } from './apoio';
 
 function inventario(nome: string) {
@@ -60,16 +61,60 @@ function inventario(nome: string) {
       ],
     },
     rede: { macPrincipal: 'AA:BB:CC:DD:EE:99', ipv4: ['192.168.77.25'] },
-    software: [{ nome: 'Google Chrome', versao: '130.0.0.0', editor: 'Google LLC' }],
+    // A program that is not a browser: the tab must never list programs.
+    software: [{ nome: 'Programa Interno XYZ', versao: '1.0', editor: null }],
     servicos: [{ nome: 'Spooler', estado: 'rodando' }],
     anydesk: { id: null },
   };
 }
 
-test('Dados técnicos mostra processador, memória, placas de vídeo, discos, BIOS, sistema e antivírus', async ({
-  page,
-  request,
-}, info) => {
+/** What an agent 0.15.0 adds: equipment type, two monitors, the connection and two browsers installed. */
+function inventarioAmpliado(nome: string) {
+  const base = inventario(nome);
+  return {
+    ...base,
+    agente: { ...base.agente, versao: '0.15.0' },
+    maquina: { ...base.maquina, tipoEquipamento: 'notebook' },
+    hardware: {
+      ...base.hardware,
+      monitores: [
+        {
+          fabricante: 'AUO',
+          modelo: null,
+          polegadas: 15.5,
+          larguraPx: 1920,
+          alturaPx: 1080,
+          hz: 144,
+          principal: true,
+        },
+        {
+          fabricante: 'SAM',
+          modelo: 'S24F350',
+          polegadas: null,
+          larguraPx: 1366,
+          alturaPx: 768,
+          hz: null,
+          principal: false,
+        },
+      ],
+    },
+    rede: { ...base.rede, conexao: 'wifi' },
+    software: [
+      { nome: 'Google Chrome', versao: '130.0', editor: 'Google LLC' },
+      { nome: 'Microsoft Edge', versao: '130.0', editor: null },
+      { nome: 'Programa Interno XYZ', versao: '1.0', editor: null },
+    ],
+  };
+}
+
+/** Makes a customer and a machine with the given inventory, approves it and opens "Visão geral" of its record. */
+async function abrirAFicha(
+  page: Page,
+  request: APIRequestContext,
+  info: TestInfo,
+  versao: string,
+  dados: (nome: string) => object,
+): Promise<void> {
   const nome = `PC-ESPEC-${info.project.name}-${Date.now().toString(36)}`;
   const impressao = randomBytes(32).toString('hex');
   await entrarComo(page, 'gestor');
@@ -87,7 +132,7 @@ test('Dados técnicos mostra processador, memória, placas de vídeo, discos, BI
   const codigo = (await dialogo.getByText(/^IMPL(-[A-HJ-KM-NP-Z2-9]{4}){4}$/).textContent()) ?? '';
   await dialogo.getByRole('button', { name: 'Fechar' }).last().click();
   const r = await request.post('/api/agente/implantar', {
-    data: { codigo, nome, impressao, versao: '0.9.0' },
+    data: { codigo, nome, impressao, versao },
   });
   expect(r.status()).toBe(201);
   const { token } = (await r.json()) as { token: string };
@@ -96,7 +141,7 @@ test('Dados técnicos mostra processador, memória, placas de vídeo, discos, BI
     data: {
       chaveEnvio: crypto.randomUUID(),
       coletadoEm: new Date().toISOString(),
-      dados: inventario(nome),
+      dados: dados(nome),
     },
   });
   expect(enviado.status()).toBe(200);
@@ -106,6 +151,13 @@ test('Dados técnicos mostra processador, memória, placas de vídeo, discos, BI
   await page.getByRole('button', { name: `Aprovar a máquina ${nome}` }).click();
   await page.getByRole('link', { name: new RegExp(nome) }).click();
   await page.getByRole('tab', { name: 'Visão geral' }).click();
+}
+
+test('Dados técnicos mostra processador, memória, placas de vídeo, discos, BIOS, sistema e antivírus', async ({
+  page,
+  request,
+}, info) => {
+  await abrirAFicha(page, request, info, '0.9.0', inventario);
 
   await expect(page.getByRole('heading', { name: 'Processador e memória' })).toBeVisible();
   await expect(page.getByText('Intel Core i5-11500')).toBeVisible();
@@ -121,11 +173,49 @@ test('Dados técnicos mostra processador, memória, placas de vídeo, discos, BI
   await expect(page.getByText('Protegido')).toBeVisible();
   await expect(page.getByText('05/03/2024')).toBeVisible();
   // No program list and no service list in this tab: they stay behind "Ver inventário".
-  await expect(page.getByText('Google Chrome')).toHaveCount(0);
+  await expect(page.getByText('Programa Interno XYZ')).toHaveCount(0);
   await expect(page.getByText('Spooler')).toHaveCount(0);
+  // An agent older than 0.15.0 never said anything about monitors, type or connection: no group, no "undefined", just dashes.
+  await expect(page.getByRole('heading', { name: 'Monitores' })).toHaveCount(0);
+  await expect(page.locator('body')).not.toContainText('undefined');
   await semRolagemHorizontal(page);
   await page.screenshot({
     path: `test-results/especificacoes-${info.project.name}.png`,
+    fullPage: true,
+  });
+});
+
+test('Dados técnicos mostra o tipo, os monitores, a conexão e os navegadores instalados do agente 0.15.0', async ({
+  page,
+  request,
+}, info) => {
+  await abrirAFicha(page, request, info, '0.15.0', inventarioAmpliado);
+
+  await expect(page.getByText('Tipo de equipamento')).toBeVisible();
+  await expect(page.getByText('Notebook', { exact: true })).toBeVisible();
+  const monitores = page.getByRole('region', { name: 'Monitores' });
+  await expect(monitores).toBeVisible();
+  await expect(monitores.getByRole('listitem')).toHaveCount(2);
+  const principal = monitores.getByRole('listitem').first();
+  await expect(principal).toContainText('AUO');
+  await expect(principal).toContainText('15,5"');
+  await expect(principal).toContainText('1920 × 1080');
+  await expect(principal).toContainText('144 Hz');
+  await expect(principal).toContainText('principal');
+  const segundo = monitores.getByRole('listitem').nth(1);
+  await expect(segundo).toContainText('SAM S24F350');
+  await expect(segundo).toContainText('1366 × 768');
+  await expect(segundo).not.toContainText('Hz');
+  await expect(page.getByText('Conexão de rede')).toBeVisible();
+  await expect(page.getByText('Wi-Fi', { exact: true })).toBeVisible();
+  // Browsers by name only; the other program stays out of the tab.
+  await expect(page.getByText('Navegadores instalados')).toBeVisible();
+  await expect(page.getByText('Google Chrome, Microsoft Edge')).toBeVisible();
+  await expect(page.getByText('Programa Interno XYZ')).toHaveCount(0);
+  await expect(page.locator('body')).not.toContainText('undefined');
+  await semRolagemHorizontal(page);
+  await page.screenshot({
+    path: `test-results/especificacoes-ampliadas-${info.project.name}.png`,
     fullPage: true,
   });
 });

@@ -8,6 +8,7 @@ import {
   estadoDoAgente,
   formatarCodigo,
   idParamSchema,
+  navegadoresInstalados,
   type AgenteDaMaquina,
   type CodigoInstalacaoGerado,
   type Inventario,
@@ -289,10 +290,16 @@ export function rotasAgenteEquipe(appBase: FastifyInstance): void {
       return {
         especificacoes: {
           coletadoEm: r.ultimo.coletadoEm.toISOString(),
-          maquina: { fabricante: d.maquina.fabricante, modelo: d.maquina.modelo },
+          maquina: {
+            fabricante: d.maquina.fabricante,
+            modelo: d.maquina.modelo,
+            tipoEquipamento: d.maquina.tipoEquipamento ?? null,
+          },
           sistema: d.sistema,
           hardware: d.hardware,
-          rede: { macPrincipal: d.rede.macPrincipal },
+          rede: { macPrincipal: d.rede.macPrincipal, conexao: d.rede.conexao ?? null },
+          // Only the recognised browsers, by name: the list of programs stays on the server.
+          navegadores: navegadoresInstalados(d.software),
         },
       };
     },

@@ -358,10 +358,37 @@ export interface CodigoInstalacaoGerado {
  */
 export interface EspecificacoesDaMaquina {
   coletadoEm: string;
-  maquina: { fabricante: string | null; modelo: string | null };
+  /** `tipoEquipamento` is null for an agent older than 0.15.0. */
+  maquina: {
+    fabricante: string | null;
+    modelo: string | null;
+    tipoEquipamento: Inventario['maquina']['tipoEquipamento'] | null;
+  };
   sistema: Inventario['sistema'];
   hardware: Inventario['hardware'];
-  rede: { macPrincipal: string | null };
+  /** `conexao` is null for an agent older than 0.15.0. */
+  rede: { macPrincipal: string | null; conexao: Inventario['rede']['conexao'] | null };
+  /** The browsers installed, recognised by the name of the program (the list of programs itself never leaves the server). */
+  navegadores: string[];
+}
+
+const NAVEGADORES: Array<[string, RegExp]> = [
+  ['Brave', /^Brave/i],
+  ['Google Chrome', /^Google Chrome/i],
+  ['Microsoft Edge', /^Microsoft Edge(?! WebView)/i],
+  ['Mozilla Firefox', /^Mozilla Firefox/i],
+  ['Opera', /^Opera/i],
+  ['Vivaldi', /^Vivaldi/i],
+];
+
+/**
+ * The browsers installed, recognised by the name of the program, in alphabetical order. The agent cannot tell which one is the default
+ * (that is a choice of each user), so callers must say "installed", never "main".
+ */
+export function navegadoresInstalados(software: Inventario['software'] | undefined): string[] {
+  return NAVEGADORES.filter(([, padrao]) => (software ?? []).some((s) => padrao.test(s.nome))).map(
+    ([nome]) => nome,
+  );
 }
 
 /** The numbers at the top of the panel: the machines the user may see, by agent state. */

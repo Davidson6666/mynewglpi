@@ -5,6 +5,9 @@ import { Carregando, ErroAoCarregar } from '@/components/ui/estados';
 import { api, mensagemDeErro } from '@/lib/api';
 import { formatarData, formatarDataHora } from '@/lib/utils';
 
+const TIPO_DO_EQUIPAMENTO = { desktop: 'Desktop', notebook: 'Notebook', outro: 'Outro' } as const;
+const ROTULO_CONEXAO = { wifi: 'Wi-Fi', cabo: 'Cabo', outro: 'Outro' } as const;
+
 const GB = 1024 ** 3;
 export function formatarBytes(b: number | null | undefined): string {
   if (b === null || b === undefined) return '—';
@@ -148,13 +151,46 @@ export function Especificacoes({ maquinaId }: { maquinaId: string }) {
         )}
       </Grupo>
 
+      {h.monitores !== undefined && (
+        <Grupo titulo="Monitores">
+          {h.monitores.length === 0 ? (
+            <p className="text-muted-foreground">Nenhum monitor ativo informado.</p>
+          ) : (
+            <ul className="flex flex-col divide-y divide-border">
+              {h.monitores.map((m, i) => (
+                <li key={i} className="py-1.5 break-words">
+                  <span className="font-medium">
+                    {[m.fabricante, m.modelo].filter(Boolean).join(' ') || `Monitor ${i + 1}`}
+                  </span>
+                  <span className="text-muted-foreground">
+                    {m.polegadas
+                      ? ` · ${m.polegadas.toLocaleString('pt-BR', { maximumFractionDigits: 1 })}"`
+                      : ''}
+                    {m.larguraPx && m.alturaPx ? ` · ${m.larguraPx} × ${m.alturaPx}` : ''}
+                    {m.hz ? ` · ${m.hz} Hz` : ''}
+                    {m.principal ? ' · principal' : ''}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Grupo>
+      )}
+
       <Grupo titulo="Equipamento, placa-mãe e BIOS">
         <dl className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+          <Item rotulo="Tipo de equipamento">
+            {e.maquina.tipoEquipamento ? TIPO_DO_EQUIPAMENTO[e.maquina.tipoEquipamento] : null}
+          </Item>
           <Item rotulo="Fabricante do equipamento">{e.maquina.fabricante}</Item>
           <Item rotulo="Modelo do equipamento">{e.maquina.modelo}</Item>
           <Item rotulo="Endereço físico (MAC) da placa de rede principal">
             {e.rede.macPrincipal}
           </Item>
+          <Item rotulo="Conexão de rede">
+            {e.rede.conexao ? ROTULO_CONEXAO[e.rede.conexao] : null}
+          </Item>
+          <Item rotulo="Navegadores instalados">{e.navegadores.join(', ')}</Item>
           <Item rotulo="Placa-mãe">
             {[h.placaMae?.fabricante, h.placaMae?.modelo].filter(Boolean).join(' ')}
           </Item>
