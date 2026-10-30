@@ -4,6 +4,9 @@ import {
   criarMaquinaSchema,
   idParamSchema,
   listarMaquinasSchema,
+  desativarMaquinasEmLoteSchema,
+  type ItemDoLote,
+  type ResultadoDoLote,
 } from '@glpi/shared';
 import { and, asc, desc, eq, sql, type SQL } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
@@ -306,6 +309,48 @@ export function rotasMaquinas(appBase: FastifyInstance): void {
         });
       });
       return reply.status(204).send();
+    },
+  );
+
+  // Many machines at once (David, 2026-10-30). Each one goes through the same steps as the single route, in its OWN transaction, so a
+  // refusal (already off, not found, not a customer the person sees) never stops the others; the answer says what happened to each.
+  app.post(
+    '/api/maquinas/desativar-lote',
+    { config: exigir('cadastrar_maquinas'), schema: { body: desativarMaquinasEmLoteSchema } },
+    async (req): Promise<ResultadoDoLote> => {
+      const itens: ItemDoLote[] = [];
+      for (const maquinaId of req.body.maquinaIds) {
+        try {
+          const r = await req.comoUsuario(async (tx) => {
+            const [m] = await tx.select().from(maquinas).where(eq(maquinas.id, maquinaId));
+            if (!m) return 'nao_encontrada' as const;
+            if (!m.ativo) return 'ja_desativada' as const;
+            await tx.update(maquinas).set({ ativo: false }).where(eq(maquinas.id, m.id));
+            await auditarCadastro(tx, req, {
+              acao: 'maquina_desativada',
+              entidade: 'maquinas',
+              entidadeId: m.id,
+              clienteId: m.clienteId,
+            });
+            return 'ok' as const;
+          });
+          if (r === 'ok') itens.push({ maquinaId, ok: true });
+          else
+            itens.push({
+              maquinaId,
+              ok: false,
+              motivo: r,
+              texto:
+                r === 'ja_desativada'
+                  ? 'Esta máquina já estava desativada.'
+                  : 'Máquina não encontrada.',
+            });
+        } catch (e) {
+          req.log.error({ err: e }, 'batch deactivation: one machine failed');
+          itens.push({ maquinaId, ok: false, motivo: 'erro', texto: MENSAGENS.interno });
+        }
+      }
+      return { itens };
     },
   );
 

@@ -150,9 +150,9 @@ test('marca máquinas, pede o msinfo32 de todas de uma vez e vê os arquivos com
   await lista.getByRole('button', { name: 'Desmarcar todos' }).click();
   await expect(lista.getByRole('link', { name: 'Baixar marcados (.zip)' })).toHaveCount(0);
 
-  // A second request while the machines are busy never duplicates: marks "Marcar todas" and sees the reasons.
+  // A second request while the machines are busy never duplicates: ticks "Selecionar todas" and sees the count.
   await page.getByRole('tab', { name: 'Máquinas' }).click();
-  await page.getByRole('button', { name: 'Marcar todas' }).click();
+  await page.getByRole('checkbox', { name: 'Selecionar todas' }).check();
   await expect(
     page
       .getByRole('region', { name: 'Ações nas máquinas marcadas' })
@@ -172,6 +172,6 @@ test('técnico sem a permissão de ações não vê as caixas de seleção nem a
   await primeiro.click();
   await expect(page.getByRole('tab', { name: 'Máquinas' })).toBeVisible();
   await expect(page.getByRole('checkbox', { name: /^Marcar / })).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'Marcar todas' })).toHaveCount(0);
+  await expect(page.getByRole('checkbox', { name: 'Selecionar todas' })).toHaveCount(0);
   await expect(page.getByRole('tab', { name: 'Arquivos msinfo32' })).toHaveCount(0);
 });

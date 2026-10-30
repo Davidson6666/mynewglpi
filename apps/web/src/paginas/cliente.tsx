@@ -165,6 +165,7 @@ function Ficha({ c }: { c: ClienteDetalhe }) {
                   cliente={c}
                   podeCadastrar={tem(eu, 'cadastrar_maquinas') && c.unidades.some((u) => u.ativo)}
                   podePedirLote={tem(eu, 'executar_acoes_remotas')}
+                  podeDesativar={tem(eu, 'cadastrar_maquinas')}
                   aoNova={() => setEdicao({ tipo: 'maquina' })}
                 />
               </div>

@@ -118,17 +118,21 @@ export function MaquinasAgrupadas({
   cliente,
   podeCadastrar,
   podePedirLote = false,
+  podeDesativar = false,
   aoNova,
 }: {
   cliente: ClienteDetalhe;
   podeCadastrar: boolean;
   /** Who may ask for actions: sees the check boxes and the bar of the batch. */
   podePedirLote?: boolean;
+  /** Who may register machines: sees the check boxes and the button to deactivate the marked ones. */
+  podeDesativar?: boolean;
   aoNova: () => void;
 }) {
   const [inativas, setInativas] = useState(false);
   const [filtro, setFiltro] = useState('');
   const [marcadas, setMarcadas] = useState<Set<string>>(new Set());
+  const podeMarcar = podePedirLote || podeDesativar;
   const q = useQuery({
     queryKey: ['maquinas', cliente.id, inativas],
     queryFn: () =>
@@ -188,20 +192,22 @@ export function MaquinasAgrupadas({
           {q.data && <p className="text-xs text-muted-foreground">{resumoDe(q.data)}</p>}
         </div>
         <div className="flex flex-wrap items-center gap-3">
-          {podePedirLote && marcaveis.length > 0 && (
-            <Button
-              variante="secundario"
-              tamanho="pequeno"
-              onClick={() =>
-                setMarcadas(
-                  selecionadas.length === marcaveis.length
-                    ? new Set()
-                    : new Set(marcaveis.map((m) => m.id)),
-                )
-              }
-            >
-              {selecionadas.length === marcaveis.length ? 'Desmarcar todas' : 'Marcar todas'}
-            </Button>
+          {podeMarcar && marcaveis.length > 0 && (
+            <label className="flex min-h-9 cursor-pointer items-center gap-2 text-sm">
+              <input
+                type="checkbox"
+                checked={selecionadas.length === marcaveis.length}
+                ref={(el) => {
+                  if (el)
+                    el.indeterminate =
+                      selecionadas.length > 0 && selecionadas.length < marcaveis.length;
+                }}
+                onChange={(e) =>
+                  setMarcadas(e.target.checked ? new Set(marcaveis.map((m) => m.id)) : new Set())
+                }
+              />
+              Selecionar todas
+            </label>
           )}
           <label className="flex min-h-9 items-center gap-2 text-sm">
             <input
@@ -278,7 +284,7 @@ export function MaquinasAgrupadas({
                         <Linha
                           key={m.id}
                           m={m}
-                          marcavel={podePedirLote && m.ativo && !m.pendenteAprovacao}
+                          marcavel={podeMarcar && m.ativo && !m.pendenteAprovacao}
                           marcada={marcadas.has(m.id)}
                           aoMarcar={(marcar) => alternar(m.id, marcar)}
                         />
@@ -292,8 +298,13 @@ export function MaquinasAgrupadas({
         ))}
       </div>
 
-      {podePedirLote && (
-        <BarraDoLote marcadas={selecionadas} aoLimpar={() => setMarcadas(new Set())} />
+      {podeMarcar && (
+        <BarraDoLote
+          marcadas={selecionadas}
+          aoLimpar={() => setMarcadas(new Set())}
+          podeGerar={podePedirLote}
+          podeDesativar={podeDesativar}
+        />
       )}
     </section>
   );

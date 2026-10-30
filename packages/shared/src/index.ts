@@ -22,3 +22,4 @@ export * from './relatorios.js';
 export * from './artigos.js';
 export * from './equipamentos.js';
 export * from './qr.js';
+export * from './maquinas-lote.js';

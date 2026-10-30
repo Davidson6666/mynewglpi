@@ -2,6 +2,7 @@ import type { ResultadoDoLote } from '@glpi/shared';
 import { useState } from 'react';
 import { Alerta } from '@/components/ui/alerta';
 import { Button } from '@/components/ui/button';
+import { DesativarEmLote } from '@/components/maquinas/desativar-lote';
 import { Dialogo } from '@/components/ui/dialogo';
 import { api, mensagemDeErro } from '@/lib/api';
 import { useEnvio } from '@/lib/envio';
@@ -15,9 +16,15 @@ import type { MaquinaResumo } from '@/lib/tipos';
 export function BarraDoLote({
   marcadas,
   aoLimpar,
+  podeGerar,
+  podeDesativar,
 }: {
   marcadas: MaquinaResumo[];
   aoLimpar: () => void;
+  /** May ask for remote actions (the msinfo32 file). */
+  podeGerar: boolean;
+  /** May register machines (deactivate them). */
+  podeDesativar: boolean;
 }) {
   const [confirmando, setConfirmando] = useState(false);
   const [resultado, setResultado] = useState<ResultadoDoLote | null>(null);
@@ -58,15 +65,18 @@ export function BarraDoLote({
           <Button variante="secundario" tamanho="pequeno" onClick={aoLimpar}>
             Desmarcar
           </Button>
-          <Button
-            tamanho="pequeno"
-            onClick={() => {
-              pedir.reset();
-              setConfirmando(true);
-            }}
-          >
-            Gerar arquivo msinfo32
-          </Button>
+          {podeGerar && (
+            <Button
+              tamanho="pequeno"
+              onClick={() => {
+                pedir.reset();
+                setConfirmando(true);
+              }}
+            >
+              Gerar arquivo msinfo32
+            </Button>
+          )}
+          {podeDesativar && <DesativarEmLote marcadas={marcadas} aoConcluir={aoLimpar} />}
         </div>
       </div>
 
