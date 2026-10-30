@@ -73,6 +73,9 @@ func (w *Windows) Coletar() (inventario.Inventario, []string) {
 		// The system UUID is thrown away: it is not part of the inventory.
 		_, serie := impressao.LerSMBIOS(tabela)
 		inv.Maquina.NumeroSerie = inventario.Texto(serie, 120)
+		if inv.Maquina.TipoEquipamento = inventario.TipoDeChassi(tabela); inv.Maquina.TipoEquipamento == nil {
+			falha("chassi_nao_lido")
+		}
 	} else {
 		falha("serie_nao_lida")
 	}
@@ -125,6 +128,7 @@ func (w *Windows) Coletar() (inventario.Inventario, []string) {
 	}
 	inv.Hardware.MemoriaModulos = inventario.ModulosDeMemoria(tabelaSMBIOS)
 	inv.Hardware.GPUs = placasDeVideo(falha)
+	inv.Hardware.Monitores = monitores(falha)
 	inv.Hardware.PlacaMae.Fabricante = inventario.Texto(lerTexto(chaveBIOS, "BaseBoardManufacturer"), 120)
 	inv.Hardware.PlacaMae.Modelo = inventario.Texto(lerTexto(chaveBIOS, "BaseBoardProduct"), 120)
 	inv.Hardware.BIOS.Fabricante = inventario.Texto(lerTexto(chaveBIOS, "BIOSVendor"), 120)
@@ -132,7 +136,7 @@ func (w *Windows) Coletar() (inventario.Inventario, []string) {
 	inv.Hardware.BIOS.Data = inventario.Texto(lerTexto(chaveBIOS, "BIOSReleaseDate"), 30)
 
 	// Network: the MAC of the main interface and the IPv4 of the active adapters.
-	inv.Rede.MacPrincipal, inv.Rede.IPv4 = rede(falha)
+	inv.Rede.MacPrincipal, inv.Rede.IPv4, inv.Rede.Conexao = rede(falha)
 
 	// Software (the uninstall keys of the system), services (name and state) and the session user.
 	inv.Software = programas(falha)
@@ -154,7 +158,7 @@ func (w *Windows) Coletar() (inventario.Inventario, []string) {
 
 // Verificar is the cheap look (current user, AnyDesk ID, IPv4 addresses) taken every 5 minutes.
 func (w *Windows) Verificar() inventario.Verificacao {
-	_, ips := rede(func(string) {})
+	_, ips, _ := rede(func(string) {})
 	v := inventario.Verificacao{AnyDesk: w.anydesk(), IPv4: ips}
 	// Same cleaning as the full inventory, so that the two compare equal when nothing changed.
 	var parcial inventario.Inventario

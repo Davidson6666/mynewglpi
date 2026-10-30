@@ -105,18 +105,23 @@ func TestColetaWindowsSoUsaAsFuncoesPermitidas(t *testing.T) {
 			"GetDriveType", "GetLogicalDrives", "Handle", "IpAdapterAddresses", "KnownFolderPath", "NewLazySystemDLL",
 			"OPEN_EXISTING", "OpenSCManager", "UTF16PtrFromString", "UTF16PtrToString"),
 		// Only the machine's hive, and only to read (no CURRENT_USER, no write access).
-		"registry": set("ENUMERATE_SUB_KEYS", "Key", "LOCAL_MACHINE", "OpenKey", "QUERY_VALUE"),
+		// ErrNotExist (2026-10-30): a machine with no monitor key is a machine with no monitor, not a read failure.
+		"registry": set("ENUMERATE_SUB_KEYS", "ErrNotExist", "Key", "LOCAL_MACHINE", "OpenKey", "QUERY_VALUE"),
 		// A file is opened ONLY to read the AnyDesk line; nothing is created, written, renamed or removed.
 		"os":      set("Hostname", "Open"),
 		"syscall": set("Errno", "RawSockaddrInet4"),
 		"unsafe":  set("Pointer", "Sizeof", "Slice"),
 	}
 	procs := set("GetLogicalProcessorInformationEx", "GetNativeSystemInfo", "GetPhysicallyInstalledSystemMemory",
-		"GlobalMemoryStatusEx", "GetActiveProcessorCount", "WscGetSecurityProviderHealth")
-	bibliotecas := set("kernel32.dll", "wscapi.dll")
+		"GlobalMemoryStatusEx", "GetActiveProcessorCount", "WscGetSecurityProviderHealth",
+		// Added on 2026-10-30 (monitors, approved by the David): asks the device manager whether a monitor is connected NOW.
+		"CM_Locate_DevNodeW")
+	bibliotecas := set("kernel32.dll", "wscapi.dll", "cfgmgr32.dll")
 	chaves := set(`HARDWARE\DESCRIPTION\System\BIOS`, `HARDWARE\DESCRIPTION\System\CentralProcessor\0`,
 		`SOFTWARE\Microsoft\Windows NT\CurrentVersion`, `SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}`,
-		`SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall`, `SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall`)
+		`SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall`, `SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall`,
+		// Added on 2026-10-30: the monitors that Windows has seen (the EDID of each one).
+		`SYSTEM\CurrentControlSet\Enum\DISPLAY`)
 	valores := set("SystemManufacturer", "SystemProductName", "ProcessorNameString", "ProductName", "CurrentBuildNumber",
 		"DisplayVersion", "ReleaseId", "UBR", "DisplayName", "Publisher", "SystemComponent", "ParentKeyName",
 		// Added on 2026-10-26: technical data of the machine approved by the David.

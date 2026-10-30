@@ -92,3 +92,24 @@ func TestPolegadasDeUsaADiagonalComUmaCasa(t *testing.T) {
 		t.Error("um lado zero não dá polegadas")
 	}
 }
+
+// comTamanhoEmMm sets the image size, in millimetres, in the preferred timing descriptor (bytes 12 to 14 of it).
+func comTamanhoEmMm(b []byte, larguraMm, alturaMm int) []byte {
+	d := b[54:72]
+	d[12], d[13] = byte(larguraMm), byte(alturaMm)
+	d[14] = byte(larguraMm>>8)<<4 | byte(alturaMm>>8)&0x0F
+	return b
+}
+
+func TestMonitorDeEDIDPrefereOTamanhoEmMilimetrosDoModoPreferido(t *testing.T) {
+	// 34 x 19 cm in the base block would give 15.3; 344 x 194 mm in the timing gives the real 15.5.
+	m, ok := MonitorDeEDID(comTamanhoEmMm(edidDeTeste("AUO", 34, 19, 1920, 160, 1080, 40, 34650, ""), 344, 194))
+	if !ok || m.Polegadas == nil || *m.Polegadas != 15.5 {
+		t.Errorf("com milímetros: %v %v", m.Polegadas, ok)
+	}
+	// Without millimetres in the timing, the centimetres of the base block are the fallback.
+	m, _ = MonitorDeEDID(edidDeTeste("AUO", 34, 19, 1920, 160, 1080, 40, 34650, ""))
+	if m.Polegadas == nil || *m.Polegadas != 15.3 {
+		t.Errorf("fallback em cm: %v", m.Polegadas)
+	}
+}

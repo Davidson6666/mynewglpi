@@ -47,3 +47,26 @@ func TestConexaoDoTipoDeAdaptador(t *testing.T) {
 		}
 	}
 }
+
+func TestConexaoDeIgnoraAdaptadorVirtualMesmoQueDigaEthernet(t *testing.T) {
+	casos := []struct {
+		tipo            uint32
+		descricao, quer string
+	}{
+		{6, "Realtek PCIe GbE Family Controller", "cabo"},
+		{6, "Intel(R) Ethernet Connection (7) I219-V", "cabo"},
+		{71, "Intel(R) Wi-Fi 6 AX201 160MHz", "wifi"},
+		{6, "Hyper-V Virtual Ethernet Adapter #2", "outro"},
+		{6, "VMware Virtual Ethernet Adapter for VMnet8", "outro"},
+		{6, "VirtualBox Host-Only Ethernet Adapter", "outro"},
+		{6, "TAP-Windows Adapter V9", "outro"},
+		{6, "Cisco AnyConnect Secure Mobility Client Virtual Miniport Adapter", "outro"},
+		{6, "Bluetooth Device (Personal Area Network)", "outro"},
+		{53, "Qualquer coisa", "outro"},
+	}
+	for _, c := range casos {
+		if got := ConexaoDe(c.tipo, c.descricao); got != c.quer {
+			t.Errorf("%d %q: %s, esperava %s", c.tipo, c.descricao, got, c.quer)
+		}
+	}
+}

@@ -43,6 +43,13 @@ func MonitorDeEDID(edid []byte) (Monitor, bool) {
 		hBlank := int(d[3]) | int(d[4]&0x0F)<<8
 		vAtivo := int(d[5]) | int(d[7]&0xF0)<<4
 		vBlank := int(d[6]) | int(d[7]&0x0F)<<8
+		// The preferred timing also carries the image size in millimetres, more exact than the centimetres of the base block.
+		larguraMm := int(d[12]) | int(d[14]&0xF0)<<4
+		alturaMm := int(d[13]) | int(d[14]&0x0F)<<8
+		if larguraMm > 0 && alturaMm > 0 {
+			v := math.Round(math.Hypot(float64(larguraMm), float64(alturaMm))/25.4*10) / 10
+			m.Polegadas = &v
+		}
 		if hAtivo > 0 && vAtivo > 0 {
 			m.LarguraPx, m.AlturaPx = &hAtivo, &vAtivo
 			if hz := int(math.Round(relogio / float64((hAtivo+hBlank)*(vAtivo+vBlank)))); hz > 0 {
