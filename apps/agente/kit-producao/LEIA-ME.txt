@@ -13,7 +13,7 @@ O que tem nesta pasta
 ---------------------
   INSTALAR.bat   faz a instalação inteira (é só este que você precisa)
   REMOVER.bat    tira o agente da máquina
-  agente.exe     o programa do agente (versão 0.14.1)
+  agente.exe     o programa do agente (versão 0.15.0)
   instalar.ps1 e remover.ps1   os roteiros que os .bat usam (não precisa abrir)
 
 
