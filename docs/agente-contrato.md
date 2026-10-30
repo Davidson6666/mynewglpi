@@ -265,3 +265,7 @@ O programa instalado como administrador não consegue usar o token do serviço (
 2. O **serviço**, no próximo batimento que deu certo, lê o arquivo e envia **uma vez**. A impressão (hash curto) da lista enviada fica em `estado.json` (`pessoasEnviadas`); a mesma lista nunca é enviada duas vezes, nem depois de reiniciar. Uma lista nova (o arquivo mudou) vai de novo.
 3. Falha de rede: tenta no batimento seguinte. `409` ou `422`: marca como enviada e para (a lista não seria aceita de novo). Arquivo ilegível ou fora dos limites: não envia nada e registra `pessoas_arquivo_invalido` no diário.
 4. O diário e o estado **nunca** levam um nome: só a quantidade e a impressão.
+
+## Arquivo msinfo32 (2026-10-30, agente 0.16.0)
+
+Ação `gerar_nfo` no catálogo. Depois que o executor gera o `.nfo`, o agente envia `POST /api/agente/acoes/:id/nfo` com o corpo cru em gzip (`Content-Type: application/gzip`, até 64 MiB compactado, 256 MiB descompactado), com o token e a impressão digital. 201 = recebido; 409 = já enviado (o agente conta como sucesso); 404/400/413 = recusa final; 422 = a ação não espera arquivo; 503 = armazenamento não configurado. O relato final da ação é `concluida/enviado` com `bytes` e `bytesCompactados`, ou `falhou/msinfo`, `msinfo_vazio`, `msinfo_arquivo`, `envio`. O arquivo é sempre apagado da máquina.

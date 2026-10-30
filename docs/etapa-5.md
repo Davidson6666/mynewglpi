@@ -1575,3 +1575,7 @@ O David perguntou por que a ficha não mostrava RAM, CPU, antivírus e GPU e apr
 **Testes:** 12 de API + 11 de isolamento (`agente-pessoas*.test.ts`), 7 do pacote `pessoas`, 4 do cliente HTTP, 7 do núcleo do agente, e o navegador (`pessoas-da-maquina.spec.ts`, celular e desktop, com capturas conferidas).
 
 **Pendente:** a migração `0030` no banco de **desenvolvimento** (só com autorização do David; na produção ela entra no próximo Manual Deploy); a prova na VM do comando `agente pessoas informar` com o serviço de verdade; refazer o kit do pendrive (agente 0.12.0).
+
+## Ação gerar_nfo (2026-10-30, agente 0.16.0)
+
+A sexta ação do catálogo gera o relatório do msinfo32 e o envia ao sistema (ver `docs/agente-contrato.md`, `docs/retencao.md` e o desenho em `docs/superpowers/specs/2026-10-30-inventario-ampliado-e-nfo-design.md`). O executor espera até 8 minutos; o agente espera 9 e envia em até 3 tentativas (20 s e 40 s de espera), abaixo dos 15 minutos em que o servidor chama a ação de perdida.
