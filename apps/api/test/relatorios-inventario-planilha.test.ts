@@ -239,7 +239,7 @@ describe('o relatório de inventário com as colunas da planilha', () => {
       ramGb: 16,
       armazenamentoGb: 512,
       tipoDisco: 'SSD',
-      monitorPol: 15.5,
+      monitorPol: '15,5',
       larguraPx: 1920,
       alturaPx: 1080,
       hz: 144,
@@ -247,6 +247,10 @@ describe('o relatório de inventário com as colunas da planilha', () => {
       conexao: 'Wi-Fi',
       navegador: 'Google Chrome',
     });
+    // A Brazilian spreadsheet reads 15,5 as a number and 15.5 as the 15th of May: inches go out with a comma.
+    const csv = await exportarCsv();
+    expect(csv).toContain(';15,5;');
+    expect(csv).not.toContain('15.5');
   });
 
   it('máquina de agente anterior à 0.15.0: células novas vazias, nada de "undefined", nada quebra', async () => {

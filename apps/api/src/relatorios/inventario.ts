@@ -263,7 +263,8 @@ export async function relatorioDeInventario(
       ramGb: memoriaEmGb(d?.hardware),
       armazenamentoGb: armazenamentoTotalGb(d?.hardware),
       tipoDisco: tipoDeDiscoEmTexto(d?.hardware),
-      monitorPol: tela?.polegadas ?? null,
+      // Text with a comma, not a number: a Brazilian spreadsheet reads 15,5 as a number and 15.5 as the 15th of May.
+      monitorPol: tela?.polegadas ? decimal.format(tela.polegadas) : null,
       larguraPx: tela?.larguraPx ?? null,
       alturaPx: tela?.alturaPx ?? null,
       hz: tela?.hz ?? null,

@@ -79,11 +79,15 @@ describe('especificações da máquina', () => {
       'software',
       'servicos',
       'anydesk',
-      'Google Chrome',
+      'AnyDesk',
+      'philandro',
       'Spooler',
       '123456789',
     ]) {
       expect(body, proibido).not.toContain(proibido);
     }
+    // The only thing taken from the list of programs is the NAME of a recognised browser (since agent 0.15.0), and nothing else of it.
+    expect(JSON.parse(body).especificacoes.navegadores).toEqual(['Google Chrome']);
+    expect(body.split('Google Chrome')).toHaveLength(2);
   });
 });
