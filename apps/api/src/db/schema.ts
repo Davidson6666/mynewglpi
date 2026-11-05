@@ -178,6 +178,9 @@ export const maquinas = pgTable(
     unidadeId: uuid('unidade_id').notNull(),
     setorId: uuid('setor_id'),
     nome: text('nome').notNull(),
+    // The computer name the agent reported when it deployed (2026-11-05, migration 0045). The team may rename the machine in the system;
+    // this one keeps what the computer said, so that a reinstall is matched by the computer's own name. NULL on machines older than 0045.
+    nomeDoAgente: text('nome_do_agente'),
     patrimonio: text('patrimonio'),
     serial: text('serial'),
     usuarioAtual: text('usuario_atual'),

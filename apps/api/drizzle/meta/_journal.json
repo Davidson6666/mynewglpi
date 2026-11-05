@@ -316,6 +316,13 @@
       "when": 1793388236775,
       "tag": "0044_acao_renomear_computador",
       "breakpoints": true
+    },
+    {
+      "idx": 45,
+      "version": "7",
+      "when": 1793897221297,
+      "tag": "0045_implantacao_por_nome_do_computador",
+      "breakpoints": true
     }
   ]
 }
