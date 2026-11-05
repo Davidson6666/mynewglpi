@@ -71,6 +71,7 @@ describe('inventory', () => {
       'software',
       'servicos',
       'anydesk',
+      'saude',
     ]);
     expect(inventarioSchema.safeParse(inventario()).success).toBe(true);
   });

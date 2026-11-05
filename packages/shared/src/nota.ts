@@ -45,6 +45,111 @@ function anoDaBios(data: string | null | undefined): number | null {
   return m ? Number(m[1]) : null;
 }
 
+/** Without an update for longer than this, Windows is behind on its fixes. */
+const DIAS_SEM_ATUALIZACAO = 60;
+
+/**
+ * Rules from the health group (2026-11-05, docs/superpowers/specs/2026-11-05-saude-e-reparos-design.md). A missing part (an older
+ * agent, a desktop without a battery, a disk that does not report wear) costs nothing and is not listed: health is extra detail.
+ */
+function regrasDeSaude(
+  inv: Inventario,
+  agora: Date,
+  perde: (codigo: string, pontos: number, texto: string, sugestao: string) => void,
+): void {
+  const saude = inv.saude;
+  if (!saude) return;
+
+  const discos = saude.discos ?? [];
+  const falhando = discos.filter((d) => d.falhaPrevista === true);
+  if (falhando.length > 0) {
+    perde(
+      'disco_falhando',
+      40,
+      `O disco ${falhando.map((d) => d.nome).join(', ')} avisa que vai falhar.`,
+      'Trocar o disco com urgência e fazer backup antes.',
+    );
+  }
+  const gastos = discos.filter((d) => d.desgastePercent != null && d.desgastePercent > 90);
+  if (gastos.length > 0) {
+    perde(
+      'ssd_desgastado',
+      20,
+      `O SSD ${gastos.map((d) => d.nome).join(', ')} já usou mais de 90% da vida útil.`,
+      'Trocar o SSD e fazer backup.',
+    );
+  }
+
+  const falhas = saude.falhas30d;
+  if (falhas && falhas.telasAzuis > 3) {
+    perde(
+      'telas_azuis',
+      15,
+      `Teve ${falhas.telasAzuis} telas azuis nos últimos 30 dias.`,
+      'Investigar memória, disco e drivers.',
+    );
+  }
+  if (falhas && falhas.desligamentosInesperados > 0) {
+    perde(
+      'desligamentos_inesperados',
+      5,
+      `Desligou sem aviso ${falhas.desligamentosInesperados} vez(es) nos últimos 30 dias.`,
+      'Verificar a fonte, a energia do local e o aquecimento.',
+    );
+  }
+
+  // Only a machine that has a battery reports one, so this rule only reaches notebooks.
+  const bateria = saude.bateria;
+  if (bateria && bateria.capacidadeProjetoMWh > 0) {
+    const desgaste = 1 - bateria.capacidadeAtualMWh / bateria.capacidadeProjetoMWh;
+    if (desgaste > 0.5) {
+      perde(
+        'bateria_desgastada',
+        5,
+        `A bateria segura menos da metade da carga de quando era nova (${Math.round(desgaste * 100)}% de desgaste).`,
+        'Trocar a bateria.',
+      );
+    }
+  }
+
+  const ultima = saude.windows?.ultimaAtualizacao;
+  if (ultima) {
+    const dias = Math.floor((agora.getTime() - Date.parse(`${ultima}T00:00:00Z`)) / 86_400_000);
+    if (dias > DIAS_SEM_ATUALIZACAO) {
+      perde(
+        'sem_atualizacao',
+        10,
+        `O Windows não recebe atualização há ${dias} dias.`,
+        'Rodar o Windows Update.',
+      );
+    }
+  }
+
+  // Suggestions that cost no points.
+  const w11 = saude.win11;
+  if (w11 && (w11.tpm2 === false || w11.secureBoot === false || w11.uefi === false)) {
+    const falta = [
+      w11.tpm2 === false && 'TPM 2.0',
+      w11.uefi === false && 'UEFI',
+      w11.secureBoot === false && 'Secure Boot',
+    ].filter(Boolean);
+    perde(
+      'sem_windows_11',
+      0,
+      `Não atende ao Windows 11: falta ${falta.join(', ')}.`,
+      'Ativar na BIOS, se a placa tiver, ou planejar a troca da máquina.',
+    );
+  }
+  if (saude.windows?.bitlocker === 'desligado') {
+    perde(
+      'bitlocker_desligado',
+      0,
+      'O disco do Windows não está criptografado (BitLocker desligado).',
+      'Ligar o BitLocker se a máquina guarda dados sensíveis.',
+    );
+  }
+}
+
 export function notaDaMaquina(
   inv: Inventario | null,
   agora: Date = new Date(),
@@ -145,6 +250,10 @@ export function notaDaMaquina(
     );
   }
 
+  regrasDeSaude(inv, agora, perde);
+
+  // The most urgent reason first, so the screen and the report read in order of importance.
+  motivos.sort((a, b) => b.pontos - a.pontos);
   const nota = Math.max(0, 100 - motivos.reduce((s, m) => s + m.pontos, 0));
   return { nota, faixa: faixaDaNota(nota), motivos, semInformacao };
 }

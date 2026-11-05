@@ -86,6 +86,74 @@ export const ROTULO_ESTADO_ANTIVIRUS: Record<EstadoAntivirus, string> = {
   desconhecido: 'Não foi possível saber',
 };
 
+const inteiroOuNulo = (min: number, max: number) => z.number().int().min(min).max(max).nullable();
+const simNaoOuNulo = z.boolean().nullable();
+const contagem = z.number().int().min(0).max(100_000);
+
+/** BitLocker of the Windows disk, as Explorer shows it (shell property System.Volume.BitLockerProtection). */
+export const ESTADOS_BITLOCKER = ['ligado', 'desligado', 'suspenso'] as const;
+
+/** Health, read by the collector through Windows APIs only. Counts and flags, never text from logs. */
+export const saudeSchema = z
+  .object({
+    discos: z
+      .array(
+        z
+          .object({
+            nome: texto(256),
+            falhaPrevista: simNaoOuNulo,
+            temperaturaC: inteiroOuNulo(-40, 150),
+            horasLigado: inteiroOuNulo(0, 2_000_000),
+            desgastePercent: inteiroOuNulo(0, 255),
+          })
+          .strict(),
+      )
+      .max(32)
+      .optional(),
+    bateria: z
+      .object({
+        capacidadeProjetoMWh: z.number().int().min(0).max(10_000_000),
+        capacidadeAtualMWh: z.number().int().min(0).max(10_000_000),
+        ciclos: inteiroOuNulo(0, 1_000_000),
+      })
+      .strict()
+      .nullable()
+      .optional(),
+    falhas30d: z
+      .object({
+        telasAzuis: contagem,
+        desligamentosInesperados: contagem,
+        errosDisco: contagem,
+        travamentos: contagem,
+      })
+      .strict()
+      .optional(),
+    windows: z
+      .object({
+        ultimaAtualizacao: z.iso.date().nullable(),
+        reinicioPendente: simNaoOuNulo,
+        ativado: simNaoOuNulo,
+        firewallLigado: simNaoOuNulo,
+        bitlocker: z.enum(ESTADOS_BITLOCKER).nullable().optional(),
+      })
+      .strict()
+      .optional(),
+    win11: z
+      .object({ tpm2: simNaoOuNulo, secureBoot: simNaoOuNulo, uefi: simNaoOuNulo })
+      .strict()
+      .optional(),
+    uso: z
+      .object({
+        diasLigado: inteiroOuNulo(0, 100_000),
+        memoriaUsoPercent: inteiroOuNulo(0, 100),
+        // Names of the HKLM Run entries only, never the command line (it can carry paths with user names).
+        inicializacao: z.array(texto(256)).max(200),
+      })
+      .strict()
+      .optional(),
+  })
+  .strict();
+
 /**
  * The inventory. Groups and fields are those approved by David on 2026-10-20 (docs/etapa-5.md, D4).
  * Never collected: file contents, file or folder names, browser data, e-mail, other user accounts,
@@ -230,9 +298,13 @@ export const inventarioSchema = z
     // No user: the agent does not read who is logged in (decision of 2026-10-24; the service account cannot query the sessions).
     // The ID only. The agent never reads a password of unattended access.
     anydesk: z.object({ id: anydeskColetadoSchema.nullable() }).strict(),
+    // Machine health (2026-11-05, docs/superpowers/specs/2026-11-05-saude-e-reparos-design.md). Optional, and every part of it
+    // too: an older agent sends none, and a machine without a battery, an NVMe disk or some registry key sends what it has.
+    saude: saudeSchema.optional(),
   })
   .strict();
 export type Inventario = z.infer<typeof inventarioSchema>;
+export type SaudeDaMaquina = z.infer<typeof saudeSchema>;
 
 /** Top-level groups, in the same order the database CHECK uses. */
 export const GRUPOS_INVENTARIO = Object.keys(inventarioSchema.shape);
