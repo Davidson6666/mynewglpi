@@ -28,7 +28,9 @@ const (
 )
 
 // Catalogo is the whole list.
-var Catalogo = []string{ImpressoraReiniciar, ImpressoraLimpar, RedeDNS, RedeRenovarIP, LimparTemporarios, Reiniciar, GerarNfo, RenomearComputador}
+var Catalogo = []string{ImpressoraReiniciar, ImpressoraLimpar, RedeDNS, RedeRenovarIP, LimparTemporarios, Reiniciar, GerarNfo, RenomearComputador,
+	CorrecaoRapida, CorrecaoProfunda, RedeRedefinir, WindowsUpdateBuscar, ServicoParar, ServicoIniciar, ServicoReiniciar, ProgramaDesinstalar,
+	MedirTemperatura}
 
 // The warning before a restart: 1 to 30 minutes, 5 when not said.
 const (
@@ -52,6 +54,9 @@ type Pedido struct {
 	Prazo           int    `json:"prazoSegundos,omitempty"`
 	NomeNovo        string `json:"nomeNovo,omitempty"`
 	ReiniciarDepois bool   `json:"reiniciarDepois,omitempty"`
+	// Alvo is the service or the program of the four actions that take one (2026-11-05). It is only a lookup key for the executor: it is
+	// never run, and it is checked here, by the API and by the database.
+	Alvo string `json:"alvo,omitempty"`
 }
 
 // Resultado is what goes back to the server: the outcome, a short code of what happened (never a path or a message of the
@@ -123,6 +128,15 @@ func Validar(p Pedido) (Pedido, error) {
 	if p.Acao != RenomearComputador && (p.NomeNovo != "" || p.ReiniciarDepois) {
 		return p, ErrPedidoInvalido
 	}
+	if ComAlvo(p.Acao) {
+		alvo, err := validarAlvo(p.Acao, p.Alvo)
+		if err != nil {
+			return p, err
+		}
+		p.Alvo = alvo
+	} else if p.Alvo != "" {
+		return p, ErrPedidoInvalido
+	}
 	if p.Acao == RenomearComputador && !NomeValido(p.NomeNovo) {
 		return p, ErrPedidoInvalido
 	}
@@ -144,6 +158,9 @@ func Validar(p Pedido) (Pedido, error) {
 // DeArgumentos is the other side.
 func Argumentos(p Pedido) []string {
 	args := []string{p.ID, p.Acao, strconv.Itoa(p.Prazo)}
+	if ComAlvo(p.Acao) {
+		args = append(args, p.Alvo)
+	}
 	if p.Acao == RenomearComputador {
 		reiniciar := "0"
 		if p.ReiniciarDepois {
@@ -156,7 +173,11 @@ func Argumentos(p Pedido) []string {
 
 // DeArgumentos rebuilds and validates the request in the executor. Exactly three words, or five for the rename: anything else is refused.
 func DeArgumentos(args []string) (Pedido, error) {
-	if len(args) != 3 && len(args) != 5 {
+	if len(args) != 3 && len(args) != 4 && len(args) != 5 {
+		return Pedido{}, ErrPedidoInvalido
+	}
+	// Three words, or four for the actions that take a target (the fourth is the target), or five for the rename.
+	if len(args) == 4 && !ComAlvo(args[1]) {
 		return Pedido{}, ErrPedidoInvalido
 	}
 	prazo, err := strconv.Atoi(args[2])
@@ -164,6 +185,9 @@ func DeArgumentos(args []string) (Pedido, error) {
 		return Pedido{}, ErrPedidoInvalido
 	}
 	p := Pedido{ID: args[0], Acao: args[1], Prazo: prazo}
+	if len(args) == 4 {
+		p.Alvo = args[3]
+	}
 	if len(args) == 5 {
 		if args[1] != RenomearComputador || (args[4] != "0" && args[4] != "1") {
 			return Pedido{}, ErrPedidoInvalido
@@ -187,6 +211,21 @@ type Sistema interface {
 	// RenomearComputador sets the Windows name of the computer; it only takes effect after a restart. A computer that belongs to a domain
 	// answers ErrComputadorEmDominio.
 	RenomearComputador(nome string) error
+	// CorrecaoRapida cleans the temporary files (older than 24 h), the DNS cache, the recycle bins of all profiles and the download cache
+	// of Windows Update. It returns how many files and bytes it removed.
+	CorrecaoRapida() (arquivos, bytes int64, err error)
+	// CorrecaoProfunda is CorrecaoRapida plus DISM, SFC and CHKDSK (read only); the numbers are the exit codes of the three programs.
+	CorrecaoProfunda() (numeros map[string]int64, err error)
+	// RedefinirRede resets Winsock and the IP stack (a restart is needed for it to take full effect).
+	RedefinirRede() error
+	// BuscarAtualizacoes asks Windows Update to look for updates now (it installs nothing).
+	BuscarAtualizacoes() error
+	// ControlarServico starts, stops or restarts the service of this name, through the service manager (never an external program).
+	ControlarServico(acao, nome string) error
+	// DesinstalarPrograma uninstalls the program of this display name without a window, using what the machine itself declares for it.
+	DesinstalarPrograma(nome string) error
+	// MedirTemperatura reads the processor temperature in degrees Celsius; ErrSemTemperatura when the computer does not report it.
+	MedirTemperatura() (celsius int64, err error)
 }
 
 // CaminhoDoNfo is where the .nfo of an action is written: the "nfo" folder inside the data folder of the agent, named by the id of
@@ -211,6 +250,9 @@ const IdadeMinimaTemporarios = 24
 // the result.
 func Executar(p Pedido, s Sistema) Resultado {
 	p, err := Validar(p)
+	if errors.Is(err, ErrAlvoProtegido) {
+		return Resultado{Resultado: ResultadoRecusada, Codigo: "protegido"}
+	}
 	if err != nil {
 		return Resultado{Resultado: ResultadoRecusada, Codigo: "fora_do_catalogo"}
 	}
@@ -255,6 +297,9 @@ func Executar(p Pedido, s Sistema) Resultado {
 			return Resultado{Resultado: ResultadoFalhou, Codigo: "msinfo_vazio"}
 		}
 		return Resultado{Resultado: ResultadoOK, Codigo: "gerado", Numeros: map[string]int64{"bytes": n}}
+	case CorrecaoRapida, CorrecaoProfunda, RedeRedefinir, WindowsUpdateBuscar, ServicoParar, ServicoIniciar, ServicoReiniciar,
+		ProgramaDesinstalar, MedirTemperatura:
+		return executarReparo(p, s)
 	case RenomearComputador:
 		if err := s.RenomearComputador(p.NomeNovo); err != nil {
 			if errors.Is(err, ErrComputadorEmDominio) {

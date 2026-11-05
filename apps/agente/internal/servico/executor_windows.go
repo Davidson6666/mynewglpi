@@ -106,13 +106,18 @@ type manipuladorDoExecutor struct{}
 func (manipuladorDoExecutor) Execute(args []string, r <-chan svc.ChangeRequest, s chan<- svc.Status) (bool, uint32) {
 	s <- svc.Status{State: svc.StartPending}
 	pronto := make(chan struct{})
+	// args[0] is the service name; the words of the action follow.
+	var resto []string
+	if len(args) > 1 {
+		resto = args[1:]
+	}
+	// The hard limit depends on the action: 15 minutes, and 65 for the deep repair (DISM, SFC and CHKDSK).
+	limite := acoes.PrazoDoExecutor("")
+	if len(resto) >= 2 {
+		limite = acoes.PrazoDoExecutor(resto[1])
+	}
 	go func() {
 		defer close(pronto)
-		// args[0] is the service name; the three words of the action follow.
-		var resto []string
-		if len(args) > 1 {
-			resto = args[1:]
-		}
 		executarPedido(resto)
 	}()
 	s <- svc.Status{State: svc.Running}
@@ -124,7 +129,7 @@ func (manipuladorDoExecutor) Execute(args []string, r <-chan svc.ChangeRequest, 
 			}
 		case <-pronto:
 			return false, 0
-		case <-time.After(15 * time.Minute):
+		case <-time.After(limite):
 			return false, 1 // a hard limit: never stay running forever
 		}
 	}

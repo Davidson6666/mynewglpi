@@ -51,12 +51,7 @@ const (
 )
 
 // prazoDoExecutor is how long the agent waits for the executor to finish this action.
-func prazoDoExecutor(acao string) time.Duration {
-	if acao == acoes.GerarNfo {
-		return prazoDoExecutorNfo
-	}
-	return prazoPadraoDoExecutor
-}
+func prazoDoExecutor(acao string) time.Duration { return acoes.PrazoDaEsperaDoAgente(acao) }
 
 // cicloAcoes runs in its own goroutine while the agent runs. It returns when the context ends or when the server does not
 // recognize the agent (the heartbeat loop then stops the agent for good).
@@ -129,6 +124,10 @@ func recentes(momentos []time.Time, agora time.Time) []time.Time {
 func (a *Agente) fazerAcao(ctx context.Context, p acoes.Pedido, limiteAtingido bool) acoes.Resultado {
 	c := a.Acoes
 	p, err := acoes.Validar(p)
+	if errors.Is(err, acoes.ErrAlvoProtegido) {
+		a.Diario.Evento("acao_recusada", "motivo", "protegido", "acao", p.Acao)
+		return acoes.Resultado{Resultado: acoes.ResultadoRecusada, Codigo: "protegido"}
+	}
 	if err != nil {
 		a.Diario.Evento("acao_recusada", "motivo", "fora_do_catalogo")
 		return acoes.Resultado{Resultado: acoes.ResultadoRecusada, Codigo: "fora_do_catalogo"}

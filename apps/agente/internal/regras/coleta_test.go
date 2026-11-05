@@ -42,6 +42,16 @@ func TestNuncaColetado(t *testing.T) {
 			if p == "AppData" && a.caminho == arquivoDoExecutor {
 				continue
 			}
+			// Approved by the David on 2026-11-05 (repairs): netsh is started by the executor for the two network resets, only in
+			// the file of the approved programs (pinned in programas_test.go).
+			if p == "netsh" && a.caminho == arquivoDosProgramas {
+				continue
+			}
+			// Approved by the David on 2026-11-05 (temperature): the executor reads the processor temperature through WMI, only in
+			// this file (pinned in programas_test.go).
+			if (p == "wbem" || p == "CoCreateInstance" || p == "ole32") && a.caminho == arquivoDaTemperatura {
+				continue
+			}
 			// Approved by the David on 2026-11-05 (machine health): the days since the last restart, read with GetTickCount64 by
 			// the health file of the collector only.
 			if p == "GetTickCount" && a.caminho == arquivoDaSaudeDoColetor {
@@ -80,12 +90,21 @@ func TestColetaDoSistemaSoNoPacoteDeColeta(t *testing.T) {
 				if p == "DeviceIoControl" && a.caminho == arquivoDaSaudeDoExecutor {
 					continue
 				}
+				// The uninstall lookup reads the same Uninstall keys the inventory was read from (2026-11-05, pinned in programas_test.go),
+				// and the quick repair lists the fixed disks to empty their recycle bins.
+				if p == `CurrentVersion\Uninstall` && a.caminho == arquivoDaDesinstalacao {
+					continue
+				}
+				if p == "GetLogicalDrives" && a.caminho == arquivoDosReparos {
+					continue
+				}
 				if strings.Contains(codigo, p) {
 					t.Errorf("%s menciona %q: a coleta do sistema é só do pacote %s", a.caminho, p, pacoteDeColeta)
 				}
 			}
 		}
-		if !doPacoteDeColeta(a.caminho) && !strings.HasPrefix(a.caminho, "internal/inventario/") {
+		// The lists of what must NEVER be touched (the protected services and programs) name AnyDesk: that is not collecting it.
+		if !doPacoteDeColeta(a.caminho) && !strings.HasPrefix(a.caminho, "internal/inventario/") && a.caminho != "internal/acoes/reparos.go" {
 			for _, p := range soColetaOuInventario {
 				if strings.Contains(codigo, p) {
 					t.Errorf("%s menciona %q: só a coleta e o leitor de internal/inventario falam do AnyDesk", a.caminho, p)

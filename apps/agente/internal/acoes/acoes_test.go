@@ -17,6 +17,12 @@ func TestValidarSoAceitaOCatalogoEUmIdDeVerdade(t *testing.T) {
 		if a == RenomearComputador {
 			pedido.NomeNovo = "VENDAS-01" // the only action that needs a text
 		}
+		if ComAlvo(a) {
+			pedido.Alvo = "Spooler" // the four actions of 2026-11-05 that take a target
+			if a == ProgramaDesinstalar {
+				pedido.Alvo = "Adobe Reader"
+			}
+		}
 		if _, err := Validar(pedido); err != nil {
 			t.Errorf("%s: %v", a, err)
 		}
@@ -240,3 +246,14 @@ func TestExecutarGerarNfo(t *testing.T) {
 		t.Errorf("arquivo vazio: %+v", r)
 	}
 }
+
+// The 2026-11-05 methods: the old tests never ask for them, so they answer "nothing" (reparos_test.go has the real fake).
+func (s *sistemaFalso) CorrecaoRapida() (int64, int64, error) { return 0, 0, nil }
+func (s *sistemaFalso) CorrecaoProfunda() (map[string]int64, error) {
+	return nil, nil
+}
+func (s *sistemaFalso) RedefinirRede() error               { return nil }
+func (s *sistemaFalso) BuscarAtualizacoes() error          { return nil }
+func (s *sistemaFalso) ControlarServico(_, _ string) error { return nil }
+func (s *sistemaFalso) DesinstalarPrograma(_ string) error { return nil }
+func (s *sistemaFalso) MedirTemperatura() (int64, error)   { return 0, nil }
