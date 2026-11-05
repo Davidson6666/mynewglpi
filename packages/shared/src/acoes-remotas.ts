@@ -16,6 +16,16 @@ export const ACOES_REMOTAS = [
   // Added on 2026-10-30: changes the Windows name of the computer. The ONE action that carries a text from the server (the new name),
   // which is checked by the same strict rule here, in the database and in the agent.
   'renomear_computador',
+  // Added on 2026-11-05 (docs/superpowers/specs/2026-11-05-saude-e-reparos-design.md): repairs, service control, uninstall, temperature.
+  'correcao_rapida',
+  'correcao_profunda',
+  'rede_redefinir',
+  'windows_update_buscar',
+  'servico_parar',
+  'servico_iniciar',
+  'servico_reiniciar',
+  'programa_desinstalar',
+  'medir_temperatura',
 ] as const;
 export type AcaoRemota = (typeof ACOES_REMOTAS)[number];
 
@@ -28,6 +38,15 @@ export const ROTULO_ACAO_REMOTA: Record<AcaoRemota, string> = {
   reiniciar: 'Reiniciar o computador',
   gerar_nfo: 'Gerar arquivo msinfo32 (.nfo)',
   renomear_computador: 'Renomear o computador',
+  correcao_rapida: 'Correção rápida (limpeza e DNS)',
+  correcao_profunda: 'Correção profunda (reparar o Windows)',
+  rede_redefinir: 'Redefinir a rede do Windows',
+  windows_update_buscar: 'Buscar atualizações do Windows',
+  servico_parar: 'Parar um serviço',
+  servico_iniciar: 'Iniciar um serviço',
+  servico_reiniciar: 'Reiniciar um serviço',
+  programa_desinstalar: 'Desinstalar um programa',
+  medir_temperatura: 'Medir a temperatura do processador',
 };
 
 /** What the technician reads before confirming: what the action does and what it does not. */
@@ -48,10 +67,138 @@ export const EXPLICACAO_ACAO_REMOTA: Record<AcaoRemota, string> = {
     'Troca o nome do computador no Windows. O novo nome só vale depois que o computador reiniciar (você pode pedir o reinício com aviso). Não funciona em computador de domínio. Pode quebrar o que usa o nome antigo, como impressora compartilhada, acesso pela rede e licença.',
   gerar_nfo:
     'Gera o relatório completo do msinfo32 desta máquina e envia ao sistema. Leva de 3 a 8 minutos e não incomoda quem está usando. O arquivo traz programas em execução, variáveis de ambiente e nomes de usuários: fica só com a equipe, com permissão própria e registro de quem baixa.',
+  correcao_rapida:
+    'Apaga arquivos temporários com mais de 24 horas (só as pastas Temp), limpa o cache de DNS, esvazia a lixeira de todos os usuários e limpa o cache de download do Windows Update. Não mexe em documentos, downloads nem na área de trabalho.',
+  correcao_profunda:
+    'Faz a correção rápida e depois verifica e repara os arquivos do Windows (DISM e SFC) e confere o disco (CHKDSK, só leitura). Pode levar até 1 hora e deixa a máquina mais lenta nesse tempo. Não reinicia o computador.',
+  rede_redefinir:
+    'Redefine a pilha de rede do Windows (Winsock e IP). Resolve rede travada que a renovação do IP não resolve. A conexão cai por um instante e o computador precisa reiniciar para valer.',
+  windows_update_buscar:
+    'Pede ao Windows para procurar atualizações agora. Não instala nada na hora e não reinicia o computador.',
+  servico_parar:
+    'Para um serviço do Windows que está na lista de serviços da máquina, como no gerenciador de tarefas. Os serviços essenciais do Windows, do agente e do acesso remoto não podem ser parados.',
+  servico_iniciar: 'Inicia um serviço do Windows que está parado, na lista de serviços da máquina.',
+  servico_reiniciar:
+    'Para e inicia de novo um serviço do Windows da lista de serviços da máquina. O Windows Update pode ser reiniciado, mas não parado.',
+  programa_desinstalar:
+    'Desinstala um programa da lista de programas da máquina, sem janelas, usando o desinstalador que o próprio programa declara. Se o programa não tiver desinstalação sem tela, a ação é recusada. Nunca desinstala o agente, o AnyDesk nem o antivírus. Não dá para desfazer.',
+  medir_temperatura:
+    'Lê a temperatura do processador, se o computador informar. Muitos desktops não informam: nesse caso o resultado é "sem informação".',
 };
 
 /** Actions that interrupt the person at the machine: the screen asks the technician to confirm and the person is warned. */
-export const ACOES_QUE_AVISAM: readonly AcaoRemota[] = ['reiniciar', 'renomear_computador'];
+export const ACOES_QUE_AVISAM: readonly AcaoRemota[] = [
+  'reiniciar',
+  'renomear_computador',
+  'rede_redefinir',
+  'servico_parar',
+  'servico_reiniciar',
+  'programa_desinstalar',
+];
+
+/** The actions that carry a target (alvo): the name of a service or of a program, taken from the last inventory of the machine. */
+export const ACOES_COM_ALVO = [
+  'servico_parar',
+  'servico_iniciar',
+  'servico_reiniciar',
+  'programa_desinstalar',
+] as const satisfies readonly AcaoRemota[];
+export type AcaoComAlvo = (typeof ACOES_COM_ALVO)[number];
+export const ehAcaoComAlvo = (a: string): a is AcaoComAlvo =>
+  (ACOES_COM_ALVO as readonly string[]).includes(a);
+
+/** A service name as this system accepts it: plain characters only, nothing a shell or a path could use. */
+export const SERVICO_ALVO_REGEX = /^[A-Za-z0-9_.-]{1,80}$/;
+/** The longest program name (as the program lists itself) that can be targeted. */
+export const PROGRAMA_ALVO_MAX = 200;
+/** A program name: printable text, no control characters. */
+export const PROGRAMA_ALVO_REGEX = /^[^\u0000-\u001f\u007f-\u009f]+$/;
+
+/**
+ * Services that are never touched: the essentials of Windows, the agent's own and the remote access (the team's way in). The same list
+ * is in apps/agente/internal/acoes (the agent checks again). Compared without case.
+ */
+export const SERVICOS_PROTEGIDOS: readonly string[] = [
+  'RpcSs',
+  'RpcEptMapper',
+  'DcomLaunch',
+  'LSM',
+  'Winlogon',
+  'EventLog',
+  'Schedule',
+  'Dhcp',
+  'Dnscache',
+  'WinDefend',
+  'WdNisSvc',
+  'WdFilter',
+  'Sense',
+  'SecurityHealthService',
+  'wscsvc',
+  'mpssvc',
+  'BFE',
+  'CryptSvc',
+  'SamSs',
+  'lsass',
+  'ProfSvc',
+  'PlugPlay',
+  'Power',
+  'gpsvc',
+  'nsi',
+  'TrustedInstaller',
+  'AnyDesk',
+];
+/** Services whose NAME starts with this are the agent's own (CybertecAgente, CybertecAtualizador, CybertecExecutor). */
+export const PREFIXO_SERVICO_DO_AGENTE = 'cybertec';
+/** Of these, restarting is fine but stopping is not (David, 2026-11-05). */
+export const SERVICOS_SO_REINICIAR: readonly string[] = ['wuauserv'];
+
+/** Patterns of programs that are never uninstalled: the agent, the remote access and the antivirus. */
+export const PROGRAMAS_PROTEGIDOS: readonly RegExp[] = [
+  /cybertec/i,
+  /anydesk/i,
+  /defender/i,
+  /windows security/i,
+  /seguran[cç]a do windows/i,
+  /kaspersky/i,
+  /\beset\b/i,
+  /avast/i,
+  /\bavg\b/i,
+  /bitdefender/i,
+  /mcafee/i,
+  /norton/i,
+  /avira/i,
+  /sophos/i,
+  /malwarebytes/i,
+  /trend micro/i,
+  /symantec/i,
+  /panda (dome|security|antivirus)/i,
+  /f-secure/i,
+  /crowdstrike/i,
+  /sentinelone/i,
+  /cortex xdr/i,
+];
+
+/** Why this target must not be touched, or null if it may. */
+export function motivoDeAlvoProtegido(acao: string, alvo: string): string | null {
+  const a = alvo.trim();
+  if (acao === 'programa_desinstalar') {
+    return PROGRAMAS_PROTEGIDOS.some((r) => r.test(a))
+      ? 'Este programa é o agente, o acesso remoto ou o antivírus da máquina e não pode ser desinstalado.'
+      : null;
+  }
+  const baixo = a.toLowerCase();
+  if (
+    SERVICOS_PROTEGIDOS.some((s) => s.toLowerCase() === baixo) ||
+    baixo.startsWith(PREFIXO_SERVICO_DO_AGENTE) ||
+    baixo.startsWith('anydesk')
+  ) {
+    return 'Este serviço é essencial para o Windows, para o agente ou para o acesso remoto e não pode ser mexido.';
+  }
+  if (acao === 'servico_parar' && SERVICOS_SO_REINICIAR.some((s) => s.toLowerCase() === baixo)) {
+    return 'Este serviço pode ser reiniciado, mas não parado.';
+  }
+  return null;
+}
 
 /**
  * A Windows computer name as this system accepts it: 1 to 15 letters, digits or hyphen (never at the start or the end), and not only
@@ -72,6 +219,16 @@ export const NFO_RETENCAO_DIAS_PADRAO = 90;
 export const MINUTOS_VALIDADE_ACAO = 10;
 /** After this long without an answer an action counts as lost, and the next one may be asked for. */
 export const MINUTOS_ACAO_SEM_RESPOSTA = 15;
+/**
+ * The deep repair (DISM, SFC and CHKDSK) takes up to an hour: it has its own wait, so the server does not call it lost, or allow a
+ * second action on the machine, while it is still working. The agent waits 70 minutes, the executor stops it at 65.
+ */
+export const MINUTOS_SEM_RESPOSTA_POR_ACAO: Partial<Record<AcaoRemota, number>> = {
+  correcao_profunda: 75,
+};
+export const minutosSemResposta = (acao: string | null | undefined): number =>
+  (acao ? MINUTOS_SEM_RESPOSTA_POR_ACAO[acao as AcaoRemota] : undefined) ??
+  MINUTOS_ACAO_SEM_RESPOSTA;
 /** Most actions on the same machine in one hour (a loop in a script must not become a flood). */
 export const ACOES_POR_HORA_NA_MAQUINA = 20;
 
@@ -99,9 +256,47 @@ export const pedirAcaoRemotaSchema = z
     reiniciarDepois: z.boolean().optional(),
     /** Only for renomear_computador: also change the name of the machine in this system once Windows confirms. */
     atualizarNomeSistema: z.boolean().optional(),
+    /** Only for the service and uninstall actions: the name of the service or of the program, as in the last inventory. */
+    alvo: z.string().optional(),
   })
   .strict()
   .superRefine((v, ctx) => {
+    if (ehAcaoComAlvo(v.acao)) {
+      const alvo = v.alvo?.trim();
+      const regra = v.acao === 'programa_desinstalar' ? PROGRAMA_ALVO_REGEX : SERVICO_ALVO_REGEX;
+      if (!alvo) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['alvo'],
+          message: v.acao === 'programa_desinstalar' ? 'Escolha o programa.' : 'Escolha o serviço.',
+        });
+      } else if (
+        !regra.test(alvo) ||
+        (v.acao === 'programa_desinstalar' && alvo.length > PROGRAMA_ALVO_MAX)
+      ) {
+        ctx.addIssue({ code: 'custom', path: ['alvo'], message: 'Esse nome não é válido.' });
+      } else {
+        const motivo = motivoDeAlvoProtegido(v.acao, alvo);
+        if (motivo) ctx.addIssue({ code: 'custom', path: ['alvo'], message: motivo });
+      }
+      for (const campo of ['nomeNovo', 'reiniciarDepois', 'atualizarNomeSistema'] as const) {
+        if (v[campo] !== undefined) {
+          ctx.addIssue({
+            code: 'custom',
+            path: [campo],
+            message: 'Esse campo só vale para renomear o computador.',
+          });
+        }
+      }
+      return;
+    }
+    if (v.alvo !== undefined) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['alvo'],
+        message: 'Esse campo só vale para as ações de serviço e de desinstalação.',
+      });
+    }
     if (v.acao === 'renomear_computador') {
       if (v.nomeNovo === undefined) {
         ctx.addIssue({
@@ -127,10 +322,25 @@ export type PedirAcaoRemota = z.infer<typeof pedirAcaoRemotaSchema>;
 /** The most machines one batch may carry (45 machines of a hospital fit with room to spare). */
 export const LOTE_MAXIMO_MAQUINAS = 100;
 
-/** A batch asks for ONE action on many machines. Only the msinfo32 file goes in a batch (David, 2026-10-30): never a restart. */
+/**
+ * What may go in a batch: the msinfo32 file (David, 2026-10-30) and, since 2026-11-05, the repairs that only clean and check, the
+ * update scan and the temperature reading. Never a restart, a rename, a network reset, a service or an uninstall.
+ */
+export const ACOES_EM_LOTE = [
+  'gerar_nfo',
+  'correcao_rapida',
+  'correcao_profunda',
+  'windows_update_buscar',
+  'medir_temperatura',
+] as const satisfies readonly AcaoRemota[];
+
+/** A batch asks for ONE action on many machines. */
 export const pedirAcaoEmLoteSchema = z
   .object({
-    acao: z.literal('gerar_nfo', { message: 'Só o arquivo msinfo32 pode ser pedido em lote.' }),
+    acao: z.enum(ACOES_EM_LOTE, {
+      message:
+        'Só o arquivo msinfo32, as correções, a busca de atualizações e a temperatura podem ser pedidos em lote.',
+    }),
     maquinaIds: z
       .array(z.uuid())
       .min(1, 'Marque ao menos uma máquina.')
@@ -168,6 +378,8 @@ export interface RespostaAcoesDoAgente {
     /** Only renomear_computador. */
     nomeNovo?: string | null;
     reiniciarDepois?: boolean;
+    /** Only the service and uninstall actions. */
+    alvo?: string | null;
   }[];
 }
 
@@ -213,6 +425,8 @@ export interface AcaoRemotaDaMaquina {
   pedidaEm: string;
   /** Only renomear_computador: the name that was asked for. */
   nomeNovo?: string | null;
+  /** Only the service and uninstall actions: the service or the program. */
+  alvo?: string | null;
   /** The agent's short, fixed result code. It is shown as a clear sentence by the team screen. */
   codigoResultado?: string | null;
   estado: EstadoAcaoRemota;
@@ -229,6 +443,7 @@ export function estadoDaAcao(
     concluidaEm: Date | string | null;
     resultado: string | null;
     pedidaEm: Date | string;
+    acao?: string | null;
   },
   agora: Date = new Date(),
 ): EstadoAcaoRemota {
@@ -239,7 +454,7 @@ export function estadoDaAcao(
   }
   const ms = (d: Date | string) => new Date(d).getTime();
   if (!a.entregueEm) return ms(a.expiraEm) > agora.getTime() ? 'aguardando' : 'expirada';
-  return agora.getTime() - ms(a.pedidaEm) > MINUTOS_ACAO_SEM_RESPOSTA * 60_000
+  return agora.getTime() - ms(a.pedidaEm) > minutosSemResposta(a.acao) * 60_000
     ? 'sem_resposta'
     : 'em_execucao';
 }

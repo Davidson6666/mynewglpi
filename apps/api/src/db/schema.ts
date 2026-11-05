@@ -864,6 +864,8 @@ export const acoesRemotas = pgTable(
     nomeNovo: text('nome_novo'),
     reiniciarDepois: boolean('reiniciar_depois').notNull().default(false),
     atualizarNomeSistema: boolean('atualizar_nome_sistema').notNull().default(false),
+    // The service or the program of the actions that take a target (2026-11-05, migration 0049).
+    alvo: text('alvo'),
   },
   (t) => [
     foreignKey({
@@ -881,7 +883,11 @@ export const acoesRemotas = pgTable(
     ),
     check(
       'acoes_remotas_parametros',
-      sql`(${t.acao} = 'renomear_computador' and ${t.nomeNovo} is not null) or (${t.acao} <> 'renomear_computador' and ${t.nomeNovo} is null and not ${t.reiniciarDepois} and not ${t.atualizarNomeSistema})`,
+      sql`(${t.acao} = 'renomear_computador' and ${t.nomeNovo} is not null and ${t.alvo} is null) or (${t.acao} in ('servico_parar', 'servico_iniciar', 'servico_reiniciar', 'programa_desinstalar') and ${t.alvo} is not null and ${t.nomeNovo} is null and not ${t.reiniciarDepois} and not ${t.atualizarNomeSistema}) or (${t.acao} <> 'renomear_computador' and ${t.acao} not in ('servico_parar', 'servico_iniciar', 'servico_reiniciar', 'programa_desinstalar') and ${t.nomeNovo} is null and ${t.alvo} is null and not ${t.reiniciarDepois} and not ${t.atualizarNomeSistema})`,
+    ),
+    check(
+      'acoes_remotas_alvo',
+      sql`${t.alvo} is null or (${t.acao} like 'servico\\_%' and ${t.alvo} ~ '^[A-Za-z0-9_.-]{1,80}$') or (${t.acao} = 'programa_desinstalar' and char_length(${t.alvo}) between 1 and 200 and ${t.alvo} !~ '[\\u0001-\\u001f\\u007f-\\u009f]')`,
     ),
     check('acoes_remotas_fechamento', sql`(${t.concluidaEm} is null) = (${t.resultado} is null)`),
     index('acoes_remotas_maquina_idx').on(t.maquinaId, t.pedidaEm),

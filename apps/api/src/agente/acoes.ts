@@ -53,6 +53,11 @@ const RECUSAS: Record<string, { status: number; texto: string }> = {
     texto: 'Foram pedidas ações demais nesta máquina na última hora. Aguarde um pouco.',
   },
   acao_invalida: { status: 400, texto: 'Essa ação não existe ou o prazo está fora do permitido.' },
+  alvo_fora_do_inventario: {
+    status: 400,
+    texto:
+      'Esse serviço ou programa não está na última lista enviada pela máquina. Atualize a página e escolha na lista.',
+  },
 };
 
 function credencial(req: FastifyRequest): { tokenHash: string; impressao: string } {
@@ -82,7 +87,8 @@ export function rotasAcoesRemotas(appBase: FastifyInstance): void {
         const id = await req.comoUsuario(async (tx) => {
           const r = await tx.execute<{ r: string }>(
             sql`select acao_remota_pedir(${req.params.id}::uuid, ${req.body.acao}, ${req.body.prazoSegundos ?? null}::integer,
-              ${req.body.nomeNovo ?? null}, ${req.body.reiniciarDepois ?? false}::boolean, ${req.body.atualizarNomeSistema ?? false}::boolean) as r`,
+              ${req.body.nomeNovo ?? null}, ${req.body.reiniciarDepois ?? false}::boolean, ${req.body.atualizarNomeSistema ?? false}::boolean,
+              ${req.body.alvo?.trim() ?? null}) as r`,
           );
           return r.rows[0]?.r;
         });
@@ -154,6 +160,7 @@ export function rotasAcoesRemotas(appBase: FastifyInstance): void {
             acao: acoesRemotas.acao,
             prazoSegundos: acoesRemotas.prazoSegundos,
             nomeNovo: acoesRemotas.nomeNovo,
+            alvo: acoesRemotas.alvo,
             pedidaPor: usuarios.nome,
             pedidaEm: acoesRemotas.pedidaEm,
             expiraEm: acoesRemotas.expiraEm,
@@ -174,6 +181,7 @@ export function rotasAcoesRemotas(appBase: FastifyInstance): void {
         acao: a.acao,
         prazoSegundos: a.prazoSegundos,
         nomeNovo: a.nomeNovo,
+        alvo: a.alvo,
         codigoResultado: a.codigoResultado,
         pedidaPor: a.pedidaPor,
         pedidaEm: a.pedidaEm.toISOString(),
