@@ -188,7 +188,8 @@ func Instalar(origemExe, servidor string) (erro error) {
 		return falha.De("protege_dados", "proteger a pasta de dados", err)
 	}
 	caminhos := config.NovosCaminhos(pastaDados)
-	if err := config.Salvar(caminhos.Config, config.Config{Servidor: servidor}); err != nil {
+	novaConfig, _ := configDaInstalacao(config.Config{}, servidor)
+	if err := config.Salvar(caminhos.Config, novaConfig); err != nil {
 		return falha.De("gravar_endereco", "gravar o endereço do servidor", err)
 	}
 	if err := s.Start(); err != nil {
@@ -565,10 +566,10 @@ func Atualizar(origemExe, servidor string) (erro error) {
 		return falha.De("copiar", "copiar o programa novo", err)
 	}
 	caminhos := config.NovosCaminhos(pastaDados)
-	if atual, err := config.Carregar(caminhos.Config); err != nil || atual.Servidor != servidor {
-		// Only the address changes: the other settings (the self-update switch) stay as the administrator left them.
-		atual.Servidor = servidor
-		if err := config.Salvar(caminhos.Config, atual); err != nil {
+	atual, errConfig := config.Carregar(caminhos.Config)
+	// The address follows the kit and the self-update is turned on (an older agent had it off); the remote actions stay as they were.
+	if novaConfig, mudou := configDaInstalacao(atual, servidor); errConfig != nil || mudou {
+		if err := config.Salvar(caminhos.Config, novaConfig); err != nil {
 			return falha.De("gravar_endereco", "gravar o endereço do servidor", err)
 		}
 	}

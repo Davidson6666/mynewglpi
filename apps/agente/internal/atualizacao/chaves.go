@@ -10,7 +10,11 @@ import (
 // the David when the production keys are made (`pnpm agente:chaves`, docs/etapa-5.md "Passo 6"); two of them, so that the key can
 // be changed without losing the machines (a release signed by the new key is accepted by a program that already trusts it).
 // Empty means that no version is ever taken (fail closed): a build without keys cannot update itself.
-var chavesBase64 = []string{}
+var chavesBase64 = []string{
+	// Production keys made by the David on 2026-11-05; the private halves are kept outside the repository, with copies.
+	"m9kiWdI4BHU1zxhY/wXIYD0DV+Pn80bl05oyG4yawUE=", // principal
+	"8tlhXQAFvikdttHdlduJ+t8KO+uBJ5wF8qIXLNnwqJA=", // reserva
+}
 
 // chavesDeTeste is set ONLY by the build of the test kit for the virtual machine (go build -ldflags "-X
 // cybertec/agente/internal/atualizacao.chavesDeTeste=<chave>"), so the self-update can be tried with a key that is made for the

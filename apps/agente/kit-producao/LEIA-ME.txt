@@ -13,8 +13,14 @@ O que tem nesta pasta
 ---------------------
   INSTALAR.bat   faz a instalação inteira (é só este que você precisa)
   REMOVER.bat    tira o agente da máquina
-  agente.exe     o programa do agente (versão 0.17.0)
+  agente.exe     o programa do agente (versão 0.18.0)
   instalar.ps1 e remover.ps1   os roteiros que os .bat usam (não precisa abrir)
+
+Atualização automática (a partir da 0.18.0)
+-------------------------------------------
+O agente se atualiza sozinho: quando a equipe publica uma versão nova e a marca como estável, cada máquina ligada pega
+em até 6 horas, sem ninguém ir até ela. Em máquina que já tem o agente, rode INSTALAR.bat por cima: o cadastro é mantido
+(não pede código) e a atualização automática fica ligada.
 
 
 ANTES DE COMEÇAR (no seu computador, no sistema)
