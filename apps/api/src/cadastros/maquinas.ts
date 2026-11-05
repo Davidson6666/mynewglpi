@@ -4,6 +4,8 @@ import {
   criarMaquinaSchema,
   idParamSchema,
   listarMaquinasSchema,
+  notaDaMaquina,
+  type Inventario,
   desativarMaquinasEmLoteSchema,
   type ItemDoLote,
   type ResultadoDoLote,
@@ -94,8 +96,9 @@ export function rotasMaquinas(appBase: FastifyInstance): void {
       if (clienteId) filtros.push(eq(maquinas.clienteId, clienteId));
       if (unidadeId) filtros.push(eq(maquinas.unidadeId, unidadeId));
       if (!inativas) filtros.push(eq(maquinas.ativo, true));
-      return req.comoUsuario((tx) =>
-        tx
+      const u = usuarioObrigatorio(req);
+      return req.comoUsuario(async (tx) => {
+        const lista = await tx
           .select({
             id: maquinas.id,
             nome: maquinas.nome,
@@ -119,8 +122,32 @@ export function rotasMaquinas(appBase: FastifyInstance): void {
           .leftJoin(setores, eq(setores.id, maquinas.setorId))
           .where(and(...filtros))
           .orderBy(asc(maquinas.nome))
-          .limit(1000),
-      );
+          .limit(1000);
+        // The score (2026-11-05) is for the team only, from the latest inventory of each machine's valid agent, in ONE query and
+        // with only the parts of the inventory the rule reads (never the list of programs).
+        if (u.tipo !== 'equipe' || lista.length === 0) return lista;
+        const ids = lista.map((m) => m.id);
+        const ultimos = await tx.execute<{ maquina_id: string; dados: Inventario }>(sql`
+          select distinct on (s.maquina_id) s.maquina_id,
+            jsonb_build_object(
+              'sistema', s.dados->'sistema',
+              'hardware', jsonb_build_object(
+                'memoriaTotalBytes', s.dados->'hardware'->'memoriaTotalBytes',
+                'discos', s.dados->'hardware'->'discos',
+                'bios', s.dados->'hardware'->'bios')) as dados
+          from inventario_snapshot s
+          join agentes a on a.id = s.agente_id and a.revogado_em is null
+          where s.maquina_id in (${sql.join(
+            ids.map((id) => sql`${id}::uuid`),
+            sql`, `,
+          )})
+          order by s.maquina_id, s.coletado_em desc`);
+        const porMaquina = new Map(ultimos.rows.map((r) => [r.maquina_id, r.dados]));
+        return lista.map((m) => {
+          const n = notaDaMaquina(porMaquina.get(m.id) ?? null);
+          return { ...m, nota: n?.nota ?? null, faixa: n?.faixa ?? null };
+        });
+      });
     },
   );
 

@@ -12,6 +12,8 @@ import {
   type AgenteDaMaquina,
   type CodigoInstalacaoGerado,
   type Inventario,
+  notaDaMaquina,
+  type NotaDaMaquina,
   type EspecificacoesDaMaquina,
   type InventarioDaMaquina,
   MINUTOS_SEM_CONTATO_OFFLINE,
@@ -24,7 +26,7 @@ import type { FastifyInstance } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { randomInt } from 'node:crypto';
 import { auditarLeituraSensivel, naoEncontrado } from '../acesso.js';
-import { exigir } from '../autorizacao.js';
+import { exigir, usuarioObrigatorio } from '../autorizacao.js';
 import type { Tx } from '../db/cliente.js';
 import {
   agentes,
@@ -268,6 +270,27 @@ export function rotasAgenteEquipe(appBase: FastifyInstance): void {
               dados: r.ultimo.dados as Inventario,
             }
           : null,
+      };
+    },
+  );
+
+  // The score of the machine (2026-11-05): the reasons and the suggestions, from the same latest inventory. Team only.
+  app.get(
+    '/api/maquinas/:id/nota',
+    { config: ver, schema: { params: idParamSchema } },
+    async (req): Promise<{ nota: NotaDaMaquina | null; coletadoEm: string | null }> => {
+      if (usuarioObrigatorio(req).tipo !== 'equipe')
+        return naoEncontrado(req, 'maquinas', req.params.id);
+      const r = await req.comoUsuario(async (tx) => {
+        const m = await maquinaVisivel(tx, req.params.id);
+        if (!m) return null;
+        return { ultimo: await ultimoInventarioValido(tx, m.id) };
+      });
+      if (!r) return naoEncontrado(req, 'maquinas', req.params.id);
+      if (!r.ultimo) return { nota: null, coletadoEm: null };
+      return {
+        nota: notaDaMaquina(r.ultimo.dados as Inventario),
+        coletadoEm: r.ultimo.coletadoEm.toISOString(),
       };
     },
   );
