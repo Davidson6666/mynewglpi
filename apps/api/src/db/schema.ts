@@ -4,6 +4,7 @@ import {
   ACOES_AUDITORIA,
   ACOES_REMOTAS,
   RESULTADOS_ACAO,
+  STATUS_ORCAMENTO,
   CANAIS_NOTIFICACAO,
   CONTAGENS_SLA,
   MODOS_ACESSO,
@@ -32,6 +33,7 @@ import {
   check,
   customType,
   date,
+  bigint,
   foreignKey,
   index,
   inet,
@@ -1523,5 +1525,73 @@ export const ambienteDoBanco = pgTable(
       'ambiente_do_banco_valores',
       sql`${t.chave} = 'ambiente' and ${t.valor} in ('producao', 'teste')`,
     ),
+  ],
+);
+
+// The upgrade quotes of machines (2026-11-05, migration 0047; docs/superpowers/specs/2026-11-05-nota-e-orcamento-design.md). Money in
+// integer cents. Numbered per customer by orcamento_proximo_numero(). Outside the draft only the status changes (a trigger), and
+// the application never deletes a quote (only the items of a draft).
+export const orcamentos = pgTable(
+  'orcamentos',
+  {
+    id: id(),
+    clienteId: uuid('cliente_id')
+      .notNull()
+      .references(() => clientes.id),
+    numero: integer('numero').notNull(),
+    status: text('status', { enum: STATUS_ORCAMENTO }).notNull().default('rascunho'),
+    validadeAte: date('validade_ate').notNull(),
+    observacoes: text('observacoes'),
+    totalCentavos: bigint('total_centavos', { mode: 'number' }).notNull().default(0),
+    criadoPorId: uuid('criado_por_id')
+      .notNull()
+      .references(() => usuarios.id),
+    criadoEm: agora('criado_em'),
+    alteradoEm: agora('alterado_em'),
+  },
+  (t) => [
+    unique('orcamentos_numero_por_cliente').on(t.clienteId, t.numero),
+    unique('orcamentos_id_cliente_unico').on(t.id, t.clienteId),
+    check(
+      'orcamentos_status_valido',
+      sql`${t.status} in ('rascunho', 'enviado', 'aprovado', 'recusado')`,
+    ),
+    check('orcamentos_total', sql`${t.totalCentavos} >= 0`),
+    check('orcamentos_numero', sql`${t.numero} >= 1`),
+    check(
+      'orcamentos_observacoes',
+      sql`${t.observacoes} is null or length(${t.observacoes}) <= 2000`,
+    ),
+  ],
+);
+
+export const orcamentoItens = pgTable(
+  'orcamento_itens',
+  {
+    id: id(),
+    orcamentoId: uuid('orcamento_id').notNull(),
+    clienteId: uuid('cliente_id').notNull(),
+    maquinaId: uuid('maquina_id'),
+    posicao: integer('posicao').notNull(),
+    descricao: text('descricao').notNull(),
+    quantidade: integer('quantidade').notNull(),
+    valorUnitarioCentavos: bigint('valor_unitario_centavos', { mode: 'number' }).notNull(),
+  },
+  (t) => [
+    // The item belongs to a quote of the SAME customer, and points (optionally) to a machine of that customer.
+    foreignKey({
+      name: 'orcamento_itens_orcamento_fk',
+      columns: [t.orcamentoId, t.clienteId],
+      foreignColumns: [orcamentos.id, orcamentos.clienteId],
+    }).onDelete('cascade'),
+    foreignKey({
+      name: 'orcamento_itens_maquina_fk',
+      columns: [t.maquinaId, t.clienteId],
+      foreignColumns: [maquinas.id, maquinas.clienteId],
+    }),
+    check('orcamento_itens_descricao', sql`length(${t.descricao}) between 1 and 300`),
+    check('orcamento_itens_quantidade', sql`${t.quantidade} between 1 and 999`),
+    check('orcamento_itens_valor', sql`${t.valorUnitarioCentavos} between 0 and 100000000`),
+    index('orcamento_itens_orcamento_idx').on(t.orcamentoId, t.posicao),
   ],
 );
