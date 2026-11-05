@@ -76,3 +76,9 @@ Aprovado: desinstalar também programas que não são MSI, **só** pela desinsta
 
 - **Desinstalar programas que não são MSI** com a desinstalação silenciosa que o próprio programa declara: isso roda o desinstalador do fabricante (fora de System32). Proposta: **sim**, só quando o programa declara a forma silenciosa; nunca a forma com tela.
 - A lista de serviços protegidos (proposta acima).
+
+## Acréscimo (decisão do David, 2026-11-05): BitLocker e temperatura do processador
+
+- **BitLocker** entra na coleta normal, lido pela propriedade do volume que o Explorador de Arquivos usa (`System.Volume.BitLockerProtection` do disco C:, pela API do shell), sem WMI e sem privilégio.
+- **Temperatura do processador**: exceção aberta pelo David para o WMI (`MSAcpi_ThermalZoneTemperature`, namespace `rootWMI`), só no **executor** (que tem privilégio), pela ação `medir_temperatura`, a pedido da equipe. Muitos desktops não informam: o resultado é "sem informação". O coletor do agente continua sem WMI.
+

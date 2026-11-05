@@ -43,6 +43,7 @@
 
 **Sources (APIs only):** disk failure `IOCTL_STORAGE_PREDICT_FAILURE`; NVMe health log (temperature, power-on hours, percentage used) by `IOCTL_STORAGE_QUERY_PROPERTY` protocol-specific; battery `IOCTL_BATTERY_QUERY_INFORMATION` through SetupAPI; events `EvtQuery` (wevtapi.dll) counting System 1001/BugCheck, Kernel-Power 41, disk/ntfs errors, Application 1000 in 30 days; last update and reboot pending from fixed registry keys; firewall from the FirewallPolicy keys; Secure Boot from `SYSTEM\CurrentControlSet\Control\SecureBoot\State`; UEFI by `GetFirmwareType`; TPM by `Tbsi_GetDeviceInfo` (tbs.dll); activation by `SLIsGenuineLocal` (slc.dll); uptime by `GetTickCount64`; memory use by `GlobalMemoryStatusEx`; startup programs from HKLM Run keys only.
 
+- BitLocker of C: through the shell property `System.Volume.BitLockerProtection` (no WMI). CPU temperature is NOT collected here: it is the executor action `medir_temperatura` (WMI `MSAcpi_ThermalZoneTemperature`, exception of 2026-11-05), added to Tasks 4 and 5.
 - [ ] Parser tests first (NVMe log bytes, battery structs, event counts), implement, update allow-lists with comments dated 2026-11-05, real collection test on this notebook, `node scripts/agente.mjs verificar`, commit `feat(agent): machine health collection`.
 
 ### Task 3: Health on the screen and alerts (API + web)
