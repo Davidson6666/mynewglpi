@@ -4,8 +4,6 @@ import {
   criarMaquinaSchema,
   idParamSchema,
   listarMaquinasSchema,
-  notaDaMaquina,
-  type Inventario,
   desativarMaquinasEmLoteSchema,
   type ItemDoLote,
   type ResultadoDoLote,
@@ -27,6 +25,7 @@ import {
   usuarios,
 } from '../db/schema.js';
 import { ErroHttp, MENSAGENS } from '../erros.js';
+import { notasDasMaquinas } from '../agente/notas.js';
 import { auditarCadastro } from './comum.js';
 
 const MAPA_MAQUINA = {
@@ -123,28 +122,14 @@ export function rotasMaquinas(appBase: FastifyInstance): void {
           .where(and(...filtros))
           .orderBy(asc(maquinas.nome))
           .limit(1000);
-        // The score (2026-11-05) is for the team only, from the latest inventory of each machine's valid agent, in ONE query and
-        // with only the parts of the inventory the rule reads (never the list of programs).
+        // The score (2026-11-05) is for the team only (one query for the whole list).
         if (u.tipo !== 'equipe' || lista.length === 0) return lista;
-        const ids = lista.map((m) => m.id);
-        const ultimos = await tx.execute<{ maquina_id: string; dados: Inventario }>(sql`
-          select distinct on (s.maquina_id) s.maquina_id,
-            jsonb_build_object(
-              'sistema', s.dados->'sistema',
-              'hardware', jsonb_build_object(
-                'memoriaTotalBytes', s.dados->'hardware'->'memoriaTotalBytes',
-                'discos', s.dados->'hardware'->'discos',
-                'bios', s.dados->'hardware'->'bios')) as dados
-          from inventario_snapshot s
-          join agentes a on a.id = s.agente_id and a.revogado_em is null
-          where s.maquina_id in (${sql.join(
-            ids.map((id) => sql`${id}::uuid`),
-            sql`, `,
-          )})
-          order by s.maquina_id, s.coletado_em desc`);
-        const porMaquina = new Map(ultimos.rows.map((r) => [r.maquina_id, r.dados]));
+        const notas = await notasDasMaquinas(
+          tx,
+          lista.map((m) => m.id),
+        );
         return lista.map((m) => {
-          const n = notaDaMaquina(porMaquina.get(m.id) ?? null);
+          const n = notas.get(m.id) ?? null;
           return { ...m, nota: n?.nota ?? null, faixa: n?.faixa ?? null };
         });
       });

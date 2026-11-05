@@ -1,0 +1,30 @@
+// The score of many machines at once (2026-11-05): the latest inventory of each machine's VALID agent, in ONE query, reading only the
+// parts the rule needs (system, memory, disks, BIOS), never the list of programs. Used by the machine list and by the quotes.
+import { notaDaMaquina, type Inventario, type NotaDaMaquina } from '@glpi/shared';
+import { sql } from 'drizzle-orm';
+import type { Tx } from '../db/cliente.js';
+
+export async function notasDasMaquinas(
+  tx: Tx,
+  ids: string[],
+): Promise<Map<string, NotaDaMaquina | null>> {
+  const notas = new Map<string, NotaDaMaquina | null>(ids.map((id) => [id, null]));
+  if (ids.length === 0) return notas;
+  const ultimos = await tx.execute<{ maquina_id: string; dados: Inventario }>(sql`
+    select distinct on (s.maquina_id) s.maquina_id,
+      jsonb_build_object(
+        'sistema', s.dados->'sistema',
+        'hardware', jsonb_build_object(
+          'memoriaTotalBytes', s.dados->'hardware'->'memoriaTotalBytes',
+          'discos', s.dados->'hardware'->'discos',
+          'bios', s.dados->'hardware'->'bios')) as dados
+    from inventario_snapshot s
+    join agentes a on a.id = s.agente_id and a.revogado_em is null
+    where s.maquina_id in (${sql.join(
+      ids.map((id) => sql`${id}::uuid`),
+      sql`, `,
+    )})
+    order by s.maquina_id, s.coletado_em desc`);
+  for (const r of ultimos.rows) notas.set(r.maquina_id, notaDaMaquina(r.dados));
+  return notas;
+}
