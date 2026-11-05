@@ -20,6 +20,7 @@ Sistema próprio para substituir o GLPI de uma loja de informática. Centraliza 
 - **Sistemas operacionais das máquinas:** Windows, Linux e macOS.
 - **Atendimento:** local e remoto. Acesso remoto via AnyDesk, já instalado na maioria das máquinas.
 - **Escopo:** apenas chamados de manutenção. Não há prontuário, dado de saúde ou dado financeiro de cliente.
+  - **Ampliação (decisão do David, 2026-11-05):** orçamento de melhoria das máquinas (itens e preços da loja), guardado no sistema e impresso em PDF para o cliente, com a permissão `fazer_orcamentos` (admin, gestor e técnico; o técnico só nos clientes da carteira). Continua sem dado financeiro do cliente (pagamentos, cobrança, dados bancários). Desenho em `docs/superpowers/specs/2026-11-05-nota-e-orcamento-design.md`.
 
 ## 3. Stack
 
