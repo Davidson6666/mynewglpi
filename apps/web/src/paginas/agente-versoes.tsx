@@ -5,6 +5,7 @@ import {
 } from '@glpi/shared';
 import { useQuery } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
+import { PublicarVersao } from '@/components/agente/publicar-versao';
 import { Alerta } from '@/components/ui/alerta';
 import { Button } from '@/components/ui/button';
 import { AreaTexto } from '@/components/ui/campo';
@@ -15,16 +16,22 @@ import { useEnvio } from '@/lib/envio';
 import { formatarDataHora } from '@/lib/utils';
 import { Cabecalho } from './placeholders';
 
-const ROTULO_RESULTADO = { aplicada: 'Atualizada', recusada: 'Recusada', revertida: 'Voltou à antiga' } as const;
+const ROTULO_RESULTADO = {
+  aplicada: 'Atualizada',
+  recusada: 'Recusada',
+  revertida: 'Voltou à antiga',
+} as const;
 
 function tamanhoLegivel(bytes: number): string {
-  return bytes >= 1024 * 1024 ? `${(bytes / 1024 / 1024).toFixed(1).replace('.', ',')} MB` : `${Math.ceil(bytes / 1024)} KB`;
+  return bytes >= 1024 * 1024
+    ? `${(bytes / 1024 / 1024).toFixed(1).replace('.', ',')} MB`
+    : `${Math.ceil(bytes / 1024)} KB`;
 }
 
 /**
- * Which version of the agent is offered to the machines (administrator only, `gerenciar_configuracoes`). Publishing a
- * version is NOT done here: it is signed on the Cybertec computer and stored by a tool (docs/etapa-5.md, "Passo 6"). Here the
- * administrator chooses the stable version, or pauses the distribution, and says why (it goes to the audit).
+ * Which version of the agent is offered to the machines (administrator only, `gerenciar_configuracoes`). A version is signed on the
+ * Cybertec computer and published here (since 2026-11-05: the server checks the signature before storing it); publishing does not
+ * offer it. The administrator chooses the stable version, or pauses the distribution, and says why (it goes to the audit).
  */
 export function AgenteVersoes() {
   const q = useQuery({
@@ -65,8 +72,9 @@ export function AgenteVersoes() {
     <>
       <Cabecalho titulo="Versões do agente" />
       <p className="mb-4 max-w-prose text-muted-foreground">
-        O agente instalado nas máquinas só atualiza para uma versão assinada pela Cybertec. Aqui você escolhe qual versão é
-        oferecida a elas, ou pausa a distribuição. A atualização automática só funciona nas máquinas em que ela foi ligada.
+        O agente instalado nas máquinas só atualiza para uma versão assinada pela Cybertec. Aqui
+        você escolhe qual versão é oferecida a elas, ou pausa a distribuição. A atualização
+        automática só funciona nas máquinas em que ela foi ligada.
       </p>
       {q.isPending && <Carregando />}
       {q.isError && (
@@ -76,7 +84,10 @@ export function AgenteVersoes() {
         <div className="flex flex-col gap-4">
           {feito && <Alerta tipo="sucesso">{feito}</Alerta>}
 
-          <section aria-labelledby="titulo-situacao" className="rounded-card border border-border bg-background p-4">
+          <section
+            aria-labelledby="titulo-situacao"
+            className="rounded-card border border-border bg-background p-4"
+          >
             <h2 id="titulo-situacao" className="text-base font-semibold">
               Situação
             </h2>
@@ -93,7 +104,9 @@ export function AgenteVersoes() {
               </p>
             )}
             {q.data.alteradoEm && (
-              <p className="mt-1 text-xs text-muted-foreground">Última mudança: {formatarDataHora(q.data.alteradoEm)}.</p>
+              <p className="mt-1 text-xs text-muted-foreground">
+                Última mudança: {formatarDataHora(q.data.alteradoEm)}.
+              </p>
             )}
             {estavel && (
               <div className="mt-3">
@@ -104,21 +117,29 @@ export function AgenteVersoes() {
             )}
           </section>
 
-          <section aria-labelledby="titulo-versoes" className="rounded-card border border-border bg-background p-4">
+          <PublicarVersao />
+
+          <section
+            aria-labelledby="titulo-versoes"
+            className="rounded-card border border-border bg-background p-4"
+          >
             <h2 id="titulo-versoes" className="text-base font-semibold">
               Versões publicadas
             </h2>
             {q.data.versoes.length === 0 ? (
               <div className="mt-2">
                 <Vazio titulo="Nenhuma versão publicada">
-                  Uma versão nova é assinada e publicada no computador da Cybertec, com o comando de publicação do agente. Ela
-                  aparece aqui, parada: só vira a oferecida quando você escolher.
+                  Uma versão nova é assinada no computador da Cybertec e publicada no bloco acima.
+                  Ela aparece aqui, parada: só vira a oferecida quando você escolher.
                 </Vazio>
               </div>
             ) : (
               <ul className="mt-2 flex flex-col divide-y divide-border">
                 {q.data.versoes.map((v) => (
-                  <li key={v.id} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 py-2">
+                  <li
+                    key={v.id}
+                    className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 py-2"
+                  >
                     <div className="min-w-0">
                       <p>
                         <strong className="tabular">{v.versao}</strong>{' '}
@@ -129,7 +150,8 @@ export function AgenteVersoes() {
                         )}
                       </p>
                       <p className="text-xs text-muted-foreground">
-                        Publicada em {formatarDataHora(v.publicadoEm)} · {tamanhoLegivel(v.tamanho)} · soma de conferência{' '}
+                        Publicada em {formatarDataHora(v.publicadoEm)} · {tamanhoLegivel(v.tamanho)}{' '}
+                        · soma de conferência{' '}
                         <span className="tabular" title={v.sha256}>
                           {v.sha256.slice(0, 12)}…
                         </span>
@@ -146,7 +168,10 @@ export function AgenteVersoes() {
             )}
           </section>
 
-          <section aria-labelledby="titulo-resultados" className="rounded-card border border-border bg-background p-4">
+          <section
+            aria-labelledby="titulo-resultados"
+            className="rounded-card border border-border bg-background p-4"
+          >
             <h2 id="titulo-resultados" className="text-base font-semibold">
               Como foram as tentativas nos últimos 30 dias
             </h2>
@@ -155,9 +180,13 @@ export function AgenteVersoes() {
             ) : (
               <ul className="mt-2 flex flex-col divide-y divide-border">
                 {q.data.ultimosResultados.map((r) => (
-                  <li key={`${r.resultado}-${r.motivo}`} className="flex flex-wrap justify-between gap-x-4 py-1.5">
+                  <li
+                    key={`${r.resultado}-${r.motivo}`}
+                    className="flex flex-wrap justify-between gap-x-4 py-1.5"
+                  >
                     <span>
-                      <strong>{ROTULO_RESULTADO[r.resultado]}</strong> · {ROTULO_MOTIVO_ATUALIZACAO[r.motivo]}
+                      <strong>{ROTULO_RESULTADO[r.resultado]}</strong> ·{' '}
+                      {ROTULO_MOTIVO_ATUALIZACAO[r.motivo]}
                     </span>
                     <span className="tabular">
                       {r.total} {r.total === 1 ? 'máquina' : 'máquinas'}
@@ -173,7 +202,9 @@ export function AgenteVersoes() {
       <Dialogo
         aberto={escolha !== null}
         aoFechar={() => setEscolha(null)}
-        titulo={escolha?.versao ? `Oferecer a versão ${escolha.versao.versao}?` : 'Pausar a distribuição?'}
+        titulo={
+          escolha?.versao ? `Oferecer a versão ${escolha.versao.versao}?` : 'Pausar a distribuição?'
+        }
       >
         <form onSubmit={enviar} className="flex flex-col gap-3" noValidate>
           <p>

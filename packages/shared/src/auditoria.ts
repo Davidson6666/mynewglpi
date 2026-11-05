@@ -92,6 +92,8 @@ export const ACOES_AUDITORIA = [
   // The msinfo32 file (.nfo) of a machine (2026-10-30): received from the agent, downloaded by someone of the team. Never its content.
   'nfo_recebido',
   'nfo_baixado',
+  // 2026-11-05: a signed agent release published from the administrator's screen.
+  'agente_versao_publicada',
 ] as const;
 export type AcaoAuditoria = (typeof ACOES_AUDITORIA)[number];
 

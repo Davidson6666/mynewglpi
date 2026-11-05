@@ -70,6 +70,9 @@ const schema = z.object({
   LIMITE_AGENTE_POR_MIN: minutos.default(120),
   // Stage 6: a ticket paused for this many hours is shown with an alert on the manager dashboard.
   PAUSA_ALERTA_HORAS: minutos.default(PAUSA_ALERTA_HORAS_PADRAO),
+  // 2026-11-05: the PUBLIC Ed25519 keys of the agent releases (base64, comma separated; the same ones inside the agent). Without them
+  // the screen cannot publish a release (503). Public: nothing secret here.
+  AGENTE_CHAVES_PUBLICAS: z.string().optional(),
   // Stage 3: Telegram. The token is a secret: never logged, printed or stored.
   TELEGRAM_BOT_TOKEN: z.string().optional(),
   TELEGRAM_CHAT_ID: z.string().optional(),

@@ -117,6 +117,10 @@ services:
       # S3_SECRET_ACCESS_KEY typed in the dashboard (and ANEXOS_LINK_SECRET); without them the API answers 503 to the agent.
       - key: NFO_RETENCAO_DIAS
         value: '90'
+      # The PUBLIC halves of the agent release keys (main, backup), made by the David on 2026-11-05: the same ones inside the agent
+      # (apps/agente/internal/atualizacao/chaves.go). Public, nothing secret; without them the screen cannot publish a release.
+      - key: AGENTE_CHAVES_PUBLICAS
+        value: 'm9kiWdI4BHU1zxhY/wXIYD0DV+Pn80bl05oyG4yawUE=,8tlhXQAFvikdttHdlduJ+t8KO+uBJ5wF8qIXLNnwqJA='
 
   # The screens + the door to the API. Public. The domain is added in the dashboard (Settings > Custom Domains).
   - type: web

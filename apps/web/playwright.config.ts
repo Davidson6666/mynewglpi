@@ -1,4 +1,5 @@
 import { defineConfig, devices, type PlaywrightTestConfig } from '@playwright/test';
+import { publicaDeTesteE2E } from './e2e/chave-teste-e2e';
 
 // Browser tests run against the real API (port 3100) on the *test* database and a Vite
 // dev server (port 5174), so they never touch development data. Mailpit must be running
@@ -86,6 +87,8 @@ export default defineConfig({
         API_PORT: String(API_PORTA),
         APP_URL: URL_APP,
         LIMITE_PUBLICO_POR_MIN: '1000',
+        // The public half of the browser-test signing key (e2e/chave-teste-e2e.ts), for publishing an agent release.
+        AGENTE_CHAVES_PUBLICAS: publicaDeTesteE2E(),
         // Uploads on, with the fake scanner (the real one is not available in the test run).
         ANEXOS_ENVIO_ATIVO: 'true',
         ANEXOS_SCANNER: 'falso',
