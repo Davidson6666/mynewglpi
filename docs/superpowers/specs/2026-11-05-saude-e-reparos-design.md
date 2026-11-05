@@ -68,7 +68,11 @@ Quando o inventário trouxer disco com falha prevista ou desgaste acima de 90%, 
 
 1. Saúde (agente, contrato, ficha, nota). 2. Reparos e serviços (agente, catálogo, telas). 3. Desinstalação. 4. Laudo. 5. Alertas. Cada parte sai numa versão do agente, pela atualização automática.
 
-## Decisões pendentes do David
+## Decisões do David sobre as pendências (2026-11-05)
+
+Aprovado: desinstalar também programas que não são MSI, **só** pela desinstalação silenciosa que o próprio programa declara (`QuietUninstallString`), nunca pela forma com tela. A lista de serviços protegidos fica como proposta.
+
+### Texto original das pendências
 
 - **Desinstalar programas que não são MSI** com a desinstalação silenciosa que o próprio programa declara: isso roda o desinstalador do fabricante (fora de System32). Proposta: **sim**, só quando o programa declara a forma silenciosa; nunca a forma com tela.
 - A lista de serviços protegidos (proposta acima).
