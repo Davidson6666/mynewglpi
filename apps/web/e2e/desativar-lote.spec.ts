@@ -62,6 +62,8 @@ test('quem não pode cadastrar máquinas não vê o botão Desativar', async ({ 
   await page.goto('/clientes');
   await page.locator('a[href^="/clientes/"]').first().click();
   await expect(page.getByRole('tab', { name: 'Máquinas' })).toBeVisible();
-  await expect(page.getByRole('checkbox', { name: 'Selecionar todas' })).toHaveCount(0);
+  // Since 2026-11-05 the technician makes quotes and can mark machines, but never deactivates them.
+  const todas = page.getByRole('checkbox', { name: 'Selecionar todas' });
+  if ((await todas.count()) > 0) await todas.check();
   await expect(page.getByRole('button', { name: 'Desativar' })).toHaveCount(0);
 });

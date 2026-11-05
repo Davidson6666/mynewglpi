@@ -16,6 +16,7 @@ import { AcoesRemotasDoCliente } from '@/components/implantacao/acoes-do-cliente
 import { CodigosDeImplantacao } from '@/components/implantacao/codigos';
 import { MaquinasPendentes } from '@/components/implantacao/aprovacao';
 import { ArquivosNfoDoCliente } from '@/components/maquinas/arquivos-nfo-cliente';
+import { OrcamentosDoCliente } from '@/components/orcamentos/lista-cliente';
 import { MaquinasAgrupadas } from '@/components/maquinas/lista-agrupada';
 import { Abas } from '@/components/ui/abas';
 import { Button } from '@/components/ui/button';
@@ -166,6 +167,7 @@ function Ficha({ c }: { c: ClienteDetalhe }) {
                   podeCadastrar={tem(eu, 'cadastrar_maquinas') && c.unidades.some((u) => u.ativo)}
                   podePedirLote={tem(eu, 'executar_acoes_remotas')}
                   podeDesativar={tem(eu, 'cadastrar_maquinas')}
+                  podeOrcar={tem(eu, 'fazer_orcamentos')}
                   aoNova={() => setEdicao({ tipo: 'maquina' })}
                 />
               </div>
@@ -285,6 +287,15 @@ function Ficha({ c }: { c: ClienteDetalhe }) {
               </Secao>
             ),
           },
+          ...(tem(eu, 'fazer_orcamentos')
+            ? [
+                {
+                  id: 'orcamentos',
+                  rotulo: 'Orçamentos',
+                  conteudo: <OrcamentosDoCliente clienteId={c.id} />,
+                },
+              ]
+            : []),
           ...(tem(eu, 'baixar_nfo')
             ? [
                 {

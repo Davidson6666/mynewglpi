@@ -162,7 +162,7 @@ test('marca máquinas, pede o msinfo32 de todas de uma vez e vê os arquivos com
   await expect(page.getByRole('region', { name: 'Ações nas máquinas marcadas' })).toHaveCount(0);
 });
 
-test('técnico sem a permissão de ações não vê as caixas de seleção nem a barra do lote', async ({
+test('técnico sem a permissão de ações não pede o msinfo32 em lote nem vê os arquivos', async ({
   page,
 }) => {
   await entrarComo(page, 'tecnico');
@@ -171,7 +171,13 @@ test('técnico sem a permissão de ações não vê as caixas de seleção nem a
   const primeiro = page.locator('a[href^="/clientes/"]').first();
   await primeiro.click();
   await expect(page.getByRole('tab', { name: 'Máquinas' })).toBeVisible();
-  await expect(page.getByRole('checkbox', { name: /^Marcar / })).toHaveCount(0);
-  await expect(page.getByRole('checkbox', { name: 'Selecionar todas' })).toHaveCount(0);
+  // Since 2026-11-05 the technician makes quotes, so he can mark machines; the msinfo32 batch stays out of his reach.
+  const marcar = page.getByRole('checkbox', { name: /^Marcar / }).first();
+  if ((await marcar.count()) > 0) {
+    await marcar.check();
+    const barra = page.getByRole('region', { name: 'Ações nas máquinas marcadas' });
+    await expect(barra.getByRole('button', { name: 'Fazer orçamento' })).toBeVisible();
+    await expect(barra.getByRole('button', { name: 'Gerar arquivo msinfo32' })).toHaveCount(0);
+  }
   await expect(page.getByRole('tab', { name: 'Arquivos msinfo32' })).toHaveCount(0);
 });

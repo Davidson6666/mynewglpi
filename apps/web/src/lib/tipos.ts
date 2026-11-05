@@ -120,6 +120,9 @@ export interface MaquinaResumo {
   ativo: boolean;
   /** Came from an installer by a customer code and waits for the team to approve it (customers never see it). */
   pendenteAprovacao: boolean;
+  /** The machine score (team only; null without inventory). */
+  nota?: number | null;
+  faixa?: import('@glpi/shared').FaixaNota | null;
 }
 
 export interface MaquinaFicha {

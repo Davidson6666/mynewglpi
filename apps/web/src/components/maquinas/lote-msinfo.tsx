@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { Alerta } from '@/components/ui/alerta';
 import { Button } from '@/components/ui/button';
 import { DesativarEmLote } from '@/components/maquinas/desativar-lote';
+import { BotaoFazerOrcamento } from '@/components/orcamentos/fazer-orcamento';
 import { Dialogo } from '@/components/ui/dialogo';
 import { api, mensagemDeErro } from '@/lib/api';
 import { useEnvio } from '@/lib/envio';
@@ -18,6 +19,7 @@ export function BarraDoLote({
   aoLimpar,
   podeGerar,
   podeDesativar,
+  podeOrcar = false,
 }: {
   marcadas: MaquinaResumo[];
   aoLimpar: () => void;
@@ -25,6 +27,8 @@ export function BarraDoLote({
   podeGerar: boolean;
   /** May register machines (deactivate them). */
   podeDesativar: boolean;
+  /** May make upgrade quotes. */
+  podeOrcar?: boolean;
 }) {
   const [confirmando, setConfirmando] = useState(false);
   const [resultado, setResultado] = useState<ResultadoDoLote | null>(null);
@@ -75,6 +79,13 @@ export function BarraDoLote({
             >
               Gerar arquivo msinfo32
             </Button>
+          )}
+          {podeOrcar && marcadas[0] && (
+            <BotaoFazerOrcamento
+              tamanho="pequeno"
+              clienteId={marcadas[0].clienteId}
+              maquinaIds={marcadas.map((m) => m.id)}
+            />
           )}
           {podeDesativar && <DesativarEmLote marcadas={marcadas} aoConcluir={aoLimpar} />}
         </div>

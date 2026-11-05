@@ -23,6 +23,7 @@ import { Entrar } from './paginas/entrar';
 import { Emergencia } from './paginas/emergencia';
 import { Chamado } from './paginas/chamado';
 import { AgenteVersoes } from './paginas/agente-versoes';
+import { OrcamentoPagina } from './paginas/orcamento';
 import { Expediente } from './paginas/expediente';
 import { Fila } from './paginas/fila';
 import { Painel, SemAcesso } from './paginas/placeholders';
@@ -270,6 +271,14 @@ export const roteador = createBrowserRouter([
         element: (
           <ExigePermissao permissoes={['ver_clientes_carteira', 'ver_todos_clientes']}>
             <Cliente />
+          </ExigePermissao>
+        ),
+      },
+      {
+        path: '/orcamentos/:id',
+        element: (
+          <ExigePermissao permissoes={['fazer_orcamentos']}>
+            <OrcamentoPagina />
           </ExigePermissao>
         ),
       },

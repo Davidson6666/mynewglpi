@@ -5,6 +5,7 @@ import { useMemo, useState } from 'react';
 import { Link } from 'react-router';
 import { EstadoDaMaquina, tempoDesde } from '@/components/maquinas/estado';
 import { BarraDoLote } from '@/components/maquinas/lote-msinfo';
+import { BadgeNota, MaquinasQueMaisPrecisam } from '@/components/maquinas/nota';
 import { Button } from '@/components/ui/button';
 import { classeInput } from '@/components/ui/campo';
 import { Carregando, ErroAoCarregar, Vazio } from '@/components/ui/estados';
@@ -76,6 +77,7 @@ function Linha({
           {m.ipInterno ?? '—'}
         </span>
         <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5 justify-self-end md:justify-self-start">
+          {m.nota != null && m.faixa && <BadgeNota nome={m.nome} nota={m.nota} faixa={m.faixa} />}
           <EstadoDaMaquina
             statusAgente={m.statusAgente}
             ultimoContatoEm={m.ultimoContatoEm}
@@ -119,6 +121,7 @@ export function MaquinasAgrupadas({
   podeCadastrar,
   podePedirLote = false,
   podeDesativar = false,
+  podeOrcar = false,
   aoNova,
 }: {
   cliente: ClienteDetalhe;
@@ -127,12 +130,14 @@ export function MaquinasAgrupadas({
   podePedirLote?: boolean;
   /** Who may register machines: sees the check boxes and the button to deactivate the marked ones. */
   podeDesativar?: boolean;
+  /** Who may make upgrade quotes: sees the check boxes and "Fazer orçamento". */
+  podeOrcar?: boolean;
   aoNova: () => void;
 }) {
   const [inativas, setInativas] = useState(false);
   const [filtro, setFiltro] = useState('');
   const [marcadas, setMarcadas] = useState<Set<string>>(new Set());
-  const podeMarcar = podePedirLote || podeDesativar;
+  const podeMarcar = podePedirLote || podeDesativar || podeOrcar;
   const q = useQuery({
     queryKey: ['maquinas', cliente.id, inativas],
     queryFn: () =>
@@ -247,6 +252,7 @@ export function MaquinasAgrupadas({
         <ErroAoCarregar mensagem={mensagemDeErro(q.error)} tentarDeNovo={() => void q.refetch()} />
       )}
       {q.data?.length === 0 && <Vazio titulo="Nenhuma máquina cadastrada" />}
+      {q.data && <MaquinasQueMaisPrecisam maquinas={q.data} />}
       {q.data && q.data.length > 0 && grupos.length === 0 && (
         <p className="text-muted-foreground">Nenhuma máquina combina com o filtro.</p>
       )}
@@ -304,6 +310,7 @@ export function MaquinasAgrupadas({
           aoLimpar={() => setMarcadas(new Set())}
           podeGerar={podePedirLote}
           podeDesativar={podeDesativar}
+          podeOrcar={podeOrcar}
         />
       )}
     </section>

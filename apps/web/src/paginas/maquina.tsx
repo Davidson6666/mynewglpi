@@ -26,6 +26,7 @@ import { QrDaMaquinaTela } from '@/components/maquinas/qr';
 import { AcoesRemotas } from '@/components/maquinas/acoes-remotas';
 import { EstadoDaMaquina } from '@/components/maquinas/estado';
 import { Especificacoes, Grupo } from '@/components/maquinas/especificacoes';
+import { NotaDaMaquinaBloco } from '@/components/maquinas/nota';
 
 /** Shows the AnyDesk ID only when asked: each reveal is audited (field and machine only). */
 function RevelarAnydesk({ maquinaId }: { maquinaId: string }) {
@@ -339,6 +340,7 @@ function VisaoGeral({ m, equipe }: { m: MaquinaFicha; equipe: boolean }) {
         </Grupo>
       )}
       {/* The specifications come from the agent's inventory: team only (the route is not open to customers). */}
+      {equipe && <NotaDaMaquinaBloco maquinaId={m.id} clienteId={m.clienteId} />}
       {equipe && <Especificacoes maquinaId={m.id} />}
     </div>
   );
