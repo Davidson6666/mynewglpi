@@ -200,7 +200,7 @@ func TestNenhumProgramaExternoNemShell(t *testing.T) {
 		for _, imp := range importacoes(a) {
 			if imp == "os/exec" && a.caminho != arquivoDoMsinfo || imp == "plugin" || imp == "unsafe" && a.caminho != "internal/segredo/dpapi_windows.go" &&
 				a.caminho != "internal/impressao/fonte_windows.go" && a.caminho != "internal/servico/servico_windows.go" && !doPacoteDeColeta(a.caminho) &&
-				a.caminho != arquivoDoExecutor {
+				a.caminho != arquivoDoExecutor && a.caminho != arquivoDaSaudeDoExecutor {
 				t.Errorf("%s importa %q", a.caminho, imp)
 			}
 		}

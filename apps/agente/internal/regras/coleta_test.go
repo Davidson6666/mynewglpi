@@ -76,6 +76,10 @@ func TestColetaDoSistemaSoNoPacoteDeColeta(t *testing.T) {
 				if p == "OpenSCManager" && a.caminho == arquivoDoAtualizador {
 					continue
 				}
+				// The executor's half of the machine health (2026-11-05) queries disks and the battery; pinned below.
+				if p == "DeviceIoControl" && a.caminho == arquivoDaSaudeDoExecutor {
+					continue
+				}
 				if strings.Contains(codigo, p) {
 					t.Errorf("%s menciona %q: a coleta do sistema é só do pacote %s", a.caminho, p, pacoteDeColeta)
 				}
@@ -345,5 +349,47 @@ func TestSoAAcoesRemotasApagamArquivos(t *testing.T) {
 				t.Errorf("%s usa os.RemoveAll", a.caminho)
 			}
 		}
+	}
+}
+
+const arquivoDaSaudeDoExecutor = "internal/servico/saude_windows.go"
+
+// The executor's half of the machine health (David, 2026-11-05) reads, as LocalSystem, and only reads: no write access to a disk, no
+// file other than saude.json, no service, no registry, no program, no network.
+func TestALeituraDeSaudeDoExecutorSoLe(t *testing.T) {
+	achou := false
+	for _, a := range codigoDeProducao(t) {
+		if a.caminho != arquivoDaSaudeDoExecutor {
+			continue
+		}
+		achou = true
+		codigo := semComentarios(a)
+		for _, p := range []string{
+			"os/exec", "registry.", "mgr.", "OpenSCManager", "net/http", "net.Dial", "os.Remove", "os.RemoveAll", "os.Rename", "os.Create",
+			"os.WriteFile", "GENERIC_WRITE", "FSCTL_", "IOCTL_SCSI", "ATA_PASS_THROUGH", "SCSI_PASS_THROUGH", "FORMAT", "SetFilePointer",
+			"WriteFile(",
+		} {
+			if strings.Contains(codigo, p) {
+				t.Errorf("%s menciona %q: a leitura de saúde só lê", a.caminho, p)
+			}
+		}
+		// The disks are opened with NO access at all: only queries can be made on such a handle.
+		if n := strings.Count(codigo, `\.\PhysicalDrive`); n != 1 {
+			t.Errorf("%s abre discos físicos em %d lugares (esperava 1)", a.caminho, n)
+		}
+		if !strings.Contains(codigo, "windows.CreateFile(caminho, 0, windows.FILE_SHARE_READ|windows.FILE_SHARE_WRITE") {
+			t.Errorf("%s: o disco tem que ser aberto com acesso 0", a.caminho)
+		}
+		// The only file written is the reading, through the atomic writer.
+		if n := strings.Count(codigo, "arquivo.EscreverAtomico("); n != 1 {
+			t.Errorf("%s escreve arquivos em %d lugares (esperava 1: saude.json)", a.caminho, n)
+		}
+		// The event queries are fixed texts: nothing from the server or from the machine is put into a query.
+		if strings.Contains(codigo, "fmt.Sprintf") {
+			t.Errorf("%s monta texto com Sprintf: as consultas de eventos são fixas", a.caminho)
+		}
+	}
+	if !achou {
+		t.Error("não achei a leitura de saúde do executor")
 	}
 }

@@ -135,6 +135,11 @@ func executarPedido(args []string) {
 	if err != nil {
 		return
 	}
+	// The daily health reading started by the agent itself (2026-11-05): read only, one file, no result for the server.
+	if _, ok := acoes.EhLerSaude(args); ok {
+		gravarSaude(dados)
+		return
+	}
 	p, err := acoes.DeArgumentos(args)
 	if err != nil {
 		// Nothing outside the catalog runs. Without a valid id there is not even a place to write the refusal.

@@ -39,7 +39,7 @@ func TestSaudeDoNVMe(t *testing.T) {
 func TestBateriaDaInformacao(t *testing.T) {
 	b := make([]byte, 36)
 	binary.LittleEndian.PutUint32(b[0:], 0x80000000) // BATTERY_SYSTEM_BATTERY
-	b[4] = 1                                          // rechargeable
+	b[4] = 1                                         // rechargeable
 	binary.LittleEndian.PutUint32(b[12:], 50000)
 	binary.LittleEndian.PutUint32(b[16:], 41000)
 	binary.LittleEndian.PutUint32(b[32:], 312)

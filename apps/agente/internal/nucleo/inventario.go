@@ -9,6 +9,7 @@ import (
 
 	"cybertec/agente/internal/estado"
 	"cybertec/agente/internal/fila"
+	"cybertec/agente/internal/inventario"
 	"cybertec/agente/internal/servidor"
 )
 
@@ -106,6 +107,10 @@ func (a *Agente) coletarParaFila(q *fila.Fila) (enfileirou bool) {
 		return false
 	}
 	inv, problemas := a.Coletor.Coletar()
+	// The executor's half of the health (disks, battery, event log, BitLocker) joins the collector's half.
+	if exec := a.saudeDoExecutor(); exec != nil {
+		inv.Saude = inventario.JuntarSaude(inv.Saude, exec)
+	}
 	for _, codigo := range problemas {
 		a.Diario.Evento("inventario_leitura_falhou", "codigo", codigo)
 	}

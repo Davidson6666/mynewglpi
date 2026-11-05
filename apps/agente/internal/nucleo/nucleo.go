@@ -69,6 +69,8 @@ type Agente struct {
 	Atualizacao ConfigAtualizacao
 	// Acoes is the remote actions (stage 5, step 8). The zero value is off.
 	Acoes ConfigAcoes
+	// Saude is the privileged half of the machine health, read by the executor once a day. The zero value is off.
+	Saude ConfigSaude
 	// AtalhoPc keeps the desktop shortcut "Abrir chamado" with a fresh link to the portal of this computer (docs/acesso-pelo-pc.md).
 	// The zero value is off.
 	AtalhoPc ConfigAtalhoPc
@@ -88,6 +90,8 @@ type Agente struct {
 	ultimaColeta      time.Time
 	ultimaVerificacao inventario.Verificacao
 	temVerificacao    bool
+	// ultimoPedidoDeSaude is when the executor was last asked for the health reading.
+	ultimoPedidoDeSaude time.Time
 }
 
 func (a *Agente) agora() time.Time {

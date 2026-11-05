@@ -38,6 +38,7 @@ import (
 	"cybertec/agente/internal/estado"
 	"cybertec/agente/internal/guiado"
 	"cybertec/agente/internal/impressao"
+	"cybertec/agente/internal/inventario"
 	"cybertec/agente/internal/nucleo"
 	"cybertec/agente/internal/pessoas"
 	"cybertec/agente/internal/segredo"
@@ -183,6 +184,12 @@ func montar(pasta string, servidorURL string) (*nucleo.Agente, *diario.Diario, e
 			HostsExtras:     hostsDoPortal(cfg.Portal),
 			CaminhoDoAtalho: servico.CaminhoDoAtalho,
 			CaminhoDoIcone:  caminhoDoIcone,
+		},
+		Saude: nucleo.ConfigSaude{
+			Iniciar: servico.IniciarExecutor,
+			Ler: func() (*inventario.SaudePrivilegiada, time.Time, bool) {
+				return servico.LerSaudePrivilegiada(caminhos.Pasta)
+			},
 		},
 		Acoes: nucleo.ConfigAcoes{
 			Ativa:        cfg.AcoesRemotas,
