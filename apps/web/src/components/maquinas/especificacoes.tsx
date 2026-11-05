@@ -1,4 +1,8 @@
-import { ROTULO_ESTADO_ANTIVIRUS, type EspecificacoesDaMaquina } from '@glpi/shared';
+import {
+  ROTULO_ESTADO_ANTIVIRUS,
+  type EspecificacoesDaMaquina,
+  type SaudeDaMaquina,
+} from '@glpi/shared';
 import { useQuery } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
 import { Carregando, ErroAoCarregar } from '@/components/ui/estados';
@@ -201,6 +205,15 @@ export function Especificacoes({ maquinaId }: { maquinaId: string }) {
         </dl>
       </Grupo>
 
+      {e.saude ? (
+        <SaudeGrupos saude={e.saude} />
+      ) : (
+        <p className="rounded-card bg-surface p-3 text-xs">
+          A saúde da máquina (disco, bateria, falhas e Windows 11) aparece quando o agente for
+          atualizado para a versão 0.19.0 ou mais nova.
+        </p>
+      )}
+
       <Grupo titulo="Sistema e segurança">
         <dl className="grid grid-cols-1 gap-3 sm:grid-cols-3">
           <Item rotulo="Sistema">
@@ -224,5 +237,118 @@ export function Especificacoes({ maquinaId }: { maquinaId: string }) {
         </dl>
       </Grupo>
     </div>
+  );
+}
+
+const SIM_NAO = (v: boolean | null | undefined, sim: string, nao: string) =>
+  v === null || v === undefined ? null : v ? sim : nao;
+
+const ROTULO_BITLOCKER = {
+  ligado: 'Ligado (disco criptografado)',
+  desligado: 'Desligado (disco sem criptografia)',
+  suspenso: 'Suspenso',
+} as const;
+
+/** The machine health, in plain words. Every part is optional: what the machine does not report is left out. */
+function SaudeGrupos({ saude }: { saude: SaudeDaMaquina }) {
+  const { discos = [], bateria, falhas30d: f, windows: w, win11: x, uso } = saude;
+  const desgasteBateria =
+    bateria && bateria.capacidadeProjetoMWh > 0
+      ? Math.max(
+          0,
+          Math.round((1 - bateria.capacidadeAtualMWh / bateria.capacidadeProjetoMWh) * 100),
+        )
+      : null;
+  const faltaParaWin11 = x
+    ? [
+        x.tpm2 === false && 'TPM 2.0',
+        x.uefi === false && 'UEFI',
+        x.secureBoot === false && 'Secure Boot',
+      ].filter(Boolean)
+    : [];
+  return (
+    <Grupo titulo="Saúde">
+      <div className="flex flex-col gap-4">
+        {discos.length > 0 && (
+          <ul className="flex flex-col divide-y divide-border">
+            {discos.map((d, i) => (
+              <li key={`${d.nome}-${i}`} className="py-1.5 break-words">
+                <span className="font-medium">{d.nome}</span>
+                {' · '}
+                {d.falhaPrevista === true ? (
+                  <strong className="text-destructive">
+                    Vai falhar: troque o disco e faça backup
+                  </strong>
+                ) : d.falhaPrevista === false ? (
+                  'Sem sinal de falha'
+                ) : (
+                  'Não informa falha'
+                )}
+                <span className="text-muted-foreground">
+                  {d.desgastePercent !== null ? ` · ${d.desgastePercent}% da vida usada` : ''}
+                  {d.temperaturaC !== null ? ` · ${d.temperaturaC} °C` : ''}
+                  {d.horasLigado !== null
+                    ? ` · ${d.horasLigado.toLocaleString('pt-BR')} h ligado`
+                    : ''}
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+        <dl className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+          {desgasteBateria !== null && bateria && (
+            <Item rotulo="Bateria">
+              {`${desgasteBateria}% de desgaste`}
+              {bateria.ciclos !== null ? ` · ${bateria.ciclos} ciclos` : ''}
+            </Item>
+          )}
+          {f && (
+            <>
+              <Item rotulo="Telas azuis (30 dias)">{String(f.telasAzuis)}</Item>
+              <Item rotulo="Desligamentos inesperados (30 dias)">
+                {String(f.desligamentosInesperados)}
+              </Item>
+              <Item rotulo="Erros de disco (30 dias)">{String(f.errosDisco)}</Item>
+              <Item rotulo="Programas que travaram (30 dias)">{String(f.travamentos)}</Item>
+            </>
+          )}
+          {w && (
+            <>
+              <Item rotulo="Última atualização do Windows">
+                {w.ultimaAtualizacao ? formatarData(w.ultimaAtualizacao) : null}
+              </Item>
+              <Item rotulo="Reinício pendente">{SIM_NAO(w.reinicioPendente, 'Sim', 'Não')}</Item>
+              <Item rotulo="Windows ativado">{SIM_NAO(w.ativado, 'Sim', 'Não')}</Item>
+              <Item rotulo="Firewall">{SIM_NAO(w.firewallLigado, 'Ligado', 'Desligado')}</Item>
+              <Item rotulo="BitLocker">{w.bitlocker ? ROTULO_BITLOCKER[w.bitlocker] : null}</Item>
+            </>
+          )}
+          {x && (
+            <Item rotulo="Pronta para o Windows 11">
+              {faltaParaWin11.length > 0
+                ? `Não: falta ${faltaParaWin11.join(', ')}`
+                : x.tpm2 === true && x.uefi === true && x.secureBoot === true
+                  ? 'Sim'
+                  : null}
+            </Item>
+          )}
+          {uso && (
+            <>
+              <Item rotulo="Ligada há">
+                {uso.diasLigado !== null ? `${uso.diasLigado} dia(s) sem reiniciar` : null}
+              </Item>
+              <Item rotulo="Memória em uso">
+                {uso.memoriaUsoPercent !== null ? `${uso.memoriaUsoPercent}%` : null}
+              </Item>
+            </>
+          )}
+        </dl>
+        {uso && uso.inicializacao.length > 0 && (
+          <p className="text-xs break-words text-muted-foreground">
+            Iniciam com o Windows: {uso.inicializacao.join(', ')}.
+          </p>
+        )}
+      </div>
+    </Grupo>
   );
 }

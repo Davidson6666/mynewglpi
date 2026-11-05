@@ -63,6 +63,16 @@ export function hashDoInventario(dados: Inventario): string {
     },
     software: [...dados.software].sort((a, b) => jsonCanonico(a).localeCompare(jsonCanonico(b))),
     servicos: [...dados.servicos].sort((a, b) => a.nome.localeCompare(b.nome)),
+    // Days on, memory in use, disk temperature and hours on change all the time and never make a new version.
+    saude: dados.saude && {
+      ...dados.saude,
+      uso: dados.saude.uso && {
+        inicializacao: [...dados.saude.uso.inicializacao].sort(),
+      },
+      discos: dados.saude.discos
+        ?.map(({ temperaturaC: _t, horasLigado: _h, ...disco }) => disco)
+        .sort((a, b) => a.nome.localeCompare(b.nome)),
+    },
   };
   return hashToken(jsonCanonico(estavel));
 }
@@ -123,7 +133,10 @@ export function rotasAgente(appBase: FastifyInstance): void {
         throw new ErroHttp(429, 'Muitas tentativas com código errado. Aguarde 15 minutos.');
       }
       if (resultado === 'limite') {
-        throw new ErroHttp(409, 'Esse código já cadastrou todas as máquinas que podia. Peça um código novo à equipe.');
+        throw new ErroHttp(
+          409,
+          'Esse código já cadastrou todas as máquinas que podia. Peça um código novo à equipe.',
+        );
       }
       if (resultado !== 'pendente' && resultado !== 'aprovada') {
         throw new ErroHttp(400, 'Código inválido ou vencido. Peça um código novo à equipe.');
@@ -195,12 +208,17 @@ export function rotasAgente(appBase: FastifyInstance): void {
       const { tokenHash, impressao } = credencial(req);
       // The transaction ends (and a clone revocation is kept) BEFORE the 401 is raised.
       const r = await req.comoUsuario(async (tx) => {
-        const x = await tx.execute<{ estado: string; manifesto: string | null; assinatura: string | null }>(
+        const x = await tx.execute<{
+          estado: string;
+          manifesto: string | null;
+          assinatura: string | null;
+        }>(
           sql`select * from agente_atualizacao_oferta(${tokenHash}, ${impressao}, ${req.query.plataforma})`,
         );
         return x.rows[0];
       });
-      if (!r || r.estado === 'nao_autorizado') throw new ErroHttp(401, MENSAGENS.agenteNaoAutorizado);
+      if (!r || r.estado === 'nao_autorizado')
+        throw new ErroHttp(401, MENSAGENS.agenteNaoAutorizado);
       if (r.estado !== 'oferta' || !r.manifesto || !r.assinatura) {
         void reply.status(204);
         return undefined;
@@ -220,8 +238,10 @@ export function rotasAgente(appBase: FastifyInstance): void {
         );
         return x.rows[0];
       });
-      if (!r || r.estado === 'nao_autorizado') throw new ErroHttp(401, MENSAGENS.agenteNaoAutorizado);
-      if (r.estado !== 'ok' || !r.conteudo) throw new ErroHttp(404, 'Essa versão não está disponível.');
+      if (!r || r.estado === 'nao_autorizado')
+        throw new ErroHttp(401, MENSAGENS.agenteNaoAutorizado);
+      if (r.estado !== 'ok' || !r.conteudo)
+        throw new ErroHttp(404, 'Essa versão não está disponível.');
       return reply
         .header('content-type', 'application/octet-stream')
         .header('content-length', String(r.conteudo.length))

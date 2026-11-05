@@ -12,6 +12,7 @@ import { registrarAuditoria } from '../auditoria.js';
 import { autenticado, exigir, usuarioObrigatorio } from '../autorizacao.js';
 import {
   chamados,
+  maquinas,
   feriados,
   horariosExpediente,
   notificacoes,
@@ -143,7 +144,10 @@ export function rotasConfiguracao(appBase: FastifyInstance): void {
           // A notice about an LGPD request points to the request, not to a ticket.
           chamadoId: sql<
             string | null
-          >`case when ${notificacoes.tipo} = 'solicitacao_lgpd' then null else ${notificacoes.referenciaId} end`,
+          >`case when ${notificacoes.tipo} in ('solicitacao_lgpd', 'disco_falhando') then null else ${notificacoes.referenciaId} end`,
+          // A disk notice points to the machine (the name is the only thing from the machine that appears).
+          maquinaId: maquinas.id,
+          maquinaNome: maquinas.nome,
           numero: chamados.numero,
           titulo: chamados.titulo,
           criadaEm: notificacoes.criadaEm,
@@ -151,6 +155,10 @@ export function rotasConfiguracao(appBase: FastifyInstance): void {
         })
         .from(notificacoes)
         .leftJoin(chamados, eq(chamados.id, notificacoes.referenciaId))
+        .leftJoin(
+          maquinas,
+          and(eq(notificacoes.tipo, 'disco_falhando'), eq(maquinas.id, notificacoes.referenciaId)),
+        )
         .orderBy(desc(notificacoes.criadaEm))
         .limit(50),
     ),

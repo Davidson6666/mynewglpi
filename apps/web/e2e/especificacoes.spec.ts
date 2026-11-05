@@ -107,6 +107,37 @@ function inventarioAmpliado(nome: string) {
   };
 }
 
+/** What an agent 0.19.0 adds: the machine health. */
+function inventarioComSaude(nome: string) {
+  const base = inventarioAmpliado(nome);
+  return {
+    ...base,
+    agente: { ...base.agente, versao: '0.19.0' },
+    saude: {
+      discos: [
+        {
+          nome: 'Disco 0 (SSD de teste)',
+          falhaPrevista: true,
+          temperaturaC: 41,
+          horasLigado: 15234,
+          desgastePercent: 7,
+        },
+      ],
+      bateria: { capacidadeProjetoMWh: 50000, capacidadeAtualMWh: 20000, ciclos: 600 },
+      falhas30d: { telasAzuis: 4, desligamentosInesperados: 1, errosDisco: 0, travamentos: 2 },
+      windows: {
+        ultimaAtualizacao: '2026-10-30',
+        reinicioPendente: true,
+        ativado: true,
+        firewallLigado: true,
+        bitlocker: 'desligado',
+      },
+      win11: { tpm2: false, secureBoot: true, uefi: true },
+      uso: { diasLigado: 12, memoriaUsoPercent: 63, inicializacao: ['OneDrive', 'Teams'] },
+    },
+  };
+}
+
 /** Makes a customer and a machine with the given inventory, approves it and opens "Visão geral" of its record. */
 async function abrirAFicha(
   page: Page,
@@ -218,4 +249,37 @@ test('Dados técnicos mostra o tipo, os monitores, a conexão e os navegadores i
     path: `test-results/especificacoes-ampliadas-${info.project.name}.png`,
     fullPage: true,
   });
+});
+
+test('Dados técnicos mostra a saúde da máquina em palavras simples (agente 0.19.0)', async ({
+  page,
+  request,
+}, info) => {
+  await abrirAFicha(page, request, info, '0.19.0', inventarioComSaude);
+
+  const saude = page.getByRole('region', { name: 'Saúde' });
+  await expect(saude).toBeVisible();
+  await expect(saude.getByText('Vai falhar: troque o disco e faça backup')).toBeVisible();
+  await expect(saude.getByText(/7% da vida usada/)).toBeVisible();
+  await expect(saude.getByText(/15\.234 h ligado/)).toBeVisible();
+  await expect(saude.getByText('60% de desgaste · 600 ciclos')).toBeVisible();
+  await expect(saude.getByText('Telas azuis (30 dias)')).toBeVisible();
+  await expect(saude.getByText('Desligado (disco sem criptografia)')).toBeVisible();
+  await expect(saude.getByText('Não: falta TPM 2.0')).toBeVisible();
+  await expect(saude.getByText('12 dia(s) sem reiniciar')).toBeVisible();
+  await expect(saude.getByText(/Iniciam com o Windows: OneDrive, Teams/)).toBeVisible();
+  await expect(page.locator('body')).not.toContainText('undefined');
+  await semRolagemHorizontal(page);
+  await page.screenshot({ path: `test-results/saude-${info.project.name}.png`, fullPage: true });
+});
+
+test('uma máquina de agente antigo avisa que a saúde vem com o agente atualizado', async ({
+  page,
+  request,
+}, info) => {
+  await abrirAFicha(page, request, info, '0.15.0', inventarioAmpliado);
+  await expect(page.getByRole('region', { name: 'Saúde' })).toHaveCount(0);
+  await expect(
+    page.getByText(/aparece quando o agente for atualizado para a versão 0\.19\.0/),
+  ).toBeVisible();
 });

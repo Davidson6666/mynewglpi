@@ -323,6 +323,7 @@ export function rotasAgenteEquipe(appBase: FastifyInstance): void {
           rede: { macPrincipal: d.rede.macPrincipal, conexao: d.rede.conexao ?? null },
           // Only the recognised browsers, by name: the list of programs stays on the server.
           navegadores: navegadoresInstalados(d.software),
+          ...(d.saude ? { saude: d.saude } : {}),
         },
       };
     },

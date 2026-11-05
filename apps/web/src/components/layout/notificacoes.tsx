@@ -19,6 +19,7 @@ const TEXTO: Record<TipoNotificacao, string> = {
   status_alterado: 'Status do chamado alterado',
   reaberto: 'Chamado reaberto pelo cliente',
   solicitacao_lgpd: 'Nova solicitação de dados (LGPD)',
+  disco_falhando: 'Disco prestes a falhar',
 };
 
 /** Panel notifications. Failed Telegram deliveries also show here for managers. */
@@ -86,9 +87,11 @@ export function SinoNotificacoes() {
                 to={
                   n.tipo === 'solicitacao_lgpd'
                     ? '/lgpd'
-                    : n.chamadoId
-                      ? `/chamados/${n.chamadoId}`
-                      : '/fila'
+                    : n.tipo === 'disco_falhando' && n.maquinaId
+                      ? `/maquinas/${n.maquinaId}`
+                      : n.chamadoId
+                        ? `/chamados/${n.chamadoId}`
+                        : '/fila'
                 }
                 onClick={() => {
                   if (detalhes.current) detalhes.current.open = false;
@@ -99,7 +102,9 @@ export function SinoNotificacoes() {
                   {n.canal === 'telegram' && n.status === 'falhou' ? 'Telegram não entregue: ' : ''}
                   {TEXTO[n.tipo]}
                 </span>
-                {n.titulo && <span className="block truncate text-xs">{n.titulo}</span>}
+                {(n.titulo ?? n.maquinaNome) && (
+                  <span className="block truncate text-xs">{n.titulo ?? n.maquinaNome}</span>
+                )}
                 <span className="block text-xs text-muted-foreground tabular">
                   {formatarDataHora(n.criadaEm)}
                 </span>

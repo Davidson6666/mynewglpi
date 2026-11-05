@@ -442,6 +442,8 @@ export interface EspecificacoesDaMaquina {
   rede: { macPrincipal: string | null; conexao: Inventario['rede']['conexao'] | null };
   /** The browsers installed, recognised by the name of the program (the list of programs itself never leaves the server). */
   navegadores: string[];
+  /** Machine health (agent 0.19.0 and newer); absent for an older agent. */
+  saude?: SaudeDaMaquina;
 }
 
 const NAVEGADORES: Array<[string, RegExp]> = [

@@ -291,6 +291,9 @@ export interface Notificacao {
   canal: string;
   status: string;
   chamadoId: string | null;
+  /** Only for a disk notice (tipo disco_falhando). */
+  maquinaId?: string | null;
+  maquinaNome?: string | null;
   numero: number | null;
   titulo: string | null;
   criadaEm: string;

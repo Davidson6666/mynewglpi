@@ -152,6 +152,8 @@ export const TIPOS_NOTIFICACAO = [
   'status_alterado',
   'reaberto',
   'solicitacao_lgpd',
+  // Health (2026-11-05): a disk about to fail; the reference is the machine, not a ticket.
+  'disco_falhando',
 ] as const;
 export type TipoNotificacao = (typeof TIPOS_NOTIFICACAO)[number];
 // 'cancelada': a customer e-mail that was not sent because the person turned it off (or was

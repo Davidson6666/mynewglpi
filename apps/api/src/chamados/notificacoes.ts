@@ -44,6 +44,7 @@ const TITULO: Record<TipoNotificacao, string> = {
   status_alterado: 'Status do chamado alterado',
   reaberto: 'Chamado reaberto pelo cliente',
   solicitacao_lgpd: 'Nova solicitação de dados (LGPD)',
+  disco_falhando: '💽 Disco prestes a falhar',
 };
 
 /** Active users with the gestor profile (escalation recipients). */
