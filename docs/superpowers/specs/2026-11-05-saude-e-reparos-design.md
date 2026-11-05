@@ -82,3 +82,10 @@ Aprovado: desinstalar também programas que não são MSI, **só** pela desinsta
 - **BitLocker** entra na coleta normal, lido pela propriedade do volume que o Explorador de Arquivos usa (`System.Volume.BitLockerProtection` do disco C:, pela API do shell), sem WMI e sem privilégio.
 - **Temperatura do processador**: exceção aberta pelo David para o WMI (`MSAcpi_ThermalZoneTemperature`, namespace `rootWMI`), só no **executor** (que tem privilégio), pela ação `medir_temperatura`, a pedido da equipe. Muitos desktops não informam: o resultado é "sem informação". O coletor do agente continua sem WMI.
 
+
+## Acréscimo (decisão do David, 2026-11-05): leitura privilegiada da saúde pelo executor, uma vez por dia
+
+O coletor roda pela conta limitada `NT SERVICE\CybertecAgente`, que não lê o SMART, o log do NVMe, o log de eventos nem a bateria. A saúde fica em duas metades:
+
+- **Coletor (sem privilégio):** dias ligado, memória em uso, TPM, UEFI, Secure Boot, ativação, firewall, reinício pendente e nomes dos programas que iniciam com o Windows.
+- **Executor (`CybertecExecutor`, LocalSystem):** uma vez por dia, antes do inventário, o agente o liga com a leitura fixa `ler_saude`. Ele só lê (falha prevista e NVMe dos discos, bateria, contagem de eventos de 30 dias, data da última atualização, BitLocker), grava números num arquivo da pasta protegida do agente e para. Nada é apagado, alterado ou executado. Fica travado por teste de regras. É a primeira vez que o executor roda sem um pedido da equipe.

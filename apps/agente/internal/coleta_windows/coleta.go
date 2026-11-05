@@ -152,6 +152,9 @@ func (w *Windows) Coletar() (inventario.Inventario, []string) {
 
 	inv.AnyDesk.ID = w.anydesk()
 
+	// Health: the half this account may read (the executor adds the rest; see nucleo).
+	inv.Saude = saudeDoColetor(falha)
+
 	inv.Normalizar()
 	return inv, problemas
 }

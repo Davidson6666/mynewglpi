@@ -35,6 +35,17 @@ var camposAprovados = []string{
 	"maquina.tipoEquipamento", "rede.conexao",
 	"hardware.monitores[].fabricante", "hardware.monitores[].modelo", "hardware.monitores[].polegadas",
 	"hardware.monitores[].larguraPx", "hardware.monitores[].alturaPx", "hardware.monitores[].hz", "hardware.monitores[].principal",
+	// Added on 2026-11-05, approved by the David (design of machine health): flags and counts only, never a log text or a path;
+	// the startup list carries names, never command lines.
+	"saude.discos[].nome", "saude.discos[].falhaPrevista", "saude.discos[].temperaturaC", "saude.discos[].horasLigado",
+	"saude.discos[].desgastePercent",
+	"saude.bateria.capacidadeProjetoMWh", "saude.bateria.capacidadeAtualMWh", "saude.bateria.ciclos",
+	"saude.falhas30d.telasAzuis", "saude.falhas30d.desligamentosInesperados", "saude.falhas30d.errosDisco",
+	"saude.falhas30d.travamentos",
+	"saude.windows.ultimaAtualizacao", "saude.windows.reinicioPendente", "saude.windows.ativado", "saude.windows.firewallLigado",
+	"saude.windows.bitlocker",
+	"saude.win11.tpm2", "saude.win11.secureBoot", "saude.win11.uefi",
+	"saude.uso.diasLigado", "saude.uso.memoriaUsoPercent", "saude.uso.inicializacao",
 }
 
 // caminhosDosTipos walks the struct types and returns every JSON path they can produce.
@@ -105,6 +116,23 @@ func completo() Inventario {
 		Software: []Program{{Nome: "Google Chrome", Versao: s("130.0.0.0"), Editor: s("Google LLC")}},
 		Servicos: []Servico{{Nome: "Spooler", Estado: "rodando"}},
 		AnyDesk:  AnyDesk{ID: s("123456789")},
+		Saude:    saudeCompleta(),
+	}
+}
+
+func saudeCompleta() *Saude {
+	sim, nao := true, false
+	temp, desg, dias, mem := 38, 4, 2, 41
+	horas := int64(1200)
+	ciclos := uint32(300)
+	data, bit := "2026-10-30", BitLockerLigado
+	return &Saude{
+		Discos:  []DiscoSaude{{Nome: "Disco 0", FalhaPrevista: &nao, TemperaturaC: &temp, HorasLigado: &horas, DesgastePercent: &desg}},
+		Bateria: &Bateria{CapacidadeProjeto: 50000, CapacidadeAtual: 45000, Ciclos: &ciclos},
+		Falhas:  &Falhas{TelasAzuis: 1, DesligamentosInesperados: 1, ErrosDisco: 1, Travamentos: 1},
+		Windows: &WindowsSaude{UltimaAtualizacao: &data, ReinicioPendente: &nao, Ativado: &sim, FirewallLigado: &sim, BitLocker: &bit},
+		Win11:   &Win11{Tpm2: &sim, SecureBoot: &sim, Uefi: &sim},
+		Uso:     &Uso{DiasLigado: &dias, MemoriaUsoPercent: &mem, Inicializacao: []string{"OneDrive"}},
 	}
 }
 

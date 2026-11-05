@@ -42,6 +42,11 @@ func TestNuncaColetado(t *testing.T) {
 			if p == "AppData" && a.caminho == arquivoDoExecutor {
 				continue
 			}
+			// Approved by the David on 2026-11-05 (machine health): the days since the last restart, read with GetTickCount64 by
+			// the health file of the collector only.
+			if p == "GetTickCount" && a.caminho == arquivoDaSaudeDoColetor {
+				continue
+			}
 			if strings.Contains(codigo, p) {
 				t.Errorf("%s menciona %q: isso nunca é coletado (D4/D5)", a.caminho, p)
 			}
@@ -115,18 +120,30 @@ func TestColetaWindowsSoUsaAsFuncoesPermitidas(t *testing.T) {
 	procs := set("GetLogicalProcessorInformationEx", "GetNativeSystemInfo", "GetPhysicallyInstalledSystemMemory",
 		"GlobalMemoryStatusEx", "GetActiveProcessorCount", "WscGetSecurityProviderHealth",
 		// Added on 2026-10-30 (monitors, approved by the David): asks the device manager whether a monitor is connected NOW.
-		"CM_Locate_DevNodeW")
-	bibliotecas := set("kernel32.dll", "wscapi.dll", "cfgmgr32.dll")
+		"CM_Locate_DevNodeW",
+		// Added on 2026-11-05 (machine health, approved by the David): days on, firmware type, TPM version, Windows activation.
+		"GetTickCount64", "GetFirmwareType", "Tbsi_GetDeviceInfo", "SLIsGenuineLocal")
+	bibliotecas := set("kernel32.dll", "wscapi.dll", "cfgmgr32.dll", "tbs.dll", "slwga.dll")
 	chaves := set(`HARDWARE\DESCRIPTION\System\BIOS`, `HARDWARE\DESCRIPTION\System\CentralProcessor\0`,
 		`SOFTWARE\Microsoft\Windows NT\CurrentVersion`, `SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}`,
 		`SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall`, `SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall`,
 		// Added on 2026-10-30: the monitors that Windows has seen (the EDID of each one).
-		`SYSTEM\CurrentControlSet\Enum\DISPLAY`)
+		`SYSTEM\CurrentControlSet\Enum\DISPLAY`,
+		// Added on 2026-11-05 (machine health): Secure Boot, firewall on, restart pending (the key existing is the answer), and
+		// the NAMES of the machine-wide startup entries (never their command line).
+		`SYSTEM\CurrentControlSet\Control\SecureBoot\State`,
+		`SYSTEM\CurrentControlSet\Services\SharedAccess\Parameters\FirewallPolicy\StandardProfile`,
+		`SYSTEM\CurrentControlSet\Services\SharedAccess\Parameters\FirewallPolicy\PublicProfile`,
+		`SOFTWARE\Microsoft\Windows\CurrentVersion\Component Based Servicing\RebootPending`,
+		`SOFTWARE\Microsoft\Windows\CurrentVersion\WindowsUpdate\Auto Update\RebootRequired`,
+		`SOFTWARE\Microsoft\Windows\CurrentVersion\Run`, `SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Run`)
 	valores := set("SystemManufacturer", "SystemProductName", "ProcessorNameString", "ProductName", "CurrentBuildNumber",
 		"DisplayVersion", "ReleaseId", "UBR", "DisplayName", "Publisher", "SystemComponent", "ParentKeyName",
 		// Added on 2026-10-26: technical data of the machine approved by the David.
 		"InstallDate", "~MHz", "BaseBoardManufacturer", "BaseBoardProduct", "BIOSVendor", "BIOSVersion", "BIOSReleaseDate",
-		"DriverDesc", "DriverVersion", "HardwareInformation.qwMemorySize")
+		"DriverDesc", "DriverVersion", "HardwareInformation.qwMemorySize",
+		// Added on 2026-11-05 (machine health).
+		"UEFISecureBootEnabled", "EnableFirewall")
 
 	arquivos := 0
 	for _, a := range codigoDeProducao(t) {
@@ -216,6 +233,28 @@ func set(itens ...string) map[string]bool {
 }
 
 const arquivoDoAtualizador = "internal/servico/atualizador_windows.go"
+
+const arquivoDaSaudeDoColetor = "internal/coleta_windows/saude.go"
+
+// The startup list carries the NAMES of the Run entries only: the health file of the collector never reads a value's data.
+func TestASaudeDoColetorSoLeNomesDaInicializacao(t *testing.T) {
+	achou := false
+	for _, a := range codigoDeProducao(t) {
+		if a.caminho != arquivoDaSaudeDoColetor {
+			continue
+		}
+		achou = true
+		codigo := semComentarios(a)
+		for _, p := range []string{"GetStringValue", "GetStringsValue", "GetBinaryValue", "GetValue(", "ReadSubKeyNames"} {
+			if strings.Contains(codigo, p) {
+				t.Errorf("%s usa %s: da inicialização só saem os nomes", a.caminho, p)
+			}
+		}
+	}
+	if !achou {
+		t.Error("não achei o arquivo de saúde do coletor")
+	}
+}
 
 // The agent (low privilege) opens the service manager in ONE place, to start the updater service by its name: connect only, never
 // to list or to change services.

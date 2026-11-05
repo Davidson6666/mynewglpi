@@ -32,6 +32,8 @@ type Inventario struct {
 	Software []Program `json:"software"`
 	Servicos []Servico `json:"servicos"`
 	AnyDesk  AnyDesk   `json:"anydesk"`
+	// Saude is optional (2026-11-05): nil = not sent, and a server without the group never sees it.
+	Saude *Saude `json:"saude,omitempty"`
 }
 
 // Agente: the agent's version and the time since the service started. SegundosAtivo is a field of the
@@ -443,6 +445,10 @@ func (inv *Inventario) Normalizar() {
 	if id := inv.AnyDesk.ID; id != nil && !AnyDeskValido(*id) {
 		inv.AnyDesk.ID = nil
 	}
+
+	if inv.Saude != nil {
+		inv.Saude.normalizar()
+	}
 }
 
 // daLista keeps the value only when it is one of the allowed ones (the server refuses the whole inventory for a value outside the list).
@@ -542,6 +548,7 @@ func (inv Inventario) Estavel() string {
 		discos[i].Livre = nil
 	}
 	inv.Hardware.Discos = discos
+	inv.Saude = inv.Saude.semVariacao()
 	bruto, err := json.Marshal(inv)
 	if err != nil {
 		return ""
