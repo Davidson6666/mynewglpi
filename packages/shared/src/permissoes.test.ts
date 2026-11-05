@@ -132,6 +132,7 @@ describe('stage 2 profiles (docs/etapa-2.md)', () => {
       'conectar_remoto',
       'ver_sessoes_remotas',
       'editar_maquinas',
+      'fazer_orcamentos', // 2026-11-05, approved by the David
     ]);
   });
 

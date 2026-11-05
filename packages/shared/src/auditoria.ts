@@ -94,6 +94,11 @@ export const ACOES_AUDITORIA = [
   'nfo_baixado',
   // 2026-11-05: a signed agent release published from the administrator's screen.
   'agente_versao_publicada',
+  // 2026-11-05: the upgrade quotes (never the prices in the audit, only that it happened).
+  'orcamento_criado',
+  'orcamento_alterado',
+  'orcamento_status_alterado',
+  'orcamento_pdf_gerado',
 ] as const;
 export type AcaoAuditoria = (typeof ACOES_AUDITORIA)[number];
 

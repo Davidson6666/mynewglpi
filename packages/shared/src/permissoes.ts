@@ -33,6 +33,8 @@ export const PERMISSOES = [
   'publicar_artigos',
   // 2026-10-30: list and download the msinfo32 file (.nfo) of a machine. It carries processes, environment variables and user names.
   'baixar_nfo',
+  // 2026-11-05: make and print the upgrade quote of machines (a technician only for the customers of the carteira, by RLS).
+  'fazer_orcamentos',
 ] as const;
 
 export type Permissao = (typeof PERMISSOES)[number];
@@ -62,6 +64,7 @@ const TECNICO: readonly Permissao[] = [
   'ver_sessoes_remotas',
   // Operational machine fields only; the database trigger enforces the column list.
   'editar_maquinas',
+  'fazer_orcamentos',
 ];
 
 // Every permission a team profile may hold (link-only permissions excluded).
@@ -160,4 +163,5 @@ export const ROTULO_PERMISSAO: Record<Permissao, string> = {
   executar_acoes_remotas: 'Executar ações remotas nas máquinas (impressora, rede, reiniciar)',
   publicar_artigos: 'Revisar e publicar artigos da base de conhecimento para os clientes',
   baixar_nfo: 'Listar e baixar o arquivo msinfo32 (.nfo) de uma máquina',
+  fazer_orcamentos: 'Fazer e imprimir orçamentos de melhoria das máquinas',
 };
