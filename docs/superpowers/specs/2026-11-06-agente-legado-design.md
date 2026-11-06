@@ -1,6 +1,6 @@
 # Agente legado para Windows 7 e Server 2008 R2 (2026-11-06)
 
-Estado: **rascunho para aprovação do David**. Nada foi construído.
+Estado: **rascunho para aprovação do David**. Nada foi construído. Respostas do David em 2026-11-06: há máquinas de **32 e de 64 bits**; **não existe VM nem máquina com Windows 7 para testar** ("vai ter que fazer no escuro").
 
 ## Por quê
 
@@ -45,7 +45,7 @@ O agente atual é feito com Go 1.27, que só roda em Windows 10 e Server 2016 ou
 
 ## O servidor
 
-- **Plataformas novas** em `PLATAFORMAS_AGENTE`: `windows-legado-amd64` e, se o David confirmar máquinas de 32 bits, `windows-legado-386`. Migração troca as restrições (`agente_versoes_plataforma`, `agente_distribuicao_plataforma`). As rotas de atualização já recebem a plataforma como parâmetro.
+- **Plataformas novas** em `PLATAFORMAS_AGENTE`: `windows-legado-amd64` e `windows-legado-386` (o David tem máquinas das duas). Migração troca as restrições (`agente_versoes_plataforma`, `agente_distribuicao_plataforma`). As rotas de atualização já recebem a plataforma como parâmetro.
 - **Coluna nova `agentes.plataforma`**, padrão `windows-amd64`, preenchida no registro e na implantação por um campo opcional `plataforma` que só o agente legado manda. O aviso de atualização do batimento, hoje fixo em `windows-amd64`, passa a usar a plataforma gravada do agente. Assim a atualização do agente novo nunca chega a máquina antiga, e o contrário também não.
 - **"Versões do agente" (`/configuracoes/agente`):** um seletor de plataforma; cada uma tem a sua versão oferecida. A publicação continua assinada com as mesmas chaves (o manifesto assinado já leva a plataforma).
 - **Lista de máquinas:** filtro **"Windows antigo"** (agente legado). **Ficha:** aviso "Agente legado: só inventário. Ações remotas e saúde não existem nesta máquina" e a sugestão do diagnóstico "Windows sem suporte da Microsoft: migrar para Windows 10 ou 11". Ações remotas: o servidor recusa o pedido para máquina de agente legado, com mensagem clara em português, em vez de deixar na fila para sempre.
@@ -56,13 +56,11 @@ O agente atual é feito com Go 1.27, que só roda em Windows 10 e Server 2016 ou
 - Compilação cruzada com Go 1.20 e testes de unidade do que não depende do Windows (montagem do inventário, contrato, verificação de assinatura, fila).
 - Teste de contrato contra a API de teste, igual ao do agente atual.
 - Teste de que o pacote do agente legado **não** importa nada de `apps/agente/internal` e de que não tem WMI nem executor (como o `internal/regras` faz hoje).
-- **Prova de verdade só numa VM com Windows 7 SP1 (ou Server 2008 R2)**, com instalação, registro, inventário na ficha, atualização assinada e remoção. Sem a VM o agente legado **não** é dado como pronto.
+- **Sem VM (decisão do David: fazer no escuro).** Por isso o desenho troca o critério de "pronto". O agente legado só é dado como **"construído e conferido no que dá, ainda não provado em Windows 7"**. Só vira "pronto" quando rodar de verdade numa máquina com Windows 7, e o sistema mostra isso (a versão publicada fica **sem ser a estável** até alguém confirmar).
+- **O que se confere no escuro:** (1) lista de toda função do Windows que o agente chama (carregadas por nome também), cada uma checada na documentação da Microsoft como existente no Windows 7 / Server 2008 R2, num teste que falha se entrar uma função fora da lista; (2) o executável de 32 e de 64 bits compila com Go 1.20 e abre no Windows 11 (`versao`, `executar` contra a API de teste), o que prova a lógica, não o Windows 7; (3) o programa nunca roda comando do Windows e nunca grava fora da própria pasta e do serviço.
+- **Primeira prova real, com risco pequeno:** instalar numa **única** máquina que o David alcance (de preferência da própria loja, com AnyDesk), antes de qualquer cliente. O agente só lê e só envia; o pior caso é não iniciar ou não conectar, e o `remover` tira tudo. O resultado (log do agente) volta para eu corrigir.
+- **Se ele aparecer um dia:** uma VM Windows 7 SP1 (ISO e licença) permite fechar o teste de ponta a ponta; o Windows 7 não é mais distribuído pela Microsoft, então qualquer ISO de outra fonte passa antes pela aprovação do David (CLAUDE.md, seção 11).
 
 ## O que fica para quem constrói
 
 Escolha das versões das bibliotecas que compilam no Go 1.20; como ler tipo de disco sem WMI; quais raízes embutir; nome dos arquivos e das telas; se o atalho do desktop entra.
-
-## Perguntas em aberto para o David
-
-1. As máquinas Windows 7 são de **32 ou de 64 bits** (ou os dois)? Define se existe `windows-legado-386`.
-2. Você tem uma **VM com Windows 7 SP1** (ou Server 2008 R2) para o teste, com ISO e licença? Sem ela não dá para provar.
