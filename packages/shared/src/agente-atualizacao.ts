@@ -9,17 +9,28 @@ import { z } from 'zod';
  * `windows-legado-*` is the legacy agent (David, 2026-11-06): inventory only, for Windows 7 SP1 and Server 2008 R2, in 32 and 64 bits.
  * Each agent receives only the update of its own platform.
  */
-export const PLATAFORMAS_AGENTE = ['windows-amd64', 'windows-legado-amd64', 'windows-legado-386'] as const;
+export const PLATAFORMAS_AGENTE = [
+  'windows-amd64',
+  'windows-legado-amd64',
+  'windows-legado-386',
+] as const;
 export type PlataformaAgente = (typeof PLATAFORMAS_AGENTE)[number];
 /** The platform of every agent that does not say one (the agents that exist today). */
 export const PLATAFORMA_PADRAO: PlataformaAgente = 'windows-amd64';
+/** How each platform is called on screen (the team picks one in "Versões do agente"). */
+export const ROTULO_PLATAFORMA_AGENTE: Record<PlataformaAgente, string> = {
+  'windows-amd64': 'Windows 10/11 e Server 2016 ou mais novo (64 bits)',
+  'windows-legado-amd64': 'Windows antigo: Windows 7 e Server 2008 R2 (64 bits)',
+  'windows-legado-386': 'Windows antigo: Windows 7 e Server 2008 R2 (32 bits)',
+};
 /** True for the platforms of the legacy agent. */
 export function ehPlataformaLegada(p: PlataformaAgente): boolean {
   return p.startsWith('windows-legado-');
 }
 
 /** `X.Y.Z`, numbers only: no pre-release, no build text (the comparison below depends on that). */
-export const VERSAO_AGENTE_REGEX = /^(0|[1-9][0-9]{0,3})\.(0|[1-9][0-9]{0,3})\.(0|[1-9][0-9]{0,3})$/;
+export const VERSAO_AGENTE_REGEX =
+  /^(0|[1-9][0-9]{0,3})\.(0|[1-9][0-9]{0,3})\.(0|[1-9][0-9]{0,3})$/;
 
 /** -1, 0 or 1; null when either text is not a version of the agent. */
 export function compararVersoes(a: string, b: string): -1 | 0 | 1 | null {
@@ -75,7 +86,9 @@ export interface OfertaAtualizacao {
   assinatura: string;
 }
 
-export const consultaAtualizacaoSchema = z.object({ plataforma: z.enum(PLATAFORMAS_AGENTE) }).strict();
+export const consultaAtualizacaoSchema = z
+  .object({ plataforma: z.enum(PLATAFORMAS_AGENTE) })
+  .strict();
 export const arquivoAtualizacaoSchema = z
   .object({ plataforma: z.enum(PLATAFORMAS_AGENTE), versao: z.string().regex(VERSAO_AGENTE_REGEX) })
   .strict();
@@ -149,7 +162,11 @@ export interface DistribuicaoDoAgente {
   alteradoEm: string | null;
   versoes: VersaoDoAgente[];
   /** How the attempts of the last 30 days ended (totals only, no machine names). */
-  ultimosResultados: { resultado: ResultadoAtualizacao; motivo: MotivoAtualizacao; total: number }[];
+  ultimosResultados: {
+    resultado: ResultadoAtualizacao;
+    motivo: MotivoAtualizacao;
+    total: number;
+  }[];
 }
 
 export const definirEstavelSchema = z

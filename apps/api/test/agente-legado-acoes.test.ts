@@ -2,12 +2,20 @@
 // legacy one, with a clear sentence, instead of leaving the request in a queue that nobody will ever read.
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { AgenteFalso, gerarCodigo } from './helpers/agente-falso.js';
-import { criarAppTeste, ORIGEM, usuarioLogado, type AppTeste, type Cookies } from './helpers/app.js';
+import {
+  criarAppTeste,
+  ORIGEM,
+  usuarioLogado,
+  type AppTeste,
+  type Cookies,
+} from './helpers/app.js';
 import { criarCliente, criarMaquina, encerrarConexoes, limparBanco, owner } from './helpers/db.js';
 
 let t: AppTeste;
 beforeAll(async () => {
-  t = await criarAppTeste({ config: { LIMITE_PUBLICO_POR_MIN: 5000, LIMITE_AGENTE_POR_MIN: 5000 } });
+  t = await criarAppTeste({
+    config: { LIMITE_PUBLICO_POR_MIN: 5000, LIMITE_AGENTE_POR_MIN: 5000 },
+  });
 });
 afterAll(async () => {
   await t.app.close();
@@ -43,8 +51,11 @@ beforeEach(async () => {
 });
 
 const acoesGravadas = async (maquinaId: string) =>
-  (await owner.pool.query('select count(*)::int as n from acoes_remotas where maquina_id = $1', [maquinaId]))
-    .rows[0].n as number;
+  (
+    await owner.pool.query('select count(*)::int as n from acoes_remotas where maquina_id = $1', [
+      maquinaId,
+    ])
+  ).rows[0].n as number;
 
 describe('ação remota para máquina de agente legado', () => {
   it('é recusada com 409 e a frase clara, e nada é gravado', async () => {
@@ -61,7 +72,10 @@ describe('ação remota para máquina de agente legado', () => {
     });
     expect(r.statusCode).toBe(200);
     const itens = r.json<{ itens: { maquinaId: string; ok: boolean; texto?: string }[] }>().itens;
-    expect(itens.find((i) => i.maquinaId === legada.id)).toMatchObject({ ok: false, texto: MENSAGEM });
+    expect(itens.find((i) => i.maquinaId === legada.id)).toMatchObject({
+      ok: false,
+      texto: MENSAGEM,
+    });
     expect(itens.find((i) => i.maquinaId === comum.id)).toMatchObject({ ok: true });
     expect(await acoesGravadas(legada.id)).toBe(0);
   });

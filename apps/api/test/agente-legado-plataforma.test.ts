@@ -5,12 +5,20 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { assinarArquivo, gerarParDeChaves, verificarPublicacao } from '../src/agente/assinatura.js';
 import { gravarVersao } from '../src/agente/publicacao.js';
 import { AgenteFalso, gerarCodigo } from './helpers/agente-falso.js';
-import { criarAppTeste, ORIGEM, usuarioLogado, type AppTeste, type Cookies } from './helpers/app.js';
+import {
+  criarAppTeste,
+  ORIGEM,
+  usuarioLogado,
+  type AppTeste,
+  type Cookies,
+} from './helpers/app.js';
 import { criarCliente, criarMaquina, encerrarConexoes, limparBanco, owner } from './helpers/db.js';
 
 let t: AppTeste;
 beforeAll(async () => {
-  t = await criarAppTeste({ config: { LIMITE_PUBLICO_POR_MIN: 5000, LIMITE_AGENTE_POR_MIN: 5000 } });
+  t = await criarAppTeste({
+    config: { LIMITE_PUBLICO_POR_MIN: 5000, LIMITE_AGENTE_POR_MIN: 5000 },
+  });
 });
 afterAll(async () => {
   await t.app.close();
@@ -72,7 +80,6 @@ describe('a plataforma do agente', () => {
     const agente = new AgenteFalso(t.app, undefined, '1.0.0', PLATAFORMA_LEGADA);
     await agente.registrarOuFalhar(await gerarCodigo(t.app, tecnico, maquinaId));
     expect(await plataformaGravada(maquinaId)).toBe(PLATAFORMA_LEGADA);
-
   });
 
   it('plataforma fora da lista é recusada com 400', async () => {

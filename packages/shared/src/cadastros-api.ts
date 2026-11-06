@@ -165,6 +165,8 @@ export const listarMaquinasSchema = z.object({
   clienteId: z.uuid().optional(),
   unidadeId: z.uuid().optional(),
   inativas: z.enum(['1']).optional(),
+  // Only the machines whose active agent is the legacy one ("Windows antigo"; team only, the database hides agents from anyone else).
+  agenteLegado: z.enum(['1']).optional(),
 });
 
 // ---------- Carteira e vínculos ----------

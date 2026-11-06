@@ -61,6 +61,11 @@ function Linha({
             {!m.ativo && (
               <span className="ml-2 text-xs font-normal text-muted-foreground">(desativada)</span>
             )}
+            {m.agenteLegado && (
+              <span className="ml-2 rounded-control bg-surface px-1.5 py-0.5 text-xs font-normal text-muted-foreground">
+                Windows antigo
+              </span>
+            )}
           </span>
           {m.usuarioAtual && (
             <span className="block truncate text-xs text-muted-foreground">{m.usuarioAtual}</span>
@@ -136,6 +141,7 @@ export function MaquinasAgrupadas({
 }) {
   const [inativas, setInativas] = useState(false);
   const [filtro, setFiltro] = useState('');
+  const [soLegado, setSoLegado] = useState(false);
   const [marcadas, setMarcadas] = useState<Set<string>>(new Set());
   const podeMarcar = podePedirLote || podeDesativar || podeOrcar;
   const q = useQuery({
@@ -150,6 +156,7 @@ export function MaquinasAgrupadas({
     const todas = (q.data ?? []).filter(
       (m) =>
         !(m.pendenteAprovacao && m.ativo) &&
+        (!soLegado || m.agenteLegado === true) &&
         (!texto ||
           [m.nome, m.ipInterno, m.sistemaOperacional, m.usuarioAtual, m.setor]
             .filter(Boolean)
@@ -173,7 +180,7 @@ export function MaquinasAgrupadas({
         return { unidade: u, maquinas: daUnidade, setores };
       })
       .filter((g) => g.maquinas.length > 0 || (!texto && g.unidade.ativo));
-  }, [q.data, cliente.unidades, filtro]);
+  }, [q.data, cliente.unidades, filtro, soLegado]);
 
   // Only machines that can answer (active, approved) can be marked; the marks that are no longer on the list are dropped.
   const marcaveis = useMemo(
@@ -212,6 +219,16 @@ export function MaquinasAgrupadas({
                 }
               />
               Selecionar todas
+            </label>
+          )}
+          {q.data?.some((m) => m.agenteLegado) && (
+            <label className="flex min-h-9 cursor-pointer items-center gap-2 text-sm">
+              <input
+                type="checkbox"
+                checked={soLegado}
+                onChange={(e) => setSoLegado(e.target.checked)}
+              />
+              Só Windows antigo
             </label>
           )}
           <label className="flex min-h-9 items-center gap-2 text-sm">

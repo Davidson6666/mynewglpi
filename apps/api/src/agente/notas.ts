@@ -36,3 +36,16 @@ export async function notasDasMaquinas(
   for (const r of ultimos.rows) notas.set(r.maquina_id, notaDaMaquina(r.dados));
   return notas;
 }
+
+/** Which of these machines have the legacy agent (Windows 7 / Server 2008 R2) as their active agent. Team only (agents are hidden by RLS). */
+export async function maquinasComAgenteLegado(tx: Tx, ids: string[]): Promise<Set<string>> {
+  if (ids.length === 0) return new Set();
+  const r = await tx.execute<{ maquina_id: string }>(sql`
+    select maquina_id from agentes
+    where revogado_em is null and plataforma like 'windows-legado-%'
+      and maquina_id in (${sql.join(
+        ids.map((id) => sql`${id}::uuid`),
+        sql`, `,
+      )})`);
+  return new Set(r.rows.map((x) => x.maquina_id));
+}

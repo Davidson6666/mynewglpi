@@ -25,7 +25,7 @@ import {
   usuarios,
 } from '../db/schema.js';
 import { ErroHttp, MENSAGENS } from '../erros.js';
-import { notasDasMaquinas } from '../agente/notas.js';
+import { maquinasComAgenteLegado, notasDasMaquinas } from '../agente/notas.js';
 import { auditarCadastro } from './comum.js';
 
 const MAPA_MAQUINA = {
@@ -90,11 +90,16 @@ export function rotasMaquinas(appBase: FastifyInstance): void {
     '/api/maquinas',
     { config: exigir('ver_maquinas'), schema: { querystring: listarMaquinasSchema } },
     async (req) => {
-      const { clienteId, unidadeId, inativas } = req.query;
+      const { clienteId, unidadeId, inativas, agenteLegado } = req.query;
       const filtros: SQL[] = [];
       if (clienteId) filtros.push(eq(maquinas.clienteId, clienteId));
       if (unidadeId) filtros.push(eq(maquinas.unidadeId, unidadeId));
       if (!inativas) filtros.push(eq(maquinas.ativo, true));
+      // Agents are visible only to the team (row level security), so for anyone else this filter finds nothing.
+      if (agenteLegado)
+        filtros.push(
+          sql`${maquinas.id} in (select maquina_id from agentes where revogado_em is null and plataforma like 'windows-legado-%')`,
+        );
       const u = usuarioObrigatorio(req);
       return req.comoUsuario(async (tx) => {
         const lista = await tx
@@ -124,13 +129,17 @@ export function rotasMaquinas(appBase: FastifyInstance): void {
           .limit(1000);
         // The score (2026-11-05) is for the team only (one query for the whole list).
         if (u.tipo !== 'equipe' || lista.length === 0) return lista;
-        const notas = await notasDasMaquinas(
-          tx,
-          lista.map((m) => m.id),
-        );
+        const ids = lista.map((m) => m.id);
+        const notas = await notasDasMaquinas(tx, ids);
+        const legadas = await maquinasComAgenteLegado(tx, ids);
         return lista.map((m) => {
           const n = notas.get(m.id) ?? null;
-          return { ...m, nota: n?.nota ?? null, faixa: n?.faixa ?? null };
+          return {
+            ...m,
+            nota: n?.nota ?? null,
+            faixa: n?.faixa ?? null,
+            agenteLegado: legadas.has(m.id),
+          };
         });
       });
     },
@@ -165,7 +174,12 @@ export function rotasMaquinas(appBase: FastifyInstance): void {
         const { anydeskId, ...resto } = m.maquina;
         return {
           ...resto,
-          ...(equipe ? { temAnydesk: anydeskId !== null } : {}),
+          ...(equipe
+            ? {
+                temAnydesk: anydeskId !== null,
+                agenteLegado: (await maquinasComAgenteLegado(tx, [m.maquina.id])).has(m.maquina.id),
+              }
+            : {}),
           cliente: m.cliente,
           unidade: m.unidade,
           setor: m.maquina.setorId ? { id: m.maquina.setorId, nome: m.setorNome } : null,

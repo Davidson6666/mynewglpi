@@ -123,6 +123,8 @@ export interface MaquinaResumo {
   /** The machine score (team only; null without inventory). */
   nota?: number | null;
   faixa?: import('@glpi/shared').FaixaNota | null;
+  /** The active agent is the legacy one (Windows 7 / Server 2008 R2, inventory only). Team only. */
+  agenteLegado?: boolean;
 }
 
 export interface MaquinaFicha {
@@ -138,6 +140,8 @@ export interface MaquinaFicha {
   ipInterno: string | null;
   /** Team only. The ID itself is revealed on demand (audited). */
   temAnydesk?: boolean;
+  /** Team only: the active agent is the legacy one (inventory only). */
+  agenteLegado?: boolean;
   modoAcessoPadrao: import('@glpi/shared').ModoAcesso;
   statusAgente: 'sem_agente' | 'com_agente';
   ultimoContatoEm: string | null;

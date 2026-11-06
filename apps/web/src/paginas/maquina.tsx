@@ -222,6 +222,18 @@ function Ficha({ m }: { m: MaquinaFicha }) {
         </Alerta>
       )}
 
+      {equipe && m.agenteLegado && (
+        <Alerta tipo="info">
+          <p className="font-medium">
+            Agente legado: só inventário. Ações remotas e saúde não existem nesta máquina.
+          </p>
+          <p className="mt-1 text-xs">
+            Ela usa o agente para Windows antigos (Windows 7 e Server 2008 R2). Para atender, use o
+            AnyDesk.
+          </p>
+        </Alerta>
+      )}
+
       {agente.data?.serialDivergente && (
         <AvisoSerialDivergente m={m} divergencia={agente.data.serialDivergente} />
       )}
@@ -240,7 +252,18 @@ function Ficha({ m }: { m: MaquinaFicha }) {
           ...(equipe
             ? [
                 { id: 'agente', rotulo: 'Agente', conteudo: <AbaAgente m={m} /> },
-                { id: 'acoes', rotulo: 'Ações', conteudo: <AcoesRemotas m={m} /> },
+                {
+                  id: 'acoes',
+                  rotulo: 'Ações',
+                  conteudo: m.agenteLegado ? (
+                    <Alerta tipo="info">
+                      Esta máquina usa o agente legado, que só faz inventário. Ações remotas não
+                      existem nela.
+                    </Alerta>
+                  ) : (
+                    <AcoesRemotas m={m} />
+                  ),
+                },
                 { id: 'historico', rotulo: 'Histórico', conteudo: <Historico id={m.id} /> },
               ]
             : []),

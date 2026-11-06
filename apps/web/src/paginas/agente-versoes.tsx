@@ -1,5 +1,8 @@
 import {
+  PLATAFORMAS_AGENTE,
   ROTULO_MOTIVO_ATUALIZACAO,
+  ROTULO_PLATAFORMA_AGENTE,
+  type PlataformaAgente,
   type DistribuicaoDoAgente,
   type VersaoDoAgente,
 } from '@glpi/shared';
@@ -8,7 +11,7 @@ import { useState, type FormEvent } from 'react';
 import { PublicarVersao } from '@/components/agente/publicar-versao';
 import { Alerta } from '@/components/ui/alerta';
 import { Button } from '@/components/ui/button';
-import { AreaTexto } from '@/components/ui/campo';
+import { AreaTexto, classeInput } from '@/components/ui/campo';
 import { Dialogo } from '@/components/ui/dialogo';
 import { Carregando, ErroAoCarregar, Vazio } from '@/components/ui/estados';
 import { api, mensagemDeErro } from '@/lib/api';
@@ -34,17 +37,19 @@ function tamanhoLegivel(bytes: number): string {
  * offer it. The administrator chooses the stable version, or pauses the distribution, and says why (it goes to the audit).
  */
 export function AgenteVersoes() {
+  // Each platform has its own stable version (the legacy agent, for Windows 7 and Server 2008 R2, is a separate build).
+  const [plataforma, setPlataforma] = useState<PlataformaAgente>('windows-amd64');
   const q = useQuery({
-    queryKey: ['agente-distribuicao'],
-    queryFn: () => api<DistribuicaoDoAgente>('/api/agente/distribuicao/windows-amd64'),
+    queryKey: ['agente-distribuicao', plataforma],
+    queryFn: () => api<DistribuicaoDoAgente>(`/api/agente/distribuicao/${plataforma}`),
   });
   // null = the dialog is closed; { versao: null } = pause; { versao } = make this one stable.
   const [escolha, setEscolha] = useState<{ versao: VersaoDoAgente | null } | null>(null);
   const [feito, setFeito] = useState<string | null>(null);
   const envio = useEnvio(
     (corpo: { versaoId: string | null; motivo: string }) =>
-      api<DistribuicaoDoAgente>('/api/agente/distribuicao/windows-amd64', { metodo: 'PUT', corpo }),
-    [['agente-distribuicao']],
+      api<DistribuicaoDoAgente>(`/api/agente/distribuicao/${plataforma}`, { metodo: 'PUT', corpo }),
+    [['agente-distribuicao', plataforma]],
   );
   const estavel = q.data?.versoes.find((v) => v.estavel) ?? null;
 
@@ -76,6 +81,26 @@ export function AgenteVersoes() {
         você escolhe qual versão é oferecida a elas, ou pausa a distribuição. A atualização
         automática só funciona nas máquinas em que ela foi ligada.
       </p>
+      <div className="mb-4 max-w-md">
+        <label htmlFor="plataforma-agente" className="mb-1 block text-sm font-medium">
+          Plataforma
+        </label>
+        <select
+          id="plataforma-agente"
+          value={plataforma}
+          onChange={(e) => {
+            setPlataforma(e.target.value as PlataformaAgente);
+            setFeito(null);
+          }}
+          className={classeInput}
+        >
+          {PLATAFORMAS_AGENTE.map((p) => (
+            <option key={p} value={p}>
+              {ROTULO_PLATAFORMA_AGENTE[p]}
+            </option>
+          ))}
+        </select>
+      </div>
       {q.isPending && <Carregando />}
       {q.isError && (
         <ErroAoCarregar mensagem={mensagemDeErro(q.error)} tentarDeNovo={() => void q.refetch()} />
