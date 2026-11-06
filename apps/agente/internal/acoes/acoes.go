@@ -32,6 +32,9 @@ var Catalogo = []string{ImpressoraReiniciar, ImpressoraLimpar, RedeDNS, RedeReno
 	CorrecaoRapida, CorrecaoProfunda, RedeRedefinir, WindowsUpdateBuscar, ServicoParar, ServicoIniciar, ServicoReiniciar, ProgramaDesinstalar,
 	MedirTemperatura}
 
+// PalavraAgora is the third start word of the executor when the restart is "now, without warning".
+const PalavraAgora = "agora"
+
 // The warning before a restart: 1 to 30 minutes, 5 when not said.
 const (
 	PrazoReiniciarPadrao = 300
@@ -54,6 +57,9 @@ type Pedido struct {
 	Prazo           int    `json:"prazoSegundos,omitempty"`
 	NomeNovo        string `json:"nomeNovo,omitempty"`
 	ReiniciarDepois bool   `json:"reiniciarDepois,omitempty"`
+	// Agora asks to restart at once, with no countdown (David, 2026-11-06). Only the restart and the rename with restart take it. A Prazo
+	// of 0 alone still means "the usual warning".
+	Agora bool `json:"agora,omitempty"`
 	// Alvo is the service or the program of the four actions that take one (2026-11-05). It is only a lookup key for the executor: it is
 	// never run, and it is checked here, by the API and by the database.
 	Alvo string `json:"alvo,omitempty"`
@@ -140,12 +146,20 @@ func Validar(p Pedido) (Pedido, error) {
 	if p.Acao == RenomearComputador && !NomeValido(p.NomeNovo) {
 		return p, ErrPedidoInvalido
 	}
-	if p.Acao == Reiniciar || (p.Acao == RenomearComputador && p.ReiniciarDepois) {
-		if p.Prazo == 0 {
-			p.Prazo = PrazoReiniciarPadrao
-		}
-		if p.Prazo < PrazoReiniciarMin || p.Prazo > PrazoReiniciarMax {
-			return p, ErrPedidoInvalido
+	reinicia := p.Acao == Reiniciar || (p.Acao == RenomearComputador && p.ReiniciarDepois)
+	if p.Agora && (!reinicia || p.Prazo != 0) {
+		return p, ErrPedidoInvalido
+	}
+	if reinicia {
+		if p.Agora {
+			p.Prazo = 0
+		} else {
+			if p.Prazo == 0 {
+				p.Prazo = PrazoReiniciarPadrao
+			}
+			if p.Prazo < PrazoReiniciarMin || p.Prazo > PrazoReiniciarMax {
+				return p, ErrPedidoInvalido
+			}
 		}
 	} else {
 		p.Prazo = 0
@@ -157,7 +171,11 @@ func Validar(p Pedido) (Pedido, error) {
 // (kept by the service manager, never in a file). The rename adds two more: the new name and 0 or 1 for the restart afterwards.
 // DeArgumentos is the other side.
 func Argumentos(p Pedido) []string {
-	args := []string{p.ID, p.Acao, strconv.Itoa(p.Prazo)}
+	prazo := strconv.Itoa(p.Prazo)
+	if p.Agora {
+		prazo = PalavraAgora
+	}
+	args := []string{p.ID, p.Acao, prazo}
 	if ComAlvo(p.Acao) {
 		args = append(args, p.Alvo)
 	}
@@ -180,11 +198,16 @@ func DeArgumentos(args []string) (Pedido, error) {
 	if len(args) == 4 && !ComAlvo(args[1]) {
 		return Pedido{}, ErrPedidoInvalido
 	}
-	prazo, err := strconv.Atoi(args[2])
-	if err != nil {
-		return Pedido{}, ErrPedidoInvalido
+	p := Pedido{ID: args[0], Acao: args[1]}
+	if args[2] == PalavraAgora {
+		p.Agora = true
+	} else {
+		prazo, err := strconv.Atoi(args[2])
+		if err != nil {
+			return Pedido{}, ErrPedidoInvalido
+		}
+		p.Prazo = prazo
 	}
-	p := Pedido{ID: args[0], Acao: args[1], Prazo: prazo}
 	if len(args) == 4 {
 		p.Alvo = args[3]
 	}
@@ -286,6 +309,9 @@ func Executar(p Pedido, s Sistema) Resultado {
 	case Reiniciar:
 		if err := s.AgendarReinicio(p.Prazo, MensagemReinicio); err != nil {
 			return Resultado{Resultado: ResultadoFalhou, Codigo: "reinicio"}
+		}
+		if p.Agora {
+			return Resultado{Resultado: ResultadoOK, Codigo: "reiniciando", Numeros: map[string]int64{"prazoSegundos": 0}}
 		}
 		return Resultado{Resultado: ResultadoOK, Codigo: "agendado", Numeros: map[string]int64{"prazoSegundos": int64(p.Prazo)}}
 	case GerarNfo:

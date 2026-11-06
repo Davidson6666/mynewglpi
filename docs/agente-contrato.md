@@ -222,7 +222,7 @@ Corpo estrito: `{ "resultado": "concluida" | "falhou" | "recusada", "codigo": "o
 | `rede_limpar_dns` | `DnsFlushResolverCache`. | Sim |
 | `rede_renovar_ip` | `IpRenewAddress` em cada adaptador, **sem soltar** o endereço atual. | Sim |
 | `limpar_temporarios` | Só `Windows\Temp` e `AppData\Local\Temp` de cada perfil; só arquivos com **mais de 24 h**; não segue link nem junction; não abre arquivo. | Sim |
-| `reiniciar` | `InitiateSystemShutdownEx` com aviso na tela (1 a 30 min, padrão 5) e mensagem fixa. | Sim, com o prazo |
+| `reiniciar` | `InitiateSystemShutdownEx` com aviso na tela (1 a 30 min, padrão 5) e mensagem fixa; ou **agora, sem aviso** (`prazoSegundos: 0`, marca `agora`, resultado `reiniciando`). | Sim, com o prazo (ou "Agora, sem aviso") |
 | `renomear_computador` | Troca o nome local do Windows por `SetComputerNameEx`; só vale depois de reiniciar. Computador em domínio é recusado. | Sim; nome estrito, reinício e atualização do cadastro são opt-in |
 | `correcao_rapida` | Temporários (mais de 24 h), DNS, lixeira de todos os perfis dos discos fixos e cache de download do Windows Update. Números: `arquivos`, `bytes`. | Sim; vale em lote |
 | `correcao_profunda` | A rápida, mais `dism /Online /Cleanup-Image /RestoreHealth`, `sfc /scannow` e `chkdsk <C:> /scan` (só leitura). Números: os códigos de saída `dism`, `sfc`, `chkdsk`; `com_avisos` se algum não é 0. Até 1 hora. | Sim; vale em lote |
@@ -234,7 +234,7 @@ Corpo estrito: `{ "resultado": "concluida" | "falhou" | "recusada", "codigo": "o
 
 ### Como o agente executa (três serviços)
 
-O agente roda numa conta sem poder. Para cada ação ele **inicia o serviço `CybertecExecutor`** (parado, LocalSystem, só o SID do agente pode iniciá-lo), passando **três palavras** como argumentos de início: `id`, `código`, `prazo` (e, para as quatro ações com alvo, uma quarta: o `alvo`, só como chave de procura); `renomear_computador` acrescenta exatamente `nomeNovo` e `0|1` para reiniciar. O executor valida de novo (catálogo e formato), faz a ação, grava o resultado em `<dados>\acoes\<id>.json` e termina. O agente lê e apaga o arquivo e relata ao servidor. `dominio` significa que o executor não chamou a troca nem agendou reinício; `renomeado_sem_reinicio` significa que a troca funcionou, mas o agendamento não.
+O agente roda numa conta sem poder. Para cada ação ele **inicia o serviço `CybertecExecutor`** (parado, LocalSystem, só o SID do agente pode iniciá-lo), passando **três palavras** como argumentos de início: `id`, `código`, `prazo` (a palavra `agora` no lugar do número quer dizer reiniciar na hora, só para `reiniciar` e `renomear_computador` com reinício) (e, para as quatro ações com alvo, uma quarta: o `alvo`, só como chave de procura); `renomear_computador` acrescenta exatamente `nomeNovo` e `0|1` para reiniciar. O executor valida de novo (catálogo e formato), faz a ação, grava o resultado em `<dados>\acoes\<id>.json` e termina. O agente lê e apaga o arquivo e relata ao servidor. `dominio` significa que o executor não chamou a troca nem agendou reinício; `renomeado_sem_reinicio` significa que a troca funcionou, mas o agendamento não.
 
 ### Travas
 

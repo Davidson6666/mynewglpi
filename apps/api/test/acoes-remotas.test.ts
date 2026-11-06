@@ -149,6 +149,31 @@ describe('pedir uma ação', () => {
     ).toBeNull();
   });
 
+  it('reiniciar "agora, sem aviso" (prazo 0) é aceito, o agente recebe a marca "agora", e 59 s continua recusado', async () => {
+    expect((await pedir(gestor, 'reiniciar', { prazoSegundos: 59 })).statusCode).toBe(400);
+    expect((await pedir(gestor, 'reiniciar', { prazoSegundos: -1 })).statusCode).toBe(400);
+    const a = (await pedir(gestor, 'reiniciar', { prazoSegundos: 0 })).json();
+    expect(
+      (await owner.pool.query('select prazo_segundos from acoes_remotas where id = $1', [a.id]))
+        .rows[0].prazo_segundos,
+    ).toBe(0);
+    const recebida = (await agente.acoes()).json();
+    expect(recebida.acoes).toEqual([
+      { id: a.id, acao: 'reiniciar', prazoSegundos: 0, agora: true },
+    ]);
+    // A restart with a countdown never carries the flag.
+    await owner.pool.query('delete from acoes_remotas');
+    const b = (await pedir(gestor, 'reiniciar', { prazoSegundos: 60 })).json();
+    expect((await agente.acoes()).json().acoes).toEqual([
+      { id: b.id, acao: 'reiniciar', prazoSegundos: 60 },
+    ]);
+    // Another action never takes a time, not even zero.
+    await owner.pool.query('delete from acoes_remotas');
+    expect((await pedir(gestor, 'rede_limpar_dns', { prazoSegundos: 0 })).statusCode).toBe(201);
+    const c = await owner.pool.query('select prazo_segundos from acoes_remotas');
+    expect(c.rows[0].prazo_segundos).toBeNull();
+  });
+
   it('máquina offline, desativada ou aguardando aprovação não recebe', async () => {
     await owner.pool.query(
       "update maquinas set ultimo_contato_em = now() - interval '20 minutes' where id = $1",

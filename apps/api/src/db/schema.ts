@@ -875,7 +875,7 @@ export const acoesRemotas = pgTable(
     }),
     check(
       'acoes_remotas_prazo',
-      sql`${t.prazoSegundos} is null or ${t.prazoSegundos} between 60 and 1800`,
+      sql`${t.prazoSegundos} is null or ${t.prazoSegundos} = 0 or ${t.prazoSegundos} between 60 and 1800`,
     ),
     check(
       'acoes_remotas_nome_novo',

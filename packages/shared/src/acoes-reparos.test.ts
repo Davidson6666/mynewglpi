@@ -4,6 +4,8 @@ import {
   ACOES_EM_LOTE,
   ACOES_QUE_AVISAM,
   ACOES_REMOTAS,
+  PRAZO_REINICIAR_AGORA_SEGUNDOS,
+  PRAZO_REINICIAR_PADRAO_SEGUNDOS,
   EXPLICACAO_ACAO_REMOTA,
   ROTULO_ACAO_REMOTA,
   estadoDaAcao,
@@ -218,5 +220,34 @@ describe('the deep repair has its own wait', () => {
     expect(
       estadoDaAcao({ ...linha, acao: 'correcao_profunda' }, new Date('2026-11-05T11:30:00Z')),
     ).toBe('sem_resposta');
+  });
+});
+
+describe('reiniciar agora, sem aviso (David, 2026-11-06)', () => {
+  const pedirAgora = (v: unknown) => pedirAcaoRemotaSchema.safeParse(v);
+
+  it('prazo 0 vale para reiniciar e para renomear com reinício; 59 e 1801 não', () => {
+    expect(pedirAgora({ acao: 'reiniciar', prazoSegundos: 0 }).success).toBe(true);
+    expect(pedirAgora({ acao: 'reiniciar', prazoSegundos: 60 }).success).toBe(true);
+    expect(pedirAgora({ acao: 'reiniciar', prazoSegundos: 1800 }).success).toBe(true);
+    for (const ruim of [59, 1, -1, 1801, 0.5]) {
+      expect(pedirAgora({ acao: 'reiniciar', prazoSegundos: ruim }).success, String(ruim)).toBe(
+        false,
+      );
+    }
+    expect(
+      pedirAgora({
+        acao: 'renomear_computador',
+        nomeNovo: 'PC-1',
+        reiniciarDepois: true,
+        prazoSegundos: 0,
+      }).success,
+    ).toBe(true);
+  });
+
+  it('sem prazo o padrão continua sendo 5 minutos (é o servidor que preenche)', () => {
+    expect(pedirAgora({ acao: 'reiniciar' }).success).toBe(true);
+    expect(PRAZO_REINICIAR_PADRAO_SEGUNDOS).toBe(300);
+    expect(PRAZO_REINICIAR_AGORA_SEGUNDOS).toBe(0);
   });
 });

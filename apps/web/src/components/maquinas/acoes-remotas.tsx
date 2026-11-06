@@ -29,6 +29,7 @@ import { ArquivosNfo } from '@/components/maquinas/arquivos-nfo';
 import { formatarBytes } from '@/components/maquinas/especificacoes';
 
 const PRAZOS = [
+  { segundos: 0, texto: 'Agora, sem aviso' },
   { segundos: 60, texto: '1 minuto' },
   { segundos: 120, texto: '2 minutos' },
   { segundos: 300, texto: '5 minutos' },
@@ -116,6 +117,8 @@ function resumoDoResultado(a: AcaoRemotaDaMaquina): string | null {
       return 'A máquina faz parte de um domínio. O nome não foi alterado.';
     }
     if (a.codigoResultado === 'renomeado') {
+      if (n?.prazoSegundos === 0)
+        return `Nome do Windows alterado${nome}. A máquina está reiniciando agora.`;
       return n?.prazoSegundos
         ? `Nome do Windows alterado${nome}. Reinício marcado para daqui a ${Math.round(n.prazoSegundos / 60)} min.`
         : `Nome do Windows alterado${nome}. Reinicie a máquina para a mudança valer.`;
@@ -129,10 +132,28 @@ function resumoDoResultado(a: AcaoRemotaDaMaquina): string | null {
   if (a.acao === 'rede_renovar_ip') return `${n.adaptadores ?? 0} placas de rede renovadas`;
   if (a.acao === 'gerar_nfo' && n.bytes)
     return `arquivo de ${formatarBytes(n.bytes)} enviado ao sistema`;
+  if (a.acao === 'reiniciar' && a.codigoResultado === 'reiniciando') {
+    return 'reinício imediato, sem aviso';
+  }
   if (a.acao === 'reiniciar' && n.prazoSegundos) {
     return `reinício marcado para daqui a ${Math.round(n.prazoSegundos / 60)} min`;
   }
   return null;
+}
+
+/** What the person at the machine sees (or does not see) when the restart comes. */
+function AvisoDoReinicio({ prazo }: { prazo: number }) {
+  return prazo === 0 ? (
+    <Alerta tipo="aviso">
+      O computador reinicia na hora, sem aviso nenhum: os programas abertos são fechados e o
+      trabalho não salvo é perdido. Use só se ninguém estiver usando a máquina.
+    </Alerta>
+  ) : (
+    <Alerta tipo="aviso">
+      Quem está no computador vê um aviso na tela com a contagem. Quando o tempo acabar, os
+      programas abertos são fechados e o trabalho não salvo é perdido.
+    </Alerta>
+  );
 }
 
 /**
@@ -330,10 +351,7 @@ export function AcoesRemotas({ m }: { m: MaquinaFicha }) {
                         </option>
                       ))}
                     </Selecao>
-                    <Alerta tipo="aviso">
-                      Quem está no computador vê um aviso na tela com a contagem. Quando o tempo
-                      acabar, os programas abertos são fechados e o trabalho não salvo é perdido.
-                    </Alerta>
+                    <AvisoDoReinicio prazo={prazo} />
                   </>
                 )}
                 <label className="flex items-start gap-2 text-sm">
@@ -375,10 +393,7 @@ export function AcoesRemotas({ m }: { m: MaquinaFicha }) {
                     </option>
                   ))}
                 </Selecao>
-                <Alerta tipo="aviso">
-                  Quem está no computador vê um aviso na tela com a contagem. Quando o tempo acabar,
-                  os programas abertos são fechados e o trabalho não salvo é perdido.
-                </Alerta>
+                <AvisoDoReinicio prazo={prazo} />
               </>
             )}
             {pedir.erroGeral && <Alerta tipo="erro">{mensagemDeErro(pedir.erroGeral)}</Alerta>}

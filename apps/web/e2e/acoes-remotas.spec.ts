@@ -113,7 +113,28 @@ test('o recurso nasce desligado, a equipe liga, pede uma ação e vê o resultad
   await expect(c3.getByText(/vê um aviso na tela com a contagem/)).toBeVisible();
   await expect(c3.getByLabel(/Aviso para quem está usando/)).toHaveValue('300');
   await semRolagemHorizontal(page);
-  await c3.getByRole('button', { name: 'Cancelar' }).click();
+
+  // "Agora, sem aviso": no countdown. The dialog says what that means, the agent gets the explicit flag and the history says so.
+  await c3.getByLabel(/Aviso para quem está usando/).selectOption({ label: 'Agora, sem aviso' });
+  await expect(c3.getByText(/reinicia na hora, sem aviso nenhum/)).toBeVisible();
+  await expect(c3.getByText(/vê um aviso na tela com a contagem/)).toHaveCount(0);
+  await semRolagemHorizontal(page);
+  await c3.getByRole('button', { name: 'Confirmar' }).click();
+  await expect(historico.getByText('Aguardando o agente')).toBeVisible();
+  const agora = (await (await request.get('/api/agente/acoes?espera=0', { headers })).json()) as {
+    acoes: { id: string; acao: string; prazoSegundos: number | null; agora?: boolean }[];
+  };
+  expect(agora.acoes).toHaveLength(1);
+  expect(agora.acoes[0]).toMatchObject({ acao: 'reiniciar', prazoSegundos: 0, agora: true });
+  const relatoAgora = await request.post(`/api/agente/acoes/${agora.acoes[0]?.id}/resultado`, {
+    headers,
+    data: { resultado: 'concluida', codigo: 'reiniciando', numeros: { prazoSegundos: 0 } },
+  });
+  expect(relatoAgora.status()).toBe(200);
+  await expect(historico.getByText(/reinício imediato, sem aviso/)).toBeVisible({
+    timeout: 10_000,
+  });
+  await semRolagemHorizontal(page);
 });
 
 test('técnico sem a permissão vê o histórico mas não os botões', async ({ page }) => {

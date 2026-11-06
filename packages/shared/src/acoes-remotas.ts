@@ -210,6 +210,8 @@ export const NOME_COMPUTADOR_REGEX =
 export const PRAZO_REINICIAR_PADRAO_SEGUNDOS = 300;
 export const PRAZO_REINICIAR_MIN_SEGUNDOS = 60;
 export const PRAZO_REINICIAR_MAX_SEGUNDOS = 1800;
+/** "Agora, sem aviso" (David, 2026-11-06): the restart happens at once, with no countdown. Only for the restart and for the rename with restart. */
+export const PRAZO_REINICIAR_AGORA_SEGUNDOS = 0;
 /** The msinfo32 file (.nfo): limits of what the server accepts and how long it keeps it (the 90 days are PROVISIONAL until the accountant confirms). */
 export const NFO_LIMITE_COMPACTADO_BYTES = 64 * 1024 * 1024;
 export const NFO_LIMITE_DESCOMPACTADO_BYTES = 256 * 1024 * 1024;
@@ -241,8 +243,11 @@ export const pedirAcaoRemotaSchema = z
     prazoSegundos: z
       .number()
       .int('Use um número inteiro de segundos.')
-      .min(PRAZO_REINICIAR_MIN_SEGUNDOS, 'O aviso mínimo é de 1 minuto.')
       .max(PRAZO_REINICIAR_MAX_SEGUNDOS, 'O aviso máximo é de 30 minutos.')
+      .refine(
+        (v) => v === PRAZO_REINICIAR_AGORA_SEGUNDOS || v >= PRAZO_REINICIAR_MIN_SEGUNDOS,
+        'Escolha reiniciar agora ou um aviso de 1 a 30 minutos.',
+      )
       .optional(),
     /** Only for renomear_computador. */
     nomeNovo: z
@@ -380,6 +385,8 @@ export interface RespostaAcoesDoAgente {
     reiniciarDepois?: boolean;
     /** Only the service and uninstall actions. */
     alvo?: string | null;
+    /** The restart (or the rename with restart) happens at once, with no warning. Absent otherwise. */
+    agora?: boolean;
   }[];
 }
 

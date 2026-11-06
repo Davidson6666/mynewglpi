@@ -106,6 +106,25 @@ describe('o pedido', () => {
     expect((await acaoNoBanco()).prazo_segundos).toBe(600);
   });
 
+  it('renomear com reinício "agora, sem aviso": prazo 0, e o agente recebe a marca agora', async () => {
+    expect(
+      (await pedir({ nomeNovo: 'PC-1', reiniciarDepois: true, prazoSegundos: 0 })).statusCode,
+    ).toBe(201);
+    expect((await acaoNoBanco()).prazo_segundos).toBe(0);
+    const a = await entregue();
+    expect(a).toMatchObject({
+      acao: 'renomear_computador',
+      reiniciarDepois: true,
+      prazoSegundos: 0,
+    });
+    expect((a as { agora?: boolean }).agora).toBe(true);
+    // Without the restart, a time is never kept, zero included.
+    await owner.pool.query('delete from acoes_remotas');
+    expect((await pedir({ nomeNovo: 'PC-2', prazoSegundos: 0 })).statusCode).toBe(201);
+    expect((await acaoNoBanco()).prazo_segundos).toBeNull();
+    expect(((await entregue()) as { agora?: boolean }).agora).toBeUndefined();
+  });
+
   it('o nome ruim é recusado na API (400) e nada é gravado', async () => {
     for (const nomeNovo of ['', 'A'.repeat(16), '12345', 'PC 1', 'PC;calc', '-PC', 'PC-', 'PÇ']) {
       expect((await pedir({ nomeNovo })).statusCode, nomeNovo).toBe(400);
@@ -154,7 +173,7 @@ describe('o pedido', () => {
   it('o histórico mostra o nome pedido', async () => {
     await pedir({ nomeNovo: 'VENDAS-01' });
     const lista = (await get(t.app, `/api/maquinas/${maquina.id}/acoes`, gestor)).json<
-    Array<{ acao: string; nomeNovo?: string | null; codigoResultado?: string | null }>
+      Array<{ acao: string; nomeNovo?: string | null; codigoResultado?: string | null }>
     >();
     expect(lista[0]).toMatchObject({ acao: 'renomear_computador', nomeNovo: 'VENDAS-01' });
   });
@@ -205,10 +224,7 @@ describe('o resultado e o nome da máquina no sistema', () => {
   });
 
   it('só muda o nome no sistema com um código que confirma o renomeio do Windows', async () => {
-    await pedirEResponder(
-      { atualizarNomeSistema: true },
-      { resultado: 'concluida', codigo: 'ok' },
-    );
+    await pedirEResponder({ atualizarNomeSistema: true }, { resultado: 'concluida', codigo: 'ok' });
     expect(await nomeNoSistema()).toBe('VENDAS');
   });
 

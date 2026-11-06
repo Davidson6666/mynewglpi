@@ -358,6 +358,13 @@
       "when": 1794164988532,
       "tag": "0050_laudo_da_maquina",
       "breakpoints": true
+    },
+    {
+      "idx": 51,
+      "version": "7",
+      "when": 1794251388532,
+      "tag": "0051_reiniciar_agora",
+      "breakpoints": true
     }
   ]
 }
