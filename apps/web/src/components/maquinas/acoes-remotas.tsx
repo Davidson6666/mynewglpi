@@ -5,11 +5,13 @@ import {
   NOME_COMPUTADOR_REGEX,
   PRAZO_REINICIAR_PADRAO_SEGUNDOS,
   ROTULO_ACAO_REMOTA,
+  ROTULO_CODIGO_PAPEL,
   ROTULO_ESTADO_ACAO,
   ehAcaoComAlvo,
   estadoDoAgente,
   type AcaoRemota,
   type AcaoRemotaDaMaquina,
+  type CodigoPapel,
   type EstadoAcaoRemota,
 } from '@glpi/shared';
 import { useQuery } from '@tanstack/react-query';
@@ -26,6 +28,7 @@ import { tem, useSessao } from '@/lib/sessao';
 import type { MaquinaFicha } from '@/lib/tipos';
 import { cn, formatarDataHora } from '@/lib/utils';
 import { ArquivosNfo } from '@/components/maquinas/arquivos-nfo';
+import { TrocarPapel } from '@/components/maquinas/trocar-papel';
 import { formatarBytes } from '@/components/maquinas/especificacoes';
 
 const PRAZOS = [
@@ -121,6 +124,16 @@ function resumoDoResultado(a: AcaoRemotaDaMaquina): string | null {
   ) {
     return TEXTO_DO_CODIGO[codigo] ?? null;
   }
+  // The wallpaper (2026-11-06): the code the agent reported, in a sentence. The reading shows its lines below.
+  if (
+    (a.acao === 'papel_de_parede_aplicar' || a.acao === 'papel_de_parede_ler') &&
+    a.estado !== 'aguardando' &&
+    a.estado !== 'em_execucao' &&
+    codigo !== 'lido' &&
+    codigo in ROTULO_CODIGO_PAPEL
+  ) {
+    return ROTULO_CODIGO_PAPEL[codigo as CodigoPapel];
+  }
   if (a.acao === 'renomear_computador') {
     const nome = a.nomeNovo ? ` para ${a.nomeNovo}` : '';
     if (a.codigoResultado === 'renomeado_sem_reinicio') {
@@ -181,6 +194,8 @@ export function AcoesRemotas({ m }: { m: MaquinaFicha }) {
   const [nomeNovo, setNomeNovo] = useState('');
   const [reiniciarDepois, setReiniciarDepois] = useState(false);
   const [atualizarNomeSistema, setAtualizarNomeSistema] = useState(false);
+  // The wallpaper has its own window (the picture and the style are chosen first).
+  const [papelAberto, setPapelAberto] = useState(false);
   const q = useQuery({
     queryKey: ['acoes', m.id],
     queryFn: () => api<AcaoRemotaDaMaquina[]>(`/api/maquinas/${m.id}/acoes`),
@@ -249,6 +264,10 @@ export function AcoesRemotas({ m }: { m: MaquinaFicha }) {
                 variante={ACOES_QUE_AVISAM.includes(acao) ? 'secundario' : 'primario'}
                 disabled={!podeClicar}
                 onClick={() => {
+                  if (acao === 'papel_de_parede_aplicar') {
+                    setPapelAberto(true);
+                    return;
+                  }
                   pedir.reset();
                   if (acao === 'renomear_computador') {
                     setNomeNovo('');
@@ -308,7 +327,16 @@ export function AcoesRemotas({ m }: { m: MaquinaFicha }) {
                 >
                   {ROTULO_ESTADO_ACAO[a.estado]}
                 </span>
-                {a.detalhes && a.detalhes.length > 0 && (
+                {a.acao === 'papel_de_parede_ler' && a.detalhes && a.detalhes.length > 0 && (
+                  <ul className="w-full list-disc pl-5 text-sm text-muted-foreground">
+                    {a.detalhes.map((d, i) => (
+                      <li key={`${i}-${d}`} className="break-words">
+                        {d}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                {a.acao !== 'papel_de_parede_ler' && a.detalhes && a.detalhes.length > 0 && (
                   <details className="w-full text-sm">
                     <summary className="cursor-pointer py-1 font-medium">
                       Ver as {a.detalhes.length} atualizações
@@ -332,6 +360,13 @@ export function AcoesRemotas({ m }: { m: MaquinaFicha }) {
       </section>
 
       <ArquivosNfo m={m} />
+
+      {papelAberto && (
+        <TrocarPapel
+          maquinas={[{ id: m.id, nome: m.nome, clienteId: m.clienteId }]}
+          aoFechar={() => setPapelAberto(false)}
+        />
+      )}
 
       <Dialogo
         aberto={escolhida !== null}

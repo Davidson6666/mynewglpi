@@ -28,6 +28,39 @@ function resumoDe(lista: MaquinaResumo[]): string {
     .join(' · ');
 }
 
+/**
+ * The box of a group (a unit or a sector): marks, or unmarks, every machine of the group that can answer (David, 2026-11-06). It is half
+ * marked while only some of them are. It sits inside the title of the unit, and a click on it does not fold the unit.
+ */
+function CaixaDoGrupo({
+  rotulo,
+  maquinas,
+  marcadas,
+  aoMudar,
+}: {
+  rotulo: string;
+  maquinas: MaquinaResumo[];
+  marcadas: Set<string>;
+  aoMudar: (maquinas: MaquinaResumo[], marcar: boolean) => void;
+}) {
+  const marcaveis = maquinas.filter((m) => m.ativo && !m.pendenteAprovacao);
+  if (marcaveis.length === 0) return null;
+  const n = marcaveis.filter((m) => marcadas.has(m.id)).length;
+  return (
+    <input
+      type="checkbox"
+      aria-label={rotulo}
+      checked={n === marcaveis.length}
+      ref={(el) => {
+        if (el) el.indeterminate = n > 0 && n < marcaveis.length;
+      }}
+      onChange={(e) => aoMudar(marcaveis, e.target.checked)}
+      onClick={(e) => e.stopPropagation()}
+      className="mr-2 size-4 shrink-0 translate-y-0.5 accent-primary"
+    />
+  );
+}
+
 function Linha({
   m,
   marcavel,
@@ -188,6 +221,15 @@ export function MaquinasAgrupadas({
     [grupos],
   );
   const selecionadas = marcaveis.filter((m) => marcadas.has(m.id));
+  const alternarGrupo = (lista: MaquinaResumo[], marcar: boolean) =>
+    setMarcadas((antes) => {
+      const depois = new Set(antes);
+      for (const m of lista) {
+        if (marcar) depois.add(m.id);
+        else depois.delete(m.id);
+      }
+      return depois;
+    });
   const alternar = (id: string, marcar: boolean) =>
     setMarcadas((antes) => {
       const depois = new Set(antes);
@@ -279,6 +321,14 @@ export function MaquinasAgrupadas({
           <details key={g.unidade.id} open className="rounded-card border border-border">
             <summary className="flex cursor-pointer flex-wrap items-baseline justify-between gap-x-4 gap-y-0.5 px-3 py-2 marker:text-muted-foreground">
               <span className="font-medium">
+                {podeMarcar && (
+                  <CaixaDoGrupo
+                    rotulo={`Marcar todas as máquinas da unidade ${g.unidade.nome}`}
+                    maquinas={g.maquinas}
+                    marcadas={marcadas}
+                    aoMudar={alternarGrupo}
+                  />
+                )}
                 {g.unidade.nome}
                 {!g.unidade.ativo && (
                   <span className="ml-2 text-xs font-normal text-muted-foreground">
@@ -299,6 +349,18 @@ export function MaquinasAgrupadas({
                   <div key={s.id ?? 'sem-setor'}>
                     {(g.setores.length > 1 || s.id !== null) && (
                       <h3 className="border-b border-border bg-surface px-3 py-1 text-xs font-semibold text-muted-foreground">
+                        {podeMarcar && (
+                          <CaixaDoGrupo
+                            rotulo={
+                              s.id
+                                ? `Marcar todas as máquinas do setor ${s.nome}`
+                                : `Marcar todas as máquinas sem setor da unidade ${g.unidade.nome}`
+                            }
+                            maquinas={s.maquinas}
+                            marcadas={marcadas}
+                            aoMudar={alternarGrupo}
+                          />
+                        )}
                         {s.nome} <span className="font-normal">({s.maquinas.length})</span>
                       </h3>
                     )}

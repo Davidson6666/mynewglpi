@@ -8,6 +8,7 @@ import { useState } from 'react';
 import { Alerta } from '@/components/ui/alerta';
 import { Button } from '@/components/ui/button';
 import { DesativarEmLote } from '@/components/maquinas/desativar-lote';
+import { TrocarPapel } from '@/components/maquinas/trocar-papel';
 import { BotaoFazerOrcamento } from '@/components/orcamentos/fazer-orcamento';
 import { Dialogo } from '@/components/ui/dialogo';
 import { api, mensagemDeErro } from '@/lib/api';
@@ -54,6 +55,8 @@ export function BarraDoLote({
   // The action being confirmed, and the one the result on screen belongs to.
   const [acao, setAcao] = useState<AcaoEmLote | null>(null);
   const [feita, setFeita] = useState<{ acao: AcaoEmLote; resultado: ResultadoDoLote } | null>(null);
+  // The wallpaper has its own window (the picture and the style are chosen first).
+  const [papel, setPapel] = useState(false);
   const pedir = useEnvio(
     (a: AcaoEmLote) =>
       api<ResultadoDoLote>('/api/acoes-remotas/lote', {
@@ -116,6 +119,11 @@ export function BarraDoLote({
                 {BOTAO[a]}
               </Button>
             ))}
+          {podeGerar && (
+            <Button tamanho="pequeno" variante="secundario" onClick={() => setPapel(true)}>
+              Trocar papel de parede
+            </Button>
+          )}
           {podeOrcar && marcadas[0] && (
             <BotaoFazerOrcamento
               tamanho="pequeno"
@@ -126,6 +134,13 @@ export function BarraDoLote({
           {podeDesativar && <DesativarEmLote marcadas={marcadas} aoConcluir={aoLimpar} />}
         </div>
       </div>
+
+      {papel && (
+        <TrocarPapel
+          maquinas={marcadas.map((m) => ({ id: m.id, nome: m.nome, clienteId: m.clienteId }))}
+          aoFechar={() => setPapel(false)}
+        />
+      )}
 
       <Dialogo aberto={acao !== null || feita !== null} aoFechar={fechar} titulo={titulo}>
         {!feita && acao && (
