@@ -284,3 +284,12 @@ O programa instalado como administrador não consegue usar o token do serviço (
 ## Arquivo msinfo32 (2026-10-30, agente 0.16.0)
 
 Ação `gerar_nfo` no catálogo. Depois que o executor gera o `.nfo`, o agente envia `POST /api/agente/acoes/:id/nfo` com o corpo cru em gzip (`Content-Type: application/gzip`, até 64 MiB compactado, 256 MiB descompactado), com o token e a impressão digital. 201 = recebido; 409 = já enviado (o agente conta como sucesso); 404/400/413 = recusa final; 422 = a ação não espera arquivo; 503 = armazenamento não configurado. O relato final da ação é `concluida/enviado` com `bytes` e `bytesCompactados`, ou `falhou/msinfo`, `msinfo_vazio`, `msinfo_arquivo`, `envio`. O arquivo é sempre apagado da máquina.
+
+## O agente legado (2026-11-06)
+
+Um segundo agente, **separado e só de inventário**, para Windows 7 SP1 e Server 2008 R2 (`apps/agente-legado`, Go 1.20; desenho em `docs/superpowers/specs/2026-11-06-agente-legado-design.md`). Fala o **mesmo contrato** (registrar, implantar, batimento, inventário, atualização assinada, resultado da atualização) e manda o mesmo inventário, sem o grupo opcional `saude`. Diferenças:
+
+- **`plataforma` no registro e na implantação:** campo opcional do corpo, `windows-legado-amd64` ou `windows-legado-386` (o agente comum não manda: vale `windows-amd64`). O servidor guarda em `agentes.plataforma`.
+- **Atualização por plataforma:** o aviso do batimento, a oferta e o arquivo são só da plataforma gravada do agente; pedir a de outra plataforma dá 204 (oferta) ou 404 (arquivo). O manifesto assinado já leva a `plataforma`, e o agente recusa o de outra com o motivo `plataforma_diferente`. As mesmas duas chaves públicas valem para as três plataformas.
+- **Sem ações remotas:** o agente legado não tem executor, não chama a rota de ações e o servidor recusa o pedido de ação para a máquina dele (409).
+- **Certificado do servidor:** o agente confere com o repositório do Windows e, **só** se ele disser "autoridade desconhecida", tenta **uma vez** com quatro raízes públicas embutidas (nunca desliga a verificação).

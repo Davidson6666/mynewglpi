@@ -160,3 +160,5 @@ Valores aceitos pelas colunas de tipo enumerado. Devem virar enums no código e 
 - `chamado_anexos.tipo_mime`: `image/jpeg`, `image/png`, `image/webp`, `application/pdf`
 - `solicitacoes_lgpd.tipo`: `copia`, `exclusao`
 - `solicitacoes_lgpd.status`: `aberta`, `em_andamento`, `concluida`, `recusada`
+
+**agente legado** (2026-11-06): o agente separado, só de inventário, para Windows 7 SP1 e Server 2008 R2 (`apps/agente-legado`). Na tela aparece como "Windows antigo" (filtro "Só Windows antigo" na lista de máquinas do cliente e aviso na ficha). Não tem ações remotas, saúde, temperatura nem atalho. **plataforma do agente** (`agentes.plataforma`): `windows-amd64` (agente comum), `windows-legado-amd64` ou `windows-legado-386` (agente legado, 64 ou 32 bits); decide qual atualização o agente recebe.

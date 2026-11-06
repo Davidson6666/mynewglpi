@@ -132,6 +132,8 @@ Every route declares `config.acesso` (`publico`, `autenticado` or `exigir(...per
 | `claude-mem`                  | Across sessions                  | Recalls earlier decisions (it was unavailable in the first session).                                                                                                                                                                                                                                 |
 | `run`                         | Verifying changes                | Launches the app to confirm behavior beyond tests.                                                                                                                                                                                                                                                   |
 
+The legacy agent (Windows 7, 2026-11-06) also used: `superpowers` (brainstorming, writing-plans, executing-plans, test-driven-development: every step was written as a failing test first), `caveman` (short replies), and `security-review` before it is called done (it changes the agent-server communication and certificate handling).
+
 Not used: game, pixel-art, Vercel deploy and marketing-site skills (out of scope; hosting is Render, then a Brazilian region).
 
 **Project agent.** `.claude/agents/tarefas-leves.md` is a light helper (Haiku) for simple chores: re-reading docs, searching, summarizing long output, formatting and trivial lint fixes. It must stop and report (`PARE: segurança/isolamento`) when a chore touches security or customer isolation. RLS, triggers, migrations, permissions, authentication, attachments, status/SLA rules and the final review of acceptance criteria stay with the main model.
