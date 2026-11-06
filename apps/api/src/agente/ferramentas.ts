@@ -1,6 +1,7 @@
 // Stage 5, step 6: the three tools of a release, run by the David on his own computer (docs/etapa-5.md, D7):
 //   pnpm agente:chaves   --saida <arquivo.pem>                           makes a pair of Ed25519 keys
-//   pnpm agente:assinar  --arquivo <agente.exe> --versao 0.6.0 --chave <arquivo.pem> --saida <pasta>
+//   pnpm agente:assinar  --arquivo <agente.exe> --versao 0.6.0 --chave <arquivo.pem> --saida <pasta> [--plataforma windows-legado-386]
+//     (--plataforma: windows-amd64 by default; windows-legado-amd64 and windows-legado-386 for the legacy agent)
 //   pnpm agente:publicar --arquivo <agente.exe> --manifesto <m.json> --assinatura <m.sig>
 // The private key is only read by "assinar", from a path the David gives; it is never put in the repository, in the database
 // or in the environment. "publicar" connects as the database OWNER (DATABASE_OWNER_URL), checks the signature against the
@@ -11,7 +12,13 @@ import { hostname, userInfo } from 'node:os';
 import { dirname, join, resolve, sep } from 'node:path';
 import pg from 'pg';
 import { gravarVersao } from './publicacao.js';
-import { assinarArquivo, gerarParDeChaves, publicaDaPrivada, verificarPublicacao } from './assinatura.js';
+import {
+  assinarArquivo,
+  gerarParDeChaves,
+  plataformaDeArgumento,
+  publicaDaPrivada,
+  verificarPublicacao,
+} from './assinatura.js';
 
 function argumento(nome: string): string | undefined {
   const i = process.argv.indexOf(`--${nome}`);
@@ -36,7 +43,9 @@ function dentroDoRepositorio(caminho: string): boolean {
 async function chaves(): Promise<void> {
   const saida = resolve(exigido('saida'));
   if (dentroDoRepositorio(saida)) {
-    console.error('A chave privada não pode ficar dentro do repositório. Escolha uma pasta fora dele.');
+    console.error(
+      'A chave privada não pode ficar dentro do repositório. Escolha uma pasta fora dele.',
+    );
     process.exit(2);
   }
   if (existsSync(saida)) {
@@ -46,19 +55,38 @@ async function chaves(): Promise<void> {
   const par = gerarParDeChaves();
   mkdirSync(dirname(saida), { recursive: true });
   writeFileSync(saida, par.privadaPem, { mode: 0o600 });
-  console.log(`Chave privada gravada em ${saida} (guarde uma cópia em lugar seguro; sem ela não há como assinar).`);
-  console.log(`Chave pública (vai dentro do agente e em AGENTE_CHAVES_PUBLICAS): ${par.publicaBase64}`);
+  console.log(
+    `Chave privada gravada em ${saida} (guarde uma cópia em lugar seguro; sem ela não há como assinar).`,
+  );
+  console.log(
+    `Chave pública (vai dentro do agente e em AGENTE_CHAVES_PUBLICAS): ${par.publicaBase64}`,
+  );
 }
 
 async function assinar(): Promise<void> {
   const arquivo = readFileSync(resolve(exigido('arquivo')));
   const pem = readFileSync(resolve(exigido('chave')), 'utf8');
   const saida = resolve(exigido('saida'));
-  const { manifesto, assinatura } = assinarArquivo(arquivo, exigido('versao'), pem);
+  let plataforma;
+  try {
+    plataforma = plataformaDeArgumento(argumento('plataforma'));
+  } catch (e) {
+    console.error(e instanceof Error ? e.message : String(e));
+    process.exit(2);
+  }
+  const { manifesto, assinatura } = assinarArquivo(
+    arquivo,
+    exigido('versao'),
+    pem,
+    new Date(),
+    plataforma,
+  );
   mkdirSync(saida, { recursive: true });
   writeFileSync(join(saida, 'manifesto.json'), manifesto);
   writeFileSync(join(saida, 'manifesto.sig'), assinatura);
-  console.log(`Manifesto e assinatura gravados em ${saida}. Chave pública usada: ${publicaDaPrivada(pem)}`);
+  console.log(
+    `Manifesto e assinatura gravados em ${saida}. Chave pública usada: ${publicaDaPrivada(pem)}`,
+  );
 }
 
 async function publicar(): Promise<void> {
@@ -89,7 +117,9 @@ async function publicar(): Promise<void> {
   const bd = new pg.Pool({ connectionString: url, max: 1 });
   try {
     await gravarVersao(bd, m, entrada, conteudo, `${userInfo().username}@${hostname()}`);
-    console.log(`Versão ${m.versao} (${m.plataforma}) publicada. Ela ainda NÃO é a estável: um administrador escolhe isso no sistema.`);
+    console.log(
+      `Versão ${m.versao} (${m.plataforma}) publicada. Ela ainda NÃO é a estável: um administrador escolhe isso no sistema.`,
+    );
   } catch (e) {
     console.error(`Não foi possível gravar: ${e instanceof Error ? e.message : String(e)}`);
     process.exitCode = 1;

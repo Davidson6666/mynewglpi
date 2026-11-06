@@ -5,11 +5,17 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"runtime"
 	"strings"
 )
 
-// PlataformaWindows is the only platform with an agent today.
-const PlataformaWindows = "windows-amd64"
+// PlataformaWindows is the platform of THIS program: windows-legado-amd64 or windows-legado-386 (the legacy agent, one build per word
+// size). The server only offers it the update of that platform.
+var PlataformaWindows = "windows-legado-" + runtime.GOARCH // the same value as versao.Plataforma() (pinned in internal/nucleo)
+
+// plataformasConhecidas are the platforms of the whole family. A manifest of another one of these is well formed but not for this
+// program (the verifier answers "different platform"); anything outside the list is not a manifest.
+var plataformasConhecidas = map[string]bool{"windows-amd64": true, "windows-legado-amd64": true, "windows-legado-386": true}
 
 // LimiteArquivoBytes is the biggest agent file accepted (the same limit as the server's contract).
 const LimiteArquivoBytes = 64 << 20
@@ -57,7 +63,7 @@ func Analisar(texto string) (Manifesto, error) {
 	if d.More() {
 		return Manifesto{}, ErrManifestoInvalido
 	}
-	if m.Plataforma != PlataformaWindows || !formatoSHA256.MatchString(m.SHA256) || !formatoEmitido.MatchString(m.EmitidoEm) ||
+	if !plataformasConhecidas[m.Plataforma] || !formatoSHA256.MatchString(m.SHA256) || !formatoEmitido.MatchString(m.EmitidoEm) ||
 		m.Tamanho < 1 || m.Tamanho > LimiteArquivoBytes {
 		return Manifesto{}, ErrManifestoInvalido
 	}

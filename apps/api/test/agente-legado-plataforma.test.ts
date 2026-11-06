@@ -2,7 +2,12 @@
 // each agent, offers it only the update of its own platform, and an agent that does not say a platform stays the regular one.
 import type { PlataformaAgente } from '@glpi/shared';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { assinarArquivo, gerarParDeChaves, verificarPublicacao } from '../src/agente/assinatura.js';
+import {
+  assinarArquivo,
+  gerarParDeChaves,
+  plataformaDeArgumento,
+  verificarPublicacao,
+} from '../src/agente/assinatura.js';
 import { gravarVersao } from '../src/agente/publicacao.js';
 import { AgenteFalso, gerarCodigo } from './helpers/agente-falso.js';
 import {
@@ -142,5 +147,28 @@ describe('cada agente só recebe a atualização da própria plataforma', () => 
     const comum = await publicar('0.20.2', 'windows-amd64');
     const r = await definir(admin, PLATAFORMA_LEGADA, comum);
     expect(r.statusCode).toBeGreaterThanOrEqual(400);
+  });
+});
+
+describe('a ferramenta de assinatura aceita a plataforma', () => {
+  it('sem --plataforma é a comum; com uma plataforma da lista, ela; fora da lista, recusa', () => {
+    expect(plataformaDeArgumento(undefined)).toBe('windows-amd64');
+    expect(plataformaDeArgumento('windows-legado-386')).toBe('windows-legado-386');
+    expect(plataformaDeArgumento('windows-legado-amd64')).toBe('windows-legado-amd64');
+    expect(() => plataformaDeArgumento('windows-xp')).toThrow(/windows-legado-386/);
+  });
+
+  it('o manifesto assinado para o legado leva a plataforma e só vale para ela', () => {
+    const conteudo = Buffer.from('programa-legado-'.repeat(30));
+    const assinado = assinarArquivo(
+      conteudo,
+      '1.0.0',
+      chaves.privadaPem,
+      new Date(),
+      'windows-legado-386',
+    );
+    expect(JSON.parse(assinado.manifesto).plataforma).toBe('windows-legado-386');
+    const r = verificarPublicacao(assinado, conteudo, [chaves.publicaBase64]);
+    expect(r.ok && r.manifesto.plataforma).toBe('windows-legado-386');
   });
 });

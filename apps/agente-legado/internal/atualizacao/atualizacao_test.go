@@ -81,14 +81,14 @@ func TestManifestoSoAceitaOTextoCanonico(t *testing.T) {
 		"não é json":       "abc",
 		"chave a mais":     strings.Replace(r.texto, `"versao"`, `"extra":1,"versao"`, 1),
 		"espaço a mais":    strings.Replace(r.texto, `,"plataforma"`, `, "plataforma"`, 1),
-		"outra ordem":      `{"versao":"0.6.0","tamanho":1,"sha256":"` + r.manifesto.SHA256 + `","plataforma":"windows-amd64","emitidoEm":"2026-10-24T12:00:00.000Z"}`,
+		"outra ordem":      `{"versao":"0.6.0","tamanho":1,"sha256":"` + r.manifesto.SHA256 + `","plataforma":"` + PlataformaWindows + `","emitidoEm":"2026-10-24T12:00:00.000Z"}`,
 		"chave repetida":   strings.Replace(r.texto, `"versao":"0.6.0"`, `"versao":"0.6.0","versao":"0.9.0"`, 1),
 		"duas coisas":      r.texto + r.texto,
 		"lixo no fim":      r.texto + "x",
 		"versão com texto": strings.Replace(r.texto, `0.6.0`, `0.6.0-rc1`, 1),
 		"hash curto":       strings.Replace(r.texto, r.manifesto.SHA256, "abc", 1),
 		"hash maiúsculo":   strings.Replace(r.texto, r.manifesto.SHA256, strings.ToUpper(r.manifesto.SHA256), 1),
-		"plataforma":       strings.Replace(r.texto, "windows-amd64", "linux-amd64", 1),
+		"plataforma":       strings.Replace(r.texto, PlataformaWindows, "linux-amd64", 1),
 		"tamanho zero":     strings.Replace(r.texto, `"tamanho":`+itoa(r.manifesto.Tamanho), `"tamanho":0`, 1),
 		"tamanho enorme":   strings.Replace(r.texto, `"tamanho":`+itoa(r.manifesto.Tamanho), `"tamanho":99999999999`, 1),
 		"tamanho texto":    strings.Replace(r.texto, `"tamanho":`+itoa(r.manifesto.Tamanho), `"tamanho":"10"`, 1),
@@ -131,7 +131,7 @@ func TestCadaVerificacaoRecusaComOSeuMotivo(t *testing.T) {
 	semPrefixo := Oferta{Manifesto: r.texto, Assinatura: base64.StdEncoding.EncodeToString(ed25519.Sign(r.privada, []byte(r.texto)))}
 
 	// A manifest for another platform, validly signed.
-	textoOutroSO := strings.Replace(r.texto, "windows-amd64", "linux-amd64", 1)
+	textoOutroSO := strings.Replace(r.texto, PlataformaWindows, "linux-amd64", 1)
 
 	casos := []struct {
 		nome     string
@@ -237,7 +237,8 @@ func TestAReleaseFeitaPeloTypeScriptEAceita(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	v := Verificador{Chaves: []ed25519.PublicKey{pub}, Plataforma: PlataformaWindows, VersaoAtual: "0.5.0"}
+	// The fixture was made by the TypeScript tool for the legacy agent (pnpm fixture-go --legado): platform windows-legado-386.
+	v := Verificador{Chaves: []ed25519.PublicKey{pub}, Plataforma: "windows-legado-386", VersaoAtual: "0.5.0"}
 	o := Oferta{Manifesto: string(ler("manifesto.json")), Assinatura: string(ler("manifesto.sig"))}
 	m, motivo := v.Oferta(o)
 	if motivo != MotivoNenhum {
@@ -254,5 +255,27 @@ func TestAReleaseFeitaPeloTypeScriptEAceita(t *testing.T) {
 	o.Manifesto = strings.Replace(o.Manifesto, "0.6.0", "0.6.1", 1)
 	if _, motivo := v.Oferta(o); motivo != MotivoAssinaturaInvalida {
 		t.Fatalf("%q", motivo)
+	}
+}
+
+// A manifest made for ANOTHER platform of the family (the regular agent, or the legacy build of the other word size), correctly signed, is
+// a well-formed manifest that is not for this program: the answer is "different platform", and never "accepted".
+func TestManifestoDeOutraPlataformaDaFamiliaEhPlataformaDiferente(t *testing.T) {
+	r := novaRelease(t, "0.6.0")
+	for _, outra := range []string{"windows-amd64", "windows-legado-amd64", "windows-legado-386"} {
+		if outra == PlataformaWindows {
+			continue
+		}
+		m := r.manifesto
+		m.Plataforma = outra
+		texto := m.Canonico()
+		sig := base64.StdEncoding.EncodeToString(ed25519.Sign(r.privada, []byte(PrefixoAssinatura+texto)))
+		if _, motivo := r.verificador("0.5.0").Oferta(Oferta{Manifesto: texto, Assinatura: sig}); motivo != MotivoPlataformaDiferente {
+			t.Errorf("manifesto de %s: motivo %q, esperava %q", outra, motivo, MotivoPlataformaDiferente)
+		}
+	}
+	// A platform outside the family is not even a manifest.
+	if _, err := Analisar(strings.Replace(r.texto, PlataformaWindows, "windows-xp", 1)); err == nil {
+		t.Error("uma plataforma fora da lista conhecida foi aceita")
 	}
 }

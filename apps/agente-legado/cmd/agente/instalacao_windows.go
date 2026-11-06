@@ -98,6 +98,10 @@ func stdinEhConsole() bool {
 // rodarInstalacao runs the guided installation. `pausa` keeps the window open at the end (the program was started by a double
 // click and the window would close before the technician reads the result).
 func rodarInstalacao(op guiado.Opcoes, pausa bool) error {
+	// The 32-bit program on a 64-bit Windows would go to "Program Files (x86)": the kit chooses the 64-bit one there, and so must whoever runs it by hand.
+	if servico.ProgramaDe32EmWindowsDe64() {
+		return errors.New("este é o programa de 32 bits e o Windows deste computador é de 64 bits: use o agente-legado-amd64.exe")
+	}
 	exe, err := os.Executable()
 	if err != nil {
 		return err
@@ -105,7 +109,7 @@ func rodarInstalacao(op guiado.Opcoes, pausa bool) error {
 	c := console{entrada: bufio.NewReader(os.Stdin), saida: os.Stdout}
 	if op.Interativo {
 		c.Dizer("Instalação do agente Cybertec (versão " + versao.Atual + ")")
-		c.Dizer("O agente avisa a Cybertec que esta máquina está ligada e, de tempos em tempos, envia a lista do que há nela (programas, serviços, disco, rede). Ele não abre portas e não lê arquivos pessoais. Só faz as ações de suporte de uma lista fixa (impressora, rede, arquivos temporários, reiniciar), e apenas se o cliente combinou e o recurso foi ligado nesta máquina.")
+		c.Dizer("O agente avisa a Cybertec que esta máquina está ligada e, de tempos em tempos, envia a lista do que há nela (programas, serviços, disco, rede). Ele não abre portas, não lê arquivos pessoais e não executa nenhuma ação na máquina: é só o inventário.")
 		c.Dizer("")
 	}
 	err = guiado.Executar(sistemaWindows{exe: exe}, c, op)

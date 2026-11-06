@@ -2,6 +2,7 @@ package servidor
 
 import (
 	"context"
+	"cybertec/agente-legado/internal/versao"
 	"errors"
 	"io"
 	"net/http"
@@ -27,7 +28,7 @@ func TestImplantarEnviaOCodigoONomeAImpressaoEAVersaoESemCredencial(t *testing.T
 	if p.metodo != "POST" || p.caminho != "/api/agente/implantar" {
 		t.Errorf("pedido: %s %s", p.metodo, p.caminho)
 	}
-	if len(p.corpo) != 4 || p.corpo["codigo"] != codigoImpl || p.corpo["nome"] != "PC-RECEPCAO" || p.corpo["impressao"] != impressao || p.corpo["versao"] != "0.2.0" {
+	if len(p.corpo) != 5 || p.corpo["codigo"] != codigoImpl || p.corpo["nome"] != "PC-RECEPCAO" || p.corpo["impressao"] != impressao || p.corpo["versao"] != "0.2.0" || p.corpo["plataforma"] != versao.Plataforma() {
 		t.Errorf("corpo fora do contrato: %v", p.corpo)
 	}
 	if p.cabecalhos.Get("Authorization") != "" || p.cabecalhos.Get("X-Agente-Impressao") != "" {

@@ -6,6 +6,8 @@ import {
   PREFIXO_ASSINATURA_MANIFESTO,
   manifestoAgenteSchema,
   manifestoCanonico,
+  PLATAFORMAS_AGENTE,
+  PLATAFORMA_PADRAO,
   type ManifestoAgente,
   type PlataformaAgente,
 } from '@glpi/shared';
@@ -38,7 +40,10 @@ export function gerarParDeChaves(): ParDeChaves {
 }
 
 export function publicaBase64(chave: KeyObject): string {
-  return chave.export({ type: 'spki', format: 'der' }).subarray(PREFIXO_SPKI_ED25519.length).toString('base64');
+  return chave
+    .export({ type: 'spki', format: 'der' })
+    .subarray(PREFIXO_SPKI_ED25519.length)
+    .toString('base64');
 }
 
 export function publicaDaPrivada(privadaPem: string): string {
@@ -48,7 +53,22 @@ export function publicaDaPrivada(privadaPem: string): string {
 function chavePublica(base64: string): KeyObject {
   const raw = Buffer.from(base64, 'base64');
   if (raw.length !== 32) throw new Error('chave pública inválida: precisa ter 32 bytes');
-  return createPublicKey({ key: Buffer.concat([PREFIXO_SPKI_ED25519, raw]), format: 'der', type: 'spki' });
+  return createPublicKey({
+    key: Buffer.concat([PREFIXO_SPKI_ED25519, raw]),
+    format: 'der',
+    type: 'spki',
+  });
+}
+
+/** The platform asked for on the command line of the signing tool (`--plataforma`); none means the regular agent. */
+export function plataformaDeArgumento(valor: string | undefined): PlataformaAgente {
+  if (valor === undefined) return PLATAFORMA_PADRAO;
+  const achada = PLATAFORMAS_AGENTE.find((p) => p === valor);
+  if (!achada)
+    throw new Error(
+      `Plataforma desconhecida "${valor}". Use uma destas: ${PLATAFORMAS_AGENTE.join(', ')}.`,
+    );
+  return achada;
 }
 
 export interface Assinado {
@@ -83,10 +103,7 @@ export function assinarArquivo(
 }
 
 export type ErroDeVerificacao =
-  | 'manifesto_invalido'
-  | 'assinatura_invalida'
-  | 'tamanho_diferente'
-  | 'hash_diferente';
+  'manifesto_invalido' | 'assinatura_invalida' | 'tamanho_diferente' | 'hash_diferente';
 
 /** Checks everything the publishing tool must check before it stores a release. Returns the manifest, or the reason. */
 export function verificarPublicacao(

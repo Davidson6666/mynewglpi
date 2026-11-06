@@ -6,6 +6,7 @@ import (
 	"crypto/ed25519"
 	"crypto/rand"
 	"crypto/sha256"
+	"cybertec/agente-legado/internal/versao"
 	"encoding/base64"
 	"encoding/hex"
 	"errors"
@@ -375,5 +376,13 @@ func TestOMesmoPedidoRecusadoNaoVoltaAntesDe24Horas(t *testing.T) {
 	x.rodar(t)
 	if x.up.downloads != 1 || len(x.up.relatos) != 1 {
 		t.Fatalf("downloads=%d relatos=%v", x.up.downloads, x.up.relatos)
+	}
+}
+
+// The platform of the manifests (internal/atualizacao, which depends on nothing) and the one announced to the server (internal/versao)
+// have to be the same text: the server offers this agent only the update of the platform it announced.
+func TestAPlataformaDoManifestoEADoRegistroSaoAMesma(t *testing.T) {
+	if atualizacao.PlataformaWindows != versao.Plataforma() {
+		t.Errorf("manifesto: %q, registro: %q", atualizacao.PlataformaWindows, versao.Plataforma())
 	}
 }

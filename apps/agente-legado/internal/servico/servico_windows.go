@@ -41,6 +41,19 @@ func PastaPrograma() (string, error) {
 }
 
 // EhAdministrador tells whether this process runs elevated.
+// DescricaoDoServico is what the service manager shows. The legacy agent only does inventory: it never promises actions.
+const DescricaoDoServico = "Envia à Cybertec que esta máquina está ligada e a lista do que há nela (inventário). Não abre portas e não executa nenhuma ação na máquina."
+
+// ProgramaDe32EmWindowsDe64 is true for the 32-bit program running on a 64-bit Windows (WOW64). That mix would install into "Program
+// Files (x86)" and the guide, the kit and the updater all assume "Program Files"; the installer refuses it and asks for the 64-bit program.
+func ProgramaDe32EmWindowsDe64() bool {
+	var wow64 bool
+	if err := windows.IsWow64Process(windows.CurrentProcess(), &wow64); err != nil {
+		return false
+	}
+	return wow64
+}
+
 func EhAdministrador() bool {
 	// OpenCurrentProcessToken, not GetCurrentProcessToken: the pseudo-handle of the process token exists only from Windows 8, and the
 	// legacy agent runs on Windows 7 (internal/regras/api_win7_test.go).
@@ -143,7 +156,7 @@ func Instalar(origemExe, servidor string) (erro error) {
 
 	s, err := m.CreateService(Nome, destino, mgr.Config{
 		DisplayName:      "Cybertec Agente de Coleta",
-		Description:      "Envia à Cybertec que esta máquina está ligada. Não abre portas e só faz as ações de suporte de uma lista fixa, quando o recurso está ligado.",
+		Description:      DescricaoDoServico,
 		StartType:        mgr.StartAutomatic,
 		DelayedAutoStart: true,
 		ServiceStartName: Conta,

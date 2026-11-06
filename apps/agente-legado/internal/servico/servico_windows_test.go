@@ -7,6 +7,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -254,5 +255,21 @@ func TestMultiSZTemOFormatoQueAAPIPede(t *testing.T) {
 func TestOServicoMantemSoUmPrivilegio(t *testing.T) {
 	if len(PrivilegiosDoServico) != 1 || PrivilegiosDoServico[0] != "SeChangeNotifyPrivilege" {
 		t.Fatalf("privilégios do serviço: %v", PrivilegiosDoServico)
+	}
+}
+
+// The 32-bit build on a 64-bit Windows would install into "Program Files (x86)" and the whole family of paths (guide, kit, updater) assumes
+// "Program Files". The installer refuses that mix and says to use the 64-bit program; this follows the environment WOW64 sets.
+func TestProgramaDe32BitsEmWindowsDe64SegueOAmbiente(t *testing.T) {
+	esperado := runtime.GOARCH == "386" && os.Getenv("PROCESSOR_ARCHITEW6432") != ""
+	if ProgramaDe32EmWindowsDe64() != esperado {
+		t.Errorf("ProgramaDe32EmWindowsDe64() = %v, esperava %v (GOARCH=%s, PROCESSOR_ARCHITEW6432=%q)",
+			!esperado, esperado, runtime.GOARCH, os.Getenv("PROCESSOR_ARCHITEW6432"))
+	}
+}
+
+func TestADescricaoDoServicoNaoPrometeAcoes(t *testing.T) {
+	if strings.Contains(DescricaoDoServico, "ações") {
+		t.Errorf("o agente legado não tem ações remotas, e a descrição do serviço diz: %q", DescricaoDoServico)
 	}
 }

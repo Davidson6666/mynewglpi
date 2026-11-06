@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/tls"
 	"crypto/x509"
+	"cybertec/agente-legado/internal/versao"
 	"encoding/json"
 	"errors"
 	"io"
@@ -73,7 +74,7 @@ func TestRegistrarEnviaSoOQueOContratoPede(t *testing.T) {
 	if p.metodo != "POST" || p.caminho != "/api/agente/registrar" {
 		t.Errorf("pedido: %s %s", p.metodo, p.caminho)
 	}
-	if len(p.corpo) != 3 || p.corpo["codigo"] != codigoTeste || p.corpo["impressao"] != impressao || p.corpo["versao"] != "0.2.0" {
+	if len(p.corpo) != 4 || p.corpo["codigo"] != codigoTeste || p.corpo["impressao"] != impressao || p.corpo["versao"] != "0.2.0" || p.corpo["plataforma"] != versao.Plataforma() {
 		t.Errorf("corpo fora do contrato: %v", p.corpo)
 	}
 	if p.cabecalhos.Get("Authorization") != "" || p.cabecalhos.Get("X-Agente-Impressao") != "" {

@@ -28,6 +28,8 @@ windows.StartService minimo=XP fonte=API_clássica,_presente_desde_o_Windows_200
 windows.UTF16FromString minimo=XP fonte=API_clássica,_presente_desde_o_Windows_2000/XP
 windows.UTF16PtrFromString minimo=XP fonte=API_clássica,_presente_desde_o_Windows_2000/XP
 windows.UTF16PtrToString minimo=XP fonte=API_clássica,_presente_desde_o_Windows_2000/XP
+windows.IsWow64Process minimo=XP fonte=API_classica,_Windows_XP_com_SP2_ou_mais_novo
+windows.CurrentProcess minimo=XP fonte=API_classica,_pseudo-handle_do_processo_(existe_desde_o_Windows_2000)
 windows.KnownFolderPath minimo=Vista fonte=SHGetKnownFolderPath_Vista_ou_mais_novo
 windows.CRYPTPROTECT_UI_FORBIDDEN minimo=constante fonte=valor_de_constante_(os_de_servico_valem_a_partir_do_Vista)
 windows.DACL_SECURITY_INFORMATION minimo=constante fonte=valor_de_constante_(os_de_servico_valem_a_partir_do_Vista)

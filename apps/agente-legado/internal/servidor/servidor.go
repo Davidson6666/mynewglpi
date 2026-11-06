@@ -15,6 +15,7 @@ import (
 	"context"
 	"crypto/tls"
 	"crypto/x509"
+	"cybertec/agente-legado/internal/versao"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -201,7 +202,7 @@ func (c *Cliente) Registrar(ctx context.Context, codigo, impressao string) (Resp
 	if !formatoImpressao.MatchString(impressao) {
 		return r, &ErroResposta{Motivo: "impressão digital inválida"}
 	}
-	corpo := map[string]string{"codigo": codigo, "impressao": impressao, "versao": c.versao}
+	corpo := map[string]string{"codigo": codigo, "impressao": impressao, "versao": c.versao, "plataforma": versao.Plataforma()}
 	status, dados, err := c.enviar(ctx, "/api/agente/registrar", corpo, nil)
 	if err != nil {
 		return r, err
@@ -234,7 +235,7 @@ func (c *Cliente) Implantar(ctx context.Context, codigo, nome, impressao string)
 	if !formatoImpressao.MatchString(impressao) {
 		return r, &ErroResposta{Motivo: "impressão digital inválida"}
 	}
-	corpo := map[string]string{"codigo": codigo, "nome": nome, "impressao": impressao, "versao": c.versao}
+	corpo := map[string]string{"codigo": codigo, "nome": nome, "impressao": impressao, "versao": c.versao, "plataforma": versao.Plataforma()}
 	status, dados, err := c.enviar(ctx, "/api/agente/implantar", corpo, nil)
 	if err != nil {
 		return r, err
