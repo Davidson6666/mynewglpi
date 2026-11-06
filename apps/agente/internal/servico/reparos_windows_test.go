@@ -188,6 +188,10 @@ func TestPastasDaLixeiraSoTrazAsDosPerfis(t *testing.T) {
 // shape of the answer is checked. It never panics and never invents a value.
 func TestMedirTemperaturaNaoPanicaENaoInventa(t *testing.T) {
 	c, err := (sistemaDoExecutor{}).MedirTemperatura()
+	var ec *acoes.ErroComCodigo
+	if errors.As(err, &ec) {
+		t.Logf("código do Windows: %#x", ec.Codigo)
+	}
 	t.Logf("temperatura: %d °C, erro: %v", c, err)
 	if err == nil && (c < 10 || c > 120) {
 		t.Errorf("valor implausível aceito: %d", c)
@@ -210,5 +214,21 @@ func TestAMecanicaDoWmiLeUmNumeroDeVerdade(t *testing.T) {
 	t.Logf("núcleos pelo WMI: %v", n)
 	if _, err := numerosDoWmi(`root\cimv2`, "SELECT isto FROM ClasseQueNaoExiste", "isto"); err == nil {
 		t.Error("uma classe que não existe é um erro")
+	}
+}
+
+// A machine whose WMI has no thermal class (or whose firmware does not support it) is "no information", not a failure; anything else
+// (access denied, WMI down) stays a failure with its code.
+func TestErroDoWmiDeSensorInexistenteViraSemInformacao(t *testing.T) {
+	for _, h := range []uint32{0x8004100C, 0x80041010, 0x80041002, 0x8004100E, 0x80041024} {
+		if !errors.Is(traduzirErroDoWmi(h), acoes.ErrSemTemperatura) {
+			t.Errorf("%#x devia ser sem informação", h)
+		}
+	}
+	var e *acoes.ErroComCodigo
+	for _, h := range []uint32{0x80041003, 0x80070005, 0x80004002, 0x800706BA} {
+		if err := traduzirErroDoWmi(h); !errors.As(err, &e) || e.Codigo != h {
+			t.Errorf("%#x devia ficar como falha com o código: %v", h, err)
+		}
 	}
 }

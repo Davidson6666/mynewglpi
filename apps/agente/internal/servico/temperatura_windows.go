@@ -29,6 +29,7 @@ var (
 
 	procCoCreateInstance = ole32.NewProc("CoCreateInstance")
 	procSysAllocString   = oleaut32.NewProc("SysAllocString")
+	procSysFreeString    = oleaut32.NewProc("SysFreeString")
 	procVariantClear     = oleaut32.NewProc("VariantClear")
 )
 
@@ -81,6 +82,21 @@ type variante struct {
 	extra uintptr
 }
 
+// excecaoDoDispatch is an EXCEPINFO (64 bytes on 64-bit Windows): the BSTRs are kept as plain addresses and freed after the call.
+type excecaoDoDispatch struct {
+	codigo    uint16
+	_         [3]uint16
+	fonte     uintptr
+	descricao uintptr
+	ajuda     uintptr
+	_         uint32
+	_         uint32
+	_         uintptr
+	_         uintptr
+	scode     int32
+	_         int32
+}
+
 type parametrosDoDispatch struct {
 	argumentos  *variante
 	nomeados    *int32
@@ -112,7 +128,7 @@ func (o *objetoCom) idDoNome(nome string) (int32, error) {
 	var id int32
 	// IDispatch::GetIDsOfNames is method 5: (riid, names, count, locale, ids).
 	if r := o.chamar(5, uintptr(unsafe.Pointer(&iidNulo)), uintptr(unsafe.Pointer(&p)), 1, localePadrao, uintptr(unsafe.Pointer(&id))); r != 0 {
-		return 0, fmt.Errorf("membro do WMI desconhecido (%#x)", uint32(r))
+		return 0, &erroWmi{hresult: uint32(r), passo: "o nome " + nome}
 	}
 	return id, nil
 }
@@ -135,11 +151,20 @@ func (o *objetoCom) invocar(nome string, modo uint16, args ...variante) (variant
 	}
 	var saida variante
 	// IDispatch::Invoke is method 6: (id, riid, locale, flags, params, result, exception, arg error).
+	var excecao excecaoDoDispatch
 	r := o.chamar(6, uintptr(id), uintptr(unsafe.Pointer(&iidNulo)), localePadrao, uintptr(modo), uintptr(unsafe.Pointer(&dp)),
-		uintptr(unsafe.Pointer(&saida)), 0, 0)
+		uintptr(unsafe.Pointer(&saida)), uintptr(unsafe.Pointer(&excecao)), 0)
 	runtime.KeepAlive(invertidos)
 	if r != 0 {
-		return variante{}, fmt.Errorf("o WMI recusou %s (%#x)", nome, uint32(r))
+		hresult := uint32(r)
+		// DISP_E_EXCEPTION: the WMI itself failed, and says why in the exception record.
+		if hresult == 0x80020009 && excecao.scode != 0 {
+			hresult = uint32(excecao.scode)
+		}
+		procSysFreeString.Call(excecao.fonte)
+		procSysFreeString.Call(excecao.descricao)
+		procSysFreeString.Call(excecao.ajuda)
+		return variante{}, &erroWmi{hresult: hresult, passo: nome}
 	}
 	return saida, nil
 }
@@ -161,6 +186,10 @@ func inteiroComo(n int32) variante { return variante{vt: vtI4Wmi, val: uintptr(u
 func (sistemaDoExecutor) MedirTemperatura() (int64, error) {
 	decimos, err := numerosDoWmi(espacoDeNomesWmi, consultaDaTemperatura, campoDaTemperatura)
 	if err != nil {
+		var e *erroWmi
+		if errors.As(err, &e) {
+			return 0, traduzirErroDoWmi(e.hresult)
+		}
 		return 0, err
 	}
 	var maior int64 = -1
@@ -176,6 +205,28 @@ func (sistemaDoExecutor) MedirTemperatura() (int64, error) {
 	return maior, nil
 }
 
+// erroWmi is a failure of the WMI with the code it gave.
+type erroWmi struct {
+	hresult uint32
+	passo   string
+}
+
+func (e *erroWmi) Error() string { return fmt.Sprintf("o WMI recusou %s (%#x)", e.passo, e.hresult) }
+
+// traduzirErroDoWmi turns a WMI failure into what the action answers. A machine whose WMI has no thermal class, or whose firmware does
+// not support it, is "no information"; anything else (access denied, WMI not running) is a failure that keeps its code.
+func traduzirErroDoWmi(hresult uint32) error {
+	switch hresult {
+	case 0x8004100C, // WBEM_E_NOT_SUPPORTED
+		0x80041010, // WBEM_E_INVALID_CLASS
+		0x80041002, // WBEM_E_NOT_FOUND
+		0x8004100E, // WBEM_E_INVALID_NAMESPACE
+		0x80041024: // WBEM_E_PROVIDER_NOT_CAPABLE
+		return acoes.ErrSemTemperatura
+	}
+	return &acoes.ErroComCodigo{Codigo: hresult}
+}
+
 // numerosDoWmi runs one WQL query on one namespace of the local WMI and returns the integer field of each row (at most 16 rows).
 func numerosDoWmi(espacoDeNomes, consultaWql, campo string) ([]int64, error) {
 	runtime.LockOSThread()
@@ -188,7 +239,7 @@ func numerosDoWmi(espacoDeNomes, consultaWql, campo string) ([]int64, error) {
 	var localizador *objetoCom
 	if r, _, _ := procCoCreateInstance.Call(uintptr(unsafe.Pointer(&clsidSWbemLocator)), 0, clsctxInprocServer,
 		uintptr(unsafe.Pointer(&iidIDispatch)), uintptr(unsafe.Pointer(&localizador))); r != 0 || localizador == nil {
-		return nil, fmt.Errorf("o WMI não está disponível (%#x)", uint32(r))
+		return nil, &erroWmi{hresult: uint32(r), passo: "a criação do objeto"}
 	}
 	defer localizador.liberar()
 

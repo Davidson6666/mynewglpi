@@ -54,6 +54,12 @@ var (
 	ErrSemTemperatura = errors.New("o computador não informa a temperatura")
 )
 
+// ErroComCodigo is a failure of the system that carries the code Windows gave (an HRESULT). The code goes back to the server as a NUMBER
+// (never as a text), so the technician can tell why something failed.
+type ErroComCodigo struct{ Codigo uint32 }
+
+func (e *ErroComCodigo) Error() string { return "falha do sistema" }
+
 // ServicosProtegidos are never started, stopped or restarted: the essentials of Windows and the remote access. The agent's own services
 // (name starting with "cybertec") and the AnyDesk ones (starting with "anydesk") are protected by prefix. Compared without case. The same
 // list is in packages/shared/src/acoes-remotas.ts.
@@ -375,6 +381,10 @@ func executarReparo(p Pedido, s Sistema) Resultado {
 			return ok("sem_informacao", nil)
 		}
 		if err != nil {
+			var comCodigo *ErroComCodigo
+			if errors.As(err, &comCodigo) {
+				return Resultado{Resultado: ResultadoFalhou, Codigo: "temperatura", Numeros: map[string]int64{"hresult": int64(comCodigo.Codigo)}}
+			}
 			return falhou("temperatura")
 		}
 		return ok("ok", map[string]int64{"temperaturaC": c})

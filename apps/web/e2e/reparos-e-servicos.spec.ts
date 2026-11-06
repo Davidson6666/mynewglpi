@@ -234,3 +234,52 @@ test('a barra do lote leva as correções, a busca de atualizações e a tempera
   expect(recebida.acoes[0]?.acao).toBe('correcao_profunda');
   expect(recebida.acoes[0]?.alvo).toBeUndefined();
 });
+
+test('a temperatura que falha mostra o código do Windows, e a que não existe diz sem informação', async ({
+  page,
+  request,
+}, info) => {
+  const nome = `PC-TEMP-${info.project.name}-${Date.now().toString(36)}`;
+  await entrarComo(page, 'gestor');
+  const cliente = await criarClienteDeTeste(page, 'Temperatura');
+  const headers = await maquinaOnline(page, request, nome, cliente.id);
+  await ligarAsAcoes(page, cliente.id);
+  await page.goto(`/clientes/${cliente.id}`);
+  await page.getByRole('link', { name: new RegExp(nome) }).click();
+  await page.getByRole('tab', { name: 'Ações' }).click();
+  const historico = page.getByRole('region', { name: 'Histórico de ações' });
+
+  const pedirETerminar = async (resultado: object) => {
+    await page.getByRole('button', { name: 'Medir a temperatura do processador' }).click();
+    await page
+      .getByRole('dialog', { name: 'Medir a temperatura do processador?' })
+      .getByRole('button', { name: 'Confirmar' })
+      .click();
+    await expect(historico.getByText('Aguardando o agente')).toBeVisible();
+    const recebida = (await (
+      await request.get('/api/agente/acoes?espera=0', { headers })
+    ).json()) as { acoes: { id: string; acao: string }[] };
+    expect(recebida.acoes[0]?.acao).toBe('medir_temperatura');
+    const r = await request.post(`/api/agente/acoes/${recebida.acoes[0]?.id}/resultado`, {
+      headers,
+      data: resultado,
+    });
+    expect(r.status()).toBe(200);
+  };
+
+  await pedirETerminar({
+    resultado: 'falhou',
+    codigo: 'temperatura',
+    numeros: { hresult: 0x80041003 },
+  });
+  await expect(historico.getByText(/código do Windows 0x80041003/)).toBeVisible({
+    timeout: 10_000,
+  });
+  await semRolagemHorizontal(page);
+
+  await pedirETerminar({ resultado: 'concluida', codigo: 'sem_informacao' });
+  await expect(historico.getByText(/não informa a temperatura/)).toBeVisible({ timeout: 10_000 });
+  await pedirETerminar({ resultado: 'concluida', codigo: 'ok', numeros: { temperaturaC: 54 } });
+  await expect(historico.getByText('Processador a 54 °C')).toBeVisible({ timeout: 10_000 });
+  await semRolagemHorizontal(page);
+});

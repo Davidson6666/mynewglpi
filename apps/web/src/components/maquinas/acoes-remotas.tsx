@@ -73,6 +73,9 @@ const TEXTO_DO_CODIGO: Record<string, string> = {
 function resumoDoResultado(a: AcaoRemotaDaMaquina): string | null {
   const n = a.numeros;
   const codigo = a.codigoResultado ?? '';
+  if (a.acao === 'medir_temperatura' && codigo === 'temperatura' && n?.hresult !== undefined) {
+    return `Não foi possível ler a temperatura (código do Windows 0x${n.hresult.toString(16).toUpperCase()}).`;
+  }
   if (a.acao === 'correcao_rapida' && n && a.estado === 'concluida') {
     return `${n.arquivos ?? 0} arquivos removidos (${formatarBytes(n.bytes ?? 0)})`;
   }

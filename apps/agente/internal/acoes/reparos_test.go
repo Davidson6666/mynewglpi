@@ -408,3 +408,23 @@ func TestSepararLinhaDeComando(t *testing.T) {
 		}
 	}
 }
+
+// A failure to read the temperature carries the code Windows gave (a number, never a text), so the screen can say why.
+func TestFalhaDaTemperaturaLevaOCodigoDoWindows(t *testing.T) {
+	s := novoReparos()
+	s.erro = &ErroComCodigo{Codigo: 0x80041003}
+	r := Executar(Pedido{ID: idBom, Acao: MedirTemperatura}, s)
+	if r.Resultado != ResultadoFalhou || r.Codigo != "temperatura" || r.Numeros["hresult"] != 0x80041003 {
+		t.Errorf("%+v", r)
+	}
+	// An error without a code still fails, without numbers.
+	s.erro = errors.New("x")
+	if r := Executar(Pedido{ID: idBom, Acao: MedirTemperatura}, s); r.Codigo != "temperatura" || len(r.Numeros) != 0 {
+		t.Errorf("%+v", r)
+	}
+	// The sensor not existing is NOT a failure.
+	s.erro = ErrSemTemperatura
+	if r := Executar(Pedido{ID: idBom, Acao: MedirTemperatura}, s); r.Resultado != ResultadoOK || r.Codigo != "sem_informacao" {
+		t.Errorf("%+v", r)
+	}
+}
