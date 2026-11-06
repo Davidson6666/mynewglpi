@@ -57,6 +57,8 @@ describe('every registered route', () => {
         'POST /api/agente/acoes/:id/resultado',
         // The msinfo32 file (.nfo) of an action of the agent (2026-10-30): raw gzip body, up to 64 MB.
         'POST /api/agente/acoes/:id/nfo',
+        // The wallpaper picture of an action of the agent (2026-11-06): the agent downloads it, only for an action of its own machine.
+        'GET /api/agente/acoes/:id/imagem',
         'GET /api/agente/atualizacao',
         'GET /api/agente/atualizacao/arquivo',
         'POST /api/agente/atualizacao/resultado',
