@@ -33,6 +33,9 @@ type ConfigAcoes struct {
 	LerResultado func(id string) (acoes.Resultado, bool)
 	// CaminhoDoNfo says where the executor leaves the .nfo of an action (nil = the agent cannot send it).
 	CaminhoDoNfo func(id string) (string, error)
+	// PastaDePapeis is the folder (inside the data folder of the agent) where the picture of a wallpaper action waits for the executor, as
+	// `<id>.img` (nil = the agent cannot apply a wallpaper).
+	PastaDePapeis func() string
 }
 
 const (
@@ -93,7 +96,18 @@ func (a *Agente) cicloAcoes(ctx context.Context, token string) {
 		}
 		for _, p := range resp.Acoes {
 			feitas = recentes(feitas, a.agora())
-			res := a.fazerAcao(ctx, p, len(feitas) >= maximoPorHora)
+			var res acoes.Resultado
+			// The wallpaper picture is downloaded and checked BEFORE the executor is started; a refusal here never reaches it.
+			pronta := true
+			if p.Acao == acoes.PapelDeParedeAplicar {
+				res, pronta = a.baixarImagemDoPapel(ctx, token, imp, p)
+			}
+			if pronta {
+				res = a.fazerAcao(ctx, p, len(feitas) >= maximoPorHora)
+			}
+			if p.Acao == acoes.PapelDeParedeAplicar {
+				a.limparImagemDoPapel(p.ID)
+			}
 			if p.Acao == acoes.GerarNfo {
 				res = a.concluirNfo(ctx, token, imp, p.ID, res)
 			}

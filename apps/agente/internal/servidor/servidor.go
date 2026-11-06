@@ -606,6 +606,25 @@ func (c *Cliente) EnviarNfo(ctx context.Context, token, impressao, id string, gz
 	return erroDoStatus(resp.StatusCode, dados)
 }
 
+// ImagemDaAcao downloads the wallpaper picture of an action that was handed to this agent (GET /api/agente/acoes/:id/imagem). The id goes
+// into the address, so only a UUID is accepted. At most limite+1 bytes reach `consumir`: enough for the caller to see that the picture is
+// bigger than announced. 404, 400 and 413 are final answers (*ErroRecusado); anything else may be tried again.
+func (c *Cliente) ImagemDaAcao(ctx context.Context, token, impressao, id string, limite int64, consumir func(io.Reader) error) error {
+	if !formatoImpressao.MatchString(impressao) || !acoes.IDValido(id) {
+		return &ErroResposta{Motivo: "impressão digital ou id inválido"}
+	}
+	resp, err := c.pedir(ctx, http.MethodGet, "/api/agente/acoes/"+id+"/imagem", nil, token, impressao, 2*time.Minute)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		dados, _ := io.ReadAll(io.LimitReader(resp.Body, 4<<10))
+		return erroDoStatus(resp.StatusCode, dados)
+	}
+	return consumir(io.LimitReader(resp.Body, limite+1))
+}
+
 // Pessoas tells the server who uses this computer (POST /api/agente/pessoas): names and sectors typed at the installation, up to five.
 // The server accepts it only while the machine waits for approval; 409 (already approved) and 422 (the list is not valid) are final
 // answers for this list and come back as *ErroRecusado, so the caller stops trying with the same list.

@@ -254,3 +254,15 @@ func TestLerOPapelSemNinguemLogadoOuComFalha(t *testing.T) {
 		t.Errorf("%+v", r)
 	}
 }
+
+func TestAPastaDeEntradaDosPapeisEFixaDentroDaPastaDeDados(t *testing.T) {
+	if got := PastaDeEntradaDosPapeis(`C:\ProgramData\Cybertec\Agente`); got != `C:\ProgramData\Cybertec\Agente\papeis` && got != `C:\ProgramData\Cybertec\Agente/papeis` {
+		t.Errorf("pasta: %q", got)
+	}
+	if got := CaminhoDaImagemDaAcao(`D:\dados`, idBom); !strings.HasSuffix(got, idBom+".img") || !strings.Contains(got, "papeis") {
+		t.Errorf("caminho: %q", got)
+	}
+	if got := CaminhoDaImagemDaAcao(`D:\dados`, "../../x"); got != "" {
+		t.Errorf("um id que não é UUID não pode virar caminho: %q", got)
+	}
+}

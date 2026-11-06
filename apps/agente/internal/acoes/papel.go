@@ -2,6 +2,7 @@ package acoes
 
 import (
 	"errors"
+	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
@@ -55,6 +56,18 @@ var rotuloDoEstilo = map[string]string{
 }
 
 var formatoSHA256Papel = regexp.MustCompile(`^[0-9a-f]{64}$`)
+
+// PastaDeEntradaDosPapeis is where the agent leaves the picture of an action for the executor: the "papeis" folder inside the data folder.
+func PastaDeEntradaDosPapeis(pastaDados string) string { return filepath.Join(pastaDados, "papeis") }
+
+// CaminhoDaImagemDaAcao is `<data>/papeis/<id>.img`, or "" for an id that is not a UUID (it goes into a file name, so nothing else is
+// accepted). The executor builds the path the same way: the server never sends a path.
+func CaminhoDaImagemDaAcao(pastaDados, id string) string {
+	if !IDValido(id) {
+		return ""
+	}
+	return filepath.Join(PastaDeEntradaDosPapeis(pastaDados), id+".img")
+}
 
 // SHA256Valido says whether the text is a SHA-256 in lower case hexadecimal.
 func SHA256Valido(s string) bool { return formatoSHA256Papel.MatchString(s) }

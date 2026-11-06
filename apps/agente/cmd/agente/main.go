@@ -192,11 +192,12 @@ func montar(pasta string, servidorURL string) (*nucleo.Agente, *diario.Diario, e
 			},
 		},
 		Acoes: nucleo.ConfigAcoes{
-			Ativa:        cfg.AcoesRemotas,
-			Servidor:     cliente,
-			Iniciar:      servico.IniciarExecutor,
-			CaminhoDoNfo: func(id string) (string, error) { return acoes.CaminhoDoNfo(caminhos.Pasta, id) },
-			LerResultado: func(id string) (acoes.Resultado, bool) { return servico.LerResultadoDaAcao(caminhos.Pasta, id) },
+			Ativa:         cfg.AcoesRemotas,
+			Servidor:      cliente,
+			Iniciar:       servico.IniciarExecutor,
+			CaminhoDoNfo:  func(id string) (string, error) { return acoes.CaminhoDoNfo(caminhos.Pasta, id) },
+			PastaDePapeis: func() string { return acoes.PastaDeEntradaDosPapeis(caminhos.Pasta) },
+			LerResultado:  func(id string) (acoes.Resultado, bool) { return servico.LerResultadoDaAcao(caminhos.Pasta, id) },
 		},
 	}, log, nil
 }
