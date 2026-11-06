@@ -30,7 +30,7 @@ const (
 // Catalogo is the whole list.
 var Catalogo = []string{ImpressoraReiniciar, ImpressoraLimpar, RedeDNS, RedeRenovarIP, LimparTemporarios, Reiniciar, GerarNfo, RenomearComputador,
 	CorrecaoRapida, CorrecaoProfunda, RedeRedefinir, WindowsUpdateBuscar, ServicoParar, ServicoIniciar, ServicoReiniciar, ProgramaDesinstalar,
-	MedirTemperatura}
+	MedirTemperatura, PapelDeParedeAplicar, PapelDeParedeLer}
 
 // PalavraAgora is the third start word of the executor when the restart is "now, without warning".
 const PalavraAgora = "agora"
@@ -63,6 +63,11 @@ type Pedido struct {
 	// Alvo is the service or the program of the four actions that take one (2026-11-05). It is only a lookup key for the executor: it is
 	// never run, and it is checked here, by the API and by the database.
 	Alvo string `json:"alvo,omitempty"`
+	// The wallpaper (2026-11-06, only PapelDeParedeAplicar): how the picture fills the screen, and the SHA-256 and size of the picture the agent
+	// downloads for this action. The picture itself is never in the request.
+	Estilo        string `json:"estilo,omitempty"`
+	ImagemSHA256  string `json:"imagemSha256,omitempty"`
+	ImagemTamanho int64  `json:"imagemTamanho,omitempty"`
 }
 
 // Resultado is what goes back to the server: the outcome, a short code of what happened (never a path or a message of the
@@ -137,6 +142,9 @@ func Validar(p Pedido) (Pedido, error) {
 	if p.Acao != RenomearComputador && (p.NomeNovo != "" || p.ReiniciarDepois) {
 		return p, ErrPedidoInvalido
 	}
+	if err := validarPapel(p); err != nil {
+		return p, err
+	}
 	if ComAlvo(p.Acao) {
 		alvo, err := validarAlvo(p.Acao, p.Alvo)
 		if err != nil {
@@ -174,6 +182,9 @@ func Validar(p Pedido) (Pedido, error) {
 // (kept by the service manager, never in a file). The rename adds two more: the new name and 0 or 1 for the restart afterwards.
 // DeArgumentos is the other side.
 func Argumentos(p Pedido) []string {
+	if p.Acao == PapelDeParedeAplicar {
+		return argumentosDoPapel(p)
+	}
 	prazo := strconv.Itoa(p.Prazo)
 	if p.Agora {
 		prazo = PalavraAgora
@@ -194,6 +205,9 @@ func Argumentos(p Pedido) []string {
 
 // DeArgumentos rebuilds and validates the request in the executor. Exactly three words, or five for the rename: anything else is refused.
 func DeArgumentos(args []string) (Pedido, error) {
+	if len(args) >= 2 && args[1] == PapelDeParedeAplicar {
+		return deArgumentosDoPapel(args)
+	}
 	if len(args) != 3 && len(args) != 4 && len(args) != 5 {
 		return Pedido{}, ErrPedidoInvalido
 	}
@@ -252,6 +266,12 @@ type Sistema interface {
 	DesinstalarPrograma(nome string) error
 	// MedirTemperatura reads the processor temperature in degrees Celsius; ErrSemTemperatura when the computer does not report it.
 	MedirTemperatura() (celsius int64, err error)
+	// TrocarPapel puts the picture of the action `id` (already downloaded by the agent, checked against this SHA-256) as the wallpaper of the
+	// user who is logged in, in the style given. It answers CodigoTrocado, CodigoNinguemLogado or CodigoImagemInvalida; any other failure is
+	// the error.
+	TrocarPapel(id, estilo, sha256 string) (codigo string, err error)
+	// LerPapel reads the wallpaper of the user who is logged in (the type, the name of the file and the style; never the picture).
+	LerPapel() (PapelAtual, error)
 }
 
 // CaminhoDoNfo is where the .nfo of an action is written: the "nfo" folder inside the data folder of the agent, named by the id of
@@ -329,6 +349,10 @@ func Executar(p Pedido, s Sistema) Resultado {
 	case CorrecaoRapida, CorrecaoProfunda, RedeRedefinir, WindowsUpdateBuscar, ServicoParar, ServicoIniciar, ServicoReiniciar,
 		ProgramaDesinstalar, MedirTemperatura:
 		return executarReparo(p, s)
+	case PapelDeParedeAplicar:
+		return resultadoDoPapel(s.TrocarPapel(p.ID, p.Estilo, p.ImagemSHA256))
+	case PapelDeParedeLer:
+		return resultadoDaLeituraDoPapel(s.LerPapel())
 	case RenomearComputador:
 		if err := s.RenomearComputador(p.NomeNovo); err != nil {
 			if errors.Is(err, ErrComputadorEmDominio) {

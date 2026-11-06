@@ -23,6 +23,9 @@ func TestValidarSoAceitaOCatalogoEUmIdDeVerdade(t *testing.T) {
 				pedido.Alvo = "Adobe Reader"
 			}
 		}
+		if a == PapelDeParedeAplicar {
+			pedido = pedidoDoPapel() // the wallpaper needs its style and its picture (SHA-256 and size)
+		}
 		if _, err := Validar(pedido); err != nil {
 			t.Errorf("%s: %v", a, err)
 		}
@@ -79,6 +82,9 @@ type sistemaFalso struct {
 	// the rename (2026-10-30)
 	nomeRecebido string
 	erroNome     error
+	// the wallpaper (2026-11-06)
+	codigoDoPapel string
+	papelAtual    PapelAtual
 }
 
 func (s *sistemaFalso) ReiniciarSpooler(limpar bool) (int64, error) {
