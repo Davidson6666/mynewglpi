@@ -66,7 +66,13 @@ export class AgenteFalso {
     return this.app.inject({
       method: 'POST',
       url: '/api/agente/implantar',
-      payload: { codigo, nome, impressao: this.impressao, versao: this.versao, ...(this.plataforma ? { plataforma: this.plataforma } : {}) },
+      payload: {
+        codigo,
+        nome,
+        impressao: this.impressao,
+        versao: this.versao,
+        ...(this.plataforma ? { plataforma: this.plataforma } : {}),
+      },
       ...(ip ? { remoteAddress: ip } : {}),
     });
   }
@@ -91,7 +97,12 @@ export class AgenteFalso {
     return this.app.inject({
       method: 'POST',
       url: '/api/agente/registrar',
-      payload: { codigo, impressao: this.impressao, versao: this.versao, ...(this.plataforma ? { plataforma: this.plataforma } : {}) },
+      payload: {
+        codigo,
+        impressao: this.impressao,
+        versao: this.versao,
+        ...(this.plataforma ? { plataforma: this.plataforma } : {}),
+      },
       ...(ip ? { remoteAddress: ip } : {}),
     });
   }
@@ -197,6 +208,15 @@ export class AgenteFalso {
       url: `/api/agente/acoes/${acaoId}/nfo`,
       headers: { ...this.cabecalhos(), 'content-type': 'application/gzip' },
       payload: corpo,
+    });
+  }
+
+  /** The wallpaper picture of an action handed to this agent (2026-11-06). */
+  imagemDaAcao(id: string): Promise<LightMyRequestResponse> {
+    return this.app.inject({
+      method: 'GET',
+      url: `/api/agente/acoes/${id}/imagem`,
+      headers: this.cabecalhos(),
     });
   }
 

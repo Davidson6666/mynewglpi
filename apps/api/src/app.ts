@@ -9,7 +9,9 @@ import type { Armazenamento } from './anexos/armazenamento.js';
 import { rotasAgente } from './agente/rotas.js';
 import { rotasAgenteEquipe } from './agente/equipe.js';
 import { rotasDistribuicaoAgente } from './agente/distribuicao.js';
+import type { Scanner } from './anexos/scanner.js';
 import { rotasAcoesRemotas } from './agente/acoes.js';
+import { rotasPapelDeParede } from './agente/papel-de-parede.js';
 import { rotasNfo } from './agente/nfo.js';
 import { rotasPublicarVersaoAgente } from './agente/publicar-versao.js';
 import { rotasOrcamentos } from './orcamentos/rotas.js';
@@ -52,6 +54,8 @@ export interface DependenciasAnexos {
   linkSecret: Buffer;
   /** Upload switch (ANEXOS_ENVIO_ATIVO). Off until a real scanner exists. */
   envioAtivo: boolean;
+  /** The malware scanner, when one is configured (the wallpaper upload scans before it keeps the picture). */
+  scanner?: Scanner;
 }
 
 export interface Dependencias {
@@ -156,6 +160,7 @@ export async function construirApp(
   rotasDistribuicaoAgente(app);
   rotasImplantacao(app);
   rotasAcoesRemotas(app);
+  rotasPapelDeParede(app);
   rotasNfo(app);
   rotasPublicarVersaoAgente(app);
   rotasOrcamentos(app);

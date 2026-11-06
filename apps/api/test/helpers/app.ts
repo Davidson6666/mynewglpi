@@ -1,3 +1,4 @@
+import { scannerFalso } from '../../src/anexos/scanner.js';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import { Writable } from 'node:stream';
 import { randomUUID } from 'node:crypto';
@@ -56,6 +57,7 @@ export async function criarAppTeste(
         armazenamento: armazenamentoTeste(),
         linkSecret: SEGREDO_LINK,
         envioAtivo: opcoes.envioAnexos ?? false,
+        scanner: scannerFalso,
       },
     },
     {

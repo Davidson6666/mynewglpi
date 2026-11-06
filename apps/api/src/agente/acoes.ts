@@ -58,6 +58,7 @@ const RECUSAS: Record<string, { status: number; texto: string }> = {
     texto: 'Foram pedidas ações demais nesta máquina na última hora. Aguarde um pouco.',
   },
   acao_invalida: { status: 400, texto: 'Essa ação não existe ou o prazo está fora do permitido.' },
+  imagem_de_outro_cliente: { status: 409, texto: 'Essa imagem não é deste cliente.' },
   alvo_fora_do_inventario: {
     status: 400,
     texto:
@@ -93,7 +94,7 @@ export function rotasAcoesRemotas(appBase: FastifyInstance): void {
           const r = await tx.execute<{ r: string }>(
             sql`select acao_remota_pedir(${req.params.id}::uuid, ${req.body.acao}, ${req.body.prazoSegundos ?? null}::integer,
               ${req.body.nomeNovo ?? null}, ${req.body.reiniciarDepois ?? false}::boolean, ${req.body.atualizarNomeSistema ?? false}::boolean,
-              ${req.body.alvo?.trim() ?? null}) as r`,
+              ${req.body.alvo?.trim() ?? null}, ${req.body.imagemId ?? null}::uuid, ${req.body.estilo ?? null}) as r`,
           );
           return r.rows[0]?.r;
         });
@@ -123,7 +124,8 @@ export function rotasAcoesRemotas(appBase: FastifyInstance): void {
         try {
           const id = await req.comoUsuario(async (tx) => {
             const r = await tx.execute<{ r: string }>(
-              sql`select acao_remota_pedir(${maquinaId}::uuid, ${req.body.acao}, null::integer) as r`,
+              sql`select acao_remota_pedir(${maquinaId}::uuid, ${req.body.acao}, null::integer, null, false, false, null,
+                ${req.body.imagemId ?? null}::uuid, ${req.body.estilo ?? null}) as r`,
             );
             return r.rows[0]?.r;
           });

@@ -31,5 +31,6 @@ export function montarAnexos(config: Config): DependenciasAnexos | undefined {
     }),
     linkSecret: Buffer.from(config.ANEXOS_LINK_SECRET, 'base64url'),
     envioAtivo: config.ANEXOS_ENVIO_ATIVO === 'true',
+    scanner: scannerDaConfig(config),
   };
 }
