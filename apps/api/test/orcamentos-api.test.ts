@@ -100,7 +100,7 @@ describe('criar', () => {
       totalCentavos: 0,
       clienteId: cliente.id,
     });
-    expect(o.itens).toHaveLength(4); // the weak machine: Windows 10, 4 GB, HD, little free space; the good one: nothing
+    expect(o.itens).toHaveLength(5); // the weak machine: Windows 10, 4 GB, HD, little free space, a 4th generation processor; the good one: nothing
     expect(o.itens.every((i) => i.maquinaId === fraca.id && i.maquinaNome === 'PC-FRACA')).toBe(
       true,
     );
@@ -110,7 +110,7 @@ describe('criar', () => {
       OrcamentoResumo[]
     >();
     expect(lista).toEqual([
-      expect.objectContaining({ id, numero: 1, status: 'rascunho', quantidadeItens: 4 }),
+      expect.objectContaining({ id, numero: 1, status: 'rascunho', quantidadeItens: 5 }),
     ]);
   });
 
@@ -171,7 +171,7 @@ describe('editar e mudar o status', () => {
       itens: [{ maquinaId: m.id, descricao: 'SSD', quantidade: 1, valorUnitarioCentavos: 1 }],
     });
     expect(r.statusCode).toBe(400);
-    expect((await ler(id)).itens).toHaveLength(4);
+    expect((await ler(id)).itens).toHaveLength(5);
   });
 
   it('enviado ao cliente: não edita mais, mas o status segue', async () => {
