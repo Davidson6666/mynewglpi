@@ -1,5 +1,7 @@
 // The score of many machines at once (2026-11-05): the latest inventory of each machine's VALID agent, in ONE query, reading only the
-// parts the rule needs (system, memory, disks, BIOS), never the list of programs. Used by the machine list and by the quotes.
+// parts the rules need (system, kind of equipment and connection, processor, memory, video, disks, BIOS and the health), never the list
+// of programs, the services or the AnyDesk ID. EVERY part a rule uses must be read here, or the badge of the list would disagree with the
+// record (test in test/nota-maquina.test.ts). Used by the machine list and by the quotes.
 import { notaDaMaquina, type Inventario, type NotaDaMaquina } from '@glpi/shared';
 import { sql } from 'drizzle-orm';
 import type { Tx } from '../db/cliente.js';
@@ -14,10 +16,16 @@ export async function notasDasMaquinas(
     select distinct on (s.maquina_id) s.maquina_id,
       jsonb_build_object(
         'sistema', s.dados->'sistema',
+        'maquina', jsonb_build_object('tipoEquipamento', s.dados->'maquina'->'tipoEquipamento'),
+        'rede', jsonb_build_object('conexao', s.dados->'rede'->'conexao'),
         'hardware', jsonb_build_object(
+          'processador', s.dados->'hardware'->'processador',
           'memoriaTotalBytes', s.dados->'hardware'->'memoriaTotalBytes',
+          'memoriaModulos', s.dados->'hardware'->'memoriaModulos',
+          'gpus', s.dados->'hardware'->'gpus',
           'discos', s.dados->'hardware'->'discos',
-          'bios', s.dados->'hardware'->'bios')) as dados
+          'bios', s.dados->'hardware'->'bios'),
+        'saude', s.dados->'saude') as dados
     from inventario_snapshot s
     join agentes a on a.id = s.agente_id and a.revogado_em is null
     where s.maquina_id in (${sql.join(
