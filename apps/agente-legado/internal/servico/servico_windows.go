@@ -41,7 +41,16 @@ func PastaPrograma() (string, error) {
 }
 
 // EhAdministrador tells whether this process runs elevated.
-func EhAdministrador() bool { return windows.GetCurrentProcessToken().IsElevated() }
+func EhAdministrador() bool {
+	// OpenCurrentProcessToken, not GetCurrentProcessToken: the pseudo-handle of the process token exists only from Windows 8, and the
+	// legacy agent runs on Windows 7 (internal/regras/api_win7_test.go).
+	t, err := windows.OpenCurrentProcessToken()
+	if err != nil {
+		return false
+	}
+	defer t.Close()
+	return t.IsElevated()
+}
 
 // aplicarDACL replaces the folder's permissions with the given SDDL, protected (no inheritance).
 func aplicarDACL(caminho, sddl string) error {

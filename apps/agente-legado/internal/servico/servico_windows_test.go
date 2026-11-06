@@ -138,7 +138,12 @@ func TestInterrogateDevolveOEstadoAtual(t *testing.T) {
 
 func sidDoUsuarioAtual(t *testing.T) string {
 	t.Helper()
-	u, err := windows.GetCurrentProcessToken().GetTokenUser()
+	token, err := windows.OpenCurrentProcessToken()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer token.Close()
+	u, err := token.GetTokenUser()
 	if err != nil {
 		t.Fatal(err)
 	}
