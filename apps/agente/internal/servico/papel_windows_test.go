@@ -48,7 +48,7 @@ func TestOsUsuariosSoLeemAPastaDoPapel(t *testing.T) {
 
 func TestAPastaDoPapelRecebeAPermissaoCerta(t *testing.T) {
 	pasta := filepath.Join(t.TempDir(), "Papel")
-	if err := garantirPastaDoPapel(pasta); err != nil {
+	if err := garantirPastaDoPapel(pasta, []string{sidDoUsuarioAtual(t)}); err != nil {
 		t.Fatal(err)
 	}
 	got, err := DACLDe(pasta)
@@ -59,7 +59,7 @@ func TestAPastaDoPapelRecebeAPermissaoCerta(t *testing.T) {
 		t.Errorf("DACL: %s", got)
 	}
 	// Doing it again changes nothing and fails nowhere.
-	if err := garantirPastaDoPapel(pasta); err != nil {
+	if err := garantirPastaDoPapel(pasta, []string{sidDoUsuarioAtual(t)}); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -210,5 +210,31 @@ func TestOExecutorSoRodaOProgramaInstaladoNaSessaoDoUsuario(t *testing.T) {
 		if executavelDoProgramaInstalado(ruim, programa) {
 			t.Errorf("%q não devia ser aceito", ruim)
 		}
+	}
+}
+
+// A folder that someone else made first (a standard user can create folders inside ProgramData\Cybertec) would stay theirs even after the
+// executor sets its permission: the owner can always change it again. The executor refuses a folder whose owner is not SYSTEM or the
+// Administrators (2026-11-06, found by the security review).
+func TestOExecutorRecusaAPastaDoPapelQueTemOutroDono(t *testing.T) {
+	pasta := filepath.Join(t.TempDir(), "Papel")
+	if err := os.MkdirAll(pasta, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	// Made by this test (so owned by the current user, or by the Administrators when elevated): a list that does not name the owner refuses.
+	err := garantirPastaDoPapel(pasta, []string{"S-1-5-18"})
+	dono, errDono := donoDaPasta(pasta)
+	if errDono != nil {
+		t.Fatal(errDono)
+	}
+	if dono != "S-1-5-18" && err == nil {
+		t.Errorf("a pasta do dono %s foi aceita sem ser de SYSTEM", dono)
+	}
+	// Naming the real owner accepts it.
+	if err := garantirPastaDoPapel(pasta, []string{dono}); err != nil {
+		t.Errorf("a pasta do dono aceito foi recusada: %v", err)
+	}
+	if len(donosDaPastaDoPapel) != 2 || donosDaPastaDoPapel[0] != "S-1-5-18" || donosDaPastaDoPapel[1] != "S-1-5-32-544" {
+		t.Errorf("em produção só SYSTEM e Administradores são donos aceitos: %v", donosDaPastaDoPapel)
 	}
 }

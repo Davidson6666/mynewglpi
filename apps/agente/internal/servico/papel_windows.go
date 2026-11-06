@@ -39,10 +39,46 @@ func PastaDoPapel() (string, error) {
 	return filepath.Join(base, "Cybertec", "Papel"), nil
 }
 
-// garantirPastaDoPapel creates the folder (when missing) and sets its permission every time.
-func garantirPastaDoPapel(pasta string) error {
+// donosDaPastaDoPapel are the owners the folder of the pictures may have: SYSTEM and the Administrators. A standard user can create folders
+// inside %ProgramData%\Cybertec, and a folder they made first would stay theirs after the permission is set (the owner can always change it
+// again), so the executor refuses it (2026-11-06, found by the security review).
+var donosDaPastaDoPapel = []string{"S-1-5-18", "S-1-5-32-544"}
+
+// donoDaPasta returns the SID of the owner of the folder.
+func donoDaPasta(pasta string) (string, error) {
+	sd, err := windows.GetNamedSecurityInfo(pasta, windows.SE_FILE_OBJECT, windows.OWNER_SECURITY_INFORMATION)
+	if err != nil {
+		return "", err
+	}
+	dono, _, err := sd.Owner()
+	if err != nil || dono == nil {
+		return "", errors.New("a pasta não tem dono legível")
+	}
+	return dono.String(), nil
+}
+
+// errPastaDoPapelDeOutroDono is a folder of the pictures that someone else owns.
+var errPastaDoPapelDeOutroDono = errors.New("a pasta dos papéis de parede tem um dono que não é SYSTEM nem os administradores")
+
+// garantirPastaDoPapel creates the folder (when missing), refuses it when its owner is not one of `donos`, and sets its permission every
+// time. The check comes BEFORE any file is written there.
+func garantirPastaDoPapel(pasta string, donos []string) error {
 	if err := os.MkdirAll(pasta, 0o755); err != nil {
 		return err
+	}
+	dono, err := donoDaPasta(pasta)
+	if err != nil {
+		return err
+	}
+	aceito := false
+	for _, d := range donos {
+		if strings.EqualFold(d, dono) {
+			aceito = true
+			break
+		}
+	}
+	if !aceito {
+		return errPastaDoPapelDeOutroDono
 	}
 	return aplicarDACL(pasta, SDDLPapel())
 }
@@ -215,7 +251,7 @@ func copiarImagemParaPapel(origem, somaEsperada, pastaDoPapel string) (destino s
 	if len(conteudo) == 0 || len(conteudo) > acoes.PapelTamanhoMaximo || hex.EncodeToString(soma[:]) != somaEsperada || !formatoOk {
 		return "", acoes.CodigoImagemInvalida, nil
 	}
-	if err := garantirPastaDoPapel(pastaDoPapel); err != nil {
+	if err := garantirPastaDoPapel(pastaDoPapel, donosDaPastaDoPapel); err != nil {
 		return "", "", err
 	}
 	destino = filepath.Join(pastaDoPapel, acoes.NomeDoArquivoDeImagem(somaEsperada, ext))
