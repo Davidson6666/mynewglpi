@@ -5,8 +5,18 @@ import { z } from 'zod';
 // manifest and the file and offers them; the agent (and, again, the privileged updater) verify the signature against public keys
 // that are inside the program. A paused distribution offers nothing.
 
-export const PLATAFORMAS_AGENTE = ['windows-amd64'] as const;
+/**
+ * `windows-legado-*` is the legacy agent (David, 2026-11-06): inventory only, for Windows 7 SP1 and Server 2008 R2, in 32 and 64 bits.
+ * Each agent receives only the update of its own platform.
+ */
+export const PLATAFORMAS_AGENTE = ['windows-amd64', 'windows-legado-amd64', 'windows-legado-386'] as const;
 export type PlataformaAgente = (typeof PLATAFORMAS_AGENTE)[number];
+/** The platform of every agent that does not say one (the agents that exist today). */
+export const PLATAFORMA_PADRAO: PlataformaAgente = 'windows-amd64';
+/** True for the platforms of the legacy agent. */
+export function ehPlataformaLegada(p: PlataformaAgente): boolean {
+  return p.startsWith('windows-legado-');
+}
 
 /** `X.Y.Z`, numbers only: no pre-release, no build text (the comparison below depends on that). */
 export const VERSAO_AGENTE_REGEX = /^(0|[1-9][0-9]{0,3})\.(0|[1-9][0-9]{0,3})\.(0|[1-9][0-9]{0,3})$/;

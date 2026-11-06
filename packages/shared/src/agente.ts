@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { PLATAFORMAS_AGENTE } from './agente-atualizacao.js';
 
 // Contract between the collection agent (stage 5) and the server. Everything the agent may send
 // is listed here, and nothing else: every object is strict, so an unknown key is refused (the
@@ -42,7 +43,13 @@ const versaoSchema = z.string().min(1).max(40);
 // ---------- Requests ----------
 
 export const registrarAgenteSchema = z
-  .object({ codigo: codigoRegistroSchema, impressao: impressaoSchema, versao: versaoSchema })
+  .object({
+    codigo: codigoRegistroSchema,
+    impressao: impressaoSchema,
+    versao: versaoSchema,
+    // Only the legacy agent sends it; absent means the regular agent of today.
+    plataforma: z.enum(PLATAFORMAS_AGENTE).optional(),
+  })
   .strict();
 export type RegistrarAgente = z.infer<typeof registrarAgenteSchema>;
 

@@ -57,6 +57,8 @@ export class AgenteFalso {
     readonly app: FastifyInstance,
     readonly impressao: string = IMPRESSAO_A,
     readonly versao: string = '0.1.0',
+    /** The platform the agent says it has; undefined = the field is not sent (the regular agent of today). */
+    readonly plataforma?: string,
   ) {}
 
   /** Deployment by customer code (step 7): the installer sends the code, the name of the computer and the fingerprint. */
@@ -64,7 +66,7 @@ export class AgenteFalso {
     return this.app.inject({
       method: 'POST',
       url: '/api/agente/implantar',
-      payload: { codigo, nome, impressao: this.impressao, versao: this.versao },
+      payload: { codigo, nome, impressao: this.impressao, versao: this.versao, ...(this.plataforma ? { plataforma: this.plataforma } : {}) },
       ...(ip ? { remoteAddress: ip } : {}),
     });
   }
@@ -80,7 +82,7 @@ export class AgenteFalso {
 
   /** A copy that talks as the same agent (same token) but from a machine with another fingerprint. */
   comoOutraMaquina(impressao: string): AgenteFalso {
-    const c = new AgenteFalso(this.app, impressao, this.versao);
+    const c = new AgenteFalso(this.app, impressao, this.versao, this.plataforma);
     c.token = this.token;
     return c;
   }
@@ -89,7 +91,7 @@ export class AgenteFalso {
     return this.app.inject({
       method: 'POST',
       url: '/api/agente/registrar',
-      payload: { codigo, impressao: this.impressao, versao: this.versao },
+      payload: { codigo, impressao: this.impressao, versao: this.versao, ...(this.plataforma ? { plataforma: this.plataforma } : {}) },
       ...(ip ? { remoteAddress: ip } : {}),
     });
   }

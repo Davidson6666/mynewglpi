@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { PLATAFORMAS_AGENTE } from './agente-atualizacao.js';
 import { ALFABETO_CODIGO, TAMANHO_CODIGO, impressaoSchema } from './agente.js';
 
 // Deployment by customer code (stage 5, step 7; docs/etapa-5.md "Passo 7"). The team generates a SECRET code for a customer (and a
@@ -48,6 +49,8 @@ export const implantarAgenteSchema = z
       .transform((v) => v.replace(/\p{Cc}/gu, '').trim()),
     impressao: impressaoSchema,
     versao: z.string().min(1).max(40),
+    // Only the legacy agent sends it; absent means the regular agent of today.
+    plataforma: z.enum(PLATAFORMAS_AGENTE).optional(),
   })
   .strict();
 export type ImplantarAgente = z.infer<typeof implantarAgenteSchema>;

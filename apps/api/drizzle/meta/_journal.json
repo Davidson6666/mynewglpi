@@ -379,6 +379,13 @@
       "when": 1794424188532,
       "tag": "0053_dica_de_atualizacao",
       "breakpoints": true
+    },
+    {
+      "idx": 54,
+      "version": "7",
+      "when": 1794510588532,
+      "tag": "0054_agente_legado",
+      "breakpoints": true
     }
   ]
 }

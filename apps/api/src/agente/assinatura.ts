@@ -7,6 +7,7 @@ import {
   manifestoAgenteSchema,
   manifestoCanonico,
   type ManifestoAgente,
+  type PlataformaAgente,
 } from '@glpi/shared';
 import {
   createHash,
@@ -63,10 +64,11 @@ export function assinarArquivo(
   versao: string,
   privadaPem: string,
   agora: Date = new Date(),
+  plataforma: PlataformaAgente = 'windows-amd64',
 ): Assinado {
   const m: ManifestoAgente = manifestoAgenteSchema.parse({
     emitidoEm: agora.toISOString(),
-    plataforma: 'windows-amd64',
+    plataforma,
     sha256: createHash('sha256').update(conteudo).digest('hex'),
     tamanho: conteudo.length,
     versao,

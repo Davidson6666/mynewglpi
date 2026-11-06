@@ -1587,3 +1587,13 @@ Migração 0044 aprovada: a ação fixa `renomear_computador` leva somente um no
 ## Saúde, reparos, serviços, desinstalação e laudo (2026-11-05, agente 0.19.0)
 
 Desenho e decisões em `docs/superpowers/specs/2026-11-05-saude-e-reparos-design.md`; plano em `docs/superpowers/plans/2026-11-05-saude-e-reparos.md`. Resumo do que o agente faz de novo: lê a saúde (metade pelo coletor, metade pelo executor, uma vez por dia, pelo código local `ler_saude`), roda reparos e a busca de atualizações com programas fixos de System32 (`sfc`, `dism`, `chkdsk`, `netsh` só nos dois resets, `UsoClient` só `StartScan`), controla um serviço pelo gerenciador de serviços, desinstala um programa pela forma silenciosa que ele mesmo declara e lê a temperatura pelo WMI. Quem trava isso: `internal/acoes` (regras puras e listas protegidas, iguais às do servidor por teste), `internal/servico/programas_windows.go` (os únicos dois pontos que iniciam um programa, além do msinfo32) e `internal/regras/programas_test.go`. A versão 0.19.0 chega às máquinas pela atualização automática. Provas que só uma instalação real dá: a previsão de falha e o log NVMe como SYSTEM, a classe térmica do WMI, os reparos em si e as leituras da conta restrita num serviço de verdade.
+
+## D8-legado. Go 1.20.14 para o agente legado (2026-11-06)
+
+O agente legado (`apps/agente-legado`, só inventário, para Windows 7 SP1 e Server 2008 R2) precisa de um Go que ainda rode nesses sistemas; a última linha que roda é a 1.20 (a partir do Go 1.21 o mínimo é Windows 10 / Server 2016). Decisão e aprovação do David em 2026-11-06 ("pode baixar e manda bala"), registrada em `docs/superpowers/specs/2026-11-06-agente-legado-design.md`.
+
+- **Versão fixada:** go1.20.14 (a última da linha 1.20). A linha 1.20 não recebe mais correções de segurança; por isso o agente legado é só inventário, sem executor e sem rodar programa do Windows.
+- **Origem:** `https://go.dev/dl/go1.20.14.windows-amd64.zip` (site oficial), 114 273 182 bytes.
+- **SHA-256 oficial (conferido contra `https://go.dev/dl/?mode=json&include=all` e contra o arquivo baixado):** `0e0d0190406ead891d94ecf00f961bb5cfa15ddd47499d2649f12eee80aee110`.
+- **Instalado em:** `C:\Users\david\ferramentas\go1.20.14\go\bin\go.exe` (`go version go1.20.14 windows/amd64`), fora do repositório. O agente atual continua com o go1.27.3.
+- **Como usar:** `AGENTE_MODULO=agente-legado GO_BIN=C:\Users\david\ferramentas\go1.20.14\go\bin\go.exe node scripts/agente.mjs verificar` (a variável `AGENTE_MODULO` entra na Task 6 do plano).

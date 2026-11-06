@@ -613,6 +613,8 @@ export const agentes = pgTable(
     // Hash made by the agent from stable identifiers of the machine; another one = a clone.
     impressaoHash: text('impressao_hash').notNull(),
     versao: text('versao').notNull(),
+    // The platform the agent said it has at enrollment (the legacy agent is a separate build); the regular one by default.
+    plataforma: text('plataforma').notNull().default('windows-amd64'),
     registradoEm: agora('registrado_em'),
     revogadoEm: ts('revogado_em'),
     motivoRevogacao: text('motivo_revogacao'),
@@ -628,6 +630,7 @@ export const agentes = pgTable(
     uniqueIndex('agentes_ativo_por_maquina')
       .on(t.maquinaId)
       .where(sql`${t.revogadoEm} is null`),
+    check('agentes_plataforma', sql`${t.plataforma} in ('windows-amd64', 'windows-legado-amd64', 'windows-legado-386')`),
     check('agentes_token_hash_formato', sql`${t.tokenHash} ~ '^[0-9a-f]{64}$'`),
     check('agentes_impressao_formato', sql`${t.impressaoHash} ~ '^[0-9a-f]{64}$'`),
     check(
@@ -736,7 +739,7 @@ export const agenteVersoes = pgTable(
   },
   (t) => [
     unique('agente_versoes_unica').on(t.plataforma, t.versao),
-    check('agente_versoes_plataforma', sql`${t.plataforma} in ('windows-amd64')`),
+    check('agente_versoes_plataforma', sql`${t.plataforma} in ('windows-amd64', 'windows-legado-amd64', 'windows-legado-386')`),
     check(
       'agente_versoes_formato',
       sql`${t.versao} ~ '^(0|[1-9][0-9]{0,3})[.](0|[1-9][0-9]{0,3})[.](0|[1-9][0-9]{0,3})$'`,
@@ -769,7 +772,7 @@ export const agenteDistribuicao = pgTable(
     alteradoPorId: uuid('alterado_por_id').references(() => usuarios.id),
     motivo: text('motivo'),
   },
-  (t) => [check('agente_distribuicao_plataforma', sql`${t.plataforma} in ('windows-amd64')`)],
+  (t) => [check('agente_distribuicao_plataforma', sql`${t.plataforma} in ('windows-amd64', 'windows-legado-amd64', 'windows-legado-386')`)],
 );
 
 // History (insert only): how each update attempt of a machine ended. Reason is a code, never a path or a system text.

@@ -5,6 +5,7 @@
 // route here returns anything it could be told to run.
 import {
   INTERVALO_BATIMENTO_SEGUNDOS,
+  PLATAFORMA_PADRAO,
   arquivoAtualizacaoSchema,
   implantarAgenteSchema,
   type RespostaImplantacaoAgente,
@@ -77,9 +78,6 @@ export function hashDoInventario(dados: Inventario): string {
   return hashToken(jsonCanonico(estavel));
 }
 
-/** The platform of the agents that exist today; the heartbeat does not carry one. */
-const PLATAFORMA_DO_AGENTE = 'windows-amd64';
-
 function credencial(req: FastifyRequest): { tokenHash: string; impressao: string } {
   // Set by the authorization hook for every 'agente' route.
   if (!req.credencialAgente) throw new ErroHttp(401, MENSAGENS.agenteNaoAutorizado);
@@ -98,7 +96,7 @@ export function rotasAgente(appBase: FastifyInstance): void {
       const token = `${PREFIXO_TOKEN_AGENTE}${gerarToken()}`;
       const resultado = await req.comoUsuario(async (tx) => {
         const r = await tx.execute<{ r: string }>(
-          sql`select agente_registrar(${hashToken(req.body.codigo)}, ${hashToken(token)}, ${req.body.impressao}, ${req.body.versao}, ${req.ip}::inet) as r`,
+          sql`select agente_registrar(${hashToken(req.body.codigo)}, ${hashToken(token)}, ${req.body.impressao}, ${req.body.versao}, ${req.ip}::inet, ${req.body.plataforma ?? PLATAFORMA_PADRAO}) as r`,
         );
         return r.rows[0]?.r;
       });
@@ -128,7 +126,7 @@ export function rotasAgente(appBase: FastifyInstance): void {
       const token = `${PREFIXO_TOKEN_AGENTE}${gerarToken()}`;
       const resultado = await req.comoUsuario(async (tx) => {
         const r = await tx.execute<{ r: string }>(
-          sql`select agente_implantar(${hashToken(req.body.codigo)}, ${req.body.nome}, ${hashToken(token)}, ${req.body.impressao}, ${req.body.versao}, ${req.ip}::inet) as r`,
+          sql`select agente_implantar(${hashToken(req.body.codigo)}, ${req.body.nome}, ${hashToken(token)}, ${req.body.impressao}, ${req.body.versao}, ${req.ip}::inet, ${req.body.plataforma ?? PLATAFORMA_PADRAO}) as r`,
         );
         return r.rows[0]?.r;
       });
@@ -167,7 +165,7 @@ export function rotasAgente(appBase: FastifyInstance): void {
         if (r.rows[0]?.ok !== true) return null;
         // The hint of the self-update: the number of the stable version when it is not the one the agent runs (2026-11-06).
         const d = await tx.execute<{ v: string | null }>(
-          sql`select agente_dica_de_atualizacao(${tokenHash}, ${impressao}, ${PLATAFORMA_DO_AGENTE}, ${req.body.versao}) as v`,
+          sql`select agente_dica_de_atualizacao(${tokenHash}, ${impressao}, ${req.body.versao}) as v`,
         );
         return d.rows[0]?.v ?? '';
       });
