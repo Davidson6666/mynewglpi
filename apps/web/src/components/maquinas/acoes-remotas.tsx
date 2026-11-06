@@ -6,6 +6,7 @@ import {
   PRAZO_REINICIAR_PADRAO_SEGUNDOS,
   ROTULO_ACAO_REMOTA,
   ROTULO_ESTADO_ACAO,
+  ehAcaoComAlvo,
   estadoDoAgente,
   type AcaoRemota,
   type AcaoRemotaDaMaquina,
@@ -46,9 +47,66 @@ const ESTILO_ESTADO: Record<EstadoAcaoRemota, string> = {
   sem_resposta: 'bg-[var(--status-aguardando-bg)] text-[var(--status-aguardando-fg)]',
 };
 
-/** What an action did, in plain words (the numbers the agent reported). */
+const TEXTO_DO_CODIGO: Record<string, string> = {
+  protegido: 'Este serviço ou programa é protegido e não pode ser mexido.',
+  servico_nao_existe: 'O serviço não existe mais nesta máquina.',
+  ja_estava: 'Já estava nesse estado, nada foi mudado.',
+  tem_dependentes: 'Há serviços que dependem deste e estão rodando: pare-os primeiro.',
+  servico: 'O Windows não deixou mudar o serviço.',
+  nao_encontrado: 'O programa não foi encontrado na máquina.',
+  ambiguo: 'Há mais de um programa com esse nome e não dá para saber qual.',
+  sem_silenciosa: 'Este programa não tem desinstalação sem tela: desinstale na máquina.',
+  desinstalacao_sem_resposta: 'O desinstalador não terminou a tempo e foi encerrado.',
+  desinstalacao: 'O desinstalador terminou com erro.',
+  desinstalado: 'Programa desinstalado.',
+  reinicio_pendente: 'Concluído. Reinicie o computador para valer.',
+  sem_informacao: 'O computador não informa a temperatura do processador.',
+  temperatura: 'Não foi possível ler a temperatura.',
+  limpeza: 'A limpeza não conseguiu rodar.',
+  reparo: 'O reparo não terminou (ou não conseguiu rodar).',
+  rede: 'A redefinição da rede não deu certo.',
+  busca: 'O Windows não aceitou o pedido de busca.',
+};
+
+/** What an action did, in plain words (the numbers and the short code the agent reported). */
 function resumoDoResultado(a: AcaoRemotaDaMaquina): string | null {
   const n = a.numeros;
+  const codigo = a.codigoResultado ?? '';
+  if (a.acao === 'correcao_rapida' && n && a.estado === 'concluida') {
+    return `${n.arquivos ?? 0} arquivos removidos (${formatarBytes(n.bytes ?? 0)})`;
+  }
+  if (a.acao === 'correcao_profunda' && n && a.estado === 'concluida') {
+    const limpeza = `${n.arquivos ?? 0} arquivos removidos (${formatarBytes(n.bytes ?? 0)})`;
+    return codigo === 'com_avisos'
+      ? `${limpeza}. O reparo terminou com avisos (códigos DISM ${n.dism ?? '?'}, SFC ${n.sfc ?? '?'}, CHKDSK ${n.chkdsk ?? '?'}): confira na máquina.`
+      : `${limpeza}. Windows verificado sem problemas.`;
+  }
+  if (a.acao === 'windows_update_buscar' && a.estado === 'concluida') {
+    return 'Busca de atualizações pedida ao Windows';
+  }
+  if (a.acao === 'medir_temperatura' && a.estado === 'concluida') {
+    return n?.temperaturaC !== undefined
+      ? `Processador a ${n.temperaturaC} °C`
+      : (TEXTO_DO_CODIGO.sem_informacao ?? null);
+  }
+  if (a.acao === 'rede_redefinir' && a.estado === 'concluida') {
+    return 'Rede redefinida. Reinicie o computador para valer.';
+  }
+  if (
+    (ehAcaoComAlvo(a.acao) ||
+      [
+        'correcao_rapida',
+        'correcao_profunda',
+        'rede_redefinir',
+        'windows_update_buscar',
+        'medir_temperatura',
+      ].includes(a.acao)) &&
+    TEXTO_DO_CODIGO[codigo] &&
+    a.estado !== 'aguardando' &&
+    a.estado !== 'em_execucao'
+  ) {
+    return TEXTO_DO_CODIGO[codigo] ?? null;
+  }
   if (a.acao === 'renomear_computador') {
     const nome = a.nomeNovo ? ` para ${a.nomeNovo}` : '';
     if (a.codigoResultado === 'renomeado_sem_reinicio') {
@@ -148,7 +206,7 @@ export function AcoesRemotas({ m }: { m: MaquinaFicha }) {
 
       {pode && (
         <ul className="grid grid-cols-1 gap-3 md:grid-cols-2">
-          {ACOES_REMOTAS.map((acao) => (
+          {ACOES_REMOTAS.filter((acao) => !ehAcaoComAlvo(acao)).map((acao) => (
             <li key={acao} className="rounded-card border border-border p-3">
               <p className="font-medium">{ROTULO_ACAO_REMOTA[acao]}</p>
               <p className="mb-2 text-xs text-muted-foreground">{EXPLICACAO_ACAO_REMOTA[acao]}</p>
@@ -194,7 +252,9 @@ export function AcoesRemotas({ m }: { m: MaquinaFicha }) {
               <li key={a.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
                 <span className="min-w-0">
                   <span className="block font-medium break-words">
-                    {ROTULO_ACAO_REMOTA[a.acao]}
+                    {a.alvo
+                      ? `${ROTULO_ACAO_REMOTA[a.acao]} · ${a.alvo}`
+                      : ROTULO_ACAO_REMOTA[a.acao]}
                   </span>
                   <span className="block text-xs text-muted-foreground break-words">
                     {[
@@ -271,8 +331,8 @@ export function AcoesRemotas({ m }: { m: MaquinaFicha }) {
                       ))}
                     </Selecao>
                     <Alerta tipo="aviso">
-                      Quem está no computador vê um aviso na tela com a contagem. Quando o tempo acabar,
-                      os programas abertos são fechados e o trabalho não salvo é perdido.
+                      Quem está no computador vê um aviso na tela com a contagem. Quando o tempo
+                      acabar, os programas abertos são fechados e o trabalho não salvo é perdido.
                     </Alerta>
                   </>
                 )}
@@ -289,6 +349,18 @@ export function AcoesRemotas({ m }: { m: MaquinaFicha }) {
                   Só atualizamos este cadastro se o Windows confirmar a troca.
                 </p>
               </>
+            )}
+            {escolhida === 'correcao_profunda' && (
+              <Alerta tipo="aviso">
+                A máquina fica mais lenta enquanto isso e o pedido leva até 1 hora. Prefira um
+                horário em que ninguém esteja usando.
+              </Alerta>
+            )}
+            {escolhida === 'rede_redefinir' && (
+              <Alerta tipo="aviso">
+                A conexão da máquina cai por um instante. Depois, reinicie o computador (use a ação
+                de reiniciar com aviso) para a redefinição valer.
+              </Alerta>
             )}
             {escolhida === 'reiniciar' && (
               <>

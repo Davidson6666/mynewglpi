@@ -11,6 +11,11 @@ import { Alerta } from '@/components/ui/alerta';
 import { Button } from '@/components/ui/button';
 import { Copiar } from '@/components/ui/copiar';
 import { Dialogo } from '@/components/ui/dialogo';
+import {
+  BotaoDesinstalar,
+  BotoesDoServico,
+  usePodeMexer,
+} from '@/components/maquinas/acoes-do-inventario';
 import { formatarBytes } from '@/components/maquinas/especificacoes';
 import { Carregando, ErroAoCarregar } from '@/components/ui/estados';
 import { api, mensagemDeErro } from '@/lib/api';
@@ -229,7 +234,7 @@ export function AbaAgente({ m }: { m: MaquinaFicha }) {
             Inventário coletado
           </h2>
           {verInventario ? (
-            <Inventario maquinaId={m.id} />
+            <Inventario m={m} />
           ) : (
             <div className="flex flex-wrap items-center gap-2">
               <Button variante="secundario" onClick={() => setVerInventario(true)}>
@@ -293,7 +298,10 @@ export function AbaAgente({ m }: { m: MaquinaFicha }) {
 }
 
 /** Reads the latest inventory only when asked: each read is audited (machine only, no content). */
-function Inventario({ maquinaId }: { maquinaId: string }) {
+function Inventario({ m }: { m: MaquinaFicha }) {
+  const maquinaId = m.id;
+  const { permissao, online } = usePodeMexer(m);
+  const [aviso, setAviso] = useState<string | null>(null);
   const q = useQuery({
     queryKey: ['inventario', maquinaId],
     queryFn: () =>
@@ -374,6 +382,13 @@ function Inventario({ maquinaId }: { maquinaId: string }) {
         />
       </div>
 
+      {aviso && <Alerta tipo="sucesso">{aviso}</Alerta>}
+      {permissao && !online && (
+        <p className="text-xs text-muted-foreground">
+          Os botões de parar, iniciar, reiniciar e desinstalar só funcionam com a máquina online.
+        </p>
+      )}
+
       <section aria-labelledby="programas-titulo">
         <h3 id="programas-titulo" className="mb-1 text-sm font-semibold">
           Programas instalados ({programas.length} de {d.software.length})
@@ -387,6 +402,7 @@ function Inventario({ maquinaId }: { maquinaId: string }) {
                   ? ` · ${[s.versao, s.editor].filter(Boolean).join(' · ')}`
                   : ''}
               </span>
+              {permissao && <BotaoDesinstalar m={m} nome={s.nome} aoPedir={setAviso} />}
             </li>
           ))}
         </ul>
@@ -400,6 +416,9 @@ function Inventario({ maquinaId }: { maquinaId: string }) {
           {servicos.map((s, i) => (
             <li key={`${s.nome}-${i}`} className="py-1.5 break-words">
               {s.nome} <span className="text-muted-foreground">· {s.estado}</span>
+              {permissao && (
+                <BotoesDoServico m={m} nome={s.nome} estado={s.estado} aoPedir={setAviso} />
+              )}
             </li>
           ))}
         </ul>

@@ -1,0 +1,236 @@
+// Repairs, service control and uninstall in a real browser (2026-11-05): the Ações tab shows the repair cards (and not the actions that
+// need a target); the services list of the agent tab has Parar / Iniciar / Reiniciar (never on a protected service) and the program
+// list has Desinstalar with a typed confirmation (never on the agent, the remote access or the antivirus); the batch bar carries the
+// repairs. A FAKE agent (plain HTTP, like the Go one) picks the action up and reports. Both projects (celular and desktop).
+import { randomBytes } from 'node:crypto';
+import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
+import { criarClienteDeTeste, entrarComo, semRolagemHorizontal } from './apoio';
+
+function inventario(nome: string) {
+  return {
+    agente: { versao: '0.19.0', segundosAtivo: 60 },
+    maquina: { nome, fabricante: 'Dell Inc.', modelo: 'OptiPlex 7090', numeroSerie: null },
+    sistema: { nome: 'Windows 11 Pro', versao: '23H2', build: '22631.4317', arquitetura: 'x64' },
+    hardware: {
+      processador: { modelo: 'Intel Core i5-11500', nucleos: 6 },
+      memoriaTotalBytes: 17_179_869_184,
+      discos: [
+        {
+          nome: 'C:',
+          tipo: 'ssd',
+          tamanhoBytes: 512_110_190_592,
+          livreBytes: 200_000_000_000,
+          numeroSerie: null,
+        },
+      ],
+    },
+    rede: { macPrincipal: 'AA:BB:CC:DD:EE:77', ipv4: ['192.168.77.30'] },
+    software: [
+      { nome: 'Adobe Reader', versao: '24.1', editor: 'Adobe' },
+      { nome: 'AnyDesk', versao: '9.0', editor: 'philandro' },
+      { nome: 'Microsoft Defender', versao: '4.18', editor: 'Microsoft' },
+    ],
+    servicos: [
+      { nome: 'Spooler', estado: 'rodando' },
+      { nome: 'Fax', estado: 'parado' },
+      { nome: 'RpcSs', estado: 'rodando' },
+      { nome: 'AnyDesk', estado: 'rodando' },
+    ],
+    anydesk: { id: null },
+  };
+}
+
+async function maquinaOnline(
+  page: Page,
+  request: APIRequestContext,
+  nome: string,
+  clienteId: string,
+) {
+  await page.goto(`/clientes/${clienteId}`);
+  await page.getByRole('tab', { name: 'Implantação' }).click();
+  await page.getByRole('button', { name: 'Gerar código de implantação' }).click();
+  await page
+    .getByRole('dialog', { name: 'Gerar código de implantação' })
+    .getByRole('button', { name: 'Gerar código' })
+    .click();
+  const dialogo = page.getByRole('dialog', { name: 'Código de implantação', exact: true });
+  const codigo = (await dialogo.getByText(/^IMPL(-[A-HJ-KM-NP-Z2-9]{4}){4}$/).textContent()) ?? '';
+  await dialogo.getByRole('button', { name: 'Fechar' }).last().click();
+  const impressao = randomBytes(32).toString('hex');
+  const r = await request.post('/api/agente/implantar', {
+    data: { codigo, nome, impressao, versao: '0.19.0' },
+  });
+  expect(r.status()).toBe(201);
+  const { token } = (await r.json()) as { token: string };
+  const headers = { authorization: `Bearer ${token}`, 'x-agente-impressao': impressao };
+  const enviado = await request.post('/api/agente/inventario', {
+    headers,
+    data: {
+      chaveEnvio: crypto.randomUUID(),
+      coletadoEm: new Date().toISOString(),
+      dados: inventario(nome),
+    },
+  });
+  expect(enviado.status()).toBe(200);
+  expect(
+    (await request.post('/api/agente/batimento', { headers, data: { versao: '0.19.0' } })).status(),
+  ).toBe(200);
+  await page.goto(`/clientes/${clienteId}`);
+  await page.getByRole('button', { name: `Aprovar a máquina ${nome}` }).click();
+  await expect(page.getByRole('link', { name: new RegExp(nome) })).toBeVisible();
+  return headers;
+}
+
+async function ligarAsAcoes(page: Page, clienteId: string) {
+  await page.goto(`/clientes/${clienteId}`);
+  await page.getByRole('tab', { name: 'Implantação' }).click();
+  const ligar = page.getByRole('button', { name: 'Ligar as ações remotas' });
+  if (await ligar.isVisible()) {
+    await ligar.click();
+    await page
+      .getByRole('dialog', { name: 'Ligar as ações remotas?' })
+      .getByRole('button', { name: 'Já avisei o cliente, ligar' })
+      .click();
+  }
+  await expect(page.getByRole('button', { name: 'Desligar as ações remotas' })).toBeVisible();
+}
+
+test('serviços e programas: parar, desinstalar com confirmação digitada, e o que nunca tem botão', async ({
+  page,
+  request,
+}, info) => {
+  const nome = `PC-REPARO-${info.project.name}-${Date.now().toString(36)}`;
+  await entrarComo(page, 'gestor');
+  const cliente = await criarClienteDeTeste(page, 'Reparos');
+  const headers = await maquinaOnline(page, request, nome, cliente.id);
+  await ligarAsAcoes(page, cliente.id);
+  await page.goto(`/clientes/${cliente.id}`);
+  await page.getByRole('link', { name: new RegExp(nome) }).click();
+  const idDaMaquina = page.url().split('/maquinas/')[1] ?? '';
+
+  // The Ações tab has the repair cards; what needs a target lives in the lists.
+  await page.getByRole('tab', { name: 'Ações' }).click();
+  for (const rotulo of [
+    'Correção rápida (limpeza e DNS)',
+    'Correção profunda (reparar o Windows)',
+    'Redefinir a rede do Windows',
+    'Buscar atualizações do Windows',
+    'Medir a temperatura do processador',
+  ]) {
+    await expect(page.getByRole('button', { name: rotulo })).toBeVisible();
+  }
+  await expect(page.getByRole('button', { name: 'Parar um serviço' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Desinstalar um programa' })).toHaveCount(0);
+  await semRolagemHorizontal(page);
+
+  // The services list of the agent tab.
+  await page.getByRole('tab', { name: 'Agente' }).click();
+  await page.getByRole('button', { name: 'Ver inventário' }).click();
+  await expect(page.getByRole('button', { name: 'Parar o serviço Spooler' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Reiniciar o serviço Spooler' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Iniciar o serviço Fax' })).toBeVisible();
+  // An essential service and the remote access never get a button.
+  await expect(page.getByRole('button', { name: /o serviço RpcSs$/ })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /o serviço AnyDesk$/ })).toHaveCount(0);
+  await semRolagemHorizontal(page);
+
+  await page.getByRole('button', { name: 'Parar o serviço Spooler' }).click();
+  const parar = page.getByRole('dialog', { name: 'Parar o serviço Spooler?' });
+  await expect(parar.getByText(/como no gerenciador de tarefas/)).toBeVisible();
+  await semRolagemHorizontal(page);
+  await parar.getByRole('button', { name: 'Confirmar' }).click();
+  await expect(page.getByText(/Pedido enviado: parar o serviço Spooler/)).toBeVisible();
+
+  // The fake agent receives the code AND the target, nothing else, and reports.
+  const recebida = (await (
+    await request.get('/api/agente/acoes?espera=0', { headers })
+  ).json()) as { acoes: { id: string; acao: string; alvo?: string }[] };
+  expect(recebida.acoes).toHaveLength(1);
+  expect(recebida.acoes[0]).toMatchObject({ acao: 'servico_parar', alvo: 'Spooler' });
+  const relato = await request.post(`/api/agente/acoes/${recebida.acoes[0]?.id}/resultado`, {
+    headers,
+    data: { resultado: 'concluida', codigo: 'ok' },
+  });
+  expect(relato.status()).toBe(200);
+
+  // Programs: typed confirmation, and no button on the agent, the remote access or the antivirus.
+  await expect(page.getByRole('button', { name: 'Desinstalar Adobe Reader' })).toBeVisible();
+  await expect(page.getByRole('button', { name: /^Desinstalar AnyDesk/ })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /^Desinstalar Microsoft Defender/ })).toHaveCount(
+    0,
+  );
+  await page.getByRole('button', { name: 'Desinstalar Adobe Reader' }).click();
+  const desinstalar = page.getByRole('dialog', { name: 'Desinstalar Adobe Reader?' });
+  await expect(desinstalar.getByText(/Não dá para desfazer/)).toBeVisible();
+  const confirmar = desinstalar.getByRole('button', { name: 'Desinstalar' });
+  await expect(confirmar).toBeDisabled();
+  await desinstalar.getByLabel('Digite o nome do programa para confirmar').fill('adobe');
+  await expect(confirmar).toBeDisabled();
+  await desinstalar.getByLabel('Digite o nome do programa para confirmar').fill('Adobe Reader');
+  await expect(confirmar).toBeEnabled();
+  await semRolagemHorizontal(page);
+  await confirmar.click();
+  await expect(page.getByText(/Pedido enviado: desinstalar Adobe Reader/)).toBeVisible();
+
+  // The history of the machine names the service and the program.
+  await page.goto(`/maquinas/${idDaMaquina}`);
+  await page.getByRole('tab', { name: 'Ações' }).click();
+  const historico = page.getByRole('region', { name: 'Histórico de ações' });
+  await expect(historico.getByText(/Parar um serviço · Spooler/)).toBeVisible();
+  await expect(historico.getByText('Concluída')).toBeVisible();
+  await expect(historico.getByText(/Desinstalar um programa · Adobe Reader/)).toBeVisible();
+  await semRolagemHorizontal(page);
+  await page.screenshot({
+    path: `test-results/reparos-${info.project.name}.png`,
+    fullPage: true,
+  });
+});
+
+test('a barra do lote leva as correções, a busca de atualizações e a temperatura', async ({
+  page,
+  request,
+}, info) => {
+  const nome = `PC-LOTE-REP-${info.project.name}-${Date.now().toString(36)}`;
+  await entrarComo(page, 'gestor');
+  const cliente = await criarClienteDeTeste(page, 'Lote reparos');
+  const headers = await maquinaOnline(page, request, nome, cliente.id);
+  await ligarAsAcoes(page, cliente.id);
+
+  await page.goto(`/clientes/${cliente.id}`);
+  await page.getByRole('checkbox', { name: `Marcar ${nome}` }).check();
+  const barra = page.getByRole('region', { name: 'Ações nas máquinas marcadas' });
+  for (const rotulo of [
+    'Gerar arquivo msinfo32',
+    'Correção rápida',
+    'Correção profunda',
+    'Buscar atualizações',
+    'Medir temperatura',
+  ]) {
+    await expect(barra.getByRole('button', { name: rotulo })).toBeVisible();
+  }
+  // Never in a batch: a restart, a network reset, a service, an uninstall.
+  await expect(
+    barra.getByRole('button', { name: /Reiniciar|Redefinir|Parar|Desinstalar/ }),
+  ).toHaveCount(0);
+  await semRolagemHorizontal(page);
+
+  await barra.getByRole('button', { name: 'Correção profunda' }).click();
+  const confirmar = page.getByRole('dialog', {
+    name: /Correção profunda \(reparar o Windows\) em 1 máquina\?/,
+  });
+  await expect(confirmar.getByText(/Pode levar até 1 hora/)).toBeVisible();
+  await semRolagemHorizontal(page);
+  await confirmar.getByRole('button', { name: 'Pedir para 1 máquina' }).click();
+  const resultado = page.getByRole('dialog', {
+    name: /Correção profunda \(reparar o Windows\): resultado do pedido/,
+  });
+  await expect(resultado.getByText(/1 máquina recebeu o pedido/)).toBeVisible();
+  await resultado.getByRole('button', { name: 'Fechar' }).last().click();
+
+  const recebida = (await (
+    await request.get('/api/agente/acoes?espera=0', { headers })
+  ).json()) as { acoes: { id: string; acao: string; alvo?: string }[] };
+  expect(recebida.acoes).toHaveLength(1);
+  expect(recebida.acoes[0]?.acao).toBe('correcao_profunda');
+  expect(recebida.acoes[0]?.alvo).toBeUndefined();
+});

@@ -1,4 +1,9 @@
-import type { ResultadoDoLote } from '@glpi/shared';
+import {
+  ACOES_EM_LOTE,
+  EXPLICACAO_ACAO_REMOTA,
+  ROTULO_ACAO_REMOTA,
+  type ResultadoDoLote,
+} from '@glpi/shared';
 import { useState } from 'react';
 import { Alerta } from '@/components/ui/alerta';
 import { Button } from '@/components/ui/button';
@@ -9,9 +14,21 @@ import { api, mensagemDeErro } from '@/lib/api';
 import { useEnvio } from '@/lib/envio';
 import type { MaquinaResumo } from '@/lib/tipos';
 
+type AcaoEmLote = (typeof ACOES_EM_LOTE)[number];
+
+/** The batch actions in the order of the bar, with the short label of each button. */
+const BOTAO: Record<AcaoEmLote, string> = {
+  gerar_nfo: 'Gerar arquivo msinfo32',
+  correcao_rapida: 'Correção rápida',
+  correcao_profunda: 'Correção profunda',
+  windows_update_buscar: 'Buscar atualizações',
+  medir_temperatura: 'Medir temperatura',
+};
+
 /**
  * The bar of the batch (David, 2026-10-30): with machines marked in the list, one button asks for the msinfo32 file of each of
- * them. Only the file goes in a batch (never a restart). The result says what happened to each machine: the ones that were refused
+ * them. Since 2026-11-05 the quick and the deep repair, the update scan and the temperature reading go in a batch too; a restart, a
+ * network reset, a service or an uninstall never do. The result says what happened to each machine: the ones that were refused
  * (offline, already busy) are named with the reason and never stop the others.
  */
 export function BarraDoLote({
@@ -23,37 +40,49 @@ export function BarraDoLote({
 }: {
   marcadas: MaquinaResumo[];
   aoLimpar: () => void;
-  /** May ask for remote actions (the msinfo32 file). */
+  /** May ask for remote actions (the msinfo32 file, the repairs). */
   podeGerar: boolean;
   /** May register machines (deactivate them). */
   podeDesativar: boolean;
   /** May make upgrade quotes. */
   podeOrcar?: boolean;
 }) {
-  const [confirmando, setConfirmando] = useState(false);
-  const [resultado, setResultado] = useState<ResultadoDoLote | null>(null);
+  // The action being confirmed, and the one the result on screen belongs to.
+  const [acao, setAcao] = useState<AcaoEmLote | null>(null);
+  const [feita, setFeita] = useState<{ acao: AcaoEmLote; resultado: ResultadoDoLote } | null>(null);
   const pedir = useEnvio(
-    () =>
+    (a: AcaoEmLote) =>
       api<ResultadoDoLote>('/api/acoes-remotas/lote', {
-        corpo: { acao: 'gerar_nfo', maquinaIds: marcadas.map((m) => m.id) },
+        corpo: { acao: a, maquinaIds: marcadas.map((m) => m.id) },
       }),
     [['maquinas']],
     undefined,
   );
   const nomes = new Map(marcadas.map((m) => [m.id, m.nome]));
   const n = marcadas.length;
+  const maquinas = `${n} ${n === 1 ? 'máquina' : 'máquinas'}`;
   const fechar = () => {
-    setConfirmando(false);
-    if (resultado) {
-      setResultado(null);
+    if (feita) {
+      setFeita(null);
       aoLimpar();
     }
+    setAcao(null);
     pedir.reset();
   };
 
-  if (n === 0 && !resultado) return null;
+  if (n === 0 && !feita) return null;
+  const resultado = feita?.resultado ?? null;
   const aceitas = resultado?.itens.filter((i) => i.ok).length ?? 0;
   const recusadas = resultado?.itens.filter((i) => !i.ok) ?? [];
+  const rotulo = (a: AcaoEmLote) =>
+    a === 'gerar_nfo' ? 'Arquivo msinfo32' : ROTULO_ACAO_REMOTA[a];
+  const titulo = feita
+    ? `${rotulo(feita.acao)}: resultado do pedido`
+    : acao === 'gerar_nfo'
+      ? `Gerar o arquivo msinfo32 de ${maquinas}?`
+      : acao
+        ? `${ROTULO_ACAO_REMOTA[acao]} em ${maquinas}?`
+        : '';
 
   return (
     <>
@@ -69,17 +98,20 @@ export function BarraDoLote({
           <Button variante="secundario" tamanho="pequeno" onClick={aoLimpar}>
             Desmarcar
           </Button>
-          {podeGerar && (
-            <Button
-              tamanho="pequeno"
-              onClick={() => {
-                pedir.reset();
-                setConfirmando(true);
-              }}
-            >
-              Gerar arquivo msinfo32
-            </Button>
-          )}
+          {podeGerar &&
+            ACOES_EM_LOTE.map((a) => (
+              <Button
+                key={a}
+                tamanho="pequeno"
+                variante={a === 'gerar_nfo' ? 'primario' : 'secundario'}
+                onClick={() => {
+                  pedir.reset();
+                  setAcao(a);
+                }}
+              >
+                {BOTAO[a]}
+              </Button>
+            ))}
           {podeOrcar && marcadas[0] && (
             <BotaoFazerOrcamento
               tamanho="pequeno"
@@ -91,22 +123,18 @@ export function BarraDoLote({
         </div>
       </div>
 
-      <Dialogo
-        aberto={confirmando || resultado !== null}
-        aoFechar={fechar}
-        titulo={
-          resultado
-            ? 'Arquivo msinfo32: resultado do pedido'
-            : `Gerar o arquivo msinfo32 de ${n} ${n === 1 ? 'máquina' : 'máquinas'}?`
-        }
-      >
-        {!resultado && (
+      <Dialogo aberto={acao !== null || feita !== null} aoFechar={fechar} titulo={titulo}>
+        {!feita && acao && (
           <div className="flex flex-col gap-4">
-            <p>
-              Cada máquina marcada gera o relatório sozinha e envia ao sistema. Leva de 3 a 12
-              minutos em cada uma e não incomoda quem está usando. Os arquivos aparecem na aba
-              “Arquivos msinfo32” do cliente.
-            </p>
+            {acao === 'gerar_nfo' ? (
+              <p>
+                Cada máquina marcada gera o relatório sozinha e envia ao sistema. Leva de 3 a 12
+                minutos em cada uma e não incomoda quem está usando. Os arquivos aparecem na aba
+                “Arquivos msinfo32” do cliente.
+              </p>
+            ) : (
+              <p>{EXPLICACAO_ACAO_REMOTA[acao]}</p>
+            )}
             <p className="text-xs text-muted-foreground">
               Máquinas offline ou que já estão fazendo uma ação são puladas, e você vê o motivo no
               final.
@@ -119,15 +147,15 @@ export function BarraDoLote({
               <Button
                 carregando={pedir.isPending}
                 onClick={() =>
-                  pedir.mutate(undefined, {
+                  pedir.mutate(acao, {
                     onSuccess: (r) => {
-                      setConfirmando(false);
-                      setResultado(r);
+                      setFeita({ acao, resultado: r });
+                      setAcao(null);
                     },
                   })
                 }
               >
-                Pedir para {n} {n === 1 ? 'máquina' : 'máquinas'}
+                Pedir para {maquinas}
               </Button>
             </div>
           </div>
