@@ -13,6 +13,12 @@ func TestOAgenteNaoConsultaSessoesNemColetaUsuario(t *testing.T) {
 	for _, a := range codigoDeProducao(t) {
 		codigo := semComentarios(a)
 		for _, p := range proibidos {
+			// The wallpaper (David, 2026-11-06): the executor asks for the ACTIVE SESSIONS and the token of their user, only in this file, to
+			// start the program in that session and to find the user's registry key. It never asks for, keeps or sends a user NAME (the
+			// other words stay forbidden here; pinned in papel_test.go).
+			if a.caminho == arquivoDoPapelExecutor && (p == "WTS" || p == "wtsapi32") {
+				continue
+			}
 			if strings.Contains(codigo, p) {
 				t.Errorf("%s menciona %q: o agente não lê o usuário da sessão", a.caminho, p)
 			}

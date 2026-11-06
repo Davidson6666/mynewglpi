@@ -42,6 +42,13 @@ func SDDLDados(sidServico string) string {
 	return "D:PAI(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;FA;;;" + sidServico + ")"
 }
 
+// SDDLPapel is the permission of the folder of the wallpaper pictures (2026-11-06): SYSTEM and the administrators have everything, and every
+// user (BU) reads and opens (GRGX), because the picture is read by the process that runs in THEIR session. Nobody but them writes. Protected,
+// and inherited by the files inside.
+func SDDLPapel() string {
+	return "D:PAI(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;GRGX;;;BU)"
+}
+
 // SDDLAtalho is the permission of the file of the shortcut "Abrir chamado" on the public desktop (protected, nothing inherited). The
 // service keeps a fresh link inside it, so ITS SID gets read and write over this one file (the service runs with a restricted token, so
 // the permission has to name its SID); nothing over the folder. Everybody can read and open the shortcut; only the service and the

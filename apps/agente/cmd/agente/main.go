@@ -40,6 +40,7 @@ import (
 	"cybertec/agente/internal/impressao"
 	"cybertec/agente/internal/inventario"
 	"cybertec/agente/internal/nucleo"
+	"cybertec/agente/internal/papel"
 	"cybertec/agente/internal/pessoas"
 	"cybertec/agente/internal/segredo"
 	"cybertec/agente/internal/servico"
@@ -98,6 +99,14 @@ func main() {
 		err = cmdAtalho(args)
 	case "pessoas":
 		err = cmdPessoas(args)
+	case "papel-de-parede":
+		// Started by the executor INSIDE the session of the logged-in user (2026-11-06): `papel-de-parede aplicar <arquivo> <estilo>`. It
+		// accepts only the file this system makes, in the folder of the wallpapers, and a style of the list (internal/papel).
+		pasta, errPasta := servico.PastaDoPapel()
+		if errPasta != nil {
+			os.Exit(papel.SaiFalhou)
+		}
+		os.Exit(papel.Executar(args, pasta, papel.Aplicar))
 	case "executar":
 		err = cmdExecutar(args)
 	case "versao", "--versao", "-v":

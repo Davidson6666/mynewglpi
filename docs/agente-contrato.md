@@ -293,3 +293,12 @@ Um segundo agente, **separado e só de inventário**, para Windows 7 SP1 e Serve
 - **Atualização por plataforma:** o aviso do batimento, a oferta e o arquivo são só da plataforma gravada do agente; pedir a de outra plataforma dá 204 (oferta) ou 404 (arquivo). O manifesto assinado já leva a `plataforma`, e o agente recusa o de outra com o motivo `plataforma_diferente`. As mesmas duas chaves públicas valem para as três plataformas.
 - **Sem ações remotas:** o agente legado não tem executor, não chama a rota de ações e o servidor recusa o pedido de ação para a máquina dele (409).
 - **Certificado do servidor:** o agente confere com o repositório do Windows e, **só** se ele disser "autoridade desconhecida", tenta **uma vez** com quatro raízes públicas embutidas (nunca desliga a verificação).
+
+## Papel de parede (2026-11-06, agente 0.21.0)
+
+Duas ações novas do catálogo (`docs/superpowers/specs/2026-11-06-papel-de-parede-design.md`):
+
+- **`papel_de_parede_aplicar`:** o pedido que o agente recebe (`GET /api/agente/acoes`) leva, além de `id` e `acao`, `estilo` (`preencher`, `ajustar`, `esticar`, `lado_a_lado` ou `centralizar`), `imagemSha256` (64 hex) e `imagemTamanho` (1 a 5 MB). O agente baixa a imagem em **`GET /api/agente/acoes/:id/imagem`** (credencial do agente; **só** a ação de aplicar **da própria máquina**, já entregue e ainda aberta; o resto é 404), confere tamanho, SHA-256 e formato (JPEG ou PNG pelos primeiros bytes) e só então inicia o executor com seis palavras fixas: `<id> papel_de_parede_aplicar 0 <estilo> <sha256> <tamanho>`. Códigos de resultado: `trocado`, `ninguem_logado`, `imagem_invalida`, `falhou_na_sessao`.
+- **`papel_de_parede_ler`:** sem parâmetro; o executor lê o papel do usuário logado e o resultado volta no campo `detalhes` (até 5 linhas: tipo, nome do arquivo **sem a pasta**, estilo e se é o papel aplicado pela Cybertec) com o código `lido`. Nunca a imagem.
+
+O envio da imagem pela equipe (`POST /api/clientes/:id/papeis-de-parede`) e o pedido (`POST /api/maquinas/:id/acoes` e `POST /api/acoes-remotas/lote`, com `imagemId` e `estilo`) estão em `docs/rotas.md`.
