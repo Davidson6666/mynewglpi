@@ -1,0 +1,49 @@
+AGENTE CYBERTEC PARA WINDOWS ANTIGO (Windows 7 SP1 e Windows Server 2008 R2)
+============================================================================
+
+O que e
+-------
+Uma versao separada e menor do agente da Cybertec, para as maquinas em que o agente comum nao roda. Ela SO FAZ INVENTARIO:
+avisa o sistema da Cybertec que a maquina esta ligada e envia a lista do que ha nela (programas, servicos, disco, rede, ID do AnyDesk).
+NAO abre portas, NAO recebe comandos, NAO executa nenhuma acao na maquina e NAO le arquivos pessoais.
+Para atender essa maquina, use o AnyDesk. No sistema ela aparece com a marca "Windows antigo".
+
+IMPORTANTE: este agente ainda NAO foi provado num Windows 7 de verdade (so no Windows 11). Instale PRIMEIRO numa unica maquina da
+propria loja, com o AnyDesk a mao, antes de qualquer cliente. Se algo falhar, rode REMOVER.bat e mande o arquivo agente.log
+(pasta de dados do agente) e o cybertec-instalador.log (pasta %TEMP%) para o David.
+
+Quais Windows
+-------------
+  Aceitos:    Windows 7 com o Service Pack 1, e Windows Server 2008 R2 (32 ou 64 bits).
+  Nao aceitos: Windows XP, Vista e Server 2008 sem o "R2". Troque a maquina.
+
+O que tem nesta pasta
+---------------------
+  INSTALAR.bat             faz a instalacao (e so este que voce precisa)
+  REMOVER.bat              tira o agente da maquina
+  agente-legado-amd64.exe  o programa para Windows de 64 bits
+  agente-legado-386.exe    o programa para Windows de 32 bits
+O INSTALAR.bat escolhe sozinho o programa certo.
+
+ANTES DE COMECAR (no seu computador, no sistema)
+------------------------------------------------
+1. Entre no sistema como administrador. O CLIENTE precisa existir.
+2. Na pagina do CLIENTE, secao "Implantacao pelo instalador", clique em "Gerar codigo de implantacao". O codigo aparece UMA vez
+   (IMPL-XXXX-XXXX-XXXX-XXXX). Anote antes de fechar. Nao mande por mensagem nem foto para ninguem de fora da equipe.
+
+NA MAQUINA
+----------
+1. Copie esta pasta para a maquina (ou rode do pen drive).
+2. Clique com o BOTAO DIREITO em INSTALAR.bat e escolha "Executar como administrador".
+3. A janela confere o arquivo (soma de conferencia) e instala. Quando pedir, digite o codigo IMPL-... e aperte ENTER.
+4. No sistema, na pagina do cliente, a maquina aparece em "Maquinas aguardando aprovacao": confira o nome e clique em APROVAR.
+   Em alguns minutos ela fica ONLINE e o inventario aparece na ficha.
+
+Requisitos de rede
+------------------
+Internet liberada para o endereco do sistema, porta 443. O agente traz o proprio TLS 1.2; num Windows 7 sem atualizacao, o que pode
+faltar e a lista de certificados raiz, e o agente tem uma pequena reserva embutida para isso (nunca desliga a verificacao do certificado).
+
+Remover
+-------
+REMOVER.bat como administrador. Se a pasta do programa so sumir no proximo reinicio, e normal.

@@ -112,3 +112,60 @@ func TestAReservaDeRaizesEFixa(t *testing.T) {
 		}
 	}
 }
+
+// The kit of the legacy agent is made of plain batch files: the PowerShell of Windows 7 and Server 2008 R2 is version 2.0, which has none of
+// what the kit of the regular agent uses ($PSScriptRoot, Get-FileHash, Test-NetConnection). The templates are read here; the real kit is
+// made from them by scripts/montar-kit-legado.mjs (which fills the two SHA-256 sums and writes the lines with CR LF).
+func TestOKitDoAgenteLegadoNaoUsaPowerShell(t *testing.T) {
+	for _, nome := range []string{"INSTALAR.bat", "REMOVER.bat"} {
+		bruto, err := os.ReadFile(filepath.Join(raiz, "kit-producao", nome))
+		if err != nil {
+			t.Fatal(err)
+		}
+		// Only the commands count: the remarks (rem) may say what the file does NOT use.
+		var comandos []string
+		for _, l := range strings.Split(strings.ReplaceAll(string(bruto), "\r\n", "\n"), "\n") {
+			if !strings.HasPrefix(strings.ToLower(strings.TrimSpace(l)), "rem ") {
+				comandos = append(comandos, l)
+			}
+		}
+		texto := strings.ToLower(strings.Join(comandos, "\n"))
+		for _, p := range []string{"powershell", "get-filehash", "test-netconnection", "$psscriptroot", "invoke-webrequest", "start-process"} {
+			if strings.Contains(texto, p) {
+				t.Errorf("%s menciona %q: o PowerShell 2.0 do Windows 7 não tem isso", nome, p)
+			}
+		}
+		// No block between parentheses: the folder of the kit may have parentheses in its name ("Program Files (x86)") and would break it.
+		for i, linha := range strings.Split(strings.ReplaceAll(string(bruto), "\r\n", "\n"), "\n") {
+			l := strings.TrimSpace(linha)
+			if !strings.HasPrefix(strings.ToLower(l), "rem ") && (strings.HasSuffix(l, "(") || l == ")" || strings.HasPrefix(l, ") else")) {
+				t.Errorf("%s:%d usa bloco entre parênteses: %q (use goto)", nome, i+1, l)
+			}
+		}
+		// Administrator: checked with `net session` (exists on Windows 7), and said in plain words when missing.
+		if !strings.Contains(texto, "net session") || !strings.Contains(texto, "administrador") {
+			t.Errorf("%s deve conferir se está como administrador e dizer como proceder", nome)
+		}
+		// The program of the right word size: 64 bits on a 64-bit Windows (also when this window is a 32-bit one), 32 bits otherwise.
+		for _, p := range []string{"processor_architecture", "processor_architew6432", `set "arq=386"`, `set "arq=amd64"`, "agente-legado-%arq%.exe"} {
+			if !strings.Contains(texto, p) {
+				t.Errorf("%s não escolhe o programa pelo tamanho da palavra do Windows (falta %q)", nome, p)
+			}
+		}
+	}
+	instalar, err := os.ReadFile(filepath.Join(raiz, "kit-producao", "INSTALAR.bat"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	texto := strings.ToLower(string(instalar))
+	// The sum is conferred with certutil (on Windows 7 since the Service Pack 1) against a value written in the kit, and the file is refused when different.
+	for _, p := range []string{"certutil -hashfile", "sha256", "@@soma_amd64@@", "@@soma_386@@", "@@servidor@@", "--perguntar"} {
+		if !strings.Contains(texto, p) {
+			t.Errorf("INSTALAR.bat deve conter %q", p)
+		}
+	}
+	// The installation code is never on the command line (it would be visible to other processes): the program asks for it.
+	if strings.Contains(texto, "--codigo") {
+		t.Error("INSTALAR.bat passa o código na linha de comando: ele fica visível para outros processos; o programa pergunta")
+	}
+}
