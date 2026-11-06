@@ -1,5 +1,5 @@
-// End-to-end check of the Go agent's client against the REAL API on the TEST database:
-//   node apps/agente/teste-integracao/integracao.mjs
+// End-to-end check of the LEGACY agent's client (Windows 7 / Server 2008 R2, inventory only) against the REAL API on the TEST database:
+//   AGENTE_MODULO=agente-legado GO_BIN=<go1.20> node scripts/agente.mjs integracao
 // It starts the API on port 3300, seeds two machines and two installation codes (hash only in the
 // database), runs the Go integration test, and checks what the server recorded. Nothing real is
 // touched: test database, test accounts, no message sent anywhere.
@@ -117,7 +117,7 @@ try {
     goBin,
     ['test', './internal/servidor', '-run', 'ComAAPIReal', '-count=1', '-v'],
     {
-      cwd: path.join(raiz, 'apps/agente'),
+      cwd: path.join(raiz, 'apps/agente-legado'),
       encoding: 'utf8',
       env: {
         ...process.env,
@@ -244,10 +244,10 @@ try {
   );
   const chavesDoSnapshot = snaps.length > 0 ? Object.keys(snaps[0].dados).sort().join(',') : '';
   confere(
-    chavesDoSnapshot === 'agente,anydesk,hardware,maquina,rede,saude,servicos,sistema,software',
-    // 9 groups: since 2026-10-24 the agent does not read who is logged in (docs/etapa-5.md), so there is no "usuario" group; the
-    // "saude" group came with agent 0.19.0 (2026-11-05).
-    'máquina 3: o snapshot tem exatamente os 9 grupos do contrato',
+    chavesDoSnapshot === 'agente,anydesk,hardware,maquina,rede,servicos,sistema,software',
+    // 8 groups: since 2026-10-24 the agent does not read who is logged in (docs/etapa-5.md), so there is no "usuario" group, and the
+    // legacy agent never sends the "saude" group (it only does inventory).
+    'máquina 3: o snapshot tem exatamente os 8 grupos do contrato (sem saúde: o agente legado só faz inventário)',
   );
   confere(
     typeof m3?.sistema_operacional === 'string' &&
@@ -270,6 +270,20 @@ try {
     !JSON.stringify(aud3).includes('Windows'),
     'auditoria: nenhum valor de inventário foi para a auditoria',
   );
+  // The legacy agent says its platform when it enrolls: the server keeps it, and never takes it for the regular one.
+  const { rows: plataformas } = await owner.query(
+    `select m.nome, a.plataforma from agentes a join maquinas m on m.id = a.maquina_id where m.cliente_id = $1 and a.revogado_em is null`,
+    [cliente.id],
+  );
+  confere(
+    plataformas.length >= 1 && plataformas.every((p) => /^windows-legado-(amd64|386)$/.test(p.plataforma)),
+    'os agentes ativos gravaram a plataforma do agente legado (windows-legado-amd64 ou windows-legado-386), nunca a comum',
+  );
+  const { rows: legadas } = await owner.query(
+    `select count(*)::int as n from agentes where cliente_id = $1 and plataforma = 'windows-amd64'`,
+    [cliente.id],
+  );
+  confere(legadas[0].n === 0, 'nenhum agente do teste virou plataforma comum (windows-amd64)');
   codigo = resultados.every((r) => r.ok) ? 0 : 1;
 } catch (e) {
   console.error('ERRO:', e.message);
