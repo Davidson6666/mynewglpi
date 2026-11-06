@@ -172,6 +172,7 @@ type reparosFalso struct {
 	servico, nome    string
 	programa         string
 	temperatura      int64
+	atualizacoes     Atualizacoes
 }
 
 func (r *reparosFalso) CorrecaoRapida() (int64, int64, error) {
@@ -183,9 +184,9 @@ func (r *reparosFalso) CorrecaoProfunda() (map[string]int64, error) {
 	return r.profundaNumeros, r.erro
 }
 func (r *reparosFalso) RedefinirRede() error { r.chamadas = append(r.chamadas, "rede"); return r.erro }
-func (r *reparosFalso) BuscarAtualizacoes() error {
+func (r *reparosFalso) BuscarAtualizacoes() (Atualizacoes, error) {
 	r.chamadas = append(r.chamadas, "busca")
-	return r.erro
+	return r.atualizacoes, r.erro
 }
 func (r *reparosFalso) ControlarServico(acao, nome string) error {
 	r.chamadas = append(r.chamadas, "servico")

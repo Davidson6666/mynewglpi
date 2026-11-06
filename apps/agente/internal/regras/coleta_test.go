@@ -49,7 +49,7 @@ func TestNuncaColetado(t *testing.T) {
 			}
 			// Approved by the David on 2026-11-05 (temperature): the executor reads the processor temperature through WMI, only in
 			// this file (pinned in programas_test.go).
-			if (p == "wbem" || p == "CoCreateInstance" || p == "ole32") && a.caminho == arquivoDaTemperatura {
+			if (p == "wbem" || p == "CoCreateInstance" || p == "ole32") && (a.caminho == arquivoDaTemperatura || a.caminho == arquivoDoCom) {
 				continue
 			}
 			// Approved by the David on 2026-11-05 (machine health): the days since the last restart, read with GetTickCount64 by

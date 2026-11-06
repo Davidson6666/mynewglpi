@@ -866,6 +866,8 @@ export const acoesRemotas = pgTable(
     atualizarNomeSistema: boolean('atualizar_nome_sistema').notNull().default(false),
     // The service or the program of the actions that take a target (2026-11-05, migration 0049).
     alvo: text('alvo'),
+    // The titles of the updates found by the update search (2026-11-06, migration 0052); only that action carries them.
+    detalhes: jsonb('detalhes').$type<string[]>(),
   },
   (t) => [
     foreignKey({

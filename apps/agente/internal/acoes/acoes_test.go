@@ -252,8 +252,8 @@ func (s *sistemaFalso) CorrecaoRapida() (int64, int64, error) { return 0, 0, nil
 func (s *sistemaFalso) CorrecaoProfunda() (map[string]int64, error) {
 	return nil, nil
 }
-func (s *sistemaFalso) RedefinirRede() error               { return nil }
-func (s *sistemaFalso) BuscarAtualizacoes() error          { return nil }
-func (s *sistemaFalso) ControlarServico(_, _ string) error { return nil }
-func (s *sistemaFalso) DesinstalarPrograma(_ string) error { return nil }
-func (s *sistemaFalso) MedirTemperatura() (int64, error)   { return 0, nil }
+func (s *sistemaFalso) RedefinirRede() error                      { return nil }
+func (s *sistemaFalso) BuscarAtualizacoes() (Atualizacoes, error) { return Atualizacoes{}, nil }
+func (s *sistemaFalso) ControlarServico(_, _ string) error        { return nil }
+func (s *sistemaFalso) DesinstalarPrograma(_ string) error        { return nil }
+func (s *sistemaFalso) MedirTemperatura() (int64, error)          { return 0, nil }

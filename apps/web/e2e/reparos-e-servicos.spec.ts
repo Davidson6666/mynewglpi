@@ -250,6 +250,12 @@ test('a temperatura que falha mostra o código do Windows, e a que não existe d
   const historico = page.getByRole('region', { name: 'Histórico de ações' });
 
   const pedirETerminar = async (resultado: object) => {
+    // The button stays disabled until the screen sees the previous action finish.
+    await expect(
+      page.getByRole('button', { name: 'Medir a temperatura do processador' }),
+    ).toBeEnabled({
+      timeout: 15_000,
+    });
     await page.getByRole('button', { name: 'Medir a temperatura do processador' }).click();
     await page
       .getByRole('dialog', { name: 'Medir a temperatura do processador?' })
@@ -281,5 +287,90 @@ test('a temperatura que falha mostra o código do Windows, e a que não existe d
   await expect(historico.getByText(/não informa a temperatura/)).toBeVisible({ timeout: 10_000 });
   await pedirETerminar({ resultado: 'concluida', codigo: 'ok', numeros: { temperaturaC: 54 } });
   await expect(historico.getByText('Processador a 54 °C')).toBeVisible({ timeout: 10_000 });
+  await semRolagemHorizontal(page);
+});
+
+test('a busca de atualizações mostra o resultado de verdade: contagens e o nome de cada atualização', async ({
+  page,
+  request,
+}, info) => {
+  const nome = `PC-WU-${info.project.name}-${Date.now().toString(36)}`;
+  await entrarComo(page, 'gestor');
+  const cliente = await criarClienteDeTeste(page, 'Atualizações');
+  const headers = await maquinaOnline(page, request, nome, cliente.id);
+  await ligarAsAcoes(page, cliente.id);
+  await page.goto(`/clientes/${cliente.id}`);
+  await page.getByRole('link', { name: new RegExp(nome) }).click();
+  await page.getByRole('tab', { name: 'Ações' }).click();
+  const historico = page.getByRole('region', { name: 'Histórico de ações' });
+
+  const pedirERelatar = async (resultado: object) => {
+    await expect(page.getByRole('button', { name: 'Buscar atualizações do Windows' })).toBeEnabled({
+      timeout: 15_000,
+    });
+    await page.getByRole('button', { name: 'Buscar atualizações do Windows' }).click();
+    const dialogo = page.getByRole('dialog', { name: 'Buscar atualizações do Windows?' });
+    await expect(dialogo.getByText(/o nome de cada uma/)).toBeVisible();
+    await dialogo.getByRole('button', { name: 'Confirmar' }).click();
+    await expect(historico.getByText('Aguardando o agente')).toBeVisible();
+    const recebida = (await (
+      await request.get('/api/agente/acoes?espera=0', { headers })
+    ).json()) as { acoes: { id: string; acao: string }[] };
+    expect(recebida.acoes[0]?.acao).toBe('windows_update_buscar');
+    const r = await request.post(`/api/agente/acoes/${recebida.acoes[0]?.id}/resultado`, {
+      headers,
+      data: resultado,
+    });
+    expect(r.status()).toBe(200);
+  };
+
+  await pedirERelatar({
+    resultado: 'concluida',
+    codigo: 'com_pendentes',
+    numeros: {
+      pendentes: 3,
+      criticas: 1,
+      importantes: 1,
+      drivers: 1,
+      baixadas: 2,
+      reinicioPendente: 1,
+    },
+    detalhes: [
+      'Atualização cumulativa 2026-10 para Windows 11 (KB5044284)',
+      'Atualização de segurança do .NET (KB5043999)',
+      'Driver de vídeo ' + 'muito comprido '.repeat(8),
+    ],
+  });
+  await expect(
+    historico.getByText(
+      /3 atualização\(ões\) pendente\(s\) \(1 crítica\(s\), 1 importante\(s\), 1 de driver\), 2 já baixada\(s\)/,
+    ),
+  ).toBeVisible({ timeout: 10_000 });
+  await expect(historico.getByText(/esperando um reinício/)).toBeVisible();
+  // The list is folded; opening it shows the name of each update.
+  await expect(
+    historico.getByText('Atualização cumulativa 2026-10 para Windows 11 (KB5044284)'),
+  ).toBeHidden();
+  await historico.getByText('Ver as 3 atualizações').click();
+  await expect(
+    historico.getByText('Atualização cumulativa 2026-10 para Windows 11 (KB5044284)'),
+  ).toBeVisible();
+  await expect(historico.getByText('Atualização de segurança do .NET (KB5043999)')).toBeVisible();
+  await semRolagemHorizontal(page);
+  await page.screenshot({ path: `test-results/busca-${info.project.name}.png`, fullPage: true });
+
+  // Up to date, and a failure with the code of Windows.
+  await pedirERelatar({
+    resultado: 'concluida',
+    codigo: 'em_dia',
+    numeros: { pendentes: 0, reinicioPendente: 0 },
+  });
+  await expect(
+    historico.getByText(/O Windows está em dia: nenhuma atualização pendente/),
+  ).toBeVisible({ timeout: 10_000 });
+  await pedirERelatar({ resultado: 'falhou', codigo: 'busca', numeros: { hresult: 0x8024402c } });
+  await expect(historico.getByText(/código do Windows 0x8024402C/)).toBeVisible({
+    timeout: 10_000,
+  });
   await semRolagemHorizontal(page);
 });

@@ -232,3 +232,30 @@ func TestErroDoWmiDeSensorInexistenteViraSemInformacao(t *testing.T) {
 		}
 	}
 }
+
+// The real search for updates on this machine (it only asks, never downloads or installs). It needs the Windows Update service and a
+// reachable update source: when they are not there the answer is an error with a code, which is also a valid shape.
+func TestBuscaRealDeAtualizacoesNestaMaquina(t *testing.T) {
+	if testing.Short() {
+		t.Skip("a busca fala com o Windows Update e pode levar minutos")
+	}
+	a, err := (sistemaDoExecutor{}).BuscarAtualizacoes()
+	if err != nil {
+		var ec *acoes.ErroComCodigo
+		if !errors.As(err, &ec) {
+			t.Fatalf("a falha devia levar o código do Windows: %v", err)
+		}
+		t.Logf("busca falhou com o código %#x (aceito: o que importa é o formato da resposta)", ec.Codigo)
+		return
+	}
+	t.Logf("pendentes %d (críticas %d, importantes %d, drivers %d, baixadas %d), reinício pendente %v", a.Pendentes, a.Criticas, a.Importantes, a.Drivers, a.Baixadas, a.ReinicioPendente)
+	for _, titulo := range a.Titulos {
+		t.Logf("  - %s", titulo)
+	}
+	if a.Pendentes < 0 || a.Criticas > a.Pendentes || a.Importantes > a.Pendentes || a.Drivers > a.Pendentes || a.Baixadas > a.Pendentes {
+		t.Errorf("contagens que não fecham: %+v", a)
+	}
+	if int64(len(a.Titulos)) > a.Pendentes {
+		t.Errorf("mais títulos que atualizações: %d de %d", len(a.Titulos), a.Pendentes)
+	}
+}

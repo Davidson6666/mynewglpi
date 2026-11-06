@@ -15,7 +15,7 @@ import (
 // This is, with msinfo_windows.go, one of the TWO files of the agent that start another program (David, 2026-11-05; CLAUDE.md,
 // section 3, "Exceção ampliada"). The rules test (internal/regras/programas_test.go) keeps it from growing:
 //
-//   - rodarDoSistema starts ONE of seven programs of the System32 folder, chosen by a fixed name from the list below, with arguments
+//   - rodarDoSistema starts ONE of six programs of the System32 folder, chosen by a fixed name from the list below, with arguments
 //     that are literals written in the functions of this file. No text from the server is ever an argument.
 //   - rodarDesinstalador starts the silent uninstaller that a program declared for ITSELF in the machine's registry (already checked by
 //     acoes.PlanoDeDesinstalacao: a program folder, a plain .exe, no shell, no script). The server only sends the program's NAME.
@@ -27,13 +27,12 @@ const (
 	programaDism    = "dism.exe"
 	programaChkdsk  = "chkdsk.exe"
 	programaNetsh   = "netsh.exe"
-	programaUso     = "UsoClient.exe"
 	programaMsiexec = "msiexec.exe"
 )
 
 // programasDoSistema is the whole list of programs the executor may start from System32.
 var programasDoSistema = map[string]bool{
-	programaSfc: true, programaDism: true, programaChkdsk: true, programaNetsh: true, programaUso: true, programaMsiexec: true,
+	programaSfc: true, programaDism: true, programaChkdsk: true, programaNetsh: true, programaMsiexec: true,
 }
 
 var formatoDoVolume = regexp.MustCompile(`^[A-Za-z]:$`)
@@ -98,10 +97,6 @@ func executarWinsockReset(ctx context.Context) (int, error) {
 
 func executarIPReset(ctx context.Context) (int, error) {
 	return rodarDoSistema(ctx, programaNetsh, "int", "ip", "reset")
-}
-
-func executarBuscaDeAtualizacoes(ctx context.Context) (int, error) {
-	return rodarDoSistema(ctx, programaUso, "StartScan")
 }
 
 // executarMsiexecDesinstalar removes an MSI product by its product code (checked to be a GUID in braces by the caller).

@@ -92,20 +92,6 @@ func (sistemaDoExecutor) RedefinirRede() error {
 	return nil
 }
 
-// BuscarAtualizacoes asks Windows Update to look for updates (UsoClient StartScan). It installs nothing.
-func (sistemaDoExecutor) BuscarAtualizacoes() error {
-	ctx, cancelar := context.WithTimeout(context.Background(), limiteDaRedeEDaBusca)
-	defer cancelar()
-	saida, err := executarBuscaDeAtualizacoes(ctx)
-	if err != nil {
-		return err
-	}
-	if saida != 0 {
-		return errors.New("a busca de atualizações terminou com erro")
-	}
-	return nil
-}
-
 // esvaziarLixeiras removes what is in the recycle bin of every profile on every fixed disk ($Recycle.Bin\<SID>), file by file.
 func esvaziarLixeiras() (arquivos, bytes int64) {
 	mascara, err := windows.GetLogicalDrives()

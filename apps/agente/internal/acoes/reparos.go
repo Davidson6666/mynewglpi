@@ -162,6 +162,8 @@ const (
 	prazoDaEsperaDoNfo           = 13 * time.Minute
 	prazoDaEsperaPadrao          = 3 * time.Minute
 	prazoDaEsperaDaDesinstalacao = 12 * time.Minute
+	// A search of Windows Update can take a few minutes against a slow update source.
+	prazoDaEsperaDaBusca = 10 * time.Minute
 	// PrazoDoLimiteDaDesinstalacao is how long the executor lets an uninstaller work before it ends it.
 	PrazoDoLimiteDaDesinstalacao = 10 * time.Minute
 )
@@ -184,6 +186,8 @@ func PrazoDaEsperaDoAgente(acao string) time.Duration {
 		return prazoDaEsperaDoNfo
 	case ProgramaDesinstalar:
 		return prazoDaEsperaDaDesinstalacao
+	case WindowsUpdateBuscar:
+		return prazoDaEsperaDaBusca
 	}
 	return prazoDaEsperaPadrao
 }
@@ -337,10 +341,27 @@ func executarReparo(p Pedido, s Sistema) Resultado {
 		}
 		return ok("reinicio_pendente", nil)
 	case WindowsUpdateBuscar:
-		if err := s.BuscarAtualizacoes(); err != nil {
+		a, err := s.BuscarAtualizacoes()
+		if err != nil {
+			var comCodigo *ErroComCodigo
+			if errors.As(err, &comCodigo) {
+				return Resultado{Resultado: ResultadoFalhou, Codigo: "busca", Numeros: map[string]int64{"hresult": int64(comCodigo.Codigo)}}
+			}
 			return falhou("busca")
 		}
-		return ok("ok", nil)
+		reinicio := int64(0)
+		if a.ReinicioPendente {
+			reinicio = 1
+		}
+		r := ok("em_dia", map[string]int64{
+			"pendentes": a.Pendentes, "criticas": a.Criticas, "importantes": a.Importantes, "drivers": a.Drivers,
+			"baixadas": a.Baixadas, "reinicioPendente": reinicio,
+		})
+		if a.Pendentes > 0 {
+			r.Codigo = "com_pendentes"
+		}
+		r.Detalhes = textosDeDetalhe(a.Titulos)
+		return r
 	case ServicoParar, ServicoIniciar, ServicoReiniciar:
 		switch err := s.ControlarServico(p.Acao, p.Alvo); {
 		case err == nil:

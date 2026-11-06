@@ -211,7 +211,7 @@ Para `renomear_computador`, a ação acrescenta somente `nomeNovo` (1 a 15 ASCII
 
 ### `POST /api/agente/acoes/:id/resultado` (com credencial)
 
-Corpo estrito: `{ "resultado": "concluida" | "falhou" | "recusada", "codigo": "ok", "numeros": { "arquivos": 12 } }`. O `codigo` é uma palavra curta (`^[a-z_]{1,30}$`), **nunca** caminho nem mensagem do sistema; `numeros` só tem inteiros. `200` quando fecha (ou quando já estava fechada); `404` se a ação não é desta máquina ou nunca foi entregue; `400` fora do contrato.
+Corpo estrito: `{ "resultado": "concluida" | "falhou" | "recusada", "codigo": "ok", "numeros": { "arquivos": 12 } }`. O `codigo` é uma palavra curta (`^[a-z_]{1,30}$`), **nunca** caminho nem mensagem do sistema; `numeros` só tem inteiros. Única exceção (2026-11-06): `windows_update_buscar` pode mandar `detalhes`, uma lista de até 30 textos de 1 a 200 caracteres sem caractere de controle (os títulos das atualizações). `200` quando fecha (ou quando já estava fechada); `404` se a ação não é desta máquina ou nunca foi entregue; `400` fora do contrato.
 
 ### O catálogo (os mesmos códigos em `packages/shared/src/acoes-remotas.ts` e `internal/acoes`)
 
@@ -227,7 +227,7 @@ Corpo estrito: `{ "resultado": "concluida" | "falhou" | "recusada", "codigo": "o
 | `correcao_rapida` | Temporários (mais de 24 h), DNS, lixeira de todos os perfis dos discos fixos e cache de download do Windows Update. Números: `arquivos`, `bytes`. | Sim; vale em lote |
 | `correcao_profunda` | A rápida, mais `dism /Online /Cleanup-Image /RestoreHealth`, `sfc /scannow` e `chkdsk <C:> /scan` (só leitura). Números: os códigos de saída `dism`, `sfc`, `chkdsk`; `com_avisos` se algum não é 0. Até 1 hora. | Sim; vale em lote |
 | `rede_redefinir` | `netsh winsock reset` e `netsh int ip reset`; pede reinício. | Sim, com aviso; nunca em lote |
-| `windows_update_buscar` | `UsoClient StartScan`. Não instala nada. | Sim; vale em lote |
+| `windows_update_buscar` | Pergunta ao Windows Update o que está pendente (só busca; nunca baixa nem instala). Números: `pendentes`, `criticas`, `importantes`, `drivers`, `baixadas`, `reinicioPendente`; `detalhes`: até 30 títulos (1 a 200 caracteres, sem controle). Códigos: `em_dia`, `com_pendentes`, `busca` (falha, com `hresult`). Espera de até 10 min. | Sim; vale em lote |
 | `servico_parar`, `servico_iniciar`, `servico_reiniciar` | Pelo gerenciador de serviços, com `alvo` = nome do serviço da lista da máquina. Lista de protegidos fixa; `wuauserv` só reinicia. Códigos: `ok`, `ja_estava`, `servico_nao_existe`, `tem_dependentes`, `protegido`. | Sim; nunca em lote |
 | `programa_desinstalar` | `alvo` = nome do programa da lista da máquina. MSI: `msiexec /x {código} /qn /norestart`; outro: só a desinstalação silenciosa que o próprio programa declara, em Program Files (nunca ProgramData: usuário comum escreve lá), .exe simples. Nunca o agente, o AnyDesk nem o antivírus. Códigos: `desinstalado`, `reinicio_pendente`, `nao_encontrado`, `ambiguo`, `sem_silenciosa`, `desinstalacao_sem_resposta`, `protegido`. | Sim, digitando o nome; nunca em lote |
 | `medir_temperatura` | Lê `MSAcpi_ThermalZoneTemperature` pelo WMI (só aqui). `temperaturaC` ou `sem_informacao`. | Não pede confirmação; vale em lote |

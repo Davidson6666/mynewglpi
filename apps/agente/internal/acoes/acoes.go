@@ -71,6 +71,9 @@ type Resultado struct {
 	Resultado string           `json:"resultado"`
 	Codigo    string           `json:"codigo"`
 	Numeros   map[string]int64 `json:"numeros,omitempty"`
+	// Detalhes is a short list of texts, only for the update search (the titles Windows Update gave). Cleaned and limited by
+	// textosDeDetalhe; no other action fills it.
+	Detalhes []string `json:"detalhes,omitempty"`
 }
 
 var formatoID = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
@@ -241,8 +244,8 @@ type Sistema interface {
 	CorrecaoProfunda() (numeros map[string]int64, err error)
 	// RedefinirRede resets Winsock and the IP stack (a restart is needed for it to take full effect).
 	RedefinirRede() error
-	// BuscarAtualizacoes asks Windows Update to look for updates now (it installs nothing).
-	BuscarAtualizacoes() error
+	// BuscarAtualizacoes asks Windows Update what is waiting for this machine (it installs and downloads nothing) and returns it.
+	BuscarAtualizacoes() (Atualizacoes, error)
 	// ControlarServico starts, stops or restarts the service of this name, through the service manager (never an external program).
 	ControlarServico(acao, nome string) error
 	// DesinstalarPrograma uninstalls the program of this display name without a window, using what the machine itself declares for it.

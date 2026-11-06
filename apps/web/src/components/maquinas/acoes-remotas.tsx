@@ -85,8 +85,18 @@ function resumoDoResultado(a: AcaoRemotaDaMaquina): string | null {
       ? `${limpeza}. O reparo terminou com avisos (códigos DISM ${n.dism ?? '?'}, SFC ${n.sfc ?? '?'}, CHKDSK ${n.chkdsk ?? '?'}): confira na máquina.`
       : `${limpeza}. Windows verificado sem problemas.`;
   }
-  if (a.acao === 'windows_update_buscar' && a.estado === 'concluida') {
-    return 'Busca de atualizações pedida ao Windows';
+  if (a.acao === 'windows_update_buscar' && a.estado === 'concluida' && n) {
+    const reinicio = n.reinicioPendente === 1 ? ' O Windows está esperando um reinício.' : '';
+    if (!n.pendentes) return `O Windows está em dia: nenhuma atualização pendente.${reinicio}`;
+    const partes = [
+      n.criticas ? `${n.criticas} crítica(s)` : null,
+      n.importantes ? `${n.importantes} importante(s)` : null,
+      n.drivers ? `${n.drivers} de driver` : null,
+    ].filter(Boolean);
+    return `${n.pendentes} atualização(ões) pendente(s)${partes.length ? ` (${partes.join(', ')})` : ''}, ${n.baixadas ?? 0} já baixada(s).${reinicio}`;
+  }
+  if (a.acao === 'windows_update_buscar' && codigo === 'busca' && n?.hresult !== undefined) {
+    return `A busca não funcionou (código do Windows 0x${n.hresult.toString(16).toUpperCase()}). Verifique se a máquina tem internet e se o serviço Windows Update está ativo.`;
   }
   if (a.acao === 'medir_temperatura' && a.estado === 'concluida') {
     return n?.temperaturaC !== undefined
@@ -298,6 +308,23 @@ export function AcoesRemotas({ m }: { m: MaquinaFicha }) {
                 >
                   {ROTULO_ESTADO_ACAO[a.estado]}
                 </span>
+                {a.detalhes && a.detalhes.length > 0 && (
+                  <details className="w-full text-sm">
+                    <summary className="cursor-pointer py-1 font-medium">
+                      Ver as {a.detalhes.length} atualizações
+                      {a.numeros?.pendentes && a.numeros.pendentes > a.detalhes.length
+                        ? ` (de ${a.numeros.pendentes})`
+                        : ''}
+                    </summary>
+                    <ul className="list-disc pl-5 text-muted-foreground">
+                      {a.detalhes.map((d, i) => (
+                        <li key={`${i}-${d}`} className="break-words">
+                          {d}
+                        </li>
+                      ))}
+                    </ul>
+                  </details>
+                )}
               </li>
             ))}
           </ul>

@@ -16,6 +16,8 @@ const (
 	arquivoDaDesinstalacao = "internal/servico/desinstalar_windows.go"
 	arquivoDosServicos     = "internal/servico/servicos_executor_windows.go"
 	arquivoDaTemperatura   = "internal/servico/temperatura_windows.go"
+	arquivoDoCom           = "internal/servico/com_windows.go"
+	arquivoDasAtualizacoes = "internal/servico/atualizacoes_windows.go"
 )
 
 func codigoDe(t *testing.T, caminho string) string {
@@ -48,7 +50,7 @@ func TestOsProgramasDoSistemaSoRodamOsSeteCombinados(t *testing.T) {
 	compacto := strings.Join(strings.Fields(codigo), " ")
 	for _, esperado := range []string{
 		`programaSfc = "sfc.exe"`, `programaDism = "dism.exe"`, `programaChkdsk = "chkdsk.exe"`, `programaNetsh = "netsh.exe"`,
-		`programaUso = "UsoClient.exe"`, `programaMsiexec = "msiexec.exe"`, `"System32"`, "windows.GetSystemWindowsDirectory()",
+		`programaMsiexec = "msiexec.exe"`, `"System32"`, "windows.GetSystemWindowsDirectory()",
 	} {
 		if !strings.Contains(compacto, esperado) {
 			t.Errorf("falta %q (o programa vem da pasta do sistema, de uma lista fixa)", esperado)
@@ -63,7 +65,7 @@ func TestOsProgramasDoSistemaSoRodamOsSeteCombinados(t *testing.T) {
 		nomes = append(nomes, m[1])
 	}
 	sort.Strings(nomes)
-	if strings.Join(nomes, ",") != "programaChkdsk,programaDism,programaMsiexec,programaNetsh,programaSfc,programaUso" {
+	if strings.Join(nomes, ",") != "programaChkdsk,programaDism,programaMsiexec,programaNetsh,programaSfc" {
 		t.Errorf("a lista de programas do sistema mudou: %v", nomes)
 	}
 	// The fixed commands, exactly as approved: every call of rodarDoSistema and its literal arguments.
@@ -79,7 +81,6 @@ func TestOsProgramasDoSistemaSoRodamOsSeteCombinados(t *testing.T) {
 		`programaNetsh, "int", "ip", "reset"`,
 		`programaNetsh, "winsock", "reset"`,
 		`programaSfc, "/scannow"`,
-		`programaUso, "StartScan"`,
 	}
 	sort.Strings(esperadas)
 	if strings.Join(achadas, "\n") != strings.Join(esperadas, "\n") {
@@ -223,5 +224,80 @@ func TestOsReparosSoLimpamPeloAjudanteComCuidado(t *testing.T) {
 	// Only a profile folder of a recycle bin is entered (S-1-5-...), never anything else.
 	if !strings.Contains(codigo, `"S-1-5-"`) {
 		t.Error("só as pastas de perfil da lixeira (S-1-5-...) são limpas")
+	}
+}
+
+// The search for Windows updates (David, 2026-11-06): it only SEARCHES. Never download, install, hide, schedule or change anything.
+func TestABuscaDeAtualizacoesSoBusca(t *testing.T) {
+	codigo := codigoDe(t, arquivoDasAtualizacoes)
+	if !strings.Contains(strings.Join(strings.Fields(codigo), " "), `criterioDaBusca = "IsInstalled=0 and IsHidden=0"`) {
+		t.Error("o critério da busca é uma constante: não instalado e não oculto")
+	}
+	for _, proibido := range []string{
+		"CreateUpdateDownloader", "CreateUpdateInstaller", `"Download"`, "Download(", "Install(", `"Install`, "BeginInstall", "Commit", "Hidden =", "IsHidden =",
+		"AutoSelectOnWebSites", "AcceptEula", "ScheduledInstallation", "ServiceManager", "AddService", "RegisterServiceWithAU", "os/exec", "net/http",
+		"os.Remove", "os.WriteFile", "registry.", "Shell",
+	} {
+		if strings.Contains(codigo, proibido) {
+			t.Errorf("o arquivo da busca de atualizações menciona %q", proibido)
+		}
+	}
+	// The members it asks of the update objects, all constants: nothing else.
+	var nomes []string
+	for _, m := range regexp.MustCompile(`invocar\("([A-Za-z]+)"`).FindAllStringSubmatch(codigo, -1) {
+		nomes = append(nomes, m[1])
+	}
+	sort.Strings(nomes)
+	quer := "Count,CreateUpdateSearcher,IsDownloaded,Item,MsrcSeverity,RebootRequired,Search,Title,Type,Updates"
+	if got := strings.Join(nomes, ","); !sameSet(got, quer) {
+		t.Errorf("os membros pedidos ao Windows Update mudaram:\n achei:    %s\n esperado: %s", got, quer)
+	}
+	// The text of what is searched never comes from the server: no parameter of the action reaches the criteria.
+	if strings.Contains(codigo, "func (sistemaDoExecutor) BuscarAtualizacoes(") && !strings.Contains(codigo, "BuscarAtualizacoes() (acoes.Atualizacoes, error)") {
+		t.Error("a busca não recebe parâmetro")
+	}
+}
+
+// sameSet compares two comma lists without caring about order or repeats.
+func sameSet(a, b string) bool {
+	m := map[string]bool{}
+	for _, x := range strings.Split(a, ",") {
+		m[x] = true
+	}
+	n := map[string]bool{}
+	for _, x := range strings.Split(b, ",") {
+		n[x] = true
+	}
+	if len(m) != len(n) {
+		return false
+	}
+	for k := range m {
+		if !n[k] {
+			return false
+		}
+	}
+	return true
+}
+
+// The COM helper is used by exactly two files, and only they create COM objects.
+func TestSoDoisArquivosCriamObjetosCom(t *testing.T) {
+	for _, a := range codigoDeProducao(t) {
+		codigo := semComentarios(a)
+		if a.caminho == arquivoDoCom {
+			continue
+		}
+		if strings.Contains(codigo, "criarObjetoCom(") && a.caminho != arquivoDaTemperatura && a.caminho != arquivoDasAtualizacoes {
+			t.Errorf("%s cria objetos COM: só %s e %s podem", a.caminho, arquivoDaTemperatura, arquivoDasAtualizacoes)
+		}
+		if (strings.Contains(codigo, "CoCreateInstance") || strings.Contains(codigo, "iniciarCom(")) && a.caminho != arquivoDaTemperatura && a.caminho != arquivoDasAtualizacoes {
+			t.Errorf("%s usa COM direto", a.caminho)
+		}
+	}
+	// Each of the two creates the ones it was approved for, and nothing else.
+	if n := strings.Count(codigoDe(t, arquivoDaTemperatura), "criarObjetoCom("); n != 1 {
+		t.Errorf("a temperatura cria %d objetos COM (esperava 1: o localizador do WMI)", n)
+	}
+	if n := strings.Count(codigoDe(t, arquivoDasAtualizacoes), "criarObjetoCom("); n != 2 {
+		t.Errorf("a busca cria %d objetos COM (esperava 2: a sessão e as informações do sistema)", n)
 	}
 }

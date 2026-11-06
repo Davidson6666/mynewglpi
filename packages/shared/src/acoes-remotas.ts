@@ -74,7 +74,7 @@ export const EXPLICACAO_ACAO_REMOTA: Record<AcaoRemota, string> = {
   rede_redefinir:
     'Redefine a pilha de rede do Windows (Winsock e IP). Resolve rede travada que a renovação do IP não resolve. A conexão cai por um instante e o computador precisa reiniciar para valer.',
   windows_update_buscar:
-    'Pede ao Windows para procurar atualizações agora. Não instala nada na hora e não reinicia o computador.',
+    'Pergunta ao Windows Update o que está pendente para esta máquina e mostra o resultado: quantas atualizações, de que tipo, se pede reinício e o nome de cada uma. Não baixa nem instala nada e não reinicia o computador. Pode levar alguns minutos.',
   servico_parar:
     'Para um serviço do Windows que está na lista de serviços da máquina, como no gerenciador de tarefas. Os serviços essenciais do Windows, do agente e do acesso remoto não podem ser parados.',
   servico_iniciar: 'Inicia um serviço do Windows que está parado, na lista de serviços da máquina.',
@@ -233,6 +233,10 @@ export const minutosSemResposta = (acao: string | null | undefined): number =>
   MINUTOS_ACAO_SEM_RESPOSTA;
 /** Most actions on the same machine in one hour (a loop in a script must not become a flood). */
 export const ACOES_POR_HORA_NA_MAQUINA = 20;
+
+/** The list of texts an update search may report: how many and how long (the same limits as the database). */
+export const DETALHES_MAX = 30;
+export const DETALHE_TEXTO_MAX = 200;
 
 export const RESULTADOS_ACAO = ['concluida', 'falhou', 'recusada'] as const;
 export type ResultadoAcao = (typeof RESULTADOS_ACAO)[number];
@@ -395,6 +399,20 @@ export const resultadoDaAcaoSchema = z
   .object({
     resultado: z.enum(RESULTADOS_ACAO),
     codigo: z.string().regex(/^[a-z_]{1,30}$/),
+    /**
+     * Only the update search: the TITLES Windows Update gave (2026-11-06). At most 30 texts of 1 to 200 characters, no control
+     * characters. The same limits are in the database function and in a table constraint.
+     */
+    detalhes: z
+      .array(
+        z
+          .string()
+          .min(1)
+          .max(DETALHE_TEXTO_MAX)
+          .regex(/^[^\u0000-\u001f\u007f-\u009f]+$/),
+      )
+      .max(DETALHES_MAX)
+      .optional(),
     numeros: z
       .record(
         z.string().regex(/^[a-zA-Z]{1,30}$/),
@@ -440,6 +458,8 @@ export interface AcaoRemotaDaMaquina {
   concluidaEm: string | null;
   /** Counts of what was done (files removed, bytes...), when the action has them. */
   numeros: Record<string, number> | null;
+  /** Only the update search: the titles of the updates found (absent when there are none). */
+  detalhes?: string[] | null;
 }
 
 /** Works out the state of an action from its columns (the same rule for the list and for the tests). */

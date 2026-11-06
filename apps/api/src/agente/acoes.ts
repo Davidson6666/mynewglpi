@@ -169,6 +169,7 @@ export function rotasAcoesRemotas(appBase: FastifyInstance): void {
             resultado: acoesRemotas.resultado,
             codigoResultado: acoesRemotas.codigoResultado,
             numeros: acoesRemotas.numeros,
+            detalhes: acoesRemotas.detalhes,
           })
           .from(acoesRemotas)
           .leftJoin(usuarios, eq(usuarios.id, acoesRemotas.pedidaPorId))
@@ -188,6 +189,7 @@ export function rotasAcoesRemotas(appBase: FastifyInstance): void {
         estado: estadoDaAcao(a),
         concluidaEm: a.concluidaEm?.toISOString() ?? null,
         numeros: (a.numeros as Record<string, number> | null) ?? null,
+        ...(a.detalhes ? { detalhes: a.detalhes } : {}),
       }));
     },
   );
@@ -271,7 +273,7 @@ export function rotasAcoesRemotas(appBase: FastifyInstance): void {
       const { tokenHash, impressao } = credencial(req);
       const r = await req.comoUsuario(async (tx) => {
         const x = await tx.execute<{ r: string }>(
-          sql`select agente_acao_resultado(${tokenHash}, ${impressao}, ${req.params.id}::uuid, ${req.body.resultado}, ${req.body.codigo}, ${req.body.numeros ? JSON.stringify(req.body.numeros) : null}::jsonb) as r`,
+          sql`select agente_acao_resultado(${tokenHash}, ${impressao}, ${req.params.id}::uuid, ${req.body.resultado}, ${req.body.codigo}, ${req.body.numeros ? JSON.stringify(req.body.numeros) : null}::jsonb, ${req.body.detalhes ? JSON.stringify(req.body.detalhes) : null}::jsonb) as r`,
         );
         return x.rows[0]?.r;
       });
