@@ -18,6 +18,8 @@ type ServidorDeAtualizacao interface {
 	Atualizacao(ctx context.Context, token, impressao, plataforma string) (servidor.OfertaAtualizacao, error)
 	BaixarArquivo(ctx context.Context, token, impressao, plataforma, versao string, limite int64, consumir func(io.Reader) error) error
 	RelatarAtualizacao(ctx context.Context, token, impressao, origem, alvo, resultado, motivo string) error
+	// DicaDeAtualizacao is the stable version the last heartbeat announced ("" = none): a reason to ask for the offer now.
+	DicaDeAtualizacao() string
 }
 
 // ConfigAtualizacao is the self-update of an agent (stage 5, step 6; docs/etapa-5.md, D7). The agent ASKS, VERIFIES, DOWNLOADS
@@ -39,7 +41,9 @@ type ConfigAtualizacao struct {
 const (
 	// ConsultaAtualizacao is how often the agent asks (plus a random delay), and EsperaAposRecusa how long it waits after a
 	// refusal of the same version.
-	consultaAtualizacao = 6 * time.Hour
+	// It was 6 hours until 2026-11-06; now the heartbeat tells the agent to ask at once when the stable version changes, and this is only
+	// the safety net for a hint that never came.
+	consultaAtualizacao = time.Hour
 	esperaAposRecusa    = 24 * time.Hour
 	// esperaAposErro is the wait after a network failure or a paused distribution.
 	esperaAposErro = time.Hour
@@ -63,13 +67,26 @@ func (a *Agente) cicloAtualizacao(ctx context.Context, token, imp string) (inici
 	e, _ := estado.Carregar(a.Caminhos.Estado)
 	agora := a.agora().UTC()
 	at := e.Atualizacao
+	// The heartbeat may have announced a stable version that is not the one this agent runs (2026-11-06): that is a reason to ask now,
+	// once per announced version, whether or not the ask works. The timer takes over from there.
+	dica := c.Servidor.DicaDeAtualizacao()
+	forcada := dica != "" && dica != a.Versao && (at == nil || at.UltimaDica != dica)
 	if at != nil {
 		if at.EmCursoDesde != nil && agora.Sub(*at.EmCursoDesde) < emCursoMaximo {
 			return false
 		}
-		if at.ProximaConsultaEm != nil && agora.Before(*at.ProximaConsultaEm) {
+		if at.ProximaConsultaEm != nil && agora.Before(*at.ProximaConsultaEm) && !forcada {
 			return false
 		}
+	}
+	if forcada {
+		a.atualizarEstado(func(e *estado.Estado) {
+			if e.Atualizacao == nil {
+				e.Atualizacao = &estado.Atualizacao{}
+			}
+			e.Atualizacao.UltimaDica = dica
+		})
+		a.Diario.Evento("atualizacao_aviso_do_batimento", "versao", dica)
 	}
 	proxima := func(d time.Duration) {
 		quando := agora.Add(comJitter(d, 0.1, a.aleatorio()))

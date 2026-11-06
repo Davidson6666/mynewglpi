@@ -372,6 +372,13 @@
       "when": 1794337788532,
       "tag": "0052_resultado_da_busca_de_atualizacoes",
       "breakpoints": true
+    },
+    {
+      "idx": 53,
+      "version": "7",
+      "when": 1794424188532,
+      "tag": "0053_dica_de_atualizacao",
+      "breakpoints": true
     }
   ]
 }

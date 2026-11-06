@@ -59,6 +59,24 @@ type atualizacaoFalsa struct {
 	downloads   int
 	relatos     []relato
 	erroRelato  error
+	// dica is the version the heartbeat would announce (2026-11-06); dicas, when set, gives one value per cycle (the last repeats).
+	dica     string
+	dicas    []string
+	chamadas int
+}
+
+func (s *atualizacaoFalsa) DicaDeAtualizacao() string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if len(s.dicas) > 0 {
+		i := s.chamadas
+		if i >= len(s.dicas) {
+			i = len(s.dicas) - 1
+		}
+		s.chamadas++
+		return s.dicas[i]
+	}
+	return s.dica
 }
 
 func (s *atualizacaoFalsa) Atualizacao(_ context.Context, _, _, _ string) (servidor.OfertaAtualizacao, error) {
@@ -152,7 +170,7 @@ func TestAtualizacaoDesligadaNuncaPergunta(t *testing.T) {
 	}
 }
 
-func TestSemOfertaPerguntaDeNovoSoDepoisDeSeisHoras(t *testing.T) {
+func TestSemOfertaPerguntaDeNovoSoDepoisDeUmaHora(t *testing.T) {
 	x := novoAmbienteAtualizacao(t, 5)
 	x.up.oferta = nil
 	x.rodar(t)
@@ -163,8 +181,8 @@ func TestSemOfertaPerguntaDeNovoSoDepoisDeSeisHoras(t *testing.T) {
 	if at == nil || at.ProximaConsultaEm == nil {
 		t.Fatal("faltou marcar a próxima consulta")
 	}
-	if d := at.ProximaConsultaEm.Sub(time.Date(2026, 10, 22, 12, 0, 0, 0, time.UTC)); d != 6*time.Hour {
-		t.Errorf("próxima consulta em %v, esperado 6h", d)
+	if d := at.ProximaConsultaEm.Sub(time.Date(2026, 10, 22, 12, 0, 0, 0, time.UTC)); d != time.Hour {
+		t.Errorf("próxima consulta em %v, esperado 1h", d)
 	}
 	if len(x.up.relatos) != 0 {
 		t.Error("sem oferta não há o que relatar")

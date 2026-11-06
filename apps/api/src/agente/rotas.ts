@@ -77,6 +77,9 @@ export function hashDoInventario(dados: Inventario): string {
   return hashToken(jsonCanonico(estavel));
 }
 
+/** The platform of the agents that exist today; the heartbeat does not carry one. */
+const PLATAFORMA_DO_AGENTE = 'windows-amd64';
+
 function credencial(req: FastifyRequest): { tokenHash: string; impressao: string } {
   // Set by the authorization hook for every 'agente' route.
   if (!req.credencialAgente) throw new ErroHttp(401, MENSAGENS.agenteNaoAutorizado);
@@ -157,14 +160,19 @@ export function rotasAgente(appBase: FastifyInstance): void {
     async (req) => {
       const { tokenHash, impressao } = credencial(req);
       // The transaction ends (and a clone revocation is kept) BEFORE the 401 is raised.
-      const ok = await req.comoUsuario(async (tx) => {
+      const resposta = await req.comoUsuario(async (tx) => {
         const r = await tx.execute<{ ok: boolean }>(
           sql`select agente_batimento(${tokenHash}, ${impressao}, ${req.body.versao}) as ok`,
         );
-        return r.rows[0]?.ok === true;
+        if (r.rows[0]?.ok !== true) return null;
+        // The hint of the self-update: the number of the stable version when it is not the one the agent runs (2026-11-06).
+        const d = await tx.execute<{ v: string | null }>(
+          sql`select agente_dica_de_atualizacao(${tokenHash}, ${impressao}, ${PLATAFORMA_DO_AGENTE}, ${req.body.versao}) as v`,
+        );
+        return d.rows[0]?.v ?? '';
       });
-      if (!ok) throw new ErroHttp(401, MENSAGENS.agenteNaoAutorizado);
-      return { ok: true };
+      if (resposta === null) throw new ErroHttp(401, MENSAGENS.agenteNaoAutorizado);
+      return resposta ? { ok: true, atualizacao: { versao: resposta } } : { ok: true };
     },
   );
 

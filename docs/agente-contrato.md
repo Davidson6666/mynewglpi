@@ -60,6 +60,10 @@ Corpo: `{ "chaveEnvio": "<uuid>", "coletadoEm": "<data e hora ISO com fuso>", "d
 - Resposta `200 { "gravado": true }` ou `{ "gravado": false }` (o servidor já tinha esta chave de envio, ou o conteúdo estável é igual ao último guardado: nada novo). Os dois significam "entregue": o agente tira o item da fila.
 - A cada 24 horas, ao iniciar o serviço e quando mudam o usuário atual, o IP ou o ID do AnyDesk.
 
+### O aviso de atualização no batimento (2026-11-06)
+
+A resposta `200` do batimento é `{ "ok": true }` ou, quando existe uma versão estável diferente da que o agente informou no corpo, `{ "ok": true, "atualizacao": { "versao": "X.Y.Z" } }`. É só um aviso para o agente perguntar **agora** pela oferta assinada (`GET /api/agente/atualizacao`), uma vez por versão anunciada; o agente só aceita um número `N.N.N` e nunca usa o aviso como oferta. O servidor continua sem comparar versões e o agente continua conferindo assinatura e SHA-256. A consulta de segurança do agente é de 1 hora.
+
 ### Respostas comuns de batimento e inventário
 
 | Código                                       | Significado                                                                                                    | O agente                                                                                                            |

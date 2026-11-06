@@ -25,6 +25,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -96,6 +97,9 @@ type Cliente struct {
 	base   *url.URL
 	http   *http.Client
 	versao string
+	// dica is the number of the stable version the last heartbeat announced ("" = none).
+	mu   sync.Mutex
+	dica string
 }
 
 // Novo builds the production client: system roots, no other option.
@@ -238,6 +242,7 @@ func (c *Cliente) Batimento(ctx context.Context, token, impressao string) error 
 	}
 	switch {
 	case status == http.StatusOK:
+		c.guardarDica(dados)
 		return nil
 	case status == http.StatusUnauthorized:
 		return ErrNaoAutorizado
@@ -250,6 +255,34 @@ func (c *Cliente) Batimento(ctx context.Context, token, impressao string) error 
 	default:
 		return &ErroServidor{Status: status}
 	}
+}
+
+// formatoDaVersao is a plain version number: nothing else is ever taken from the hint of the heartbeat.
+var formatoDaVersao = regexp.MustCompile(`^[0-9]{1,4}\.[0-9]{1,4}\.[0-9]{1,4}$`)
+
+// guardarDica keeps the stable version the heartbeat announced (or clears it when there is none or when the answer is anything else
+// than a plain version number). The heartbeat itself never fails because of it.
+func (c *Cliente) guardarDica(dados []byte) {
+	var r struct {
+		Atualizacao *struct {
+			Versao string `json:"versao"`
+		} `json:"atualizacao"`
+	}
+	dica := ""
+	if json.Unmarshal(dados, &r) == nil && r.Atualizacao != nil && formatoDaVersao.MatchString(r.Atualizacao.Versao) {
+		dica = r.Atualizacao.Versao
+	}
+	c.mu.Lock()
+	c.dica = dica
+	c.mu.Unlock()
+}
+
+// DicaDeAtualizacao is the number of the stable version the last heartbeat announced when it is not the one this agent runs ("" when
+// there is none). It only says WHEN to ask for the signed offer; it is never trusted as the offer.
+func (c *Cliente) DicaDeAtualizacao() string {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.dica
 }
 
 // LimiteInventarioBytes is what the server accepts as a body (docs/agente-contrato.md: 512 KB). The agent

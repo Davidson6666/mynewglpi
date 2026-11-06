@@ -46,6 +46,9 @@ type Atualizacao struct {
 	// UltimaRecusa is the version that was refused and when: the same version is not tried again for 24 hours.
 	UltimaRecusaVersao string     `json:"ultimaRecusaVersao,omitempty"`
 	UltimaRecusaEm     *time.Time `json:"ultimaRecusaEm,omitempty"`
+	// UltimaDica is the last stable version announced by the heartbeat that the agent already acted on (2026-11-06): a hint makes it
+	// ask at once, once per announced version.
+	UltimaDica string `json:"ultimaDica,omitempty"`
 	// EmCursoVersao is the version being swapped in (the updater was started for it) and since when.
 	EmCursoVersao string     `json:"emCursoVersao,omitempty"`
 	EmCursoDesde  *time.Time `json:"emCursoDesde,omitempty"`
