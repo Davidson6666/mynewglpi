@@ -34,7 +34,7 @@ const COLUNAS_DA_PLANILHA = [
   'Processador',
   'Memória RAM (GB)',
   'Armazenamento total (GB)',
-  'Tipo de disco',
+  'Tipo (HD/SSD)',
   'Monitor (polegadas)',
   'Resolução - Largura (px)',
   'Resolução - Altura (px)',

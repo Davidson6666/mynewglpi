@@ -139,9 +139,9 @@ export function Especificacoes({ maquinaId }: { maquinaId: string }) {
         )}
       </Grupo>
 
-      <Grupo titulo="Discos">
+      <Grupo titulo="HD/SSD">
         {h.discos.length === 0 ? (
-          <p className="text-muted-foreground">Nenhum disco informado.</p>
+          <p className="text-muted-foreground">Nenhum HD/SSD informado.</p>
         ) : (
           <ul className="flex flex-col divide-y divide-border">
             {h.discos.map((d, i) => (
@@ -209,7 +209,7 @@ export function Especificacoes({ maquinaId }: { maquinaId: string }) {
         <SaudeGrupos saude={e.saude} />
       ) : (
         <p className="rounded-card bg-surface p-3 text-xs">
-          A saúde da máquina (disco, bateria, falhas e Windows 11) aparece quando o agente for
+          A saúde da máquina (HD/SSD, bateria, falhas e Windows 11) aparece quando o agente for
           atualizado para a versão 0.19.0 ou mais nova.
         </p>
       )}
@@ -244,8 +244,8 @@ const SIM_NAO = (v: boolean | null | undefined, sim: string, nao: string) =>
   v === null || v === undefined ? null : v ? sim : nao;
 
 const ROTULO_BITLOCKER = {
-  ligado: 'Ligado (disco criptografado)',
-  desligado: 'Desligado (disco sem criptografia)',
+  ligado: 'Ligado (HD/SSD criptografado)',
+  desligado: 'Desligado (HD/SSD sem criptografia)',
   suspenso: 'Suspenso',
 } as const;
 
@@ -277,7 +277,7 @@ function SaudeGrupos({ saude }: { saude: SaudeDaMaquina }) {
                 {' · '}
                 {d.falhaPrevista === true ? (
                   <strong className="text-destructive">
-                    Vai falhar: troque o disco e faça backup
+                    Vai falhar: troque o HD/SSD e faça backup
                   </strong>
                 ) : d.falhaPrevista === false ? (
                   'Sem sinal de falha'
@@ -308,7 +308,7 @@ function SaudeGrupos({ saude }: { saude: SaudeDaMaquina }) {
               <Item rotulo="Desligamentos inesperados (30 dias)">
                 {String(f.desligamentosInesperados)}
               </Item>
-              <Item rotulo="Erros de disco (30 dias)">{String(f.errosDisco)}</Item>
+              <Item rotulo="Erros de HD/SSD (30 dias)">{String(f.errosDisco)}</Item>
               <Item rotulo="Programas que travaram (30 dias)">{String(f.travamentos)}</Item>
             </>
           )}

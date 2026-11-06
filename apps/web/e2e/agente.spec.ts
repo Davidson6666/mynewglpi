@@ -248,6 +248,6 @@ test('revoking from the screen stops the agent at once, and a copied token is sh
   await page.reload();
   await page.getByRole('tab', { name: 'Histórico' }).click();
   await expect(page.getByText('Revogado pela equipe.')).toBeVisible();
-  await expect(page.getByText('provável cópia do disco')).toBeVisible();
+  await expect(page.getByText('provável cópia do HD/SSD')).toBeVisible();
   await semRolagemHorizontal(page);
 });

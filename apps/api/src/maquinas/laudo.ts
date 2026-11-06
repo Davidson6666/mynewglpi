@@ -105,7 +105,7 @@ function linhasDaSaude(s: SaudeDaMaquina): string[] {
       d.temperaturaC !== null ? `${d.temperaturaC} °C` : null,
       d.horasLigado !== null ? `${d.horasLigado.toLocaleString('pt-BR')} h ligado` : null,
     ].filter(Boolean);
-    l.push(`Disco ${d.nome}: ${estado}${extra.length ? ` (${extra.join(', ')})` : ''}`);
+    l.push(`HD/SSD ${d.nome}: ${estado}${extra.length ? ` (${extra.join(', ')})` : ''}`);
   }
   if (s.bateria && s.bateria.capacidadeProjetoMWh > 0) {
     const desgaste = Math.max(
@@ -119,7 +119,7 @@ function linhasDaSaude(s: SaudeDaMaquina): string[] {
   if (s.falhas30d) {
     const f = s.falhas30d;
     l.push(
-      `Últimos 30 dias: ${f.telasAzuis} telas azuis, ${f.desligamentosInesperados} desligamentos inesperados, ${f.errosDisco} erros de disco, ${f.travamentos} programas que travaram`,
+      `Últimos 30 dias: ${f.telasAzuis} telas azuis, ${f.desligamentosInesperados} desligamentos inesperados, ${f.errosDisco} erros de HD/SSD, ${f.travamentos} programas que travaram`,
     );
   }
   if (s.windows) {
@@ -231,7 +231,7 @@ export function laudoParaPdf(
   for (const [rotulo, valor] of resumo) if (valor) linha(`${rotulo}: ${valor}`);
   for (const d of r.discos) {
     linha(
-      `Disco ${d.nome}: ${d.tipo.toUpperCase()}, ${d.tamanhoGb} GB${d.livreGb !== null ? `, ${d.livreGb} GB livres` : ''}`,
+      `HD/SSD ${d.nome}: ${d.tipo.toUpperCase()}, ${d.tamanhoGb} GB${d.livreGb !== null ? `, ${d.livreGb} GB livres` : ''}`,
     );
   }
 

@@ -75,8 +75,8 @@ function regrasDeSaude(
     perde(
       'disco_falhando',
       40,
-      `O disco ${falhando.map((d) => d.nome).join(', ')} avisa que vai falhar.`,
-      'Trocar o disco com urgência e fazer backup antes.',
+      `O HD/SSD ${falhando.map((d) => d.nome).join(', ')} avisa que vai falhar.`,
+      'Trocar o HD/SSD com urgência e fazer backup antes.',
     );
   }
   const gastos = discos.filter((d) => d.desgastePercent != null && d.desgastePercent > 90);
@@ -95,7 +95,7 @@ function regrasDeSaude(
       'telas_azuis',
       15,
       `Teve ${falhas.telasAzuis} telas azuis nos últimos 30 dias.`,
-      'Investigar memória, disco e drivers.',
+      'Investigar memória, HD/SSD e drivers.',
     );
   }
   if (falhas && falhas.desligamentosInesperados > 0) {
@@ -156,7 +156,7 @@ function regrasDeSaude(
     perde(
       'bitlocker_desligado',
       0,
-      'O disco do Windows não está criptografado (BitLocker desligado).',
+      'O HD/SSD do Windows não está criptografado (BitLocker desligado).',
       'Ligar o BitLocker se a máquina guarda dados sensíveis.',
       false,
     );
@@ -188,11 +188,11 @@ export function notaDaMaquina(
     }
     if (disco.livreBytes != null && disco.tamanhoBytes > 0) {
       const livre = disco.livreBytes / disco.tamanhoBytes;
-      const sugestao = 'Liberar espaço ou trocar por um disco maior.';
+      const sugestao = 'Liberar espaço ou trocar por um HD/SSD maior.';
       if (livre < 0.1)
-        perde('espaco_critico', 15, 'O disco do Windows está com menos de 10% livre.', sugestao);
+        perde('espaco_critico', 15, 'O HD/SSD do Windows está com menos de 10% livre.', sugestao);
       else if (livre < 0.2)
-        perde('espaco_baixo', 5, 'O disco do Windows está com menos de 20% livre.', sugestao);
+        perde('espaco_baixo', 5, 'O HD/SSD do Windows está com menos de 20% livre.', sugestao);
     }
   }
 

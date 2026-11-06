@@ -348,7 +348,7 @@ function VisaoGeral({ m, equipe }: { m: MaquinaFicha; equipe: boolean }) {
 
 const MOTIVO_REVOGACAO: Record<string, string> = {
   equipe: 'Revogado pela equipe.',
-  clone: 'O mesmo agente apareceu em outra máquina (provável cópia do disco). Foi revogado.',
+  clone: 'O mesmo agente apareceu em outra máquina (provável cópia do HD/SSD). Foi revogado.',
   substituido: 'Substituído por uma instalação nova.',
 };
 
@@ -358,7 +358,7 @@ const ROTULO_HARDWARE: Record<string, string> = {
   numero_serie: 'número de série',
   processador: 'processador',
   memoria_total_bytes: 'memória',
-  discos: 'discos',
+  discos: 'HD/SSD',
 };
 
 /** One line that explains the agent's events; null for the others. */

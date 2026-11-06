@@ -161,8 +161,8 @@ export function regrasDeDiagnostico(inv: Inventario, perde: Perde): void {
     perde(
       'disco_quente',
       5,
-      `O disco ${quentes[0]?.nome} está a ${quentes[0]?.temperaturaC} °C.`,
-      'Limpar o gabinete, conferir o cooler e a ventilação e avaliar a troca do disco.',
+      `O HD/SSD ${quentes[0]?.nome} está a ${quentes[0]?.temperaturaC} °C.`,
+      'Limpar o gabinete, conferir o cooler e a ventilação e avaliar a troca do HD/SSD.',
     );
   }
   const velhos = fisicos.filter(
@@ -172,8 +172,8 @@ export function regrasDeDiagnostico(inv: Inventario, perde: Perde): void {
     perde(
       'disco_muitas_horas',
       5,
-      `O disco ${velhos[0]?.nome} tem ${velhos[0]?.horasLigado?.toLocaleString('pt-BR')} horas ligado (mais de 4 anos direto).`,
-      'Planejar a troca do disco e manter o backup em dia.',
+      `O HD/SSD ${velhos[0]?.nome} tem ${velhos[0]?.horasLigado?.toLocaleString('pt-BR')} horas ligado (mais de 4 anos direto).`,
+      'Planejar a troca do HD/SSD e manter o backup em dia.',
     );
   }
   const erros = saude?.falhas30d?.errosDisco ?? 0;
@@ -181,8 +181,8 @@ export function regrasDeDiagnostico(inv: Inventario, perde: Perde): void {
     perde(
       'erros_de_disco',
       10,
-      `O Windows registrou ${erros} erros de disco nos últimos 30 dias.`,
-      'Fazer backup, testar o disco e o cabo, e trocar o disco se os erros continuarem.',
+      `O Windows registrou ${erros} erros de HD/SSD nos últimos 30 dias.`,
+      'Fazer backup, testar o HD/SSD e o cabo, e trocar o HD/SSD se os erros continuarem.',
     );
   }
 
@@ -212,7 +212,7 @@ export function regrasDeDiagnostico(inv: Inventario, perde: Perde): void {
       'travamentos',
       5,
       `Programas travaram ${travamentos} vezes nos últimos 30 dias.`,
-      'Ver quais programas travam, atualizar ou reinstalar, e conferir memória e disco.',
+      'Ver quais programas travam, atualizar ou reinstalar, e conferir memória e HD/SSD.',
       false,
     );
   }

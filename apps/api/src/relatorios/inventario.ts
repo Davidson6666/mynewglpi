@@ -326,7 +326,7 @@ export async function relatorioDeInventario(
     periodo: { de: hoje, ate: hoje },
     cliente: cliente.razaoSocial,
     geradoEm: new Date().toISOString(),
-    nota: 'Posição de hoje. Processador, memória, discos, monitores, conexão, navegadores, vídeo e antivírus vêm do agente; máquina sem agente mostra só o cadastro. A nota (0 a 100) e as sugestões vêm do diagnóstico da máquina: as sugestões marcadas com [compra/serviço] entram no orçamento, as outras são ajustes de configuração. Navegador: o agente não sabe qual é o padrão de cada pessoa, então com mais de um instalado a coluna diz "Instalados".',
+    nota: 'Posição de hoje. Processador, memória, HD/SSD, monitores, conexão, navegadores, vídeo e antivírus vêm do agente; máquina sem agente mostra só o cadastro. A nota (0 a 100) e as sugestões vêm do diagnóstico da máquina: as sugestões marcadas com [compra/serviço] entram no orçamento, as outras são ajustes de configuração. Navegador: o agente não sabe qual é o padrão de cada pessoa, então com mais de um instalado a coluna diz "Instalados".',
     secoes: [
       {
         titulo: 'Resumo',
@@ -370,7 +370,7 @@ export async function relatorioDeInventario(
             peso: 0.9,
             destino: 'csv',
           },
-          { chave: 'tipoDisco', rotulo: 'Tipo de disco', peso: 0.7, destino: 'csv' },
+          { chave: 'tipoDisco', rotulo: 'Tipo (HD/SSD)', peso: 0.7, destino: 'csv' },
           { chave: 'monitorPol', rotulo: 'Monitor (polegadas)', peso: 0.7, destino: 'csv' },
           { chave: 'larguraPx', rotulo: 'Resolução - Largura (px)', peso: 0.8, destino: 'csv' },
           { chave: 'alturaPx', rotulo: 'Resolução - Altura (px)', peso: 0.8, destino: 'csv' },
@@ -381,7 +381,7 @@ export async function relatorioDeInventario(
           // For reading (screen and PDF), not in the spreadsheet.
           { chave: 'monitores', rotulo: 'Monitores', peso: 1.4, destino: 'leitura' },
           { chave: 'memoria', rotulo: 'Memória (detalhe)', peso: 1.1, destino: 'leitura' },
-          { chave: 'discos', rotulo: 'Discos (detalhe)', peso: 1.4, destino: 'leitura' },
+          { chave: 'discos', rotulo: 'HD/SSD (detalhe)', peso: 1.4, destino: 'leitura' },
           // What the report already had.
           { chave: 'local', rotulo: 'Unidade / setor', peso: 1 },
           { chave: 'usuario', rotulo: 'Usuário', peso: 0.8 },

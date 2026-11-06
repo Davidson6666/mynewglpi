@@ -180,7 +180,7 @@ async function abrirAFicha(
   // Approve it and open the record.
   await page.reload();
   await page.getByRole('button', { name: `Aprovar a máquina ${nome}` }).click();
-  await page.getByRole('link', { name: new RegExp(nome) }).click();
+  await page.getByRole('link', { name: new RegExp(nome) }).first().click();
   await page.getByRole('tab', { name: 'Visão geral' }).click();
 }
 
@@ -259,12 +259,12 @@ test('Dados técnicos mostra a saúde da máquina em palavras simples (agente 0.
 
   const saude = page.getByRole('region', { name: 'Saúde' });
   await expect(saude).toBeVisible();
-  await expect(saude.getByText('Vai falhar: troque o disco e faça backup')).toBeVisible();
+  await expect(saude.getByText('Vai falhar: troque o HD/SSD e faça backup')).toBeVisible();
   await expect(saude.getByText(/7% da vida usada/)).toBeVisible();
   await expect(saude.getByText(/15\.234 h ligado/)).toBeVisible();
   await expect(saude.getByText('60% de desgaste · 600 ciclos')).toBeVisible();
   await expect(saude.getByText('Telas azuis (30 dias)')).toBeVisible();
-  await expect(saude.getByText('Desligado (disco sem criptografia)')).toBeVisible();
+  await expect(saude.getByText('Desligado (HD/SSD sem criptografia)')).toBeVisible();
   await expect(saude.getByText('Não: falta TPM 2.0')).toBeVisible();
   await expect(saude.getByText('12 dia(s) sem reiniciar')).toBeVisible();
   await expect(saude.getByText(/Iniciam com o Windows: OneDrive, Teams/)).toBeVisible();

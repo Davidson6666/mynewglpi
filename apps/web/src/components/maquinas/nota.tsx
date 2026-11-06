@@ -18,7 +18,7 @@ const ESTILO_FAIXA: Record<FaixaNota, string> = {
 
 const SEM_INFORMACAO: Record<string, string> = {
   memoria: 'memória',
-  disco: 'disco do Windows',
+  disco: 'HD/SSD do Windows',
   antivirus: 'antivírus',
   windows: 'versão do Windows',
   idade: 'idade da máquina (data da BIOS)',

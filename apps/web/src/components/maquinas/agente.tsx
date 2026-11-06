@@ -352,10 +352,10 @@ function Inventario({ m }: { m: MaquinaFicha }) {
 
       <section aria-labelledby="discos-titulo">
         <h3 id="discos-titulo" className="mb-1 text-sm font-semibold">
-          Discos
+          HD/SSD
         </h3>
         {d.hardware.discos.length === 0 && (
-          <p className="text-muted-foreground">Nenhum disco informado.</p>
+          <p className="text-muted-foreground">Nenhum HD/SSD informado.</p>
         )}
         <ul className="flex flex-col divide-y divide-border">
           {d.hardware.discos.map((x, i) => (

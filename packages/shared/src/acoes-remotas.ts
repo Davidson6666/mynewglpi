@@ -70,7 +70,7 @@ export const EXPLICACAO_ACAO_REMOTA: Record<AcaoRemota, string> = {
   correcao_rapida:
     'Apaga arquivos temporários com mais de 24 horas (só as pastas Temp), limpa o cache de DNS, esvazia a lixeira de todos os usuários e limpa o cache de download do Windows Update. Não mexe em documentos, downloads nem na área de trabalho.',
   correcao_profunda:
-    'Faz a correção rápida e depois verifica e repara os arquivos do Windows (DISM e SFC) e confere o disco (CHKDSK, só leitura). Pode levar até 1 hora e deixa a máquina mais lenta nesse tempo. Não reinicia o computador.',
+    'Faz a correção rápida e depois verifica e repara os arquivos do Windows (DISM e SFC) e confere o HD/SSD (CHKDSK, só leitura). Pode levar até 1 hora e deixa a máquina mais lenta nesse tempo. Não reinicia o computador.',
   rede_redefinir:
     'Redefine a pilha de rede do Windows (Winsock e IP). Resolve rede travada que a renovação do IP não resolve. A conexão cai por um instante e o computador precisa reiniciar para valer.',
   windows_update_buscar:

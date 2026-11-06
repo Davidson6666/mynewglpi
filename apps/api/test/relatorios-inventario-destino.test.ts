@@ -101,14 +101,14 @@ const exportarCsv = async () =>
 const SO_NA_PLANILHA = [
   'Memória RAM (GB)',
   'Armazenamento total (GB)',
-  'Tipo de disco',
+  'Tipo (HD/SSD)',
   'Monitor (polegadas)',
   'Resolução - Largura (px)',
   'Resolução - Altura (px)',
   'Taxa de atualização (Hz)',
   'Qtd. de monitores',
 ];
-const SO_PARA_LER = ['Monitores', 'Memória (detalhe)', 'Discos (detalhe)'];
+const SO_PARA_LER = ['Monitores', 'Memória (detalhe)', 'HD/SSD (detalhe)'];
 
 describe('para onde vai cada coluna', () => {
   it('marca no relatório o destino de cada coluna', async () => {
@@ -139,7 +139,7 @@ describe('para onde vai cada coluna', () => {
         'Processador',
         'Memória RAM (GB)',
         'Armazenamento total (GB)',
-        'Tipo de disco',
+        'Tipo (HD/SSD)',
         'Monitor (polegadas)',
         'Resolução - Largura (px)',
         'Resolução - Altura (px)',
