@@ -37,6 +37,10 @@ import {
   usuarios,
 } from '../db/schema.js';
 import { hashToken } from '../seguranca/tokens.js';
+import { registrarAuditoria } from '../auditoria.js';
+import { ErroHttp } from '../erros.js';
+import { montarLaudo, laudoParaPdf } from '../maquinas/laudo.js';
+import { nomeSeguroDeArquivo } from './nfo.js';
 
 /** A random installation code: 16 characters from an alphabet without 0/O and 1/I/L. */
 export function gerarCodigoInstalacao(): string {
@@ -292,6 +296,64 @@ export function rotasAgenteEquipe(appBase: FastifyInstance): void {
         nota: notaDaMaquina(r.ultimo.dados as Inventario),
         coletadoEm: r.ultimo.coletadoEm.toISOString(),
       };
+    },
+  );
+
+  // The machine report (2026-11-05): a PDF of the score, the summary, the health and the suggestions, for the team to hand to the
+  // customer. Team only. It carries nothing internal (see maquinas/laudo.ts). Generating it is audited BEFORE the file leaves.
+  app.get(
+    '/api/maquinas/:id/laudo',
+    { config: ver, schema: { params: idParamSchema } },
+    async (req, reply) => {
+      const u = usuarioObrigatorio(req);
+      if (u.tipo !== 'equipe') return naoEncontrado(req, 'maquinas', req.params.id);
+      const r = await req.comoUsuario(async (tx) => {
+        const m = await maquinaVisivel(tx, req.params.id);
+        if (!m) return null;
+        const [c] = await tx
+          .select({
+            nome: sql<string>`coalesce(${clientes.nomeFantasia}, ${clientes.razaoSocial})`,
+          })
+          .from(clientes)
+          .where(eq(clientes.id, m.clienteId));
+        const [nomeDaMaquina] = await tx
+          .select({ nome: maquinas.nome })
+          .from(maquinas)
+          .where(eq(maquinas.id, m.id));
+        const ultimo = await ultimoInventarioValido(tx, m.id);
+        if (ultimo) {
+          await registrarAuditoria(tx, {
+            acao: 'laudo_gerado',
+            usuarioId: u.id,
+            entidade: 'maquinas',
+            entidadeId: m.id,
+            clienteId: m.clienteId,
+            ip: req.ip,
+          });
+        }
+        return { m, nomeDaMaquina: nomeDaMaquina?.nome ?? '', cliente: c?.nome ?? '', ultimo };
+      });
+      if (!r) return naoEncontrado(req, 'maquinas', req.params.id);
+      if (!r.ultimo) {
+        throw new ErroHttp(
+          409,
+          'Esta máquina ainda não enviou o inventário: não há dados para o laudo.',
+        );
+      }
+      const laudo = montarLaudo({
+        maquinaNome: r.nomeDaMaquina,
+        clienteNome: r.cliente,
+        inventario: r.ultimo.dados as Inventario,
+        coletadoEm: r.ultimo.coletadoEm,
+        geradoEm: new Date(),
+      });
+      const nome = `laudo-${nomeSeguroDeArquivo(r.nomeDaMaquina)}-${new Date().toISOString().slice(0, 10)}.pdf`;
+      return reply
+        .header('Content-Type', 'application/pdf')
+        .header('Content-Disposition', `attachment; filename="${nome}"`)
+        .header('X-Content-Type-Options', 'nosniff')
+        .header('Cache-Control', 'no-store')
+        .send(await laudoParaPdf(laudo));
     },
   );
 

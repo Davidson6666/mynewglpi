@@ -138,7 +138,9 @@ export function NotaDaMaquinaBloco({
                     <span className="block break-words">{m.texto}</span>
                     <span className="block text-sm font-medium break-words">{m.sugestao}</span>
                   </span>
-                  <span className="shrink-0 text-xs text-muted-foreground">−{m.pontos}</span>
+                  <span className="shrink-0 text-xs text-muted-foreground">
+                    {m.pontos > 0 ? `−${m.pontos}` : 'sugestão'}
+                  </span>
                 </li>
               ))}
             </ul>
@@ -149,11 +151,19 @@ export function NotaDaMaquinaBloco({
               {q.data.nota.semInformacao.map((s) => SEM_INFORMACAO[s] ?? s).join(', ')}.
             </p>
           )}
-          {eu && tem(eu, 'fazer_orcamentos') && q.data.nota.motivos.length > 0 && (
-            <div>
+          <div className="flex flex-wrap items-center gap-2">
+            {eu && tem(eu, 'fazer_orcamentos') && q.data.nota.motivos.length > 0 && (
               <BotaoFazerOrcamento clienteId={clienteId} maquinaIds={[maquinaId]} />
-            </div>
-          )}
+            )}
+            <a
+              className="inline-flex min-h-11 items-center rounded-control border border-border px-3 text-sm font-medium no-underline sm:min-h-9"
+              href={`/api/maquinas/${maquinaId}/laudo`}
+              rel="noreferrer"
+              download
+            >
+              Baixar laudo
+            </a>
+          </div>
         </div>
       )}
     </section>

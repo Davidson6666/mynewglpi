@@ -351,6 +351,13 @@
       "when": 1794078588532,
       "tag": "0049_reparos_servicos_e_desinstalacao",
       "breakpoints": true
+    },
+    {
+      "idx": 50,
+      "version": "7",
+      "when": 1794164988532,
+      "tag": "0050_laudo_da_maquina",
+      "breakpoints": true
     }
   ]
 }

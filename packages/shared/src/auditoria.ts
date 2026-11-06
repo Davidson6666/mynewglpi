@@ -99,6 +99,8 @@ export const ACOES_AUDITORIA = [
   'orcamento_alterado',
   'orcamento_status_alterado',
   'orcamento_pdf_gerado',
+  // 2026-11-05: the machine report (PDF) was generated.
+  'laudo_gerado',
 ] as const;
 export type AcaoAuditoria = (typeof ACOES_AUDITORIA)[number];
 

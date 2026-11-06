@@ -109,6 +109,16 @@ test('nota na lista e na ficha, orçamento das máquinas marcadas, envio e PDF',
   await expect(bloco.getByText('Precisa de cuidado')).toBeVisible();
   await expect(bloco.getByText('Trocar o HD por um SSD.')).toBeVisible();
   await bloco.screenshot({ path: info.outputPath(`nota-${info.project.name}.png`) });
+
+  // The machine report (laudo): a PDF from the same block, audited.
+  const hrefLaudo =
+    (await bloco.getByRole('link', { name: 'Baixar laudo' }).getAttribute('href')) ?? '';
+  expect(hrefLaudo).toMatch(/^\/api\/maquinas\/[0-9a-f-]+\/laudo$/);
+  const laudo = await page.request.get(hrefLaudo);
+  expect(laudo.status()).toBe(200);
+  expect(laudo.headers()['content-type']).toBe('application/pdf');
+  expect(laudo.headers()['content-disposition']).toMatch(/^attachment; filename="laudo-/);
+  expect((await laudo.body()).subarray(0, 4).toString()).toBe('%PDF');
   await semRolagemHorizontal(page);
 
   // Mark both machines and make the quote.
