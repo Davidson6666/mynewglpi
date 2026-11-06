@@ -212,7 +212,7 @@ type Plano struct {
 
 var (
 	formatoProduto   = regexp.MustCompile(`^\{[0-9A-Fa-f]{8}(-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}\}$`)
-	pastaDeProgramas = regexp.MustCompile(`(?i)^[A-Za-z]:\\(Program Files|Program Files \(x86\)|ProgramData)\\`)
+	pastaDeProgramas = regexp.MustCompile(`(?i)^[A-Za-z]:\\(Program Files|Program Files \(x86\)|Program Files \(Arm\))\\`)
 )
 
 // Programs that are never run as an uninstaller, whatever the path says: shells, interpreters and the loaders that run anything.
@@ -237,7 +237,8 @@ func nomeDoArquivo(caminho string) string {
 }
 
 // PlanoDeDesinstalacao decides how a program may be uninstalled without a window: an MSI program through msiexec with its product code,
-// or the silent uninstall the program declares (QuietUninstallString) when it is in a program folder and is a plain .exe. Anything else
+// or the silent uninstall the program declares (QuietUninstallString) when it is in Program Files (where only administrators write;
+// ProgramData is NOT accepted, because ordinary users can create and change folders in it) and is a plain .exe. Anything else
 // (no silent form, a shell, a script, a relative path, a pipe or a redirect) gives PlanoNenhum: the action is refused.
 func PlanoDeDesinstalacao(d Desinstalador) Plano {
 	if d.MSI || ehMsiexec(d.UninstallString) || ehMsiexec(d.QuietUninstallString) {

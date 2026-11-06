@@ -348,9 +348,17 @@ func TestPlanoDeDesinstalacao(t *testing.T) {
 	if q.Tipo != PlanoSilencioso || q.Programa != `C:\Program Files\Zoom\uninstall\Installer.exe` || strings.Join(q.Argumentos, " ") != "/uninstall /quiet" {
 		t.Fatalf("silencioso: %+v", q)
 	}
-	q = PlanoDeDesinstalacao(Desinstalador{Chave: "X", QuietUninstallString: `C:\ProgramData\X\unins000.exe /VERYSILENT /NORESTART`})
+	q = PlanoDeDesinstalacao(Desinstalador{Chave: "X", QuietUninstallString: `"C:\Program Files (x86)\X\unins000.exe" /VERYSILENT /NORESTART`})
 	if q.Tipo != PlanoSilencioso || len(q.Argumentos) != 2 {
-		t.Fatalf("silencioso sem aspas: %+v", q)
+		t.Fatalf("silencioso em Program Files (x86): %+v", q)
+	}
+	// An unquoted path with spaces is ambiguous ("C:\Program" would be the program): it is refused, never guessed.
+	if q := PlanoDeDesinstalacao(Desinstalador{Chave: "X", QuietUninstallString: `C:\Program Files\X\unins000.exe /S`}); q.Tipo != PlanoNenhum {
+		t.Errorf("caminho com espaço sem aspas: %+v", q)
+	}
+	// ProgramData is writable by ordinary users: an uninstaller there could be swapped and would run as SYSTEM.
+	if q := PlanoDeDesinstalacao(Desinstalador{Chave: "X", QuietUninstallString: `C:\ProgramData\X\unins000.exe /VERYSILENT`}); q.Tipo != PlanoNenhum {
+		t.Errorf("ProgramData não é pasta de programas confiável: %+v", q)
 	}
 	// Without the silent form, the screen form is NEVER used.
 	if q := PlanoDeDesinstalacao(Desinstalador{Chave: "Y", UninstallString: `"C:\Program Files\Y\unins000.exe"`}); q.Tipo != PlanoNenhum {
