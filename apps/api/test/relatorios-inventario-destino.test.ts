@@ -154,6 +154,9 @@ describe('para onde vai cada coluna', () => {
         'Antivírus',
         'IP',
         'Agente',
+        'Nota (0 a 100)',
+        'Faixa',
+        'Sugestões de upgrade',
       ].join(';'),
     );
     for (const r of SO_PARA_LER) expect(csv, r).not.toContain(r);

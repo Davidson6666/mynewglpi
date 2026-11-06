@@ -37,6 +37,8 @@ export function relatorioParaCsv(r: RelatorioGerado): string {
   for (const s of r.secoes) {
     // The columns meant only for reading (screen and PDF) are not in the spreadsheet.
     const colunas = s.colunas.filter((c) => c.destino !== 'leitura');
+    // A section made only of reading columns (the diagnostic by machine) has nothing to put in the spreadsheet.
+    if (colunas.length === 0) continue;
     saida.push('', linha([s.titulo]), linha(colunas.map((c) => c.rotulo)));
     for (const l of s.linhas) saida.push(linha(colunas.map((c) => l[c.chave] ?? null)));
   }

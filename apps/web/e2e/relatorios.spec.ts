@@ -113,6 +113,12 @@ test('o inventário de máquinas pede o cliente, filtra por unidade e etiqueta, 
   await expect(relatorio.getByText(/Posição em \d{4}-\d{2}-\d{2}/)).toBeVisible();
   await expect(relatorio.getByRole('region', { name: 'Resumo' })).toContainText('Máquinas ativas');
   await expect(relatorio.getByRole('region', { name: 'Máquinas' })).toBeVisible();
+  // The diagnostic (2026-11-06): its own section for reading, and the spreadsheet-only columns stay out of the screen.
+  const diagnostico = relatorio.getByRole('region', { name: 'Diagnóstico por máquina' });
+  await expect(diagnostico).toBeVisible();
+  await expect(relatorio.getByRole('region', { name: 'Máquinas' })).not.toContainText(
+    'Sugestões de upgrade',
+  );
   await semRolagemHorizontal(page);
 
   const baixandoPdf = page.waitForEvent('download');
@@ -131,5 +137,8 @@ test('o inventário de máquinas pede o cliente, filtra por unidade e etiqueta, 
   const texto = readFileSync((await csv.path()) ?? '', 'utf8');
   expect(texto).toContain('Inventário de máquinas');
   expect(texto).toContain('Processador');
+  // In the spreadsheet the diagnostic is three columns of the machines table, not a second table.
+  expect(texto).toContain('Sugestões de upgrade');
+  expect(texto).not.toContain('Diagnóstico por máquina');
   await expect(page.getByText('O download ficou registrado na auditoria.')).toBeVisible();
 });

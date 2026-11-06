@@ -1,7 +1,10 @@
 import {
   ROTULO_ESTADO_AGENTE,
+  ROTULO_FAIXA_NOTA,
   estadoDoAgente,
   navegadoresInstalados,
+  notaDaMaquina,
+  type NotaDaMaquina,
   type CelulaDoRelatorio,
   type Inventario,
   type RelatorioGerado,
@@ -191,6 +194,20 @@ export function navegadoresEmTexto(software: Inventario['software'] | undefined)
   return achados.length === 1 ? (achados[0] ?? null) : `Instalados: ${achados.join(', ')}`;
 }
 
+/**
+ * The suggestions of the diagnostic as one text to read and to put in a spreadsheet cell (David, 2026-11-06): all of them, from the
+ * heaviest to the lightest, each with its reason; a purchase or a paid service is marked, a setting to change is not.
+ */
+export function sugestoesEmTexto(nota: NotaDaMaquina | null): string | null {
+  if (!nota) return null;
+  if (nota.motivos.length === 0) return 'Nada a melhorar.';
+  return nota.motivos
+    .map(
+      (m, i) => `${i + 1}) ${m.sugestao}${m.orcavel ? ' [compra/serviço]' : ''} Motivo: ${m.texto}`,
+    )
+    .join(' ');
+}
+
 interface LinhaDoBanco extends Record<string, unknown> {
   patrimonio: string | null;
   nome: string;
@@ -246,9 +263,19 @@ export async function relatorioDeInventario(
 
   let comDados = 0;
   let antivirusAtencao = 0;
+  const notas: number[] = [];
+  let precisamDeCuidado = 0;
+  let emAtencao = 0;
   const linhas: Linha[] = r.rows.map((m) => {
     const d = m.dados;
     if (d) comDados++;
+    // The same score as the list, the record and the quote: it comes from the latest inventory of the valid agent.
+    const nota = d ? notaDaMaquina(d) : null;
+    if (nota) {
+      notas.push(nota.nota);
+      if (nota.faixa === 'cuidado') precisamDeCuidado++;
+      if (nota.faixa === 'atencao') emAtencao++;
+    }
     const av = d?.sistema.antivirus;
     if (d && (!av || av.estado === 'atencao' || av.estado === 'nao_monitorado')) antivirusAtencao++;
     const estado = estadoDoAgente(m.status_agente, m.ultimo_contato_em);
@@ -287,6 +314,9 @@ export async function relatorioDeInventario(
         estado === 'sem_agente'
           ? ROTULO_ESTADO_AGENTE[estado]
           : juntar([ROTULO_ESTADO_AGENTE[estado], dataHoraBr(m.ultimo_contato_em)], ', '),
+      nota: nota?.nota ?? null,
+      faixa: nota ? ROTULO_FAIXA_NOTA[nota.faixa] : null,
+      sugestoes: sugestoesEmTexto(nota),
     };
   });
 
@@ -296,7 +326,7 @@ export async function relatorioDeInventario(
     periodo: { de: hoje, ate: hoje },
     cliente: cliente.razaoSocial,
     geradoEm: new Date().toISOString(),
-    nota: 'Posição de hoje. Processador, memória, discos, monitores, conexão, navegadores, vídeo e antivírus vêm do agente; máquina sem agente mostra só o cadastro. Navegador: o agente não sabe qual é o padrão de cada pessoa, então com mais de um instalado a coluna diz "Instalados".',
+    nota: 'Posição de hoje. Processador, memória, discos, monitores, conexão, navegadores, vídeo e antivírus vêm do agente; máquina sem agente mostra só o cadastro. A nota (0 a 100) e as sugestões vêm do diagnóstico da máquina: as sugestões marcadas com [compra/serviço] entram no orçamento, as outras são ajustes de configuração. Navegador: o agente não sabe qual é o padrão de cada pessoa, então com mais de um instalado a coluna diz "Instalados".',
     secoes: [
       {
         titulo: 'Resumo',
@@ -309,6 +339,17 @@ export async function relatorioDeInventario(
           { indicador: 'Com dados técnicos do agente', valor: comDados },
           { indicador: 'Só com o cadastro (sem dados do agente)', valor: linhas.length - comDados },
           { indicador: 'Antivírus sem proteção ou com atenção', valor: antivirusAtencao },
+          {
+            indicador: 'Nota média (máquinas com dados do agente)',
+            valor: notas.length
+              ? Math.round(notas.reduce((a, b) => a + b, 0) / notas.length)
+              : null,
+          },
+          {
+            indicador: 'Máquinas que precisam de cuidado (nota abaixo de 50)',
+            valor: precisamDeCuidado,
+          },
+          { indicador: 'Máquinas em atenção (nota de 50 a 79)', valor: emAtencao },
         ],
       },
       {
@@ -349,8 +390,30 @@ export async function relatorioDeInventario(
           { chave: 'antivirus', rotulo: 'Antivírus', peso: 1.1 },
           { chave: 'ip', rotulo: 'IP', peso: 1.1 },
           { chave: 'agente', rotulo: 'Agente', peso: 1 },
+          // The diagnostic (2026-11-06) in the spreadsheet: the score, the band and every suggestion, one row per machine. The screen and
+          // the PDF read it in their own section below, where the long text has room.
+          { chave: 'nota', rotulo: 'Nota (0 a 100)', peso: 0.7, destino: 'csv' },
+          { chave: 'faixa', rotulo: 'Faixa', peso: 0.9, destino: 'csv' },
+          { chave: 'sugestoes', rotulo: 'Sugestões de upgrade', peso: 3.2, destino: 'csv' },
         ],
         linhas,
+      },
+      {
+        // For reading (screen and PDF), not in the spreadsheet: the machines that have data, the worst first, with every suggestion.
+        titulo: 'Diagnóstico por máquina',
+        colunas: [
+          { chave: 'nome', rotulo: 'Hostname', peso: 1.3, destino: 'leitura' },
+          { chave: 'nota', rotulo: 'Nota (0 a 100)', peso: 0.7, destino: 'leitura' },
+          { chave: 'faixa', rotulo: 'Faixa', peso: 1, destino: 'leitura' },
+          { chave: 'sugestoes', rotulo: 'Sugestões de upgrade', peso: 6, destino: 'leitura' },
+        ],
+        linhas: linhas
+          .filter((l) => l.nota !== null)
+          .sort(
+            (a, b) =>
+              Number(a.nota) - Number(b.nota) ||
+              String(a.nome).localeCompare(String(b.nome), 'pt-BR'),
+          ),
       },
     ],
   };
