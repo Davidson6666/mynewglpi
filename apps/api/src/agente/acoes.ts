@@ -39,6 +39,10 @@ const RECUSAS: Record<string, { status: number; texto: string }> = {
     status: 409,
     texto: 'Esta máquina está desativada ou ainda aguarda aprovação.',
   },
+  agente_legado: {
+    status: 409,
+    texto: 'Esta máquina usa o agente legado, que só faz inventário. Ações remotas não existem nela.',
+  },
   maquina_offline: {
     status: 409,
     texto:
