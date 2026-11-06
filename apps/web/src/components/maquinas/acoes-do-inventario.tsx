@@ -1,8 +1,10 @@
 import {
   EXPLICACAO_ACAO_REMOTA,
+  FRASE_DE_CONFIRMACAO_DESINSTALAR,
   PROGRAMA_ALVO_MAX,
   PROGRAMA_ALVO_REGEX,
   SERVICO_ALVO_REGEX,
+  confirmouADesinstalacao,
   estadoDoAgente,
   motivoDeAlvoProtegido,
   type AcaoComAlvo,
@@ -188,11 +190,11 @@ export function BotaoDesinstalar({
             </p>
             <p>{EXPLICACAO_ACAO_REMOTA.programa_desinstalar}</p>
             <Campo
-              rotulo="Digite o nome do programa para confirmar"
+              rotulo={`Digite "${FRASE_DE_CONFIRMACAO_DESINSTALAR}" para confirmar`}
               value={digitado}
               onChange={(e) => setDigitado(e.target.value)}
               autoComplete="off"
-              ajuda="Escreva exatamente como aparece na lista."
+              ajuda="Maiúsculas e espaços a mais não importam."
             />
             {pedido.erroGeral && <Alerta tipo="erro">{mensagemDeErro(pedido.erroGeral)}</Alerta>}
             <div className="flex flex-wrap justify-end gap-2">
@@ -202,7 +204,7 @@ export function BotaoDesinstalar({
               <Button
                 variante="destrutivo"
                 carregando={pedido.isPending}
-                disabled={digitado.trim() !== alvo}
+                disabled={!confirmouADesinstalacao(digitado)}
                 onClick={() => pedido.mutate({ acao: 'programa_desinstalar', alvo })}
               >
                 Desinstalar

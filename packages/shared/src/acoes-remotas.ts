@@ -81,7 +81,7 @@ export const EXPLICACAO_ACAO_REMOTA: Record<AcaoRemota, string> = {
   servico_reiniciar:
     'Para e inicia de novo um serviço do Windows da lista de serviços da máquina. O Windows Update pode ser reiniciado, mas não parado.',
   programa_desinstalar:
-    'Desinstala um programa da lista de programas da máquina, sem janelas, usando o desinstalador que o próprio programa declara. Se o programa não tiver desinstalação sem tela, a ação é recusada. Nunca desinstala o agente, o AnyDesk nem o antivírus. Não dá para desfazer.',
+    'Desinstala um programa da lista de programas da máquina, sem janelas, usando o desinstalador que o próprio programa declara. Se o programa não tiver desinstalação sem tela, a ação é recusada. Antivírus de terceiros (Avast, Kaspersky, Norton...) podem ser desinstalados: o Windows Defender volta a proteger a máquina. Nunca desinstala o agente, o AnyDesk, a proteção do próprio Windows nem uma proteção corporativa. Não dá para desfazer.',
   medir_temperatura:
     'Lê a temperatura do processador, se o computador informar. Muitos desktops não informam: nesse caso o resultado é "sem informação".',
 };
@@ -152,38 +152,40 @@ export const PREFIXO_SERVICO_DO_AGENTE = 'cybertec';
 /** Of these, restarting is fine but stopping is not (David, 2026-11-05). */
 export const SERVICOS_SO_REINICIAR: readonly string[] = ['wuauserv'];
 
-/** Patterns of programs that are never uninstalled: the agent, the remote access and the antivirus. */
+/**
+ * Patterns of programs that are never uninstalled: the agent, the remote access (the team's way in), the protection that is part of
+ * Windows and the corporate endpoint protection that the customer's own security team manages. Consumer antivirus of third parties
+ * (Avast, AVG, Kaspersky, ESET, Norton, McAfee...) are NOT here since 2026-11-06 (David: an Avast that does nothing only takes space):
+ * when one is removed, the Windows Defender takes over by itself.
+ */
 export const PROGRAMAS_PROTEGIDOS: readonly RegExp[] = [
   /cybertec/i,
   /anydesk/i,
-  /defender/i,
+  /\bdefender\b/i,
   /windows security/i,
   /seguran[cç]a do windows/i,
-  /kaspersky/i,
-  /\beset\b/i,
-  /avast/i,
-  /\bavg\b/i,
-  /bitdefender/i,
-  /mcafee/i,
-  /norton/i,
-  /avira/i,
-  /sophos/i,
-  /malwarebytes/i,
-  /trend micro/i,
-  /symantec/i,
-  /panda (dome|security|antivirus)/i,
-  /f-secure/i,
   /crowdstrike/i,
   /sentinelone/i,
   /cortex xdr/i,
 ];
+
+/**
+ * The sentence the technician types to confirm an uninstall (David, 2026-11-06: easier than typing the name of the program, and it
+ * still makes the click a deliberate act).
+ */
+export const FRASE_DE_CONFIRMACAO_DESINSTALAR = 'sim quero desinstalar';
+
+/** Whether what was typed is the confirmation sentence: capitals and extra spaces do not matter, nothing else does. */
+export function confirmouADesinstalacao(digitado: string): boolean {
+  return digitado.trim().replace(/\s+/g, ' ').toLowerCase() === FRASE_DE_CONFIRMACAO_DESINSTALAR;
+}
 
 /** Why this target must not be touched, or null if it may. */
 export function motivoDeAlvoProtegido(acao: string, alvo: string): string | null {
   const a = alvo.trim();
   if (acao === 'programa_desinstalar') {
     return PROGRAMAS_PROTEGIDOS.some((r) => r.test(a))
-      ? 'Este programa é o agente, o acesso remoto ou o antivírus da máquina e não pode ser desinstalado.'
+      ? 'Este programa é o agente, o acesso remoto, a proteção do próprio Windows ou uma proteção corporativa da empresa e não pode ser desinstalado.'
       : null;
   }
   const baixo = a.toLowerCase();

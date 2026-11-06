@@ -72,12 +72,12 @@ var ServicosProtegidos = []string{
 // ServicosSoReiniciar may be restarted but not stopped (David, 2026-11-05).
 var ServicosSoReiniciar = []string{"wuauserv"}
 
-// ProgramasProtegidos are patterns (case-insensitive) of programs that are never uninstalled: the agent, the remote access and the
-// antivirus. The same patterns are in packages/shared/src/acoes-remotas.ts.
+// ProgramasProtegidos are patterns (case-insensitive) of programs that are never uninstalled: the agent, the remote access (the team's
+// way in), the protection that is part of Windows and the corporate endpoint protection of the customer. Third-party consumer
+// antivirus are NOT here since 2026-11-06 (David: an Avast that does nothing only takes space; the Windows Defender takes over). The
+// same patterns are in packages/shared/src/acoes-remotas.ts (a test keeps them equal).
 var ProgramasProtegidos = []string{
-	"cybertec", "anydesk", "defender", "windows security", "seguran[cç]a do windows", "kaspersky", `\beset\b`, "avast", `\bavg\b`,
-	"bitdefender", "mcafee", "norton", "avira", "sophos", "malwarebytes", "trend micro", "symantec", "panda (dome|security|antivirus)",
-	"f-secure", "crowdstrike", "sentinelone", "cortex xdr",
+	"cybertec", "anydesk", `\bdefender\b`, "windows security", "seguran[cç]a do windows", "crowdstrike", "sentinelone", "cortex xdr",
 }
 
 var programasProtegidos = func() []*regexp.Regexp {

@@ -29,6 +29,7 @@ function inventario(nome: string) {
       { nome: 'Adobe Reader', versao: '24.1', editor: 'Adobe' },
       { nome: 'AnyDesk', versao: '9.0', editor: 'philandro' },
       { nome: 'Microsoft Defender', versao: '4.18', editor: 'Microsoft' },
+      { nome: 'Avast Free Antivirus', versao: '24.9', editor: 'Gen Digital' },
     ],
     servicos: [
       { nome: 'Spooler', estado: 'rodando' },
@@ -153,8 +154,12 @@ test('serviços e programas: parar, desinstalar com confirmação digitada, e o 
   });
   expect(relato.status()).toBe(200);
 
-  // Programs: typed confirmation, and no button on the agent, the remote access or the antivirus.
+  // Programs: no button on the agent, the remote access or the protection of Windows itself; a third-party antivirus has one (David,
+  // 2026-11-06). The confirmation is a sentence, not the name of the program.
   await expect(page.getByRole('button', { name: 'Desinstalar Adobe Reader' })).toBeVisible();
+  await expect(
+    page.getByRole('button', { name: 'Desinstalar Avast Free Antivirus' }),
+  ).toBeVisible();
   await expect(page.getByRole('button', { name: /^Desinstalar AnyDesk/ })).toHaveCount(0);
   await expect(page.getByRole('button', { name: /^Desinstalar Microsoft Defender/ })).toHaveCount(
     0,
@@ -163,10 +168,14 @@ test('serviços e programas: parar, desinstalar com confirmação digitada, e o 
   const desinstalar = page.getByRole('dialog', { name: 'Desinstalar Adobe Reader?' });
   await expect(desinstalar.getByText(/Não dá para desfazer/)).toBeVisible();
   const confirmar = desinstalar.getByRole('button', { name: 'Desinstalar' });
+  const frase = desinstalar.getByLabel('Digite "sim quero desinstalar" para confirmar');
   await expect(confirmar).toBeDisabled();
-  await desinstalar.getByLabel('Digite o nome do programa para confirmar').fill('adobe');
+  await frase.fill('sim');
   await expect(confirmar).toBeDisabled();
-  await desinstalar.getByLabel('Digite o nome do programa para confirmar').fill('Adobe Reader');
+  // The name of the program is NOT the confirmation any more.
+  await frase.fill('Adobe Reader');
+  await expect(confirmar).toBeDisabled();
+  await frase.fill('  Sim  QUERO desinstalar ');
   await expect(confirmar).toBeEnabled();
   await semRolagemHorizontal(page);
   await confirmar.click();

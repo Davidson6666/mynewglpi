@@ -127,13 +127,24 @@ func TestNaoMexeNoEssencialNemNoAgenteNemNoAcessoRemoto(t *testing.T) {
 	if _, err := Validar(Pedido{ID: idBom, Acao: ServicoParar, Alvo: "wuauserv"}); !errors.Is(err, ErrAlvoProtegido) {
 		t.Errorf("wuauserv não pode parar: %v", err)
 	}
-	for _, p := range []string{"Cybertec Agente", "AnyDesk", "Microsoft Defender Antivirus", "Kaspersky Endpoint Security", "ESET Security", "Avast Free", "Norton 360", "Windows Security", "Segurança do Windows"} {
+	// The agent, the remote access, the protection of Windows itself and the corporate endpoint protection.
+	for _, p := range []string{"Cybertec Agente", "AnyDesk", "AnyDesk 8.0", "Microsoft Defender Antivirus", "Windows Security", "Segurança do Windows", "CrowdStrike Falcon Sensor", "SentinelOne Agent", "Cortex XDR"} {
 		if _, err := Validar(Pedido{ID: idBom, Acao: ProgramaDesinstalar, Alvo: p}); !errors.Is(err, ErrAlvoProtegido) {
 			t.Errorf("%q devia ser protegido, deu %v", p, err)
 		}
 	}
 	if _, err := Validar(Pedido{ID: idBom, Acao: ProgramaDesinstalar, Alvo: "Adobe Reader"}); err != nil {
 		t.Errorf("um programa comum vale: %v", err)
+	}
+}
+
+// Third-party antivirus may be uninstalled (David, 2026-11-06): an Avast that does nothing only takes space. "Bitdefender" must not be
+// mistaken for the "Defender" of Windows.
+func TestAntivirusDeTerceirosPodemSerDesinstalados(t *testing.T) {
+	for _, p := range []string{"Avast Free Antivirus", "AVG AntiVirus Free", "Kaspersky Endpoint Security", "ESET Security", "Bitdefender Total Security", "McAfee LiveSafe", "Norton 360", "Avira Free Security", "Sophos Home", "Malwarebytes", "Trend Micro Maximum Security", "Panda Dome", "F-Secure SAFE", "Symantec Endpoint Protection"} {
+		if _, err := Validar(Pedido{ID: idBom, Acao: ProgramaDesinstalar, Alvo: p}); err != nil {
+			t.Errorf("%q devia poder ser desinstalado: %v", p, err)
+		}
 	}
 }
 

@@ -89,3 +89,8 @@ O coletor roda pela conta limitada `NT SERVICE\CybertecAgente`, que não lê o S
 
 - **Coletor (sem privilégio):** dias ligado, memória em uso, TPM, UEFI, Secure Boot, ativação, firewall, reinício pendente e nomes dos programas que iniciam com o Windows.
 - **Executor (`CybertecExecutor`, LocalSystem):** uma vez por dia, antes do inventário, o agente o liga com a leitura fixa `ler_saude`. Ele só lê (falha prevista e NVMe dos discos, bateria, contagem de eventos de 30 dias, data da última atualização, BitLocker), grava números num arquivo da pasta protegida do agente e para. Nada é apagado, alterado ou executado. Fica travado por teste de regras. É a primeira vez que o executor roda sem um pedido da equipe.
+
+## Acréscimo (decisão do David, 2026-11-06): antivírus de terceiros podem ser desinstalados; a confirmação é uma frase
+
+- **Antivírus:** "o AnyDesk pode continuar não sendo desinstalável, mas os antivírus sim: às vezes eles usam um Avast da vida e não serve de nada além de ocupar espaço". Saem da lista de programas protegidos: Avast, AVG, Kaspersky, ESET, Bitdefender, McAfee, Norton, Avira, Sophos, Malwarebytes, Trend Micro, Symantec, Panda e F-Secure. Continuam protegidos: o agente, o AnyDesk, a proteção que faz parte do Windows (Defender, Segurança do Windows) e a proteção corporativa que o time de segurança do cliente gerencia (CrowdStrike, SentinelOne, Cortex XDR), que mantive protegida por prudência em hospitais. Sem um antivírus de terceiros, o Windows Defender volta a proteger a máquina sozinho.
+- **Confirmação:** em vez de digitar o nome do programa, o técnico digita **"sim quero desinstalar"** (maiúsculas e espaços a mais não importam). Continua sendo um ato deliberado, e é a mesma frase para qualquer programa.

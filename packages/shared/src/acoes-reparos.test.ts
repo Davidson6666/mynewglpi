@@ -4,10 +4,12 @@ import {
   ACOES_EM_LOTE,
   ACOES_QUE_AVISAM,
   ACOES_REMOTAS,
+  FRASE_DE_CONFIRMACAO_DESINSTALAR,
   PRAZO_REINICIAR_AGORA_SEGUNDOS,
   PRAZO_REINICIAR_PADRAO_SEGUNDOS,
   EXPLICACAO_ACAO_REMOTA,
   ROTULO_ACAO_REMOTA,
+  confirmouADesinstalacao,
   estadoDaAcao,
   minutosSemResposta,
   motivoDeAlvoProtegido,
@@ -138,25 +140,67 @@ describe('the target (alvo) of service and program actions', () => {
     expect(motivoDeAlvoProtegido('servico_parar', 'Spooler')).toBeNull();
   });
 
-  it('the agent, the remote access and the antivirus can never be uninstalled', () => {
+  it('the agent, the remote access and the antivirus that is part of Windows can never be uninstalled', () => {
     for (const p of [
       'Cybertec Agente',
       'Agente Cybertec 0.19.0',
       'AnyDesk',
       'AnyDesk 8.0',
       'Microsoft Defender',
-      'Kaspersky Endpoint Security',
-      'ESET Security',
-      'Avast Free Antivirus',
-      'Bitdefender Total Security',
-      'McAfee LiveSafe',
-      'Norton 360',
+      'Microsoft Defender Antivirus',
       'Windows Security',
+      'Segurança do Windows',
     ]) {
       expect(pedir({ acao: 'programa_desinstalar', alvo: p }).success, p).toBe(false);
     }
     expect(pedir({ acao: 'programa_desinstalar', alvo: 'Google Chrome' }).success).toBe(true);
     expect(pedir({ acao: 'programa_desinstalar', alvo: 'Adobe Reader' }).success).toBe(true);
+  });
+
+  it('third-party antivirus CAN be uninstalled (David, 2026-11-06: an Avast that does nothing only takes space)', () => {
+    for (const p of [
+      'Avast Free Antivirus',
+      'AVG AntiVirus Free',
+      'Kaspersky Endpoint Security',
+      'ESET Security',
+      'Bitdefender Total Security',
+      'McAfee LiveSafe',
+      'Norton 360',
+      'Avira Free Security',
+      'Sophos Home',
+      'Malwarebytes',
+      'Trend Micro Maximum Security',
+      'Panda Dome',
+      'F-Secure SAFE',
+    ]) {
+      expect(pedir({ acao: 'programa_desinstalar', alvo: p }).success, p).toBe(true);
+      expect(motivoDeAlvoProtegido('programa_desinstalar', p), p).toBeNull();
+    }
+  });
+
+  it('the confirmation is the sentence "sim quero desinstalar", however it is capitalised or spaced', () => {
+    expect(FRASE_DE_CONFIRMACAO_DESINSTALAR).toBe('sim quero desinstalar');
+    for (const ok of [
+      'sim quero desinstalar',
+      'Sim quero desinstalar',
+      '  SIM  QUERO   DESINSTALAR  ',
+      'sim quero desinstalar\n',
+    ]) {
+      expect(confirmouADesinstalacao(ok), JSON.stringify(ok)).toBe(true);
+    }
+    for (const ruim of [
+      '',
+      'sim',
+      'sim quero',
+      'quero desinstalar',
+      'sim quero desinstalar tudo',
+      'sim, quero desinstalar',
+      'simquerodesinstalar',
+      'nao quero desinstalar',
+      'sim quero instalar',
+    ]) {
+      expect(confirmouADesinstalacao(ruim), JSON.stringify(ruim)).toBe(false);
+    }
   });
 
   it('a refusal says why, in Portuguese', () => {

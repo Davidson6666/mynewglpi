@@ -51,7 +51,11 @@ beforeEach(async () => {
   await agente.registrarOuFalhar(await gerarCodigo(t.app, gestor, maquina.id));
   expect((await agente.batimento()).statusCode).toBe(200);
   const inv = inventarioExemplo();
-  inv.software.push({ nome: 'Adobe Reader', versao: '24.1', editor: 'Adobe' });
+  inv.software.push(
+    { nome: 'Adobe Reader', versao: '24.1', editor: 'Adobe' },
+    { nome: 'Avast Free Antivirus', versao: '24.9', editor: 'Gen Digital' },
+    { nome: 'Microsoft Defender Antivirus', versao: '4.18', editor: 'Microsoft' },
+  );
   inv.servicos.push({ nome: 'RpcSs', estado: 'rodando' }, { nome: 'AnyDesk', estado: 'rodando' });
   expect((await agente.inventario(inv)).statusCode).toBe(200);
   await enviar(gestor, 'PUT', `/api/clientes/${cliente.id}/acoes-remotas`, { ativas: true });
@@ -166,9 +170,20 @@ describe('a desinstalação', () => {
     expect(await linhas()).toHaveLength(0);
   });
 
-  it('o AnyDesk (que está na lista) e o antivírus nunca são desinstalados', async () => {
-    expect((await pedir({ acao: 'programa_desinstalar', alvo: 'AnyDesk' })).statusCode).toBe(400);
+  it('o AnyDesk e a proteção do próprio Windows (que estão na lista) nunca são desinstalados', async () => {
+    for (const alvo of ['AnyDesk', 'Microsoft Defender Antivirus']) {
+      expect((await pedir({ acao: 'programa_desinstalar', alvo })).statusCode, alvo).toBe(400);
+    }
     expect(await linhas()).toHaveLength(0);
+  });
+
+  it('um antivírus de terceiros (Avast) PODE ser desinstalado (David, 2026-11-06)', async () => {
+    const r = await pedir({ acao: 'programa_desinstalar', alvo: 'Avast Free Antivirus' });
+    expect(r.statusCode, r.body).toBe(201);
+    expect((await linhas())[0]).toMatchObject({
+      acao: 'programa_desinstalar',
+      alvo: 'Avast Free Antivirus',
+    });
   });
 
   it('o histórico da máquina mostra o programa, e o evento da máquina também', async () => {
