@@ -19,7 +19,7 @@
 - A verificação do certificado do servidor **nunca** é desligada (`InsecureSkipVerify` proibido). A assinatura Ed25519 das atualizações continua obrigatória, com as mesmas chaves.
 - Código e comentários em inglês; interface e mensagens ao usuário em português do Brasil; nomes de banco em português (CLAUDE.md, seção 4).
 - Migração `0054` versionada (com entrada no `meta/_journal.json`); nenhuma tabela de histórico é alterada. Os testes de isolamento atuais continuam passando.
-- Commits pequenos, Conventional Commits em inglês, terminando com `Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>`. **Nenhum push sem o "pode" do David.**
+- Commits pequenos, Conventional Commits em inglês, terminando com a linha `Co-Authored-By` do Claude, igual à dos outros commits. **Nenhum push sem o "pode" do David.**
 - Instalar o Go 1.20.14, e qualquer ISO de Windows 7, exige mostrar nome, origem e soma ao David e esperar aprovação (CLAUDE.md, seção 1 e 11). A mudança toca a comunicação agente–servidor: rodar `/security-review` antes de dar por concluída (Task 12).
 - A versão do agente legado é publicada **sem ser a estável**; o admin só a marca como estável depois de uma máquina real confirmar.
 
