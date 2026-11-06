@@ -14,7 +14,11 @@ import { api, mensagemDeErro } from '@/lib/api';
 import { useEnvio } from '@/lib/envio';
 import type { MaquinaResumo } from '@/lib/tipos';
 
-type AcaoEmLote = (typeof ACOES_EM_LOTE)[number];
+// The wallpaper batch has its own window (the image and the style are chosen first): it is not one of the plain buttons of the bar.
+type AcaoEmLote = Exclude<(typeof ACOES_EM_LOTE)[number], 'papel_de_parede_aplicar'>;
+
+/** The plain buttons of the bar, in the order of ACOES_EM_LOTE. */
+const ACOES_SIMPLES = ACOES_EM_LOTE.filter((a): a is AcaoEmLote => a !== 'papel_de_parede_aplicar');
 
 /** The batch actions in the order of the bar, with the short label of each button. */
 const BOTAO: Record<AcaoEmLote, string> = {
@@ -99,7 +103,7 @@ export function BarraDoLote({
             Desmarcar
           </Button>
           {podeGerar &&
-            ACOES_EM_LOTE.map((a) => (
+            ACOES_SIMPLES.map((a) => (
               <Button
                 key={a}
                 tamanho="pequeno"

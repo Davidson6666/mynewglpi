@@ -26,6 +26,9 @@ export const ACOES_REMOTAS = [
   'servico_reiniciar',
   'programa_desinstalar',
   'medir_temperatura',
+  // Added on 2026-11-06 (docs/superpowers/specs/2026-11-06-papel-de-parede-design.md): the wallpaper of the logged-in user.
+  'papel_de_parede_aplicar',
+  'papel_de_parede_ler',
 ] as const;
 export type AcaoRemota = (typeof ACOES_REMOTAS)[number];
 
@@ -47,6 +50,8 @@ export const ROTULO_ACAO_REMOTA: Record<AcaoRemota, string> = {
   servico_reiniciar: 'Reiniciar um serviço',
   programa_desinstalar: 'Desinstalar um programa',
   medir_temperatura: 'Medir a temperatura do processador',
+  papel_de_parede_aplicar: 'Trocar o papel de parede',
+  papel_de_parede_ler: 'Ver o papel de parede atual',
 };
 
 /** What the technician reads before confirming: what the action does and what it does not. */
@@ -84,6 +89,10 @@ export const EXPLICACAO_ACAO_REMOTA: Record<AcaoRemota, string> = {
     'Desinstala um programa da lista de programas da máquina, sem janelas, usando o desinstalador que o próprio programa declara. Se o programa não tiver desinstalação sem tela, a ação é recusada. Antivírus de terceiros (Avast, Kaspersky, Norton...) podem ser desinstalados: o Windows Defender volta a proteger a máquina. Nunca desinstala o agente, o AnyDesk, a proteção do próprio Windows nem uma proteção corporativa. Não dá para desfazer.',
   medir_temperatura:
     'Lê a temperatura do processador, se o computador informar. Muitos desktops não informam: nesse caso o resultado é "sem informação".',
+  papel_de_parede_aplicar:
+    'Troca o papel de parede de quem está logado no computador agora, com a imagem que você escolher. Quem usa o computador pode trocar de volta quando quiser. Se ninguém estiver logado, a ação falha e você tenta de novo depois.',
+  papel_de_parede_ler:
+    'Mostra qual é o papel de parede de quem está logado: o tipo (imagem, cor sólida ou apresentação), o nome do arquivo e como ele ocupa a tela. Não mostra a imagem e não envia nenhum arquivo do usuário.',
 };
 
 /** Actions that interrupt the person at the machine: the screen asks the technician to confirm and the person is warned. */
@@ -243,6 +252,101 @@ export const DETALHE_TEXTO_MAX = 200;
 export const RESULTADOS_ACAO = ['concluida', 'falhou', 'recusada'] as const;
 export type ResultadoAcao = (typeof RESULTADOS_ACAO)[number];
 
+/**
+ * The wallpaper actions (David, 2026-11-06). How the image fills the screen: the five Windows settings, the same table in the agent
+ * (internal/acoes). `estilo` is the registry value WallpaperStyle and `lado` is TileWallpaper, both as the text Windows keeps.
+ */
+export const ESTILOS_PAPEL = [
+  'preencher',
+  'ajustar',
+  'esticar',
+  'lado_a_lado',
+  'centralizar',
+] as const;
+export type EstiloPapel = (typeof ESTILOS_PAPEL)[number];
+export const ROTULO_ESTILO_PAPEL: Record<EstiloPapel, string> = {
+  preencher: 'Preencher a tela',
+  ajustar: 'Ajustar à tela',
+  esticar: 'Esticar',
+  lado_a_lado: 'Lado a lado',
+  centralizar: 'Centralizar',
+};
+export const VALORES_DO_ESTILO_PAPEL: Record<EstiloPapel, { estilo: string; lado: string }> = {
+  preencher: { estilo: '10', lado: '0' },
+  ajustar: { estilo: '6', lado: '0' },
+  esticar: { estilo: '2', lado: '0' },
+  lado_a_lado: { estilo: '0', lado: '1' },
+  centralizar: { estilo: '0', lado: '0' },
+};
+/** The picture: only JPG or PNG; up to 10 MB sent, 5 MB kept (it is recoded and shrunk), at most 3840x2160. */
+export const PAPEL_LIMITE_ENVIO_BYTES = 10 * 1024 * 1024;
+export const PAPEL_LIMITE_GUARDADO_BYTES = 5 * 1024 * 1024;
+export const PAPEL_MAX_LARGURA = 3840;
+export const PAPEL_MAX_ALTURA = 2160;
+export const TIPOS_DE_IMAGEM_DO_PAPEL = ['image/jpeg', 'image/png'] as const;
+export type TipoDeImagemDoPapel = (typeof TIPOS_DE_IMAGEM_DO_PAPEL)[number];
+
+/** What the agent says about a wallpaper action (closed list: it is a word, never a text of the system). */
+export const CODIGOS_PAPEL = [
+  'trocado',
+  'ninguem_logado',
+  'imagem_invalida',
+  'falhou_na_sessao',
+  'lido',
+] as const;
+export type CodigoPapel = (typeof CODIGOS_PAPEL)[number];
+export const ROTULO_CODIGO_PAPEL: Record<CodigoPapel, string> = {
+  trocado: 'O papel de parede foi trocado.',
+  ninguem_logado:
+    'Ninguém está logado no computador agora. Tente de novo quando houver alguém usando.',
+  imagem_invalida: 'A imagem chegou diferente do que foi enviada e não foi usada. Tente de novo.',
+  falhou_na_sessao: 'Não foi possível trocar o papel na sessão de quem está logado.',
+  lido: 'Papel de parede lido.',
+};
+
+/** An image kept for a customer, ready to be used as a wallpaper (the content itself never goes in a list). */
+export interface PapelDeParede {
+  id: string;
+  clienteId: string;
+  sha256: string;
+  tipo: TipoDeImagemDoPapel;
+  tamanho: number;
+  criadoEm: string;
+}
+
+/** The two fields that only the wallpaper action takes, and that the others refuse. */
+function conferirPapel(
+  v: { acao: string; imagemId?: string | undefined; estilo?: string | undefined },
+  ctx: z.RefinementCtx,
+): void {
+  if (v.acao === 'papel_de_parede_aplicar') {
+    if (v.imagemId === undefined) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['imagemId'],
+        message: 'Escolha a imagem do papel de parede.',
+      });
+    }
+    if (v.estilo === undefined) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['estilo'],
+        message: 'Escolha como a imagem ocupa a tela.',
+      });
+    }
+    return;
+  }
+  for (const campo of ['imagemId', 'estilo'] as const) {
+    if (v[campo] !== undefined) {
+      ctx.addIssue({
+        code: 'custom',
+        path: [campo],
+        message: 'Esse campo só vale para trocar o papel de parede.',
+      });
+    }
+  }
+}
+
 export const pedirAcaoRemotaSchema = z
   .object({
     acao: z.enum(ACOES_REMOTAS, { message: 'Escolha uma ação da lista.' }),
@@ -269,9 +373,13 @@ export const pedirAcaoRemotaSchema = z
     atualizarNomeSistema: z.boolean().optional(),
     /** Only for the service and uninstall actions: the name of the service or of the program, as in the last inventory. */
     alvo: z.string().optional(),
+    /** Only for papel_de_parede_aplicar: the image (kept for the customer of the machine) and how it fills the screen. */
+    imagemId: z.uuid('Escolha a imagem do papel de parede.').optional(),
+    estilo: z.enum(ESTILOS_PAPEL, { message: 'Escolha como a imagem ocupa a tela.' }).optional(),
   })
   .strict()
   .superRefine((v, ctx) => {
+    conferirPapel(v, ctx);
     if (ehAcaoComAlvo(v.acao)) {
       const alvo = v.alvo?.trim();
       const regra = v.acao === 'programa_desinstalar' ? PROGRAMA_ALVO_REGEX : SERVICO_ALVO_REGEX;
@@ -343,6 +451,7 @@ export const ACOES_EM_LOTE = [
   'correcao_profunda',
   'windows_update_buscar',
   'medir_temperatura',
+  'papel_de_parede_aplicar',
 ] as const satisfies readonly AcaoRemota[];
 
 /** A batch asks for ONE action on many machines. */
@@ -350,15 +459,19 @@ export const pedirAcaoEmLoteSchema = z
   .object({
     acao: z.enum(ACOES_EM_LOTE, {
       message:
-        'Só o arquivo msinfo32, as correções, a busca de atualizações e a temperatura podem ser pedidos em lote.',
+        'Só o arquivo msinfo32, as correções, a busca de atualizações, a temperatura e a troca do papel de parede podem ser pedidos em lote.',
     }),
     maquinaIds: z
       .array(z.uuid())
       .min(1, 'Marque ao menos uma máquina.')
       .max(LOTE_MAXIMO_MAQUINAS, 'Marque no máximo 100 máquinas por vez.')
       .refine((ids) => new Set(ids).size === ids.length, 'Há máquinas repetidas na seleção.'),
+    /** Only for papel_de_parede_aplicar (the same two fields as the request of one machine). */
+    imagemId: z.uuid('Escolha a imagem do papel de parede.').optional(),
+    estilo: z.enum(ESTILOS_PAPEL, { message: 'Escolha como a imagem ocupa a tela.' }).optional(),
   })
-  .strict();
+  .strict()
+  .superRefine((v, ctx) => conferirPapel(v, ctx));
 export type PedirAcaoEmLote = z.infer<typeof pedirAcaoEmLoteSchema>;
 
 /** What happened to each machine of a batch. A refusal on one never stops the others. */
@@ -393,6 +506,10 @@ export interface RespostaAcoesDoAgente {
     alvo?: string | null;
     /** The restart (or the rename with restart) happens at once, with no warning. Absent otherwise. */
     agora?: boolean;
+    /** Only papel_de_parede_aplicar: how the image fills the screen, and the SHA-256 and size of the image the agent downloads. */
+    estilo?: EstiloPapel;
+    imagemSha256?: string;
+    imagemTamanho?: number;
   }[];
 }
 

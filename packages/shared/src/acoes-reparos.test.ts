@@ -218,12 +218,21 @@ describe('the batch', () => {
         'correcao_rapida',
         'gerar_nfo',
         'medir_temperatura',
+        'papel_de_parede_aplicar',
         'windows_update_buscar',
       ].sort(),
     );
     const ids = ['3f2b6a40-6b0c-4b3e-9f51-1c2d3e4f5a6b'];
     for (const a of ACOES_EM_LOTE) {
-      expect(pedirAcaoEmLoteSchema.safeParse({ acao: a, maquinaIds: ids }).success, a).toBe(true);
+      // The wallpaper batch also carries the image and the style (its own tests are in papel-de-parede.test.ts).
+      const extra =
+        a === 'papel_de_parede_aplicar'
+          ? { imagemId: '5b8f3c6e-3f0a-4c6b-9d3e-1a2b3c4d5e6f', estilo: 'preencher' }
+          : {};
+      expect(
+        pedirAcaoEmLoteSchema.safeParse({ acao: a, maquinaIds: ids, ...extra }).success,
+        a,
+      ).toBe(true);
     }
   });
 
