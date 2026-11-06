@@ -34,7 +34,7 @@ func percorrerSMBIOS(bruto []byte, fn func(tipo byte, formatada []byte, cadeias 
 		if fim+1 >= len(tabela) {
 			fim = len(tabela) - 2
 		}
-		cadeias := strings.Split(string(tabela[pos+comp:max(pos+comp, fim)]), "\x00")
+		cadeias := strings.Split(string(tabela[pos+comp:maior(pos+comp, fim)]), "\x00")
 		if !fn(tipo, formatada, cadeias) || tipo == 127 {
 			return
 		}
@@ -145,4 +145,12 @@ func tipoDeMemoria(codigo byte) string {
 		return "LPDDR5"
 	}
 	return ""
+}
+
+// maior is the larger of two numbers (the builtin max needs Go 1.21; the legacy agent is built with Go 1.20).
+func maior(a, b int) int {
+	if a > b {
+		return a
+	}
+	return b
 }

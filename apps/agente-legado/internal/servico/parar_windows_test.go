@@ -40,7 +40,14 @@ func (s *servicoFalso) Query() (svc.Status, error) {
 }
 
 func (s *servicoFalso) Control(c svc.Cmd) (svc.Status, error) {
-	atual := s.estados[min(max(s.i-1, 0), len(s.estados)-1)]
+	indice := s.i - 1
+	if indice < 0 {
+		indice = 0
+	}
+	if indice > len(s.estados)-1 {
+		indice = len(s.estados) - 1
+	}
+	atual := s.estados[indice]
 	s.pedidos = append(s.pedidos, atual)
 	if atual == svc.StartPending {
 		return svc.Status{}, windows.ERROR_SERVICE_CANNOT_ACCEPT_CTRL

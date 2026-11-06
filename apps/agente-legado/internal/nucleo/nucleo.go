@@ -11,7 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
-	"math/rand/v2"
+	"math/rand"
 	"os"
 	"strings"
 	"sync"
@@ -270,7 +270,14 @@ func limitarIntervalo(d time.Duration) time.Duration {
 	if d <= 0 {
 		return IntervaloPadrao
 	}
-	return min(max(d, intervaloMin), intervaloMax)
+	// (the builtins min and max need Go 1.21; the legacy agent is built with Go 1.20)
+	if d < intervaloMin {
+		d = intervaloMin
+	}
+	if d > intervaloMax {
+		d = intervaloMax
+	}
+	return d
 }
 
 func tipoDoErro(err error) string {

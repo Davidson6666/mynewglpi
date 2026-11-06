@@ -92,7 +92,7 @@ func LerSMBIOS(bruto []byte) (uuid, serie string) {
 		if fim+1 >= len(tabela) {
 			fim = len(tabela) - 2
 		}
-		cadeias := strings.Split(string(tabela[pos+comp:max(pos+comp, fim)]), "\x00")
+		cadeias := strings.Split(string(tabela[pos+comp:maior(pos+comp, fim)]), "\x00")
 		if tipo == 1 && comp >= 8 {
 			if idx := int(formatada[7]); idx >= 1 && idx <= len(cadeias) {
 				serie = util(cadeias[idx-1])
@@ -127,4 +127,12 @@ func formatarUUID(b []byte) string {
 	}
 	return fmt.Sprintf("%02x%02x%02x%02x-%02x%02x-%02x%02x-%02x%02x-%02x%02x%02x%02x%02x%02x",
 		b[3], b[2], b[1], b[0], b[5], b[4], b[7], b[6], b[8], b[9], b[10], b[11], b[12], b[13], b[14], b[15])
+}
+
+// maior is the larger of two numbers (the builtin max needs Go 1.21; the legacy agent is built with Go 1.20).
+func maior(a, b int) int {
+	if a > b {
+		return a
+	}
+	return b
 }

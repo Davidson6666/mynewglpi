@@ -83,9 +83,9 @@ func main() {
 		err = cmdExecutar(args)
 	case "versao", "--versao", "-v":
 		if atualizacao.ComChavesDeTeste() {
-			fmt.Println("agente", versao.Atual, "(compilação de teste: aceita uma chave de teste para atualizações)")
+			fmt.Println("agente-legado", versao.Atual, "(compilação de teste: aceita uma chave de teste para atualizações)")
 		} else {
-			fmt.Println("agente", versao.Atual)
+			fmt.Println("agente-legado", versao.Atual)
 		}
 	default:
 		uso()

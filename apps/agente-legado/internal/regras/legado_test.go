@@ -69,3 +69,19 @@ func TestOAgenteLegadoSoFazInventario(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// The legacy agent is built with Go 1.20, the last line that still runs on Windows 7 and Server 2008 R2 (docs/etapa-5.md, D8-legado).
+// The `go` line is what keeps a newer feature of the language or of the library from slipping in unnoticed.
+func TestOAgenteLegadoSeConstroiComGo120(t *testing.T) {
+	bruto, err := os.ReadFile(filepath.Join(raiz, "go.mod"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	texto := strings.ReplaceAll(string(bruto), "\r\n", "\n")
+	if !strings.Contains(texto, "\ngo 1.20\n") {
+		t.Errorf("o go.mod do agente legado tem que dizer `go 1.20`:\n%s", texto)
+	}
+	if strings.Contains(texto, "toolchain") {
+		t.Errorf("o go.mod do agente legado não pode ter linha `toolchain`")
+	}
+}

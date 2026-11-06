@@ -3,6 +3,8 @@
 // download of another Go), static binary, read-only modules:
 //   node scripts/agente.mjs verificar   gofmt + go vet + go mod verify + go test
 //   node scripts/agente.mjs test | vet | build | vuln | integracao
+// AGENTE_MODULO=agente-legado does the same for the legacy agent (apps/agente-legado, Windows 7 / Server 2008 R2, inventory only), which is
+// built with Go 1.20 (GO_BIN must point to it; see docs/etapa-5.md, D8-legado) and gives two programs, 64 and 32 bits.
 // The pinned version and the official checksums are in docs/etapa-5.md (D8).
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -15,7 +17,13 @@ function saida(...partes) {
 }
 
 const raiz = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const modulo = path.join(raiz, 'apps', 'agente');
+const nomeDoModulo = process.env.AGENTE_MODULO || 'agente';
+if (nomeDoModulo !== 'agente' && nomeDoModulo !== 'agente-legado') {
+  console.error('AGENTE_MODULO só pode ser agente ou agente-legado.');
+  process.exit(2);
+}
+const legado = nomeDoModulo === 'agente-legado';
+const modulo = path.join(raiz, 'apps', nomeDoModulo);
 const go = process.env.GO_BIN || 'go';
 const env = { ...process.env, GOTOOLCHAIN: 'local', CGO_ENABLED: '0', GOFLAGS: '-mod=readonly' };
 
@@ -69,17 +77,26 @@ const comandos = {
   build: () => {
     const destino = path.join(modulo, 'dist');
     mkdirSync(destino, { recursive: true });
-    const exe = path.join(destino, 'agente.exe');
-    exigir(
-      rodar(
-        go,
-        ['build', '-trimpath', '-buildvcs=false', '-ldflags', '-s -w', '-o', exe, './cmd/agente'],
-        { env: { GOOS: 'windows', GOARCH: 'amd64' } },
-      ),
-      'go build',
-    );
-    const soma = createHash('sha256').update(readFileSync(exe)).digest('hex');
-    saida(`agente.exe SHA-256 ${soma}`);
+    // The legacy agent has one program per word size (Windows 7 may be 32 bits); the regular one only 64.
+    const alvos = legado
+      ? [
+          ['amd64', 'agente-legado-amd64.exe'],
+          ['386', 'agente-legado-386.exe'],
+        ]
+      : [['amd64', 'agente.exe']];
+    for (const [arquitetura, nome] of alvos) {
+      const exe = path.join(destino, nome);
+      exigir(
+        rodar(
+          go,
+          ['build', '-trimpath', '-buildvcs=false', '-ldflags', '-s -w', '-o', exe, './cmd/agente'],
+          { env: { GOOS: 'windows', GOARCH: arquitetura } },
+        ),
+        `go build (${nome})`,
+      );
+      const soma = createHash('sha256').update(readFileSync(exe)).digest('hex');
+      saida(`${nome} SHA-256 ${soma}`);
+    }
   },
   vuln: () => {
     const bin = process.env.GOVULNCHECK_BIN || 'govulncheck';

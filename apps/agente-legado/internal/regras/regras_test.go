@@ -260,8 +260,9 @@ func TestSoUmaDependenciaAprovada(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(raiz, "go.sum")); err != nil {
 		t.Error("falta o go.sum")
 	}
-	if !strings.Contains(string(bruto), "go 1.27.3") {
-		t.Error("go.mod deve fixar go 1.27.3")
+	// The `go` line (1.20) is pinned by TestOAgenteLegadoSeConstroiComGo120; golang.org/x/sys is held at a version that builds with Go 1.20.
+	if !strings.Contains(string(bruto), "golang.org/x/sys v0.15.0") {
+		t.Error("go.mod deve fixar golang.org/x/sys v0.15.0 (a última versão confirmada com o Go 1.20)")
 	}
 }
 
