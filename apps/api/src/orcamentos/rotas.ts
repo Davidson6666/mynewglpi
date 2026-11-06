@@ -130,10 +130,13 @@ export function rotasOrcamentos(appBase: FastifyInstance): void {
         }
 
         const itens = maquinaIds.flatMap((mid) =>
-          (notas.get(mid)?.motivos ?? []).map((m) => ({
-            maquinaId: mid,
-            descricao: `${m.sugestao} (${m.texto})`.slice(0, 300),
-          })),
+          // Only what is bought or done as a paid service: a setting to change (firewall, restart...) is not a quote item.
+          (notas.get(mid)?.motivos ?? [])
+            .filter((m) => m.orcavel)
+            .map((m) => ({
+              maquinaId: mid,
+              descricao: `${m.sugestao} (${m.texto})`.slice(0, 300),
+            })),
         );
         if (itens.length > 0) {
           await tx.insert(orcamentoItens).values(

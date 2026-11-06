@@ -61,3 +61,33 @@ Proposta: permissão nova `fazer_orcamentos`, padrão para admin, gestor e técn
 ## O que fica para quem constrói
 
 O texto exato de cada sugestão, a leitura do formato da data da BIOS, o layout do PDF e o número máximo de máquinas por orçamento.
+
+## Acréscimo (David, 2026-11-06): o diagnóstico lista todos os pontos ruins
+
+"Como vai ser um diagnóstico para o cliente poder ver, tem que ter todos os pontos ruins nele." A nota ganhou regras de processador, memória, disco, vídeo, aquecimento, Windows e segurança. Tudo calculado no servidor, a partir do que o inventário já traz (nenhuma coleta nova, nenhuma versão nova do agente). O que não vier (agente antigo, máquina que não informa) nunca tira ponto nem inventa motivo. Cada motivo tem agora a marca `orcavel`: **sim** quando a sugestão é uma compra ou um serviço pago (entra no orçamento), **não** quando é só uma configuração a mudar (não entra).
+
+| Código | Pontos | Quando | Orçamento |
+|---|---|---|---|
+| `processador_muito_antigo` | −15 | Intel Core de 4ª geração ou anterior, Core 2, Pentium/Celeron/Atom antigos, AMD FX, A-series, Athlon II, Phenom | sim |
+| `processador_antigo` | −8 | Intel Core de 5ª a 7ª geração, Ryzen 1000 (o Windows 11 não aceita) | sim |
+| `processador_poucos_nucleos` | −8 | 2 núcleos ou menos (se o processador já não for "muito antigo") | sim |
+| `memoria_ddr2` / `memoria_ddr3` | −10 / −5 | pentes DDR2 / DDR3 | sim |
+| `memoria_um_pente` | 0 | computador de mesa com um pente só (dual channel) | sim |
+| `memoria_quase_cheia` | 0 | memória em 90% ou mais na hora da leitura | sim |
+| `ssd_pequeno` | −5 | SSD no C: e a máquina toda com menos de 150 GB | sim |
+| `disco_quente` | −5 | disco a 60 °C ou mais (limpar, cooler, ventilação) | sim |
+| `disco_muitas_horas` | −5 | disco com 35 mil horas ligado ou mais | sim |
+| `erros_de_disco` | −10 | 20 erros de disco ou mais em 30 dias | sim |
+| `video_sem_driver` | −10 | driver básico da Microsoft | não |
+| `video_antigo` | −5 | GeForce 8/9/200 a 600, GT 7xx, Radeon HD 2000 a 7000 | sim |
+| `travamentos` | −5 | 10 programas que travaram ou mais em 30 dias | não |
+| `windows_nao_ativado` | −10 | Windows sem ativação (a licença é uma compra) | sim |
+| `firewall_desligado` | −10 | firewall do Windows desligado | não |
+| `varios_antivirus` | −5 | dois antivírus ou mais (o Defender ao lado de outro não conta) | não |
+| `sem_reiniciar` | −3 | 30 dias ou mais sem reiniciar | não |
+| `reinicio_pendente` | −2 | Windows esperando reinício | não |
+| `muitos_na_inicializacao` | −3 | mais de 12 programas na inicialização | não |
+| `wifi_em_desktop` | 0 | computador de mesa no Wi-Fi | não |
+| `bateria_desgastada` | −8 / −5 | mais de 70% / mais de 50% de desgaste | sim |
+
+As que já existiam (HD, espaço, memória pouca, Windows 7/8/10, antivírus, BIOS velha, disco falhando, SSD gasto, telas azuis, desligamentos, sem atualização) continuam como estavam; o texto do desligamento inesperado agora cita cooler e pasta térmica, e `sem_atualizacao`, `antivirus_atencao`, `sem_windows_11` e `bitlocker_desligado` são configuração (não entram no orçamento). O **laudo** em PDF lista todos os motivos, do mais pesado ao mais leve. **Não coletado ainda:** a temperatura do processador (hoje só pela ação "Medir temperatura") e do cooler; o aquecimento aparece pela temperatura do disco e pelos desligamentos sem aviso.

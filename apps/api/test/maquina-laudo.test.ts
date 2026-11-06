@@ -244,6 +244,7 @@ describe('o que o laudo diz', () => {
         pontos: 1,
         texto: 'Texto longo '.repeat(20),
         sugestao: 'Sugestão longa '.repeat(20),
+        orcavel: true,
       });
     }
     const pdf = (await laudoParaPdf(l, { comprimir: false })).toString('latin1');

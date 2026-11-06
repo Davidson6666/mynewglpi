@@ -1,4 +1,5 @@
 import type { Inventario } from './agente.js';
+import { regrasDeDiagnostico } from './nota-diagnostico.js';
 
 // The score of a machine (David, 2026-11-05; docs/superpowers/specs/2026-11-05-nota-e-orcamento-design.md): a triage tool for the
 // team. It starts at 100 and loses points for what slows the machine down or leaves it exposed; each lost point is a reason with a
@@ -18,6 +19,8 @@ export interface MotivoDaNota {
   pontos: number;
   texto: string;
   sugestao: string;
+  /** True when the suggestion is something to buy or a paid service (it goes into the upgrade quote); false for a setting to change. */
+  orcavel: boolean;
 }
 
 export interface NotaDaMaquina {
@@ -55,7 +58,13 @@ const DIAS_SEM_ATUALIZACAO = 60;
 function regrasDeSaude(
   inv: Inventario,
   agora: Date,
-  perde: (codigo: string, pontos: number, texto: string, sugestao: string) => void,
+  perde: (
+    codigo: string,
+    pontos: number,
+    texto: string,
+    sugestao: string,
+    orcavel?: boolean,
+  ) => void,
 ): void {
   const saude = inv.saude;
   if (!saude) return;
@@ -94,7 +103,7 @@ function regrasDeSaude(
       'desligamentos_inesperados',
       5,
       `Desligou sem aviso ${falhas.desligamentosInesperados} vez(es) nos últimos 30 dias.`,
-      'Verificar a fonte, a energia do local e o aquecimento.',
+      'Verificar a fonte, a energia do local e o aquecimento (limpeza do gabinete, cooler e pasta térmica).',
     );
   }
 
@@ -103,10 +112,11 @@ function regrasDeSaude(
   if (bateria && bateria.capacidadeProjetoMWh > 0) {
     const desgaste = 1 - bateria.capacidadeAtualMWh / bateria.capacidadeProjetoMWh;
     if (desgaste > 0.5) {
+      const muito = desgaste > 0.7;
       perde(
         'bateria_desgastada',
-        5,
-        `A bateria segura menos da metade da carga de quando era nova (${Math.round(desgaste * 100)}% de desgaste).`,
+        muito ? 8 : 5,
+        `A bateria segura ${muito ? 'menos de um terço' : 'menos da metade'} da carga de quando era nova (${Math.round(desgaste * 100)}% de desgaste).`,
         'Trocar a bateria.',
       );
     }
@@ -121,6 +131,7 @@ function regrasDeSaude(
         10,
         `O Windows não recebe atualização há ${dias} dias.`,
         'Rodar o Windows Update.',
+        false,
       );
     }
   }
@@ -138,6 +149,7 @@ function regrasDeSaude(
       0,
       `Não atende ao Windows 11: falta ${falta.join(', ')}.`,
       'Ativar na BIOS, se a placa tiver, ou planejar a troca da máquina.',
+      false,
     );
   }
   if (saude.windows?.bitlocker === 'desligado') {
@@ -146,6 +158,7 @@ function regrasDeSaude(
       0,
       'O disco do Windows não está criptografado (BitLocker desligado).',
       'Ligar o BitLocker se a máquina guarda dados sensíveis.',
+      false,
     );
   }
 }
@@ -157,8 +170,8 @@ export function notaDaMaquina(
   if (!inv) return null;
   const motivos: MotivoDaNota[] = [];
   const semInformacao: string[] = [];
-  const perde = (codigo: string, pontos: number, texto: string, sugestao: string) =>
-    motivos.push({ codigo, pontos, texto, sugestao });
+  const perde = (codigo: string, pontos: number, texto: string, sugestao: string, orcavel = true) =>
+    motivos.push({ codigo, pontos, texto, sugestao, orcavel });
 
   // The disk where Windows is.
   const disco = inv.hardware?.discos?.find((d) => /^c:/i.test(d.nome.trim()));
@@ -232,6 +245,7 @@ export function notaDaMaquina(
       10,
       'O antivírus pede atenção (desatualizado ou com aviso).',
       'Atualizar o antivírus.',
+      false,
     );
   } else if (estado !== 'protegido') {
     semInformacao.push('antivirus');
@@ -251,6 +265,7 @@ export function notaDaMaquina(
   }
 
   regrasDeSaude(inv, agora, perde);
+  regrasDeDiagnostico(inv, perde);
 
   // The most urgent reason first, so the screen and the report read in order of importance.
   motivos.sort((a, b) => b.pontos - a.pontos);
