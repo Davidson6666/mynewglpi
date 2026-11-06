@@ -630,7 +630,10 @@ export const agentes = pgTable(
     uniqueIndex('agentes_ativo_por_maquina')
       .on(t.maquinaId)
       .where(sql`${t.revogadoEm} is null`),
-    check('agentes_plataforma', sql`${t.plataforma} in ('windows-amd64', 'windows-legado-amd64', 'windows-legado-386')`),
+    check(
+      'agentes_plataforma',
+      sql`${t.plataforma} in ('windows-amd64', 'windows-legado-amd64', 'windows-legado-386')`,
+    ),
     check('agentes_token_hash_formato', sql`${t.tokenHash} ~ '^[0-9a-f]{64}$'`),
     check('agentes_impressao_formato', sql`${t.impressaoHash} ~ '^[0-9a-f]{64}$'`),
     check(
@@ -739,7 +742,10 @@ export const agenteVersoes = pgTable(
   },
   (t) => [
     unique('agente_versoes_unica').on(t.plataforma, t.versao),
-    check('agente_versoes_plataforma', sql`${t.plataforma} in ('windows-amd64', 'windows-legado-amd64', 'windows-legado-386')`),
+    check(
+      'agente_versoes_plataforma',
+      sql`${t.plataforma} in ('windows-amd64', 'windows-legado-amd64', 'windows-legado-386')`,
+    ),
     check(
       'agente_versoes_formato',
       sql`${t.versao} ~ '^(0|[1-9][0-9]{0,3})[.](0|[1-9][0-9]{0,3})[.](0|[1-9][0-9]{0,3})$'`,
@@ -772,7 +778,12 @@ export const agenteDistribuicao = pgTable(
     alteradoPorId: uuid('alterado_por_id').references(() => usuarios.id),
     motivo: text('motivo'),
   },
-  (t) => [check('agente_distribuicao_plataforma', sql`${t.plataforma} in ('windows-amd64', 'windows-legado-amd64', 'windows-legado-386')`)],
+  (t) => [
+    check(
+      'agente_distribuicao_plataforma',
+      sql`${t.plataforma} in ('windows-amd64', 'windows-legado-amd64', 'windows-legado-386')`,
+    ),
+  ],
 );
 
 // History (insert only): how each update attempt of a machine ended. Reason is a code, never a path or a system text.
@@ -845,6 +856,35 @@ export const codigosImplantacao = pgTable(
 // with its result. The application role cannot write it directly. What happened is also kept, insert only, in the machine history
 // (`acao_remota_pedida`, `acao_remota_concluida`) and in the audit.
 
+// ---------- The wallpaper pictures (2026-11-06, migration 0056; docs/superpowers/specs/2026-11-06-papel-de-parede-design.md) ----------
+// One row per picture of a customer. The application role cannot write the table (papel_de_parede_guardar does) and cannot read `conteudo`:
+// only agente_acao_imagem hands it to the agent that has an open action of its own machine.
+export const papeisDeParede = pgTable(
+  'papeis_de_parede',
+  {
+    id: id(),
+    clienteId: uuid('cliente_id')
+      .notNull()
+      .references(() => clientes.id),
+    sha256: text('sha256').notNull(),
+    tipo: text('tipo').notNull(),
+    tamanho: integer('tamanho').notNull(),
+    conteudo: bytea('conteudo').notNull(),
+    criadoPorId: uuid('criado_por_id').references(() => usuarios.id),
+    criadoEm: agora('criado_em'),
+  },
+  (t) => [
+    unique('papeis_de_parede_id_cliente_unico').on(t.id, t.clienteId),
+    unique('papeis_de_parede_imagem_unica').on(t.clienteId, t.sha256),
+    check('papeis_de_parede_sha256', sql`${t.sha256} ~ '^[0-9a-f]{64}$'`),
+    check('papeis_de_parede_tipo', sql`${t.tipo} in ('image/jpeg', 'image/png')`),
+    check(
+      'papeis_de_parede_tamanho',
+      sql`${t.tamanho} between 1 and 5242880 and octet_length(${t.conteudo}) = ${t.tamanho}`,
+    ),
+  ],
+);
+
 export const acoesRemotas = pgTable(
   'acoes_remotas',
   {
@@ -871,6 +911,9 @@ export const acoesRemotas = pgTable(
     alvo: text('alvo'),
     // The titles of the updates found by the update search (2026-11-06, migration 0052); only that action carries them.
     detalhes: jsonb('detalhes').$type<string[]>(),
+    // Only papel_de_parede_aplicar (2026-11-06, migration 0056): the picture (of the same customer as the machine) and how it fills the screen.
+    imagemId: uuid('imagem_id'),
+    estilo: text('estilo'),
   },
   (t) => [
     foreignKey({
@@ -878,6 +921,15 @@ export const acoesRemotas = pgTable(
       columns: [t.maquinaId, t.clienteId],
       foreignColumns: [maquinas.id, maquinas.clienteId],
     }),
+    foreignKey({
+      name: 'acoes_remotas_imagem_fk',
+      columns: [t.imagemId, t.clienteId],
+      foreignColumns: [papeisDeParede.id, papeisDeParede.clienteId],
+    }),
+    check(
+      'acoes_remotas_papel',
+      sql`(${t.acao} = 'papel_de_parede_aplicar' and ${t.imagemId} is not null and ${t.estilo} in ('preencher', 'ajustar', 'esticar', 'lado_a_lado', 'centralizar')) or (${t.acao} <> 'papel_de_parede_aplicar' and ${t.imagemId} is null and ${t.estilo} is null)`,
+    ),
     check(
       'acoes_remotas_prazo',
       sql`${t.prazoSegundos} is null or ${t.prazoSegundos} = 0 or ${t.prazoSegundos} between 60 and 1800`,
