@@ -1,0 +1,71 @@
+package regras
+
+import (
+	"io/fs"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"testing"
+)
+
+// The legacy agent (David, 2026-11-06) is a SEPARATE program for Windows 7 SP1 and Server 2008 R2, and it only does inventory. These tests
+// keep it that way: it never imports the regular agent, it has none of the machinery of remote actions, health, repairs or shortcuts, and
+// it never runs another program.
+
+// The legacy agent must never depend on the regular agent (a different module, a different Go, a different set of features).
+func TestOAgenteLegadoNaoImportaOAgenteComum(t *testing.T) {
+	for _, a := range codigoDeProducao(t) {
+		for _, imp := range importacoes(a) {
+			if strings.HasPrefix(imp, "cybertec/agente/") || imp == "cybertec/agente" {
+				t.Errorf("%s importa %q: o agente legado não pode depender do agente comum", a.caminho, imp)
+			}
+		}
+	}
+	bruto, err := os.ReadFile(filepath.Join(raiz, "go.mod"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasPrefix(string(bruto), "module cybertec/agente-legado\n") {
+		t.Errorf("o módulo do agente legado tem que se chamar cybertec/agente-legado")
+	}
+}
+
+// Nothing of what the legacy agent leaves out may come back: no executor (so no program of the system is ever started), no WMI or COM,
+// no shortcut, no people, no health, no remote actions. The words are looked for in the code, comments aside.
+func TestOAgenteLegadoSoFazInventario(t *testing.T) {
+	proibidos := []string{
+		"os/exec", "exec.Command", "Win32_", "SWbemLocator", "IDispatch", "wbem", "CoCreateInstance", "ole32",
+		"msinfo32", "sfc.exe", "dism.exe", "chkdsk", "netsh", "msiexec", "UsoClient", "QuietUninstallString",
+		"InsecureSkipVerify", "acoes-remotas", "agente atalho", "pessoas informar",
+	}
+	for _, a := range codigoDeProducao(t) {
+		codigo := semComentarios(a)
+		for _, p := range proibidos {
+			if strings.Contains(codigo, p) {
+				t.Errorf("%s menciona %q: o agente legado só faz inventário", a.caminho, p)
+			}
+		}
+	}
+	// No folder or file of those features exists.
+	for _, pasta := range []string{"acoes", "atalho", "pessoas"} {
+		if _, err := os.Stat(filepath.Join(raiz, "internal", pasta)); err == nil {
+			t.Errorf("internal/%s existe: o agente legado não tem esse recurso", pasta)
+		}
+	}
+	proibidoNoNome := regexp.MustCompile(`^(executor|saude|temperatura|reparos|desinstalar|msinfo|nfo|atalho|pessoas|programas_windows|servicos_executor|atualizacoes|com_windows)`)
+	err := filepath.WalkDir(filepath.Join(raiz, "internal"), func(p string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() || !strings.HasSuffix(p, ".go") {
+			return err
+		}
+		base := filepath.Base(p)
+		// The names of the removed features, at the start of the file name ("atualizacao", the self-update, is wanted; "atualizacoes", the Windows Update search, is not).
+		if proibidoNoNome.MatchString(base) {
+			t.Errorf("%s: arquivo de um recurso que o agente legado não tem", p)
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}

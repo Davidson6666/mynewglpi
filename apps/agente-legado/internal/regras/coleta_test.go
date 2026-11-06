@@ -1,0 +1,253 @@
+package regras
+
+import (
+	"go/ast"
+	"strconv"
+	"strings"
+	"testing"
+)
+
+// The collection of the inventory (step 3 of stage 5) lives in ONE package, internal/coleta_windows
+// (David, 2026-10-23). The tests below pin what it may touch. Adding a function, a registry key or a
+// value name to these lists is a change of the approved rules and must show up in review.
+
+const pacoteDeColeta = "internal/coleta_windows/"
+
+func doPacoteDeColeta(caminho string) bool { return strings.HasPrefix(caminho, pacoteDeColeta) }
+
+// Names that no code of the agent may mention, collector included: these are the "never collected"
+// of D4 and the AnyDesk options of D5.
+func TestNuncaColetado(t *testing.T) {
+	proibidos := []string{
+		// processes, users, sessions' lists
+		"CreateToolhelp32Snapshot", "EnumProcesses", "Process32", "NetUserEnum", "NetLocalGroup", "NetGroup",
+		"LookupAccountName", "quser",
+		// WMI and COM
+		"Win32_", "wbem", "CoCreateInstance", "ole32",
+		// other ways to list adapters, uptime
+		"GetAdaptersInfo", "GetIfTable", "GetTickCount",
+		// browsers, mail, secrets, files of the user
+		"Chrome", "Firefox", "Edge", "Login Data", "Cookies", "History", `\Users\`, "AppData", "Documents", "Recent",
+		"wlan", "netsh", "Credential", "LsaRetrievePrivateData", "SAM",
+		// AnyDesk: never the program, never the password file, never an option
+		"service.conf", "--get-id", "--set-password", "--with-password", "--remove-password", "--add-profile", "--set-auth",
+		// screen, keyboard, camera
+		"GetAsyncKeyState", "SetWindowsHookEx", "BitBlt", "CaptureScreen", "WebCam",
+	}
+	for _, a := range codigoDeProducao(t) {
+		codigo := semComentarios(a)
+		for _, p := range proibidos {
+			if strings.Contains(codigo, p) {
+				t.Errorf("%s menciona %q: isso nunca é coletado (D4/D5)", a.caminho, p)
+			}
+		}
+	}
+}
+
+// What only the collector may use (and the parser of the one AnyDesk line in internal/inventario).
+func TestColetaDoSistemaSoNoPacoteDeColeta(t *testing.T) {
+	soColeta := []string{
+		"GetLogicalDrives", "GetDiskFreeSpace", "GlobalMemoryStatus", "EnumServicesStatus", "ListServices",
+		`CurrentVersion\Uninstall`, "GetAdaptersAddresses", "GetPhysicallyInstalledSystemMemory",
+		"GetLogicalProcessorInformation", "GetNativeSystemInfo", "DeviceIoControl", "OpenSCManager", "system.conf",
+		"SystemManufacturer", "ProcessorNameString", "CentralProcessor",
+		// Added on 2026-10-26 (video adapters, antivirus state, logical processors, board and BIOS).
+		"GetActiveProcessorCount", "WscGetSecurityProviderHealth", "wscapi", "BaseBoardProduct", "BIOSVendor",
+		`Control\Class\{4d36e968`,
+	}
+	// The AnyDesk ID parser is pure text and lives in internal/inventario; the collector opens the file.
+	soColetaOuInventario := []string{"AnyDesk", "anydesk", "ad.anynet"}
+	for _, a := range codigoDeProducao(t) {
+		codigo := semComentarios(a)
+		if !doPacoteDeColeta(a.caminho) {
+			for _, p := range soColeta {
+				// The one exception: the agent starts ITS OWN updater service (a single named service, connect-only; see
+				// TestOAgenteSoAbreOGerenciadorDeServicosParaIniciarOAtualizador).
+				if p == "OpenSCManager" && a.caminho == arquivoDoAtualizador {
+					continue
+				}
+				if strings.Contains(codigo, p) {
+					t.Errorf("%s menciona %q: a coleta do sistema é só do pacote %s", a.caminho, p, pacoteDeColeta)
+				}
+			}
+		}
+		// The lists of what must NEVER be touched (the protected services and programs) name AnyDesk: that is not collecting it.
+		if !doPacoteDeColeta(a.caminho) && !strings.HasPrefix(a.caminho, "internal/inventario/") {
+			for _, p := range soColetaOuInventario {
+				if strings.Contains(codigo, p) {
+					t.Errorf("%s menciona %q: só a coleta e o leitor de internal/inventario falam do AnyDesk", a.caminho, p)
+				}
+			}
+		}
+	}
+}
+
+// The agent's own code (not the collector) reaches the collector only through the interface, from main.
+func TestSoOMainChamaOColetorDoWindows(t *testing.T) {
+	for _, a := range codigoDeProducao(t) {
+		for _, imp := range importacoes(a) {
+			if strings.HasSuffix(imp, "/internal/coleta_windows") && a.caminho != "cmd/agente/main.go" {
+				t.Errorf("%s importa a coleta do Windows: só cmd/agente/main.go liga o coletor ao agente", a.caminho)
+			}
+		}
+	}
+}
+
+// The exact functions, registry keys, value names, libraries and files the collector may touch.
+func TestColetaWindowsSoUsaAsFuncoesPermitidas(t *testing.T) {
+	permitido := map[string]map[string]bool{
+		"windows": set("CloseHandle", "CloseServiceHandle", "CreateFile", "DRIVE_FIXED", "DeviceIoControl", "EnumServicesStatusEx",
+			"FILE_SHARE_READ", "FILE_SHARE_WRITE", "FOLDERID_ProgramData", "GetAdaptersAddresses", "GetDiskFreeSpaceEx",
+			"GetDriveType", "GetLogicalDrives", "Handle", "IpAdapterAddresses", "KnownFolderPath", "NewLazySystemDLL",
+			"OPEN_EXISTING", "OpenSCManager", "UTF16PtrFromString", "UTF16PtrToString"),
+		// Only the machine's hive, and only to read (no CURRENT_USER, no write access).
+		// ErrNotExist (2026-10-30): a machine with no monitor key is a machine with no monitor, not a read failure.
+		"registry": set("ENUMERATE_SUB_KEYS", "ErrNotExist", "Key", "LOCAL_MACHINE", "OpenKey", "QUERY_VALUE"),
+		// A file is opened ONLY to read the AnyDesk line; nothing is created, written, renamed or removed.
+		"os":      set("Hostname", "Open"),
+		"syscall": set("Errno", "RawSockaddrInet4"),
+		"unsafe":  set("Pointer", "Sizeof", "Slice"),
+	}
+	procs := set("GetLogicalProcessorInformationEx", "GetNativeSystemInfo", "GetPhysicallyInstalledSystemMemory",
+		"GlobalMemoryStatusEx", "GetActiveProcessorCount", "WscGetSecurityProviderHealth",
+		// Added on 2026-10-30 (monitors, approved by the David): asks the device manager whether a monitor is connected NOW.
+		"CM_Locate_DevNodeW")
+	bibliotecas := set("kernel32.dll", "wscapi.dll", "cfgmgr32.dll")
+	chaves := set(`HARDWARE\DESCRIPTION\System\BIOS`, `HARDWARE\DESCRIPTION\System\CentralProcessor\0`,
+		`SOFTWARE\Microsoft\Windows NT\CurrentVersion`, `SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}`,
+		`SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall`, `SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall`,
+		// Added on 2026-10-30: the monitors that Windows has seen (the EDID of each one).
+		`SYSTEM\CurrentControlSet\Enum\DISPLAY`)
+	valores := set("SystemManufacturer", "SystemProductName", "ProcessorNameString", "ProductName", "CurrentBuildNumber",
+		"DisplayVersion", "ReleaseId", "UBR", "DisplayName", "Publisher", "SystemComponent", "ParentKeyName",
+		// Added on 2026-10-26: technical data of the machine approved by the David.
+		"InstallDate", "~MHz", "BaseBoardManufacturer", "BaseBoardProduct", "BIOSVendor", "BIOSVersion", "BIOSReleaseDate",
+		"DriverDesc", "DriverVersion", "HardwareInformation.qwMemorySize")
+
+	arquivos := 0
+	for _, a := range codigoDeProducao(t) {
+		if !doPacoteDeColeta(a.caminho) {
+			continue
+		}
+		arquivos++
+		ast.Inspect(a.ast, func(n ast.Node) bool {
+			switch x := n.(type) {
+			case *ast.SelectorExpr:
+				if id, ok := x.X.(*ast.Ident); ok {
+					if lista, vigiado := permitido[id.Name]; vigiado && !lista[x.Sel.Name] {
+						t.Errorf("%s usa %s.%s, que não está na lista de funções permitidas da coleta", a.caminho, id.Name, x.Sel.Name)
+					}
+				}
+			case *ast.CallExpr:
+				nome := ""
+				if s, ok := x.Fun.(*ast.SelectorExpr); ok {
+					nome = s.Sel.Name
+				} else if id, ok := x.Fun.(*ast.Ident); ok {
+					nome = id.Name
+				}
+				switch nome {
+				case "NewProc":
+					conferir(t, a, x, 0, procs, "função do Windows carregada por nome")
+				case "NewLazySystemDLL":
+					conferir(t, a, x, 0, bibliotecas, "biblioteca do Windows")
+				case "GetStringValue", "GetIntegerValue":
+					// The two helpers (lerTexto, lerNumero) pass their parameter `nome` on; what they receive is pinned below.
+					if id, ok := x.Args[0].(*ast.Ident); ok && id.Name == "nome" {
+						break
+					}
+					conferir(t, a, x, 0, valores, "valor do registro")
+				case "lerTexto", "lerNumero":
+					conferir(t, a, x, 1, valores, "valor do registro")
+				}
+			case *ast.BasicLit:
+				if s, err := strconv.Unquote(x.Value); err == nil && (strings.HasPrefix(s, `SOFTWARE\`) || strings.HasPrefix(s, `HARDWARE\`) || strings.HasPrefix(s, `SYSTEM\`)) && !chaves[s] {
+					t.Errorf("%s menciona a chave de registro %q, que não está na lista permitida", a.caminho, s)
+				}
+			}
+			return true
+		})
+	}
+	if arquivos < 6 {
+		t.Fatalf("achei só %d arquivos em %s: o teste não está lendo o pacote certo", arquivos, pacoteDeColeta)
+	}
+
+	// The keys and values the collector reads are all used (a stale list would hide a change).
+	var vistos []string
+	for _, a := range codigoDeProducao(t) {
+		if doPacoteDeColeta(a.caminho) {
+			vistos = append(vistos, semComentarios(a))
+		}
+	}
+	todo := strings.Join(vistos, "\n")
+	for k := range chaves {
+		if !strings.Contains(todo, k) {
+			t.Errorf("a chave permitida %q não é usada: tire-a da lista", k)
+		}
+	}
+}
+
+func conferir(t *testing.T, a arquivoGo, c *ast.CallExpr, i int, permitidos map[string]bool, oque string) {
+	t.Helper()
+	if len(c.Args) <= i {
+		t.Errorf("%s: chamada sem o argumento esperado", a.caminho)
+		return
+	}
+	lit, ok := c.Args[i].(*ast.BasicLit)
+	if !ok {
+		t.Errorf("%s: o nome (%s) tem que ser um texto fixo, não calculado", a.caminho, oque)
+		return
+	}
+	s, err := strconv.Unquote(lit.Value)
+	if err != nil || !permitidos[s] {
+		t.Errorf("%s usa %s %s, que não está na lista permitida", a.caminho, oque, lit.Value)
+	}
+}
+
+func set(itens ...string) map[string]bool {
+	m := map[string]bool{}
+	for _, i := range itens {
+		m[i] = true
+	}
+	return m
+}
+
+const arquivoDoAtualizador = "internal/servico/atualizador_windows.go"
+
+const arquivoDaSaudeDoColetor = "internal/coleta_windows/saude.go"
+
+// The agent (low privilege) opens the service manager in ONE place, to start the updater service by its name: connect only, never
+// to list or to change services.
+func TestOAgenteSoAbreOGerenciadorDeServicosParaIniciarOAtualizador(t *testing.T) {
+	achou := false
+	for _, a := range codigoDeProducao(t) {
+		codigo := semComentarios(a)
+		if !strings.Contains(codigo, "windows.OpenSCManager") {
+			continue
+		}
+		if doPacoteDeColeta(a.caminho) {
+			continue // the collector lists services (read only) in its own package
+		}
+		if a.caminho != arquivoDoAtualizador {
+			t.Errorf("%s abre o gerenciador de serviços: só %s pode, para iniciar o atualizador", a.caminho, arquivoDoAtualizador)
+			continue
+		}
+		achou = true
+		if !strings.Contains(codigo, "SC_MANAGER_CONNECT") {
+			t.Errorf("%s: o gerenciador tem que ser aberto só para conectar (SC_MANAGER_CONNECT)", a.caminho)
+		}
+		for _, p := range []string{"SC_MANAGER_ALL_ACCESS", "SC_MANAGER_ENUMERATE_SERVICE", "SC_MANAGER_CREATE_SERVICE", "EnumServicesStatus", "ListServices", "CreateService", "DeleteService"} {
+			// The helpers of this file that run with administrator rights (create and remove the updater) use the mgr package;
+			// the low-privilege path uses none of these.
+			if strings.Contains(codigo, "windows."+p) {
+				t.Errorf("%s usa windows.%s", a.caminho, p)
+			}
+		}
+	}
+	if !achou {
+		t.Error("não achei onde o agente inicia o atualizador")
+	}
+}
+
+const arquivoDoExecutor = "internal/servico/executor_windows.go"
+
+const arquivoDaSaudeDoExecutor = "internal/servico/saude_windows.go"
