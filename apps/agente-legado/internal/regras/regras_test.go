@@ -153,12 +153,19 @@ func TestNaoHaComoDesligarNemTrocarAVerificacaoDoCertificado(t *testing.T) {
 	for _, a := range codigoDeProducao(t) {
 		codigo := semComentarios(a)
 		for _, p := range proibidos {
+			// The ONE exception of the legacy agent (David, 2026-11-06): the pool of the four embedded public roots, built in raizes.go
+			// and used only after the Windows verifier said "unknown authority" (pinned by TestAReservaDeRaizesEFixa).
+			if p == "x509.NewCertPool" && a.caminho == arquivoDasRaizes {
+				continue
+			}
 			if strings.Contains(codigo, p) {
 				t.Errorf("%s usa %q: a verificação do certificado não pode ser alterada", a.caminho, p)
 			}
 		}
 	}
 }
+
+const arquivoDasRaizes = "internal/servidor/raizes.go"
 
 func TestRaizesPropriasSoExistemComoParametroPrivadoDeTeste(t *testing.T) {
 	// RootCAs may appear only in the client constructor, and the exported constructor must pass nil.
@@ -171,8 +178,8 @@ func TestRaizesPropriasSoExistemComoParametroPrivadoDeTeste(t *testing.T) {
 			}
 			achou = true
 		}
-		if a.caminho == "internal/servidor/servidor.go" && !strings.Contains(codigo, "return novo(base, versaoDoAgente, nil)") {
-			t.Error("o construtor exportado do cliente deve passar nil (raízes do sistema)")
+		if a.caminho == "internal/servidor/servidor.go" && !strings.Contains(codigo, "return novoComReserva(base, versaoDoAgente, nil, raizesDeReserva())") {
+			t.Error("o construtor exportado do cliente deve passar nil (raízes do Windows primeiro) e só a reserva embutida como segunda tentativa")
 		}
 	}
 	if !achou {

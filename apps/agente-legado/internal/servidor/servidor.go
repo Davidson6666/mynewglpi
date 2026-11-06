@@ -1,8 +1,10 @@
 // Package servidor is the agent's HTTP client for the server's contract (docs/agente-contrato.md).
 //
 // Network rules, all enforced here and checked by tests:
-//   - HTTPS only. The server certificate is verified against the system roots. There is no flag, no
-//     environment variable and no build option that turns the verification off or adds a root.
+//   - HTTPS only. The server certificate is verified against the Windows roots. There is no flag, no
+//     environment variable and no build option that turns the verification off or adds a root. The ONE
+//     addition of the legacy agent: when (and only when) the Windows says "unknown authority", ONE more try
+//     with four public roots built into the program (raizes.go, pinned by tests).
 //   - The ONLY outgoing connection is to the configured server's host and port. A redirect is never
 //     followed, and no proxy is used.
 //   - The agent never listens: this package only dials out.
@@ -92,21 +94,30 @@ type Cliente struct {
 	base   *url.URL
 	http   *http.Client
 	versao string
+	// reserva is the transport that trusts ONLY the embedded public roots (raizes.go); nil = no reserve. Used once, after the Windows
+	// verifier said "unknown authority".
+	reserva *http.Transport
 	// dica is the number of the stable version the last heartbeat announced ("" = none).
 	mu   sync.Mutex
 	dica string
 }
 
-// Novo builds the production client: system roots, no other option.
+// Novo builds the production client: the Windows roots first and, only when the Windows does not know the issuer, the small reserve of
+// public roots built into the program (raizes.go).
 func Novo(base *url.URL, versaoDoAgente string) *Cliente {
-	return novo(base, versaoDoAgente, nil)
+	return novoComReserva(base, versaoDoAgente, nil, raizesDeReserva())
 }
 
 // novo is the one constructor. `raizes` is reachable only from this package (the tests give the
 // test server's certificate as a trusted root; that ADDS trust for a test, it never turns the
 // verification off). The production constructor passes nil: the system roots.
 func novo(base *url.URL, versaoDoAgente string, raizes *x509.CertPool) *Cliente {
-	tr := &http.Transport{
+	return novoComReserva(base, versaoDoAgente, raizes, nil)
+}
+
+// transporteDe is the transport of the only allowed destination, with these roots (nil = the system ones).
+func transporteDe(base *url.URL, raizes *x509.CertPool) *http.Transport {
+	return &http.Transport{
 		// No proxy: the only destination is the configured server.
 		Proxy:       nil,
 		DialContext: dialerRestrito(destino(base)),
@@ -122,16 +133,45 @@ func novo(base *url.URL, versaoDoAgente string, raizes *x509.CertPool) *Cliente 
 		DisableKeepAlives: true,
 		ForceAttemptHTTP2: true,
 	}
-	return &Cliente{
+}
+
+// novoComReserva is the real constructor. `reserva` is the pool of the second try (nil = none); the tests give their own.
+func novoComReserva(base *url.URL, versaoDoAgente string, raizes, reserva *x509.CertPool) *Cliente {
+	c := &Cliente{
 		base:   base,
 		versao: versaoDoAgente,
 		http: &http.Client{
-			Transport: tr,
+			Transport: transporteDe(base, raizes),
 			Timeout:   60 * time.Second,
 			// A redirect is never followed: the answer is returned as it is and treated as an error.
 			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 		},
 	}
+	if reserva != nil {
+		c.reserva = transporteDe(base, reserva)
+	}
+	return c
+}
+
+// fazer sends the request. If it failed ONLY because the Windows verifier does not know the issuer of the certificate, it is sent once
+// more with the reserve roots. The failure happens in the TLS handshake, before a single byte of the request is sent, so the second try
+// is not a repetition (a single-use code is not burned). Any other failure is returned as it is.
+func (c *Cliente) fazer(cliente *http.Client, req *http.Request) (*http.Response, error) {
+	resp, err := cliente.Do(req)
+	if err == nil || c.reserva == nil || !semAutoridadeConhecida(err) {
+		return resp, err
+	}
+	segunda := req.Clone(req.Context())
+	if req.GetBody != nil {
+		corpo, errCorpo := req.GetBody()
+		if errCorpo != nil {
+			return nil, err
+		}
+		segunda.Body = corpo
+	}
+	outro := *cliente
+	outro.Transport = c.reserva
+	return outro.Do(segunda)
 }
 
 // destino is host:port of the server (port 443 when the address has none).
@@ -449,7 +489,7 @@ func (c *Cliente) pedirComTipo(ctx context.Context, metodo, caminho, tipo string
 	req.Header.Set("X-Agente-Impressao", impressao)
 	cliente := *c.http // same transport (the only allowed destination); only the time limit differs
 	cliente.Timeout = limite
-	resp, err := cliente.Do(req)
+	resp, err := c.fazer(&cliente, req)
 	if err != nil {
 		return nil, &ErroRede{Causa: erroSemURL(err)}
 	}
@@ -471,7 +511,7 @@ func (c *Cliente) enviar(ctx context.Context, caminho string, corpo any, cabecal
 	for k, v := range cabecalhos {
 		req.Header.Set(k, v)
 	}
-	resp, err := c.http.Do(req)
+	resp, err := c.fazer(c.http, req)
 	if err != nil {
 		// The error text can hold the address, never a header or the body.
 		return 0, nil, &ErroRede{Causa: erroSemURL(err)}

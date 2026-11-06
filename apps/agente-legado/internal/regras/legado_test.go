@@ -85,3 +85,30 @@ func TestOAgenteLegadoSeConstroiComGo120(t *testing.T) {
 		t.Errorf("o go.mod do agente legado não pode ter linha `toolchain`")
 	}
 }
+
+// The reserve of roots (David, 2026-11-06) is exactly the four embedded public roots, read from files built into the program: no
+// environment variable, no file on the disk, no extra root without this test being changed (and the David asking for it).
+func TestAReservaDeRaizesEFixa(t *testing.T) {
+	entradas, err := os.ReadDir(filepath.Join(raiz, "internal", "servidor", "raizes"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entradas) != 4 {
+		t.Errorf("a pasta internal/servidor/raizes tem %d arquivos; são exatamente 4 raízes públicas (outra exige aprovação do David)", len(entradas))
+	}
+	for _, a := range codigoDeProducao(t) {
+		codigo := semComentarios(a)
+		if a.caminho == arquivoDasRaizes {
+			if !strings.Contains(a.fonte, "go:embed raizes/*.pem") {
+				t.Errorf("%s deve ler as raízes só do que está embutido no programa", a.caminho)
+			}
+			for _, p := range []string{"os.Getenv", "os.ReadFile", "os.Open", "ioutil", "AppendCertsFromPEM", "SystemCertPool"} {
+				if strings.Contains(codigo, p) {
+					t.Errorf("%s usa %q: a reserva só pode vir dos arquivos embutidos", a.caminho, p)
+				}
+			}
+		} else if strings.Contains(codigo, "raizesDeReserva") && a.caminho != "internal/servidor/servidor.go" {
+			t.Errorf("%s usa a reserva de raízes: só o cliente do servidor pode", a.caminho)
+		}
+	}
+}
