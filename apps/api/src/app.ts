@@ -13,6 +13,7 @@ import type { Scanner } from './anexos/scanner.js';
 import { rotasAcoesRemotas } from './agente/acoes.js';
 import { rotasPapelDeParede } from './agente/papel-de-parede.js';
 import { rotasFicha } from './ficha/rotas.js';
+import { rotasBling } from './bling/rotas.js';
 import { rotasNfo } from './agente/nfo.js';
 import { rotasPublicarVersaoAgente } from './agente/publicar-versao.js';
 import { rotasOrcamentos } from './orcamentos/rotas.js';
@@ -64,6 +65,8 @@ export interface Dependencias {
   db: Db;
   mailer: Mailer;
   anexos?: DependenciasAnexos;
+  /** Only for tests: the function that reaches Bling (a fake) and the gap between calls. */
+  bling?: { fetch?: typeof fetch; intervaloMs?: number };
   /** Clock for the customer portal (tests set a fixed time). Defaults to the real time. */
   agora?: () => Date;
 }
@@ -163,6 +166,7 @@ export async function construirApp(
   rotasAcoesRemotas(app);
   rotasPapelDeParede(app);
   rotasFicha(app);
+  rotasBling(app);
   rotasNfo(app);
   rotasPublicarVersaoAgente(app);
   rotasOrcamentos(app);

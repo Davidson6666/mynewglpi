@@ -36,7 +36,13 @@ export const SEGREDO_LINK = Buffer.alloc(32, 7);
 
 /** `envioAnexos` is the upload switch (off by default, like production). */
 export async function criarAppTeste(
-  opcoes: { envioAnexos?: boolean; agora?: () => Date; config?: Partial<Config> } = {},
+  opcoes: {
+    envioAnexos?: boolean;
+    agora?: () => Date;
+    config?: Partial<Config>;
+    /** A fake for the calls to Bling (the gap between calls is 0 in tests). */
+    blingFetch?: typeof fetch;
+  } = {},
 ): Promise<AppTeste> {
   const mailer = new MailerMemoria();
   const logs: string[] = [];
@@ -53,6 +59,7 @@ export async function criarAppTeste(
       db: conexaoApp.db,
       mailer,
       agora: opcoes.agora,
+      ...(opcoes.blingFetch ? { bling: { fetch: opcoes.blingFetch, intervaloMs: 0 } } : {}),
       anexos: {
         armazenamento: armazenamentoTeste(),
         linkSecret: SEGREDO_LINK,

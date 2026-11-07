@@ -110,7 +110,13 @@ const schema = z.object({
   PAPEL_DE_PAREDE_ENVIO_ATIVO: z.enum(['true', 'false']).default('false'),
   ANEXOS_LINK_SECRET: segredo32.optional(),
   // 2026-11-07: encrypts the passwords of the customer sheet (and the Bling tokens) at rest. Without it the sheet works but keeps no password.
-  SEGREDOS_CHAVE: segredo32.optional(),
+  SEGREDOS_CHAVE: z.preprocess(vazioVira, segredo32.optional()),
+  // 2026-11-07: the Bling connection (read only: a customer's record is looked up by CNPJ, nothing is ever written to Bling). Off by
+  // default; on, it needs the three values of the Bling app and the key above.
+  BLING_ATIVO: z.enum(['true', 'false']).default('false'),
+  BLING_CLIENT_ID: z.preprocess(vazioVira, z.string().min(1).optional()),
+  BLING_CLIENT_SECRET: z.preprocess(vazioVira, z.string().min(1).optional()),
+  BLING_REDIRECT_URI: z.preprocess(vazioVira, z.url().optional()),
   S3_ENDPOINT: z.url().optional(),
   S3_REGION: z.string().min(1).default('us-east-1'),
   S3_BUCKET: z.string().min(3).optional(),
@@ -167,6 +173,14 @@ function problemasAnexos(c: z.infer<typeof schema>): string[] {
   return p;
 }
 
+/** Cross-field rules for Bling. Returns the offending variable names (never values). */
+function problemasBling(c: z.infer<typeof schema>): string[] {
+  if (c.BLING_ATIVO !== 'true') return [];
+  return (
+    ['BLING_CLIENT_ID', 'BLING_CLIENT_SECRET', 'BLING_REDIRECT_URI', 'SEGREDOS_CHAVE'] as const
+  ).filter((k) => !c[k]);
+}
+
 export type Config = z.infer<typeof schema>;
 
 export function carregarConfig(env: NodeJS.ProcessEnv = process.env): Config {
@@ -178,6 +192,7 @@ export function carregarConfig(env: NodeJS.ProcessEnv = process.env): Config {
   }
   const problemas = [
     ...problemasAnexos(r.data),
+    ...problemasBling(r.data),
     ...problemasRetencao(r.data),
     ...problemasSmtp(r.data),
   ];
