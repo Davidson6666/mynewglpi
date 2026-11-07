@@ -89,3 +89,7 @@ Limites que a equipe deve conhecer antes de aprovar: uma conta ligada a **mais d
 ### Cópia dos dados (a pedido do titular)
 
 Gerada pela equipe a partir de uma função do banco que escolhe o conteúdo, entregue só à pessoa pelo portal (rota autenticada, sem cache) e **apagada depois de 7 dias** pela rotina de cada minuto (o apagamento fica na auditoria). Contém **apenas dados pessoais de quem pediu**: nome, e-mail, telefone informado, chamados que abriu, comentários que escreveu, datas de aceite de WhatsApp e registros de acesso da própria conta (data e ação, sem IP). **Não contém** dados internos da loja, máquinas, IP, ID do AnyDesk, comentários internos, respostas da equipe, nem dado de colegas ou de outro cliente.
+
+## Ficha do cliente (2026-11-07)
+
+A ficha guarda nome, e-mail e telefone de **contatos do cliente** (dado pessoal de terceiros) e as **senhas dos equipamentos de rede** (cifradas). Não há prazo automático: a ficha acompanha o cadastro do cliente e a equipe apaga um contato, um ativo ou um campo editando a ficha. **Pendente de confirmação com o contador ou advogado:** por quanto tempo guardar esses contatos depois que o cliente deixa de ser cliente, e se um pedido de exclusão de um contato citado na ficha precisa de um fluxo próprio (hoje se resolve editando a ficha). A auditoria da ficha não guarda valor nenhum.

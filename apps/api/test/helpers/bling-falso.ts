@@ -11,7 +11,7 @@ export interface ChamadaBling {
 export const BLING_ID = 'cliente-de-teste';
 export const BLING_SEGREDO = 'segredo-de-teste';
 export const BLING_CODIGO_BOM = 'codigo-bom';
-export const CNPJ_NO_BLING = '41732750000135';
+export const CNPJ_NO_BLING = '11222333000181';
 
 export interface OpcoesBlingFalso {
   /** The renewal is refused (the refresh token expired or was revoked). */
@@ -51,7 +51,7 @@ export function criarBlingFalso(opcoes: OpcoesBlingFalso = {}) {
     fantasia: 'AMOR SAÚDE',
     numeroDocumento: CNPJ_NO_BLING,
     ie: 'ISENTO',
-    email: 'financeiro@exemplo.test',
+    email: 'financeiro@teste.local',
     telefone: '(44) 3023-0236',
     celular: '',
     endereco: {

@@ -30,7 +30,7 @@ A equipe preenche hoje uma ficha de papel por cliente (dados gerais, contatos-ch
 - **O banco esconde a senha de quem não pode:** a aplicação não tem `SELECT` na coluna cifrada; escreve e lê por funções do banco que conferem a permissão e a visibilidade do cliente (o mesmo padrão das colunas de token do agente). A tela recebe só `temSenha`.
 - **Permissões novas:** `editar_ficha_cliente` (admin, gestor, técnico e técnico com acesso amplo) e `ver_senhas_da_ficha` (admin e gestor; a lista da equipe inclui sozinha). Ver a ficha: quem vê o cliente (técnico só da carteira, por RLS). Técnico **não** vê nem grava senha.
 - **Auditoria:** `ficha_alterada` (só nomes de seção, nunca valores), `ficha_senha_vista` (qual item, nunca o valor), `ficha_exportada` (formato e se levou senhas), `ficha_importada`. Exportar com senhas só para quem tem `ver_senhas_da_ficha`, marcando uma caixa; o arquivo sai em texto puro (aviso na tela).
-- **Dados pessoais** (nome, e-mail e telefone de contatos) entram na exportação e na exclusão sob pedido da LGPD (`docs/retencao.md`, `docs/lgpd`): a ficha apaga com o cliente e sai no pedido de cópia.
+- **Dados pessoais** (nome, e-mail e telefone de contatos) entram na exportação e na exclusão sob pedido da LGPD (`docs/retencao.md`, `docs/lgpd`): a ficha não tem prazo automático: a equipe apaga um contato editando a ficha (pendência de retenção em `docs/retencao.md`).
 
 ## Abordagens consideradas
 

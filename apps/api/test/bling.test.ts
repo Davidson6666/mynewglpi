@@ -210,7 +210,7 @@ describe('consultar um cliente pelo CNPJ', () => {
         cnpj: CNPJ_NO_BLING,
         inscricaoEstadual: 'ISENTO',
         telefone: '(44) 3023-0236',
-        email: 'financeiro@exemplo.test',
+        email: 'financeiro@teste.local',
         endereco: 'Avenida Goioerê, 100 - Sala 2, Centro, Campo Mourão/PR, CEP 87301-000',
       },
     });
@@ -229,7 +229,7 @@ describe('consultar um cliente pelo CNPJ', () => {
 
   it('um CNPJ que o Bling não conhece volta como "não encontrado"', async () => {
     await conectar();
-    await owner.pool.query(`update clientes set cnpj = '11222333000181' where id = $1`, [a.id]);
+    await owner.pool.query(`update clientes set cnpj = '01234567000195' where id = $1`, [a.id]);
     expect((await consultar(a.id)).json()).toEqual({ encontrado: false });
   });
 

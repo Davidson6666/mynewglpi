@@ -21,6 +21,7 @@ Sistema próprio para substituir o GLPI de uma loja de informática. Centraliza 
 - **Atendimento:** local e remoto. Acesso remoto via AnyDesk, já instalado na maioria das máquinas.
 - **Escopo:** apenas chamados de manutenção. Não há prontuário, dado de saúde ou dado financeiro de cliente.
   - **Ampliação (decisão do David, 2026-11-05):** orçamento de melhoria das máquinas (itens e preços da loja), guardado no sistema e impresso em PDF para o cliente, com a permissão `fazer_orcamentos` (admin, gestor e técnico; o técnico só nos clientes da carteira). Continua sem dado financeiro do cliente (pagamentos, cobrança, dados bancários). Desenho em `docs/superpowers/specs/2026-11-05-nota-e-orcamento-design.md`.
+  - **Ampliação (decisão do David, 2026-11-07):** **ficha do cliente** (dados gerais, contatos-chave, ativos de rede e infraestrutura, campos extras livres, com senhas cifradas; exportar em planilha e PDF; importar a planilha para revisão), só da equipe, com as permissões `editar_ficha_cliente` (admin, gestor e técnicos) e `ver_senhas_da_ficha` (admin e gestor). E o **conector do Bling**, **só leitura** e **desligado por padrão** (`BLING_ATIVO`): busca o cadastro do cliente pelo CNPJ (razão social, fantasia, IE, endereço, telefone, e-mail) como proposta; nunca grava no Bling e nunca traz pedido, nota fiscal ou valor, então continua sem dado financeiro do cliente. Os tokens do Bling ficam cifrados com a mesma chave. Guia: `docs/ligar-o-bling.md`.
 
 ## 3. Stack
 
@@ -55,7 +56,7 @@ Sistema próprio para substituir o GLPI de uma loja de informática. Centraliza 
 ### Dados sensíveis
 - Senhas com hash forte (Argon2id ou bcrypt com custo adequado). Nunca em texto puro, nunca em log.
 - Tokens de agente armazenados apenas como hash.
-- Senhas de acesso remoto (AnyDesk) não são armazenadas. Apenas o ID, com acesso restrito.
+- Senhas de acesso remoto (AnyDesk) não são armazenadas. Apenas o ID, com acesso restrito. **Exceção (decisão do David, 2026-11-07, "tudo o que tiver na ficha, senha, tudo"):** a **ficha do cliente** guarda as senhas dos equipamentos de rede (roteador, Wi-Fi, servidor/NAS) e campos extras marcados como secretos. Ficam **criptografadas** (AES-256-GCM, chave `SEGREDOS_CHAVE` no ambiente), a aplicação não tem acesso de leitura à coluna cifrada (só funções do banco, que conferem a permissão), a tela só mostra "guardada" até alguém pedir "Mostrar" (cada uso fica na auditoria, sem o valor), e só **admin e gestor** têm a permissão `ver_senhas_da_ficha` (técnico edita a ficha sem ver nem gravar senha). A exportação da ficha sai sem senha, a menos que quem tem a permissão marque para incluí-las (o arquivo sai em texto aberto, com aviso). Desenho: `docs/superpowers/specs/2026-11-07-ficha-do-cliente-design.md`.
 - Anexos passam por remoção de metadados (inclusive GPS) e verificação de malware antes de ficarem disponíveis.
 - Comentários internos nunca aparecem na API do portal do cliente.
 

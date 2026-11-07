@@ -40,6 +40,8 @@ const CNPJS_FICTICIOS = new Set([
   '00.000.000/0000-00', // the mask shown as a placeholder in the forms
   '01.234.567/0001-95',
   '01234567000195',
+  // The store's OWN CNPJ, printed in the header of the customer sheet PDF exactly as on the paper form (not a customer's).
+  '62.331.041/0001-18',
 ]);
 
 function arquivosVersionados(): string[] {
