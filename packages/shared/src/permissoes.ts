@@ -35,6 +35,10 @@ export const PERMISSOES = [
   'baixar_nfo',
   // 2026-11-05: make and print the upgrade quote of machines (a technician only for the customers of the carteira, by RLS).
   'fazer_orcamentos',
+  // 2026-11-07: the customer sheet. Edit it (a technician only for the customers of the carteira, by RLS); and see or save the passwords in it
+  // (admin and manager only: the team list includes it by itself).
+  'editar_ficha_cliente',
+  'ver_senhas_da_ficha',
 ] as const;
 
 export type Permissao = (typeof PERMISSOES)[number];
@@ -65,6 +69,7 @@ const TECNICO: readonly Permissao[] = [
   // Operational machine fields only; the database trigger enforces the column list.
   'editar_maquinas',
   'fazer_orcamentos',
+  'editar_ficha_cliente',
 ];
 
 // Every permission a team profile may hold (link-only permissions excluded).
@@ -164,4 +169,6 @@ export const ROTULO_PERMISSAO: Record<Permissao, string> = {
   publicar_artigos: 'Revisar e publicar artigos da base de conhecimento para os clientes',
   baixar_nfo: 'Listar e baixar o arquivo msinfo32 (.nfo) de uma máquina',
   fazer_orcamentos: 'Fazer e imprimir orçamentos de melhoria das máquinas',
+  editar_ficha_cliente: 'Editar, exportar e importar a ficha do cliente',
+  ver_senhas_da_ficha: 'Ver e guardar as senhas da ficha do cliente',
 };

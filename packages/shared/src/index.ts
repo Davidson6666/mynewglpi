@@ -25,3 +25,4 @@ export * from './qr.js';
 export * from './maquinas-lote.js';
 export * from './nota.js';
 export * from './orcamentos.js';
+export * from './ficha-cliente.js';

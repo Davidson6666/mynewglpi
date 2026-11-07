@@ -102,6 +102,13 @@ export const ACOES_AUDITORIA = [
   // 2026-11-05: the machine report (PDF) was generated.
   'laudo_gerado',
   'papel_de_parede_enviado',
+  // 2026-11-07: the customer sheet (never a value: not a password, not a contact) and the Bling connection.
+  'ficha_alterada',
+  'ficha_senha_vista',
+  'ficha_exportada',
+  'ficha_importada',
+  'bling_conectado',
+  'bling_consultado',
 ] as const;
 export type AcaoAuditoria = (typeof ACOES_AUDITORIA)[number];
 
@@ -137,6 +144,7 @@ export const CAMPOS_SENSIVEIS = [
   'historico_maquina',
   'sessoes_remotas',
   'inventario_maquina',
+  'ficha_senha',
 ] as const;
 export const RECURSOS_AUDITADOS = [
   'clientes',

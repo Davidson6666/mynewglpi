@@ -133,6 +133,7 @@ describe('stage 2 profiles (docs/etapa-2.md)', () => {
       'ver_sessoes_remotas',
       'editar_maquinas',
       'fazer_orcamentos', // 2026-11-05, approved by the David
+      'editar_ficha_cliente', // 2026-11-07, approved by the David (no passwords: ver_senhas_da_ficha is admin and manager only)
     ]);
   });
 
