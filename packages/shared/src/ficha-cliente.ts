@@ -226,3 +226,9 @@ export const verSenhaDaFichaSchema = z
   .object({ alvo: z.enum(['ativo', 'extra']), itemId: z.uuid() })
   .strict();
 export type VerSenhaDaFicha = z.infer<typeof verSenhaDaFichaSchema>;
+
+/** What the import answers: the proposed document (to review and save) and the notices about what was left out or kept. */
+export interface PropostaDaImportacao {
+  ficha: FichaValidada;
+  avisos: string[];
+}

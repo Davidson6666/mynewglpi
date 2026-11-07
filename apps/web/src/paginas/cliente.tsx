@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { ArrowLeft, Pencil, Plus } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { Link, useParams } from 'react-router';
+import { FichaDoCliente } from '@/components/ficha/ficha-do-cliente';
 import { FormCliente } from '@/components/formularios/cliente';
 import {
   BotaoAtivo,
@@ -172,6 +173,11 @@ function Ficha({ c }: { c: ClienteDetalhe }) {
                 />
               </div>
             ),
+          },
+          {
+            id: 'ficha',
+            rotulo: 'Ficha do cliente',
+            conteudo: <FichaDoCliente clienteId={c.id} />,
           },
           {
             id: 'unidades',

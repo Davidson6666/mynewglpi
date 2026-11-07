@@ -89,6 +89,10 @@ export default defineConfig({
         LIMITE_PUBLICO_POR_MIN: '1000',
         // The public half of the browser-test signing key (e2e/chave-teste-e2e.ts), for publishing an agent release.
         AGENTE_CHAVES_PUBLICAS: publicaDeTesteE2E(),
+        // The key that encrypts the passwords of the customer sheet: a fixed one made ONLY for the browser tests.
+        SEGREDOS_CHAVE: Buffer.alloc(32, 5).toString('base64url'),
+        // The wallpaper picture has its own upload switch (2026-11-07).
+        PAPEL_DE_PAREDE_ENVIO_ATIVO: 'true',
         // Uploads on, with the fake scanner (the real one is not available in the test run).
         ANEXOS_ENVIO_ATIVO: 'true',
         ANEXOS_SCANNER: 'falso',
