@@ -125,6 +125,8 @@ export interface MaquinaResumo {
   faixa?: import('@glpi/shared').FaixaNota | null;
   /** The active agent is the legacy one (Windows 7 / Server 2008 R2, inventory only). Team only. */
   agenteLegado?: boolean;
+  /** Version of the active agent (team only; null without an agent). */
+  versaoAgente?: string | null;
 }
 
 export interface MaquinaFicha {

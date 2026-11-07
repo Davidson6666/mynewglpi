@@ -49,3 +49,18 @@ export async function maquinasComAgenteLegado(tx: Tx, ids: string[]): Promise<Se
       )})`);
   return new Set(r.rows.map((x) => x.maquina_id));
 }
+
+/** The version of the active agent of each of these machines (David, 2026-11-07); a machine without an agent is not in the map. Team only. */
+export async function versoesDosAgentes(tx: Tx, ids: string[]): Promise<Map<string, string>> {
+  const versoes = new Map<string, string>();
+  if (ids.length === 0) return versoes;
+  const r = await tx.execute<{ maquina_id: string; versao: string }>(sql`
+    select maquina_id, versao from agentes
+    where revogado_em is null
+      and maquina_id in (${sql.join(
+        ids.map((id) => sql`${id}::uuid`),
+        sql`, `,
+      )})`);
+  for (const x of r.rows) versoes.set(x.maquina_id, x.versao);
+  return versoes;
+}

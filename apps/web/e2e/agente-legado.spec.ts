@@ -122,6 +122,35 @@ test('o filtro "Windows antigo" mostra só as máquinas do agente legado, e a fi
   await semRolagemHorizontal(page);
 });
 
+test('o filtro "Versão do agente" mostra só as máquinas da versão escolhida (David, 2026-11-07)', async ({
+  page,
+  request,
+}, info) => {
+  const { cliente, antigo, novo } = await prepararCliente(page, request, info);
+  await page.goto(`/clientes/${cliente.id}`);
+  await page.getByRole('tab', { name: 'Máquinas' }).click();
+  // The version shows on the row, and both machines are listed before filtering.
+  await expect(
+    page.getByRole('link', { name: new RegExp(`${antigo}.*agente 1\\.0\\.0`) }),
+  ).toBeVisible();
+  await expect(page.getByRole('link', { name: new RegExp(novo) }).first()).toBeVisible();
+
+  const seletor = page.getByLabel('Versão do agente');
+  await expect(seletor.locator('option')).toHaveText(['Todas', '1.0.0', '0.20.2', 'Sem agente']);
+  await seletor.selectOption('0.20.2');
+  await expect(page.getByRole('link', { name: new RegExp(novo) }).first()).toBeVisible();
+  // The block "Máquinas que mais precisam de atenção" is not narrowed by the filters: look only at the units.
+  await expect(page.locator('details').getByRole('link', { name: new RegExp(antigo) })).toHaveCount(
+    0,
+  );
+  await semRolagemHorizontal(page);
+
+  await seletor.selectOption('Sem agente');
+  await expect(page.locator('details').getByRole('link', { name: /PC-W/ })).toHaveCount(0);
+  await seletor.selectOption('Todas');
+  await expect(page.getByRole('link', { name: new RegExp(antigo) }).first()).toBeVisible();
+});
+
 test('a máquina de agente comum não mostra o aviso do agente legado', async ({
   page,
   request,

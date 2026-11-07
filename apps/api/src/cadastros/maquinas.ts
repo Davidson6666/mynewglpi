@@ -25,7 +25,7 @@ import {
   usuarios,
 } from '../db/schema.js';
 import { ErroHttp, MENSAGENS } from '../erros.js';
-import { maquinasComAgenteLegado, notasDasMaquinas } from '../agente/notas.js';
+import { maquinasComAgenteLegado, notasDasMaquinas, versoesDosAgentes } from '../agente/notas.js';
 import { auditarCadastro } from './comum.js';
 
 const MAPA_MAQUINA = {
@@ -132,6 +132,7 @@ export function rotasMaquinas(appBase: FastifyInstance): void {
         const ids = lista.map((m) => m.id);
         const notas = await notasDasMaquinas(tx, ids);
         const legadas = await maquinasComAgenteLegado(tx, ids);
+        const versoes = await versoesDosAgentes(tx, ids);
         return lista.map((m) => {
           const n = notas.get(m.id) ?? null;
           return {
@@ -139,6 +140,7 @@ export function rotasMaquinas(appBase: FastifyInstance): void {
             nota: n?.nota ?? null,
             faixa: n?.faixa ?? null,
             agenteLegado: legadas.has(m.id),
+            versaoAgente: versoes.get(m.id) ?? null,
           };
         });
       });

@@ -12,6 +12,20 @@ import { Carregando, ErroAoCarregar, Vazio } from '@/components/ui/estados';
 import { api, mensagemDeErro } from '@/lib/api';
 import type { ClienteDetalhe, MaquinaResumo } from '@/lib/tipos';
 
+/** Value of the version filter for the machines that have no agent. */
+const SEM_AGENTE = '__sem_agente';
+
+/** "0.9.0" before "0.16.0": versions compared by number, newest first. */
+function maisNovaPrimeiro(a: string, b: string): number {
+  const pa = a.split('.').map(Number);
+  const pb = b.split('.').map(Number);
+  for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
+    const d = (pb[i] ?? 0) - (pa[i] ?? 0);
+    if (d !== 0) return d;
+  }
+  return 0;
+}
+
 /** "3 máquinas · 2 online": the line that sums up a group. */
 function resumoDe(lista: MaquinaResumo[]): string {
   const ativas = lista.filter((m) => m.ativo && !m.pendenteAprovacao);
@@ -100,8 +114,12 @@ function Linha({
               </span>
             )}
           </span>
-          {m.usuarioAtual && (
-            <span className="block truncate text-xs text-muted-foreground">{m.usuarioAtual}</span>
+          {(m.usuarioAtual || m.versaoAgente) && (
+            <span className="block truncate text-xs text-muted-foreground">
+              {[m.usuarioAtual, m.versaoAgente ? `agente ${m.versaoAgente}` : null]
+                .filter(Boolean)
+                .join(' · ')}
+            </span>
           )}
         </span>
         <span
@@ -175,6 +193,7 @@ export function MaquinasAgrupadas({
   const [inativas, setInativas] = useState(false);
   const [filtro, setFiltro] = useState('');
   const [soLegado, setSoLegado] = useState(false);
+  const [versao, setVersao] = useState('');
   const [marcadas, setMarcadas] = useState<Set<string>>(new Set());
   const podeMarcar = podePedirLote || podeDesativar || podeOrcar;
   const q = useQuery({
@@ -183,6 +202,14 @@ export function MaquinasAgrupadas({
       api<MaquinaResumo[]>(`/api/maquinas?clienteId=${cliente.id}${inativas ? '&inativas=1' : ''}`),
   });
 
+  // The agent versions that exist in this customer (David, 2026-11-07), to find the machines still on an old one. Team only: the field
+  // does not come for a customer user.
+  const versoes = useMemo(() => {
+    const lista = (q.data ?? []).map((m) => m.versaoAgente).filter((v): v is string => !!v);
+    return [...new Set(lista)].sort(maisNovaPrimeiro);
+  }, [q.data]);
+  const mostraVersoes = !!q.data?.some((m) => m.versaoAgente !== undefined);
+
   const grupos = useMemo(() => {
     const texto = filtro.trim().toLowerCase();
     // The machines that wait for approval have their own block above (with Aprovar and Recusar): not repeated here.
@@ -190,6 +217,7 @@ export function MaquinasAgrupadas({
       (m) =>
         !(m.pendenteAprovacao && m.ativo) &&
         (!soLegado || m.agenteLegado === true) &&
+        (!versao || (versao === SEM_AGENTE ? m.versaoAgente == null : m.versaoAgente === versao)) &&
         (!texto ||
           [m.nome, m.ipInterno, m.sistemaOperacional, m.usuarioAtual, m.setor]
             .filter(Boolean)
@@ -213,7 +241,7 @@ export function MaquinasAgrupadas({
         return { unidade: u, maquinas: daUnidade, setores };
       })
       .filter((g) => g.maquinas.length > 0 || (!texto && g.unidade.ativo));
-  }, [q.data, cliente.unidades, filtro, soLegado]);
+  }, [q.data, cliente.unidades, filtro, soLegado, versao]);
 
   // Only machines that can answer (active, approved) can be marked; the marks that are no longer on the list are dropped.
   const marcaveis = useMemo(
@@ -271,6 +299,24 @@ export function MaquinasAgrupadas({
                 onChange={(e) => setSoLegado(e.target.checked)}
               />
               Só Windows antigo
+            </label>
+          )}
+          {mostraVersoes && (
+            <label className="flex min-h-9 items-center gap-2 text-sm">
+              Versão do agente
+              <select
+                value={versao}
+                onChange={(e) => setVersao(e.target.value)}
+                className={`${classeInput} w-auto`}
+              >
+                <option value="">Todas</option>
+                {versoes.map((v) => (
+                  <option key={v} value={v}>
+                    {v}
+                  </option>
+                ))}
+                <option value={SEM_AGENTE}>Sem agente</option>
+              </select>
             </label>
           )}
           <label className="flex min-h-9 items-center gap-2 text-sm">
