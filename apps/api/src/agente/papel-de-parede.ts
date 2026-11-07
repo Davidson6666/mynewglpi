@@ -72,10 +72,11 @@ export function rotasPapelDeParede(appBase: FastifyInstance): void {
     '/api/clientes/:id/papeis-de-parede',
     { config: executar, schema: { params: idParamSchema } },
     async (req, reply): Promise<PapelDeParede> => {
-      const anexos = app.deps.anexos;
-      if (!anexos?.envioAtivo) {
+      // Its own switch, not the attachments one (David, 2026-11-07): works without storage and without a scanner.
+      if (app.deps.config.PAPEL_DE_PAREDE_ENVIO_ATIVO !== 'true') {
         throw new ErroHttp(503, 'O envio de arquivos está indisponível no momento.');
       }
+      const scanner = app.deps.anexos?.scanner;
       // Visibility first: no CPU is spent for a customer the person does not see.
       const visivel = await req.comoUsuario(async (tx) => {
         const r = await tx.execute<{ id: string }>(
@@ -100,8 +101,8 @@ export function rotasPapelDeParede(appBase: FastifyInstance): void {
         throw new ErroHttp(413, 'A imagem passa de 10 MB.');
 
       // The scanner sees what was sent (before the picture is decoded) when there is one; the picture is then rebuilt from its pixels.
-      if (anexos.scanner) {
-        const r = await anexos.scanner.verificar(bruto);
+      if (scanner) {
+        const r = await scanner.verificar(bruto);
         if (!r.limpo) {
           throw new ErroHttp(422, 'Este arquivo foi recusado por segurança e não pode ser usado.');
         }
@@ -118,6 +119,8 @@ export function rotasPapelDeParede(appBase: FastifyInstance): void {
         const id = await tx.execute<{ r: string }>(
           sql`select papel_de_parede_guardar(${req.params.id}::uuid, ${sha256}, ${preparado.tipo}, ${preparado.conteudo}) as r`,
         );
+        const novoId = id.rows[0]?.r;
+        if (!novoId) throw new Error('papel_de_parede_guardar devolveu nada');
         const novo = await tx.execute<{
           id: string;
           cliente_id: string;
@@ -126,9 +129,11 @@ export function rotasPapelDeParede(appBase: FastifyInstance): void {
           tamanho: number;
           criado_em: Date;
         }>(
-          sql`select id, cliente_id, sha256, tipo, tamanho, criado_em from papeis_de_parede where id = ${id.rows[0]!.r}::uuid`,
+          sql`select id, cliente_id, sha256, tipo, tamanho, criado_em from papeis_de_parede where id = ${novoId}::uuid`,
         );
-        return novo.rows[0]!;
+        const linha = novo.rows[0];
+        if (!linha) throw new Error('papel de parede guardado não encontrado');
+        return linha;
       });
       void reply.status(201);
       return {

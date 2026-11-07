@@ -104,6 +104,10 @@ const schema = z.object({
   // environment (David, 2026-10-16). The fake scanner is a test double, never in production.
   ANEXOS_ENVIO_ATIVO: z.enum(['true', 'false']).default('false'),
   ANEXOS_SCANNER: z.enum(['nenhum', 'falso']).default('nenhum'),
+  // The ONE exception to that rule (David, 2026-11-07): the picture of the wallpaper may be sent without a scanner, because it is never
+  // kept as it came (it is decoded and rebuilt from its pixels, without metadata), is only JPG or PNG, and lives in the database, not in
+  // the attachment storage. Its own switch: ANEXOS_ENVIO_ATIVO neither turns it on nor off.
+  PAPEL_DE_PAREDE_ENVIO_ATIVO: z.enum(['true', 'false']).default('false'),
   ANEXOS_LINK_SECRET: segredo32.optional(),
   S3_ENDPOINT: z.url().optional(),
   S3_REGION: z.string().min(1).default('us-east-1'),

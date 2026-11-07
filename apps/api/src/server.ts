@@ -78,6 +78,8 @@ if (config.DATABASE_SISTEMA_URL) {
   app.log.warn('DATABASE_SISTEMA_URL not set: scheduled jobs disabled');
 }
 if (!anexos?.envioAtivo) app.log.info('attachment upload is off (ANEXOS_ENVIO_ATIVO)');
+if (config.PAPEL_DE_PAREDE_ENVIO_ATIVO !== 'true')
+  app.log.info('wallpaper upload is off (PAPEL_DE_PAREDE_ENVIO_ATIVO)');
 
 // Render and other hosts need 0.0.0.0; local development stays on loopback.
 await app.listen({ port: config.API_PORT, host: process.env.API_HOST ?? '127.0.0.1' });

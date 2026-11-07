@@ -104,6 +104,9 @@ services:
         value: 'false'
       - key: ANEXOS_SCANNER
         value: nenhum
+      # The wallpaper picture has its own switch (David, 2026-11-07): ON, it needs no storage and no scanner.
+      - key: PAPEL_DE_PAREDE_ENVIO_ATIVO
+        value: 'true'
       - key: S3_ENDPOINT
         value: https://s3.sa-east-1.amazonaws.com
       - key: S3_REGION

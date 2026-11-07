@@ -24,8 +24,15 @@ beforeAll(async () => {
     LIMITE_AGENTE_POR_MIN: 5000,
     LIMITE_API_POR_MIN: 5000,
   };
-  t = await criarAppTeste({ envioAnexos: true, config });
-  desligado = await criarAppTeste({ envioAnexos: false, config });
+  // The wallpaper has its own switch (David, 2026-11-07): it works with the attachments OFF, and the attachments being ON does not turn it on.
+  t = await criarAppTeste({
+    envioAnexos: false,
+    config: { ...config, PAPEL_DE_PAREDE_ENVIO_ATIVO: 'true' },
+  });
+  desligado = await criarAppTeste({
+    envioAnexos: true,
+    config: { ...config, PAPEL_DE_PAREDE_ENVIO_ATIVO: 'false' },
+  });
 });
 afterAll(async () => {
   await t.app.close();
