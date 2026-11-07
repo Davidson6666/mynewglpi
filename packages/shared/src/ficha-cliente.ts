@@ -220,3 +220,9 @@ export const exportarFichaQuerySchema = z
       .transform((v) => v === '1'),
   })
   .strict();
+
+/** "Mostrar" a password: which kind of item, and which one. */
+export const verSenhaDaFichaSchema = z
+  .object({ alvo: z.enum(['ativo', 'extra']), itemId: z.uuid() })
+  .strict();
+export type VerSenhaDaFicha = z.infer<typeof verSenhaDaFichaSchema>;

@@ -12,6 +12,7 @@ import { rotasDistribuicaoAgente } from './agente/distribuicao.js';
 import type { Scanner } from './anexos/scanner.js';
 import { rotasAcoesRemotas } from './agente/acoes.js';
 import { rotasPapelDeParede } from './agente/papel-de-parede.js';
+import { rotasFicha } from './ficha/rotas.js';
 import { rotasNfo } from './agente/nfo.js';
 import { rotasPublicarVersaoAgente } from './agente/publicar-versao.js';
 import { rotasOrcamentos } from './orcamentos/rotas.js';
@@ -161,6 +162,7 @@ export async function construirApp(
   rotasImplantacao(app);
   rotasAcoesRemotas(app);
   rotasPapelDeParede(app);
+  rotasFicha(app);
   rotasNfo(app);
   rotasPublicarVersaoAgente(app);
   rotasOrcamentos(app);

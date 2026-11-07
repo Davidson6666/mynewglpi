@@ -62,6 +62,9 @@ services:
         generateValue: true
       - key: ANEXOS_LINK_SECRET
         generateValue: true
+      # Encrypts the passwords of the customer sheet (2026-11-07). Generated once; losing it makes the saved passwords unreadable.
+      - key: SEGREDOS_CHAVE
+        generateValue: true
       # Public address (suporte.cybertecinformatica.com.br, with https://)
       - key: APP_URL
         sync: false

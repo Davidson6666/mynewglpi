@@ -109,6 +109,8 @@ const schema = z.object({
   // the attachment storage. Its own switch: ANEXOS_ENVIO_ATIVO neither turns it on nor off.
   PAPEL_DE_PAREDE_ENVIO_ATIVO: z.enum(['true', 'false']).default('false'),
   ANEXOS_LINK_SECRET: segredo32.optional(),
+  // 2026-11-07: encrypts the passwords of the customer sheet (and the Bling tokens) at rest. Without it the sheet works but keeps no password.
+  SEGREDOS_CHAVE: segredo32.optional(),
   S3_ENDPOINT: z.url().optional(),
   S3_REGION: z.string().min(1).default('us-east-1'),
   S3_BUCKET: z.string().min(3).optional(),

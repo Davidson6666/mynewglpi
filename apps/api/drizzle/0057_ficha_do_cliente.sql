@@ -147,11 +147,11 @@ GRANT SELECT, INSERT, UPDATE ON ficha_cliente TO glpi_app;--> statement-breakpoi
 GRANT SELECT, INSERT, UPDATE, DELETE ON ficha_contatos TO glpi_app;--> statement-breakpoint
 GRANT DELETE ON ficha_ativos TO glpi_app;--> statement-breakpoint
 GRANT SELECT (id, cliente_id, tipo, nome, marca_modelo, ip_acesso, usuario, tem_senha, observacoes, posicao) ON ficha_ativos TO glpi_app;--> statement-breakpoint
-GRANT INSERT (cliente_id, tipo, nome, marca_modelo, ip_acesso, usuario, observacoes, posicao) ON ficha_ativos TO glpi_app;--> statement-breakpoint
+GRANT INSERT (id, cliente_id, tipo, nome, marca_modelo, ip_acesso, usuario, observacoes, posicao) ON ficha_ativos TO glpi_app;--> statement-breakpoint
 GRANT UPDATE (tipo, nome, marca_modelo, ip_acesso, usuario, observacoes, posicao) ON ficha_ativos TO glpi_app;--> statement-breakpoint
 GRANT DELETE ON ficha_campos_extras TO glpi_app;--> statement-breakpoint
 GRANT SELECT (id, cliente_id, escopo, contato_id, ativo_id, rotulo, secreto, valor, tem_valor, posicao) ON ficha_campos_extras TO glpi_app;--> statement-breakpoint
-GRANT INSERT (cliente_id, escopo, contato_id, ativo_id, rotulo, secreto, valor, posicao) ON ficha_campos_extras TO glpi_app;--> statement-breakpoint
+GRANT INSERT (id, cliente_id, escopo, contato_id, ativo_id, rotulo, secreto, valor, posicao) ON ficha_campos_extras TO glpi_app;--> statement-breakpoint
 GRANT UPDATE (rotulo, valor, posicao) ON ficha_campos_extras TO glpi_app;--> statement-breakpoint
 
 -- ---------- The only ways to read or set a password ----------

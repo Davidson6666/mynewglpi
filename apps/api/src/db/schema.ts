@@ -1660,8 +1660,8 @@ export const orcamentoItens = pgTable(
 );
 
 // ---------- The customer sheet (2026-11-07, migration 0057; docs/superpowers/specs/2026-11-07-ficha-do-cliente-design.md) ----------
-// Team only. `senhaCifrada` and `valorCifrado` hold AES-256-GCM texts and the application role has NO column privilege on them: they are
-// read and set only by the functions ficha_senha_ler, ficha_senha_definir and ficha_senhas_do_cliente. Never select the whole table.
+// Team only. `senha_cifrada` and `valor_cifrado` hold AES-256-GCM texts and the application role has NO column privilege on them: they are
+// not mapped here, and are read and set only by the functions ficha_senha_ler, ficha_senha_definir and ficha_senhas_do_cliente.
 export const fichaCliente = pgTable('ficha_cliente', {
   clienteId: uuid('cliente_id')
     .primaryKey()
@@ -1706,7 +1706,7 @@ export const fichaAtivos = pgTable(
     marcaModelo: text('marca_modelo'),
     ipAcesso: text('ip_acesso'),
     usuario: text('usuario'),
-    senhaCifrada: text('senha_cifrada'),
+    // `senha_cifrada` is NOT mapped on purpose: the application role has no privilege on it, and an INSERT of this table would list it.
     temSenha: boolean('tem_senha')
       .generatedAlwaysAs(sql`senha_cifrada IS NOT NULL`)
       .notNull(),
@@ -1732,7 +1732,7 @@ export const fichaCamposExtras = pgTable(
     rotulo: text('rotulo').notNull(),
     secreto: boolean('secreto').notNull().default(false),
     valor: text('valor'),
-    valorCifrado: text('valor_cifrado'),
+    // `valor_cifrado` is NOT mapped on purpose (same reason as `senha_cifrada` of ficha_ativos).
     temValor: boolean('tem_valor')
       .generatedAlwaysAs(sql`valor IS NOT NULL OR valor_cifrado IS NOT NULL`)
       .notNull(),
