@@ -6,13 +6,20 @@ import {
   type TipoAtivoFicha,
 } from '@glpi/shared';
 import { useQuery } from '@tanstack/react-query';
-import { Download, FileUp, Plus, Trash2 } from 'lucide-react';
+import { Download, FileUp, Plus, Search, Trash2 } from 'lucide-react';
 import { useRef, useState, type ReactNode } from 'react';
 import { Alerta } from '@/components/ui/alerta';
 import { Button } from '@/components/ui/button';
 import { Campo, Selecao } from '@/components/ui/campo';
 import { Carregando, ErroAoCarregar } from '@/components/ui/estados';
 import { api, ErroDaApi, mensagemDeErro } from '@/lib/api';
+import {
+  chaveEstadoBling,
+  consultarNoBling,
+  estadoDoBling,
+  type ResultadoBling,
+} from '@/lib/bling';
+import { tem, useSessao } from '@/lib/sessao';
 import {
   exportarFicha,
   fichaParaForm,
@@ -29,6 +36,7 @@ import {
 import { useEnvio } from '@/lib/envio';
 import { CampoSenha } from './campo-senha';
 import { CamposExtras } from './campos-extras';
+import { PainelBling } from './painel-bling';
 
 function Bloco({ titulo, id, children }: { titulo: string; id: string; children: ReactNode }) {
   return (
@@ -92,6 +100,17 @@ function Formulario({
 }) {
   const [form, setForm] = useState<FichaForm>(() => fichaParaForm(ficha));
   const [avisos, setAvisos] = useState<string[] | null>(null);
+  const { data: eu } = useSessao();
+  // "Buscar no Bling" appears only where the integration is on and connected, for who may register customers.
+  const podeBuscarNoBling = Boolean(eu && tem(eu, 'cadastrar_clientes'));
+  const estadoBling = useQuery({
+    queryKey: chaveEstadoBling,
+    queryFn: estadoDoBling,
+    enabled: podeBuscarNoBling,
+  });
+  const [bling, setBling] = useState<ResultadoBling | null>(null);
+  const [buscandoNoBling, setBuscandoNoBling] = useState(false);
+  const [erroBling, setErroBling] = useState<string | null>(null);
   const [comSenhas, setComSenhas] = useState(false);
   const [exportando, setExportando] = useState<'xlsx' | 'pdf' | null>(null);
   const [importando, setImportando] = useState(false);
@@ -137,6 +156,19 @@ function Formulario({
       setErroArquivo(mensagemDeErro(e));
     } finally {
       setExportando(null);
+    }
+  };
+
+  const buscarNoBling = async () => {
+    setBuscandoNoBling(true);
+    setErroBling(null);
+    try {
+      setBling(await consultarNoBling(clienteId));
+    } catch (e) {
+      setErroBling(mensagemDeErro(e));
+      setBling(null);
+    } finally {
+      setBuscandoNoBling(false);
     }
   };
 
@@ -188,6 +220,18 @@ function Formulario({
             <Download className="size-4" aria-hidden />
             Exportar PDF
           </Button>
+          {podeBuscarNoBling && estadoBling.data?.ativo && estadoBling.data.conectado && (
+            <Button
+              type="button"
+              variante="secundario"
+              tamanho="pequeno"
+              carregando={buscandoNoBling}
+              onClick={() => void buscarNoBling()}
+            >
+              <Search className="size-4" aria-hidden />
+              Buscar no Bling
+            </Button>
+          )}
           {!somenteLeitura && (
             <>
               <input
@@ -233,6 +277,23 @@ function Formulario({
             </Alerta>
           )}
         </div>
+      )}
+      {erroBling && <Alerta tipo="erro">{erroBling}</Alerta>}
+      {bling && !bling.encontrado && (
+        <Alerta tipo="info">O Bling não tem um cadastro com o CNPJ deste cliente.</Alerta>
+      )}
+      {bling?.encontrado && bling.contato && (
+        <PainelBling
+          contato={bling.contato}
+          cadastro={ficha.cadastro}
+          geral={form.geral}
+          aoUsar={(campos) => {
+            aoEditar();
+            setForm((f) => ({ ...f, geral: { ...f.geral, ...campos } }));
+            setBling(null);
+          }}
+          aoFechar={() => setBling(null)}
+        />
       )}
       {erroArquivo && <Alerta tipo="erro">{erroArquivo}</Alerta>}
       {arquivoBaixado && <Alerta tipo="sucesso">Arquivo baixado: {arquivoBaixado}.</Alerta>}

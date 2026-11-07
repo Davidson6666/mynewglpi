@@ -23,6 +23,7 @@ import { Entrar } from './paginas/entrar';
 import { Emergencia } from './paginas/emergencia';
 import { Chamado } from './paginas/chamado';
 import { AgenteVersoes } from './paginas/agente-versoes';
+import { Bling } from './paginas/bling';
 import { OrcamentoPagina } from './paginas/orcamento';
 import { Expediente } from './paginas/expediente';
 import { Fila } from './paginas/fila';
@@ -319,6 +320,14 @@ export const roteador = createBrowserRouter([
         element: (
           <ExigePermissao permissoes={['gerenciar_configuracoes']}>
             <AgenteVersoes />
+          </ExigePermissao>
+        ),
+      },
+      {
+        path: '/configuracoes/bling',
+        element: (
+          <ExigePermissao permissoes={['gerenciar_configuracoes']}>
+            <Bling />
           </ExigePermissao>
         ),
       },

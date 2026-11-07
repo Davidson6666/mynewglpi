@@ -1,6 +1,6 @@
 import { ROTULO_VISAO, type SessaoUsuario } from '@glpi/shared';
 import { useQueryClient } from '@tanstack/react-query';
-import { ChevronDown, Clock, LogOut, Mail, RefreshCw } from 'lucide-react';
+import { ChevronDown, Clock, Link2, LogOut, Mail, RefreshCw } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, NavLink, useNavigate } from 'react-router';
 import { BannerInstalacao } from '@/components/portal/banner-instalacao';
@@ -259,6 +259,18 @@ function MenuUsuario({ usuario }: { usuario: SessaoUsuario }) {
           >
             <RefreshCw className="size-4" aria-hidden />
             Versões do agente
+          </Link>
+        )}
+        {tem(usuario, 'gerenciar_configuracoes') && (
+          <Link
+            to="/configuracoes/bling"
+            className="flex items-center gap-2 rounded-control px-2 py-2 no-underline hover:bg-surface"
+            onClick={() => {
+              if (detalhes.current) detalhes.current.open = false;
+            }}
+          >
+            <Link2 className="size-4" aria-hidden />
+            Bling
           </Link>
         )}
         <fieldset className="mt-1 border-t border-border px-2 pt-2">
