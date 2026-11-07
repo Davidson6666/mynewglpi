@@ -1658,3 +1658,97 @@ export const orcamentoItens = pgTable(
     index('orcamento_itens_orcamento_idx').on(t.orcamentoId, t.posicao),
   ],
 );
+
+// ---------- The customer sheet (2026-11-07, migration 0057; docs/superpowers/specs/2026-11-07-ficha-do-cliente-design.md) ----------
+// Team only. `senhaCifrada` and `valorCifrado` hold AES-256-GCM texts and the application role has NO column privilege on them: they are
+// read and set only by the functions ficha_senha_ler, ficha_senha_definir and ficha_senhas_do_cliente. Never select the whole table.
+export const fichaCliente = pgTable('ficha_cliente', {
+  clienteId: uuid('cliente_id')
+    .primaryKey()
+    .references(() => clientes.id),
+  inscricaoEstadual: text('inscricao_estadual'),
+  telefonePrincipal: text('telefone_principal'),
+  horarioFuncionamento: text('horario_funcionamento'),
+  dataCadastro: date('data_cadastro'),
+  tecnicoResponsavel: text('tecnico_responsavel'),
+  atualizadoEm: agora('atualizado_em'),
+  atualizadoPorId: uuid('atualizado_por_id').references(() => usuarios.id),
+});
+
+export const fichaContatos = pgTable(
+  'ficha_contatos',
+  {
+    id: id(),
+    clienteId: uuid('cliente_id')
+      .notNull()
+      .references(() => clientes.id),
+    funcao: text('funcao').notNull(),
+    nome: text('nome'),
+    email: text('email'),
+    telefone: text('telefone'),
+    posicao: integer('posicao').notNull(),
+  },
+  (t) => [
+    unique('ficha_contatos_id_cliente_unico').on(t.id, t.clienteId),
+    index('ficha_contatos_cliente_idx').on(t.clienteId, t.posicao),
+  ],
+);
+
+export const fichaAtivos = pgTable(
+  'ficha_ativos',
+  {
+    id: id(),
+    clienteId: uuid('cliente_id')
+      .notNull()
+      .references(() => clientes.id),
+    tipo: text('tipo').notNull(),
+    nome: text('nome'),
+    marcaModelo: text('marca_modelo'),
+    ipAcesso: text('ip_acesso'),
+    usuario: text('usuario'),
+    senhaCifrada: text('senha_cifrada'),
+    temSenha: boolean('tem_senha')
+      .generatedAlwaysAs(sql`senha_cifrada IS NOT NULL`)
+      .notNull(),
+    observacoes: text('observacoes'),
+    posicao: integer('posicao').notNull(),
+  },
+  (t) => [
+    unique('ficha_ativos_id_cliente_unico').on(t.id, t.clienteId),
+    index('ficha_ativos_cliente_idx').on(t.clienteId, t.posicao),
+  ],
+);
+
+export const fichaCamposExtras = pgTable(
+  'ficha_campos_extras',
+  {
+    id: id(),
+    clienteId: uuid('cliente_id')
+      .notNull()
+      .references(() => clientes.id),
+    escopo: text('escopo').notNull(),
+    contatoId: uuid('contato_id'),
+    ativoId: uuid('ativo_id'),
+    rotulo: text('rotulo').notNull(),
+    secreto: boolean('secreto').notNull().default(false),
+    valor: text('valor'),
+    valorCifrado: text('valor_cifrado'),
+    temValor: boolean('tem_valor')
+      .generatedAlwaysAs(sql`valor IS NOT NULL OR valor_cifrado IS NOT NULL`)
+      .notNull(),
+    posicao: integer('posicao').notNull(),
+  },
+  (t) => [
+    foreignKey({
+      name: 'ficha_campos_extras_contato_fk',
+      columns: [t.contatoId, t.clienteId],
+      foreignColumns: [fichaContatos.id, fichaContatos.clienteId],
+    }).onDelete('cascade'),
+    foreignKey({
+      name: 'ficha_campos_extras_ativo_fk',
+      columns: [t.ativoId, t.clienteId],
+      foreignColumns: [fichaAtivos.id, fichaAtivos.clienteId],
+    }).onDelete('cascade'),
+    index('ficha_campos_extras_cliente_idx').on(t.clienteId, t.posicao),
+  ],
+);
