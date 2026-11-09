@@ -54,6 +54,39 @@ const MSG_CONVITE_INVALIDO = 'Este convite expirou ou já foi usado. Peça um no
 
 const cookieSeguro = { httpOnly: true, secure: true, sameSite: 'strict', path: '/' } as const;
 
+/**
+ * ONE log line with the real reason a link of the computer was refused (unknown, expired, another browser, access off), for whoever
+ * looks at the server logs when a shortcut "does not open". The answer to the browser is the same for every cause and is NOT changed
+ * by this. It never carries the link, its hash or the device cookie; `temCookieDeDispositivo` only says whether the browser SENT one
+ * (a browser that does not keep cookies shows up here). A failure of the lookup is swallowed: it must never change the answer.
+ */
+async function registrarRecusaDoLinkPc(
+  req: FastifyRequest,
+  linkHash: string,
+  dispositivoHash: string,
+): Promise<void> {
+  const { db } = req.server.deps;
+  try {
+    const r = await db.execute<{
+      motivo: string;
+      segundos: number | null;
+      maquina_id: string | null;
+    }>(sql`select * from pc_motivo_da_recusa(${linkHash}, ${dispositivoHash})`);
+    const x = r.rows[0];
+    req.log.warn(
+      {
+        motivo: x?.motivo ?? 'indefinido',
+        segundos: x?.segundos ?? null,
+        maquinaId: x?.maquina_id ?? null,
+        temCookieDeDispositivo: Boolean(req.cookies[COOKIE_DISPOSITIVO]),
+      },
+      'pc link refused',
+    );
+  } catch {
+    req.log.warn({ motivo: 'consulta_falhou' }, 'pc link refused');
+  }
+}
+
 export function rotasAuth(appBase: FastifyInstance): void {
   const app = appBase.withTypeProvider<ZodTypeProvider>();
   const { db, config, mailer } = app.deps;
@@ -377,7 +410,10 @@ export function rotasAuth(appBase: FastifyInstance): void {
       );
       const usuarioId = r.rows[0]?.id ?? null;
       const u = usuarioId ? await carregarUsuario(db, usuarioId) : null;
-      if (!u?.maquina) throw new ErroHttp(400, MSG_LINK_PC_INVALIDO);
+      if (!u?.maquina) {
+        await registrarRecusaDoLinkPc(req, hashToken(req.body.token), hashToken(idDispositivo));
+        throw new ErroHttp(400, MSG_LINK_PC_INVALIDO);
+      }
       const { token, expiraEm } = await db.transaction((tx) =>
         criarSessao(tx, config, u, hashToken(idDispositivo), req.ip),
       );
