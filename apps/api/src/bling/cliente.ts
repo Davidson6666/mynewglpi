@@ -16,15 +16,26 @@ export class ErroDoBling extends Error {
   }
 }
 
-/** One request at a time takes its slot, at least `intervaloMs` after the previous one (3 per second is 334 ms; 350 leaves room). */
+/**
+ * One request at a time, each released at least `intervaloMs` after the PREVIOUS ONE WAS ACTUALLY RELEASED (3 per second is 334 ms; 350
+ * leaves room). They line up in a queue, and a timer that fires early (about 15 ms on Windows) or a wake-up that comes late never makes
+ * two requests closer than the interval.
+ */
 export class LimitadorDoBling {
-  private proxima = 0;
+  private fila: Promise<void> = Promise.resolve();
+  private ultima = 0;
   constructor(private readonly intervaloMs = 350) {}
-  async esperar(): Promise<void> {
-    const agora = Date.now();
-    const minha = Math.max(agora, this.proxima);
-    this.proxima = minha + this.intervaloMs;
-    if (minha > agora) await new Promise((resolve) => setTimeout(resolve, minha - agora));
+  esperar(): Promise<void> {
+    const vez = this.fila.then(async () => {
+      let falta = this.ultima + this.intervaloMs - Date.now();
+      while (falta > 0) {
+        await new Promise((resolve) => setTimeout(resolve, falta));
+        falta = this.ultima + this.intervaloMs - Date.now();
+      }
+      this.ultima = Date.now();
+    });
+    this.fila = vez;
+    return vez;
   }
 }
 
