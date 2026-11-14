@@ -28,6 +28,7 @@ import {
   ALVOS_DO_AGENDAMENTO,
   REPETICOES,
   RESULTADOS_EXECUCAO_AGENDADA,
+  OPCOES_DE_BACKUP,
 } from '@glpi/shared';
 import { sql, type SQL } from 'drizzle-orm';
 import {
@@ -1876,5 +1877,36 @@ export const agendamentoFechamentos = pgTable(
       columns: [t.ocorrenciaId, t.clienteId],
       foreignColumns: [agendamentoOcorrencias.id, agendamentoOcorrencias.clienteId],
     }),
+  ],
+);
+
+// ---------- The backup the team expects (2026-11-14, migration 0062) ----------
+// Read through the application role (RLS: the team, inside the portfolio); written only by backup_esperado_definir.
+export const backupEsperado = pgTable(
+  'backup_esperado',
+  {
+    id: id(),
+    clienteId: uuid('cliente_id')
+      .notNull()
+      .references(() => clientes.id),
+    // null = the default of the whole customer.
+    maquinaId: uuid('maquina_id'),
+    programa: text('programa', { enum: OPCOES_DE_BACKUP }).notNull(),
+    diasMaximos: smallint('dias_maximos').notNull().default(3),
+    atualizadoPorId: uuid('atualizado_por_id').references(() => usuarios.id),
+    atualizadoEm: agora('atualizado_em'),
+  },
+  (t) => [
+    foreignKey({
+      name: 'backup_esperado_maquina_fk',
+      columns: [t.maquinaId, t.clienteId],
+      foreignColumns: [maquinas.id, maquinas.clienteId],
+    }),
+    uniqueIndex('backup_esperado_do_cliente')
+      .on(t.clienteId)
+      .where(sql`${t.maquinaId} is null`),
+    uniqueIndex('backup_esperado_da_maquina')
+      .on(t.maquinaId)
+      .where(sql`${t.maquinaId} is not null`),
   ],
 );
