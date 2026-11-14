@@ -9,7 +9,8 @@ O técnico (e, numa versão simples, o cliente) entende em um relatório: o esta
 ## Decisões
 
 - **Dados novos vêm do agente**, numa versão nova. Cada campo novo entra na lista de campos aprovados (teste `TestOEnvioTemSoOsCamposDaListaAprovada`).
-- **Preço:** a fonte é a tabela de preços da loja (já existe para orçamento) e faixas de preço de máquina nova que o David atualiza. Não há busca automática na internet. Pesquisa pontual, sob demanda, só com o modelo da peça, fica como opção futura.
+- **Preço (aprovado pelo David em 2026-11-14, "aprovo tudo"):** preço médio de peças e de máquina nova, pesquisado na internet por uma rotina semanal (não sob demanda). A pesquisa leva só o nome da peça ou o modelo, nunca dado de cliente. Para cada item o sistema guarda mínimo, máximo, mediana, número de lojas e a data. Preço fora da curva é descartado antes da média. O relatório mostra "preço médio de N lojas em dd/mm/aaaa"; pesquisa velha ou com poucas lojas baixa a confiança.
+- **Fontes:** API oficial primeiro (ex.: Mercado Livre). Raspagem de site de loja só depois de checar os termos de uso de cada site e com aprovação do David, por fonte. A tabela da loja continua como referência de peças que a loja vende.
 - **Veredito por máquina** (um só): `upgrade_simples`, `upgrade_com_placa`, `trocar_maquina` ou `vale_a_pena_manter`. Cada um com os motivos em frase.
 - **Confiança** por recomendação: alta (todos os dados necessários), média (faltou um campo), baixa (modelo fora da tabela).
 - **Limites reconhecidos:** a fonte de alimentação (wattagem) não é lida por software. O relatório manda conferir no local.
@@ -74,7 +75,6 @@ Prioridade dos upgrades (ordem de efeito no desempenho): SSD, memória (com cana
 
 ## Fora de escopo nesta fase
 
-- Busca automática de preço na internet.
 - Wattagem da fonte.
 - Desenho gráfico de slots e conexões (a lista é o que se pediu antes).
 - Recomendação de periféricos.
@@ -82,5 +82,6 @@ Prioridade dos upgrades (ordem de efeito no desempenho): SSD, memória (com cana
 ## Pendências para o David
 
 - Confirmar a faixa de preço por nível (entrada, intermediária, avançada) e quem atualiza a tabela.
+- Confirmar se pode raspar sites de loja (além das APIs oficiais), site por site.
 - Confirmar se a tabela de peças da loja tem as peças que podem ser recomendadas (memória, SSD, processador, placa).
 - Decidir a versão do agente que leva esses campos (sugestão: 0.23.0, separada do backup).
