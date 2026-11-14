@@ -27,6 +27,8 @@ import (
 //   - the notebook battery: design and full-charge capacity, cycles.
 //   - the event log: how many blue screens, unexpected shutdowns, disk errors and program crashes in 30 days, and the date of the
 //     last successful Windows update. Only counts and one date: never the text of an event.
+//   - the Windows backup log (agent 0.22.0): the moment of the newest successful backup and whether the newest backup event is a
+//     failure. Only a moment and a flag: never the text of an event.
 //   - BitLocker of the Windows disk, by the shell property Explorer uses.
 // It writes one file, saude.json, in the agent's data folder. Nothing is changed, removed or started.
 
@@ -68,6 +70,7 @@ func LerSaudePrivilegiada(dados string) (*inventario.SaudePrivilegiada, time.Tim
 func lerSaudeDaMaquina() inventario.SaudePrivilegiada {
 	sp := inventario.SaudePrivilegiada{Discos: discosSaude(), Bateria: bateriaSaude(), BitLocker: bitLockerDoWindows()}
 	sp.Falhas, sp.UltimaAtualizacao = eventosSaude()
+	sp.Backup = backupDoWindows()
 	sp.Normalizar()
 	return sp
 }
@@ -337,40 +340,74 @@ func contarEventos(canal, consulta string) (int, bool) {
 
 // dataDaUltimaAtualizacao is the day of the newest "installation successful" of Windows Update (System, event 19).
 func dataDaUltimaAtualizacao() *string {
-	h, err := consultar("System", consultaAtualizacao, evtCanal|evtMaisNovoPrimei)
-	if err != nil {
+	quando, _ := instanteDoMaisNovo("System", consultaAtualizacao)
+	if quando == nil {
 		return nil
+	}
+	dia := quando.Format("2006-01-02")
+	return &dia
+}
+
+// Windows backup (Backup and Restore of Windows 7 and Windows Server Backup write to this log): event 4 = the backup finished
+// successfully; 5 and 14 = it failed. File History and the OneDrive backup of Windows 11 write elsewhere and are not read.
+const canalDoBackup = "Microsoft-Windows-Backup"
+
+var (
+	consultaBackupSucesso = "*[System[Provider[@Name='Microsoft-Windows-Backup'] and EventID=4]]"
+	consultaBackupFalha   = "*[System[Provider[@Name='Microsoft-Windows-Backup'] and (EventID=5 or EventID=14)]]"
+)
+
+// backupDoWindows reads the newest success and the newest failure of the backup log. nil = the log could not be read (unknown, never
+// "no backup"); an empty group = the log is readable and has no event (the machine never made a backup).
+func backupDoWindows() *inventario.BackupWindows {
+	if procEvtQuery.Find() != nil {
+		return nil
+	}
+	sucesso, ok1 := instanteDoMaisNovo(canalDoBackup, consultaBackupSucesso)
+	falha, ok2 := instanteDoMaisNovo(canalDoBackup, consultaBackupFalha)
+	if !ok1 || !ok2 {
+		return nil
+	}
+	_, houve := instanteDoMaisNovo(canalDoBackup, "*")
+	return inventario.BackupDosEventos(sucesso, falha, houve)
+}
+
+// instanteDoMaisNovo is the moment (UTC) of the newest event that matches the query; the second value says whether the query could be run
+// at all (false = the log does not exist or cannot be read).
+func instanteDoMaisNovo(canal, consulta string) (*time.Time, bool) {
+	h, err := consultar(canal, consulta, evtCanal|evtMaisNovoPrimei)
+	if err != nil {
+		return nil, false
 	}
 	defer procEvtClose.Call(h)
 	var evento uintptr
 	var n uint32
 	if r, _, _ := procEvtNext.Call(h, 1, uintptr(unsafe.Pointer(&evento)), evtEsperaMs, 0, uintptr(unsafe.Pointer(&n))); r == 0 || n != 1 {
-		return nil
+		return nil, true // the query ran and nothing matches
 	}
 	defer procEvtClose.Call(evento)
 	caminho, err := windows.UTF16PtrFromString("Event/System/TimeCreated/@SystemTime")
 	if err != nil {
-		return nil
+		return nil, false
 	}
 	ctx, _, _ := procEvtCreateRenderContext.Call(1, uintptr(unsafe.Pointer(&caminho)), 0)
 	if ctx == 0 {
-		return nil
+		return nil, false
 	}
 	defer procEvtClose.Call(ctx)
 	// One EVT_VARIANT: an 8-byte value, a count and a type.
 	var valor [16]byte
 	var usado, propriedades uint32
 	if r, _, _ := procEvtRender.Call(ctx, evento, 0, uintptr(len(valor)), uintptr(unsafe.Pointer(&valor[0])), uintptr(unsafe.Pointer(&usado)), uintptr(unsafe.Pointer(&propriedades))); r == 0 {
-		return nil
+		return nil, false
 	}
 	if propriedades != 1 || binary.LittleEndian.Uint32(valor[12:16]) != evtTipoFileTime {
-		return nil
+		return nil, false
 	}
 	ft := binary.LittleEndian.Uint64(valor[0:8])
 	f := windows.Filetime{LowDateTime: uint32(ft), HighDateTime: uint32(ft >> 32)}
 	quando := time.Unix(0, f.Nanoseconds()).UTC()
-	dia := quando.Format("2006-01-02")
-	return &dia
+	return &quando, true
 }
 
 // ---------- BitLocker, by the shell property of the Windows disk ----------

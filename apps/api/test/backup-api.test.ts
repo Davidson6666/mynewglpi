@@ -51,6 +51,7 @@ async function maquinaComInventario(
   nome: string,
   software: { nome: string }[] = [],
   servicos: { nome: string; estado: 'rodando' | 'parado' }[] = [],
+  saude?: Record<string, unknown>,
 ) {
   const m = await criarMaquina(cliente, { nome });
   contador += 1;
@@ -62,6 +63,7 @@ async function maquinaComInventario(
     maquina: { ...base.maquina, nome, numeroSerie: `SN-${contador}` },
     software: software.map((s) => ({ nome: s.nome, versao: '1.0', editor: null })),
     servicos,
+    ...(saude ? { saude } : {}),
   });
   expect(r.statusCode, r.body).toBe(200);
   return m;
@@ -171,6 +173,67 @@ describe('a lista de um cliente', () => {
     await doCliente(a, { programa: 'veeam' });
     const corpo = (await ler(a, gestor)).body;
     expect(corpo).not.toMatch(/Programa Secreto/);
+  });
+});
+
+describe('o backup do Windows lido pelo agente 0.22.0', () => {
+  const ha = (dias: number) => new Date(Date.now() - dias * 86_400_000).toISOString();
+  const comBackup = (backup: Record<string, unknown>) => ({ backup });
+
+  it('em dia dentro do prazo, atrasado depois dele, atrasado se o último falhou e "não encontrado" se nunca houve', async () => {
+    await maquinaComInventario(
+      a,
+      'EM-DIA',
+      [],
+      [],
+      comBackup({ ultimoSucessoEm: ha(1), ultimoFalhou: false }),
+    );
+    await maquinaComInventario(
+      a,
+      'VELHO',
+      [],
+      [],
+      comBackup({ ultimoSucessoEm: ha(6), ultimoFalhou: false }),
+    );
+    await maquinaComInventario(
+      a,
+      'FALHOU',
+      [],
+      [],
+      comBackup({ ultimoSucessoEm: ha(1), ultimoFalhou: true }),
+    );
+    await maquinaComInventario(
+      a,
+      'NUNCA',
+      [],
+      [],
+      comBackup({ ultimoSucessoEm: null, ultimoFalhou: null }),
+    );
+    await maquinaComInventario(a, 'AGENTE-ANTIGO', [], []);
+    await doCliente(a, { programa: 'windows', diasMaximos: 3 });
+    const l = await lista(a);
+    expect(estadoDe(l, 'EM-DIA')).toMatchObject({
+      estado: 'em_dia',
+      programa: 'Backup do Windows',
+    });
+    expect(estadoDe(l, 'VELHO').estado).toBe('atrasado');
+    expect(estadoDe(l, 'FALHOU').estado).toBe('atrasado');
+    expect(estadoDe(l, 'NUNCA').estado).toBe('nao_encontrado');
+    expect(estadoDe(l, 'AGENTE-ANTIGO').estado).toBe('sem_informacao');
+    expect(estadoDe(l, 'EM-DIA').ultimoBackupEm).toBeTruthy();
+    expect(estadoDe(l, 'AGENTE-ANTIGO').ultimoBackupEm).toBeNull();
+  });
+
+  it('o prazo escolhido vale: 10 dias aceita um backup de 6 dias', async () => {
+    await maquinaComInventario(
+      a,
+      'VELHO',
+      [],
+      [],
+      comBackup({ ultimoSucessoEm: ha(6), ultimoFalhou: false }),
+    );
+    await doCliente(a, { programa: 'windows', diasMaximos: 10 });
+    expect(estadoDe(await lista(a), 'VELHO').estado).toBe('em_dia');
   });
 });
 

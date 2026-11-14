@@ -87,6 +87,28 @@ describe('saúde no contrato do inventário', () => {
   });
 });
 
+describe('o backup do Windows no contrato (agente 0.22.0)', () => {
+  const com = (backup: unknown) => inventarioSchema.safeParse({ ...base(), saude: { backup } });
+
+  it('aceita a data do último backup e se o último falhou; o grupo vazio quer dizer que nunca houve', () => {
+    expect(com({ ultimoSucessoEm: '2026-11-12T22:05:00Z', ultimoFalhou: false }).success).toBe(
+      true,
+    );
+    expect(com({ ultimoSucessoEm: '2026-11-12T19:05:00-03:00', ultimoFalhou: true }).success).toBe(
+      true,
+    );
+    expect(com({ ultimoSucessoEm: null, ultimoFalhou: null }).success).toBe(true);
+  });
+
+  it('recusa campo estranho e data que não é um instante', () => {
+    expect(com({ ultimoSucessoEm: '2026-11-12', ultimoFalhou: false }).success).toBe(false);
+    expect(com({ ultimoSucessoEm: 'ontem', ultimoFalhou: false }).success).toBe(false);
+    expect(com({ ultimoSucessoEm: null, ultimoFalhou: null, caminho: 'um-caminho' }).success).toBe(
+      false,
+    );
+  });
+});
+
 describe('saúde na nota', () => {
   const nota = (i: Inventario) => notaDaMaquina(i)!;
   const codigos = (i: Inventario) => nota(i).motivos.map((m) => m.codigo);

@@ -10,6 +10,7 @@ import {
   estadoDoBackup,
   idParamSchema,
   type BackupDoCliente,
+  type BackupDoWindows,
   type EsperadoDoBackup,
   type MaquinaNoBackup,
 } from '@glpi/shared';
@@ -31,6 +32,8 @@ interface InventarioDeBackup {
   coletadoEm: string;
   software: { nome: string }[];
   servicos: { nome: string; estado: 'rodando' | 'parado' }[];
+  /** What the agent 0.22.0 or later read of the Windows backup (absent before). */
+  windows: BackupDoWindows | null;
 }
 
 /** The programs and services of the LATEST inventory of the valid agent of each machine. Team only. */
@@ -45,10 +48,12 @@ async function inventariosDeBackup(
     coletado_em: Date;
     software: string[] | null;
     servicos: { nome: string; estado: 'rodando' | 'parado' }[] | null;
+    backup: BackupDoWindows | null;
   }>(sql`
     select distinct on (s.maquina_id) s.maquina_id, s.coletado_em,
       jsonb_path_query_array(s.dados, '$.software[*].nome') as software,
-      s.dados->'servicos' as servicos
+      s.dados->'servicos' as servicos,
+      s.dados->'saude'->'backup' as backup
     from inventario_snapshot s
     join agentes a on a.id = s.agente_id and a.revogado_em is null
     where s.maquina_id in (${sql.join(
@@ -61,6 +66,7 @@ async function inventariosDeBackup(
       coletadoEm: new Date(x.coletado_em).toISOString(),
       software: (x.software ?? []).map((nome) => ({ nome })),
       servicos: x.servicos ?? [],
+      windows: x.backup ?? null,
     });
   }
   return mapa;
@@ -125,6 +131,7 @@ export function rotasBackup(appBase: FastifyInstance): void {
           inventario: inv,
           coletadoEm: inv?.coletadoEm ?? null,
           agora,
+          windows: inv?.windows ?? null,
         });
         resumo[s.estado] += 1;
         return {
@@ -137,6 +144,7 @@ export function rotasBackup(appBase: FastifyInstance): void {
           motivo: s.motivo,
           programa: s.programa,
           coletadoEm: inv?.coletadoEm ?? null,
+          ultimoBackupEm: inv?.windows?.ultimoSucessoEm ?? null,
         };
       });
       return { padrao, resumo, maquinas: lista };

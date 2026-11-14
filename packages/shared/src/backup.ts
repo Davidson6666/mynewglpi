@@ -222,6 +222,8 @@ export interface MaquinaNoBackup {
   programa: string | null;
   /** When the latest inventory of the valid agent arrived. */
   coletadoEm: string | null;
+  /** The moment of the last successful Windows backup (agent 0.22.0 and later); null when it is not read or never happened. */
+  ultimoBackupEm: string | null;
 }
 
 export interface BackupDoCliente {

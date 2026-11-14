@@ -28,7 +28,7 @@ import { Carregando, ErroAoCarregar, Vazio } from '@/components/ui/estados';
 import { api, mensagemDeErro } from '@/lib/api';
 import { useEnvio } from '@/lib/envio';
 import { tem, useSessao } from '@/lib/sessao';
-import { cn } from '@/lib/utils';
+import { cn, formatarDataHora } from '@/lib/utils';
 
 // The tab "Backup" of a customer (David, 2026-11-14; docs/superpowers/specs/2026-11-14-status-de-backup-design.md): what each customer and
 // each machine must have, and the state of every machine. Metadata only. The state is read from the inventory the agent already sends.
@@ -171,7 +171,10 @@ function LinhaDaMaquina({
         </Link>
         <EstadoDoBackupEtiqueta estado={m.estado} />
       </div>
-      <p className="text-sm text-muted-foreground">{m.motivo}</p>
+      <p className="text-sm text-muted-foreground">
+        {m.motivo}
+        {m.ultimoBackupEm && ` Último backup do Windows: ${formatarDataHora(m.ultimoBackupEm)}.`}
+      </p>
       <div className="flex flex-wrap items-center gap-2">
         <label className="text-xs text-muted-foreground" htmlFor={`backup-${m.id}`}>
           Backup desta máquina
@@ -225,9 +228,10 @@ export function BackupDoClienteTab({ clienteId }: { clienteId: string }) {
       />
       <Alerta tipo="info">
         O sistema só olha dados que o agente já manda (programas, serviços e datas), nunca o
-        conteúdo do backup. Para programas de terceiros, "Em dia" quer dizer instalado e com o
-        serviço rodando: a data do último backup ainda não é lida. A leitura do Backup do Windows
-        chega com o agente 0.22.0.
+        conteúdo do backup. Backup do Windows: o agente 0.22.0 ou mais novo lê a data do último
+        backup do "Backup e Restauração" e do Windows Server Backup. O Histórico de Arquivos e o
+        backup do OneDrive não entram. Programas de terceiros: "Em dia" quer dizer instalado e com o
+        serviço rodando; a data do último backup deles ainda não é lida.
       </Alerta>
       {maquinas.length === 0 ? (
         <Vazio titulo="Nenhuma máquina ativa neste cliente" />

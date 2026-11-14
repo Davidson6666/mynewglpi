@@ -13,12 +13,37 @@ import (
 
 // Saude is the optional "saude" group of the inventory. Every part may be missing.
 type Saude struct {
-	Discos  []DiscoSaude  `json:"discos,omitempty"`
-	Bateria *Bateria      `json:"bateria,omitempty"`
-	Falhas  *Falhas       `json:"falhas30d,omitempty"`
-	Windows *WindowsSaude `json:"windows,omitempty"`
-	Win11   *Win11        `json:"win11,omitempty"`
-	Uso     *Uso          `json:"uso,omitempty"`
+	Discos  []DiscoSaude   `json:"discos,omitempty"`
+	Bateria *Bateria       `json:"bateria,omitempty"`
+	Falhas  *Falhas        `json:"falhas30d,omitempty"`
+	Windows *WindowsSaude  `json:"windows,omitempty"`
+	Win11   *Win11         `json:"win11,omitempty"`
+	Uso     *Uso           `json:"uso,omitempty"`
+	Backup  *BackupWindows `json:"backup,omitempty"`
+}
+
+// BackupWindows is what the Windows backup log says (agent 0.22.0; David, 2026-11-14, docs/superpowers/specs/2026-11-14-status-de-backup-design.md):
+// the moment of the last successful backup (UTC) and whether the newest backup event is a failure. Only a date and a flag: never the text of an
+// event, a path or a file name. A machine that never made a backup sends the group with both empty.
+type BackupWindows struct {
+	UltimoSucessoEm *string `json:"ultimoSucessoEm"`
+	UltimoFalhou    *bool   `json:"ultimoFalhou"`
+}
+
+// BackupDosEventos works the group out from the newest success and the newest failure of the Windows backup log. `houveEvento` says whether
+// the log has any event at all (nil dates with events means the log has no success or failure of the kinds that are read).
+func BackupDosEventos(ultimoSucesso, ultimaFalha *time.Time, houveEvento bool) *BackupWindows {
+	b := &BackupWindows{}
+	if !houveEvento && ultimoSucesso == nil && ultimaFalha == nil {
+		return b
+	}
+	if ultimoSucesso != nil {
+		d := ultimoSucesso.UTC().Format(time.RFC3339)
+		b.UltimoSucessoEm = &d
+	}
+	falhou := ultimaFalha != nil && (ultimoSucesso == nil || ultimaFalha.After(*ultimoSucesso))
+	b.UltimoFalhou = &falhou
+	return b
 }
 
 // DiscoSaude is one physical disk. nil = the disk does not report it.
@@ -70,11 +95,12 @@ type Uso struct {
 
 // SaudePrivilegiada is the half the executor reads and leaves in the agent's data folder (saude.json).
 type SaudePrivilegiada struct {
-	Discos            []DiscoSaude `json:"discos,omitempty"`
-	Bateria           *Bateria     `json:"bateria,omitempty"`
-	Falhas            *Falhas      `json:"falhas30d,omitempty"`
-	UltimaAtualizacao *string      `json:"ultimaAtualizacao,omitempty"`
-	BitLocker         *string      `json:"bitlocker,omitempty"`
+	Discos            []DiscoSaude   `json:"discos,omitempty"`
+	Bateria           *Bateria       `json:"bateria,omitempty"`
+	Falhas            *Falhas        `json:"falhas30d,omitempty"`
+	UltimaAtualizacao *string        `json:"ultimaAtualizacao,omitempty"`
+	BitLocker         *string        `json:"bitlocker,omitempty"`
+	Backup            *BackupWindows `json:"backup,omitempty"`
 }
 
 // The limits are the same as the server's (packages/shared/src/agente.ts, saudeSchema).
@@ -171,6 +197,7 @@ func JuntarSaude(coletor *Saude, exec *SaudePrivilegiada) *Saude {
 		s.Discos = exec.Discos
 		s.Bateria = exec.Bateria
 		s.Falhas = exec.Falhas
+		s.Backup = exec.Backup
 		if exec.UltimaAtualizacao != nil || exec.BitLocker != nil {
 			w := WindowsSaude{}
 			if s.Windows != nil {
@@ -193,11 +220,13 @@ func (sp *SaudePrivilegiada) Normalizar() {
 	sp.Falhas = normalizarFalhas(sp.Falhas)
 	sp.UltimaAtualizacao = dataSaude(sp.UltimaAtualizacao)
 	sp.BitLocker = daLista(sp.BitLocker, BitLockerLigado, BitLockerDesligado, BitLockerSuspenso)
+	sp.Backup = normalizarBackup(sp.Backup)
 }
 
 func (s *Saude) normalizar() {
 	s.Discos = normalizarDiscos(s.Discos)
 	s.Falhas = normalizarFalhas(s.Falhas)
+	s.Backup = normalizarBackup(s.Backup)
 	if s.Windows != nil {
 		s.Windows.UltimaAtualizacao = dataSaude(s.Windows.UltimaAtualizacao)
 		s.Windows.BitLocker = daLista(s.Windows.BitLocker, BitLockerLigado, BitLockerDesligado, BitLockerSuspenso)
@@ -241,6 +270,23 @@ func normalizarDiscos(ds []DiscoSaude) []DiscoSaude {
 		r = r[:maxDiscosSaude]
 	}
 	return r
+}
+
+// normalizarBackup keeps a date only when it reads as an instant (UTC, RFC 3339); the group itself stays (empty = never made a backup).
+func normalizarBackup(b *BackupWindows) *BackupWindows {
+	if b == nil {
+		return nil
+	}
+	c := *b
+	if c.UltimoSucessoEm != nil {
+		if t, err := time.Parse(time.RFC3339, *c.UltimoSucessoEm); err != nil {
+			c.UltimoSucessoEm = nil
+		} else {
+			d := t.UTC().Format(time.RFC3339)
+			c.UltimoSucessoEm = &d
+		}
+	}
+	return &c
 }
 
 func normalizarFalhas(f *Falhas) *Falhas {

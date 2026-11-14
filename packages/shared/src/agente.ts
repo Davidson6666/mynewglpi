@@ -158,6 +158,15 @@ export const saudeSchema = z
       })
       .strict()
       .optional(),
+    // The Windows backup log (agent 0.22.0; 2026-11-14): the moment of the last successful backup and whether the newest backup event is a
+    // failure. Both empty = the log has no backup at all. Never an event text, a path or a file name.
+    backup: z
+      .object({
+        ultimoSucessoEm: z.iso.datetime({ offset: true }).nullable(),
+        ultimoFalhou: simNaoOuNulo,
+      })
+      .strict()
+      .optional(),
   })
   .strict();
 

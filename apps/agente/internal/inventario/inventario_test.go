@@ -44,6 +44,9 @@ var camposAprovados = []string{
 	"saude.falhas30d.travamentos",
 	"saude.windows.ultimaAtualizacao", "saude.windows.reinicioPendente", "saude.windows.ativado", "saude.windows.firewallLigado",
 	"saude.windows.bitlocker",
+	// Added on 2026-11-14, approved by the David ("fase 2 do backup", design docs/superpowers/specs/2026-11-14-status-de-backup-design.md):
+	// the moment of the last successful Windows backup and whether the newest backup event is a failure; never an event text or a path.
+	"saude.backup.ultimoSucessoEm", "saude.backup.ultimoFalhou",
 	"saude.win11.tpm2", "saude.win11.secureBoot", "saude.win11.uefi",
 	"saude.uso.diasLigado", "saude.uso.memoriaUsoPercent", "saude.uso.inicializacao",
 }
@@ -126,6 +129,7 @@ func saudeCompleta() *Saude {
 	horas := int64(1200)
 	ciclos := uint32(300)
 	data, bit := "2026-10-30", BitLockerLigado
+	backupEm := "2026-11-12T22:05:00Z"
 	return &Saude{
 		Discos:  []DiscoSaude{{Nome: "Disco 0", FalhaPrevista: &nao, TemperaturaC: &temp, HorasLigado: &horas, DesgastePercent: &desg}},
 		Bateria: &Bateria{CapacidadeProjeto: 50000, CapacidadeAtual: 45000, Ciclos: &ciclos},
@@ -133,6 +137,7 @@ func saudeCompleta() *Saude {
 		Windows: &WindowsSaude{UltimaAtualizacao: &data, ReinicioPendente: &nao, Ativado: &sim, FirewallLigado: &sim, BitLocker: &bit},
 		Win11:   &Win11{Tpm2: &sim, SecureBoot: &sim, Uefi: &sim},
 		Uso:     &Uso{DiasLigado: &dias, MemoriaUsoPercent: &mem, Inicializacao: []string{"OneDrive"}},
+		Backup:  &BackupWindows{UltimoSucessoEm: &backupEm, UltimoFalhou: &nao},
 	}
 }
 

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
+	"time"
 )
 
 func nvmeLog(tempK uint16, usado byte, horas uint64) []byte {
@@ -173,5 +174,72 @@ func TestSaudePrivilegiadaValida(t *testing.T) {
 	sp.Normalizar()
 	if sp.UltimaAtualizacao != nil || sp.BitLocker != nil {
 		t.Fatal("data ou estado inválido devia sumir")
+	}
+}
+
+func instante(s string) *time.Time {
+	t, err := time.Parse(time.RFC3339, s)
+	if err != nil {
+		panic(err)
+	}
+	return &t
+}
+
+// The Windows backup (agent 0.22.0): only the date of the last success and whether the last one failed, never the text of an event.
+func TestBackupDosEventos(t *testing.T) {
+	// Nothing recorded at all in the backup log: the machine never made one (the group goes, with no date).
+	b := BackupDosEventos(nil, nil, false)
+	if b == nil || b.UltimoSucessoEm != nil || b.UltimoFalhou != nil {
+		t.Fatalf("sem nenhum evento devia dar um grupo vazio: %+v", b)
+	}
+	// Only successes: the date of the newest and "did not fail".
+	b = BackupDosEventos(instante("2026-11-12T22:05:00Z"), nil, true)
+	if b.UltimoSucessoEm == nil || *b.UltimoSucessoEm != "2026-11-12T22:05:00Z" || b.UltimoFalhou == nil || *b.UltimoFalhou {
+		t.Fatalf("só sucesso: %+v", b)
+	}
+	// A failure older than the success: the last one worked.
+	b = BackupDosEventos(instante("2026-11-12T22:05:00Z"), instante("2026-11-10T22:05:00Z"), true)
+	if *b.UltimoFalhou {
+		t.Fatal("falha antiga não conta")
+	}
+	// A failure newer than the success: the last one failed (the date of the last success stays).
+	b = BackupDosEventos(instante("2026-11-12T22:05:00Z"), instante("2026-11-13T22:05:00Z"), true)
+	if !*b.UltimoFalhou || *b.UltimoSucessoEm != "2026-11-12T22:05:00Z" {
+		t.Fatalf("falha mais nova: %+v", b)
+	}
+	// Failures only, never a success.
+	b = BackupDosEventos(nil, instante("2026-11-13T22:05:00Z"), true)
+	if b.UltimoSucessoEm != nil || b.UltimoFalhou == nil || !*b.UltimoFalhou {
+		t.Fatalf("só falha: %+v", b)
+	}
+	// The date goes in UTC whatever the zone of the time.
+	local := time.FixedZone("BRT", -3*3600)
+	t0 := time.Date(2026, 11, 12, 19, 5, 0, 0, local)
+	b = BackupDosEventos(&t0, nil, true)
+	if *b.UltimoSucessoEm != "2026-11-12T22:05:00Z" {
+		t.Fatalf("devia ir em UTC: %s", *b.UltimoSucessoEm)
+	}
+}
+
+func TestBackupJuntaEValida(t *testing.T) {
+	ok := "2026-11-12T22:05:00Z"
+	nao := false
+	exec := &SaudePrivilegiada{Backup: &BackupWindows{UltimoSucessoEm: &ok, UltimoFalhou: &nao}}
+	if s := JuntarSaude(nil, exec); s == nil || s.Backup == nil || s.Backup.UltimoSucessoEm == nil {
+		t.Fatal("o backup do executor devia ir no grupo")
+	}
+	// An invalid date from the file is dropped, never sent.
+	ruim := "ontem"
+	exec = &SaudePrivilegiada{Backup: &BackupWindows{UltimoSucessoEm: &ruim, UltimoFalhou: &nao}}
+	exec.Normalizar()
+	if exec.Backup == nil || exec.Backup.UltimoSucessoEm != nil {
+		t.Fatalf("data inválida devia sumir: %+v", exec.Backup)
+	}
+	// A change of the date counts as a change of the inventory (it must reach the server).
+	a := &Inventario{Saude: &Saude{Backup: &BackupWindows{UltimoSucessoEm: &ok}}}
+	novo := "2026-11-13T22:05:00Z"
+	b := &Inventario{Saude: &Saude{Backup: &BackupWindows{UltimoSucessoEm: &novo}}}
+	if a.Estavel() == b.Estavel() {
+		t.Fatal("a data do último backup conta como mudança")
 	}
 }
