@@ -10,7 +10,7 @@ O técnico (e, numa versão simples, o cliente) entende em um relatório: o esta
 
 - **Dados novos vêm do agente**, numa versão nova. Cada campo novo entra na lista de campos aprovados (teste `TestOEnvioTemSoOsCamposDaListaAprovada`).
 - **Preço (aprovado pelo David em 2026-11-14, "aprovo tudo"):** preço médio de peças e de máquina nova, pesquisado na internet por uma rotina semanal (não sob demanda). A pesquisa leva só o nome da peça ou o modelo, nunca dado de cliente. Para cada item o sistema guarda mínimo, máximo, mediana, número de lojas e a data. Preço fora da curva é descartado antes da média. O relatório mostra "preço médio de N lojas em dd/mm/aaaa"; pesquisa velha ou com poucas lojas baixa a confiança.
-- **Fontes:** API oficial primeiro (ex.: Mercado Livre). Raspagem de site de loja só depois de checar os termos de uso de cada site e com aprovação do David, por fonte. A tabela da loja continua como referência de peças que a loja vende.
+- **Fontes:** API oficial primeiro (ex.: Mercado Livre). Raspagem de site de loja: o David confirmou todos os sites (2026-11-14). Antes de codar cada um, checo os termos de uso e o robots.txt daquele site e mostro o resultado; se o termo proibir a coleta, o site fica de fora e eu aviso. A tabela da loja continua como referência de peças que a loja vende.
 - **Veredito por máquina** (um só): `upgrade_simples`, `upgrade_com_placa`, `trocar_maquina` ou `vale_a_pena_manter`. Cada um com os motivos em frase.
 - **Confiança** por recomendação: alta (todos os dados necessários), média (faltou um campo), baixa (modelo fora da tabela).
 - **Limites reconhecidos:** a fonte de alimentação (wattagem) não é lida por software. O relatório manda conferir no local.
@@ -82,6 +82,6 @@ Prioridade dos upgrades (ordem de efeito no desempenho): SSD, memória (com cana
 ## Pendências para o David
 
 - Confirmar a faixa de preço por nível (entrada, intermediária, avançada) e quem atualiza a tabela.
-- Confirmar se pode raspar sites de loja (além das APIs oficiais), site por site.
+- Checar termos de uso e robots.txt de cada site antes da implementação (resultado vai ao David).
 - Confirmar se a tabela de peças da loja tem as peças que podem ser recomendadas (memória, SSD, processador, placa).
 - Decidir a versão do agente que leva esses campos (sugestão: 0.23.0, separada do backup).
