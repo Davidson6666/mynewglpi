@@ -113,6 +113,8 @@ export const ACOES_AUDITORIA = [
   'agendamento_criado',
   'agendamento_alterado',
   'agendamento_apagado',
+  // 2026-11-14: the backup the team expects of a machine (migration 0062).
+  'backup_esperado_alterado',
 ] as const;
 export type AcaoAuditoria = (typeof ACOES_AUDITORIA)[number];
 

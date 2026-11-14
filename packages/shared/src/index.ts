@@ -28,3 +28,4 @@ export * from './orcamentos.js';
 export * from './ficha-cliente.js';
 export * from './rede.js';
 export * from './agendamentos.js';
+export * from './backup.js';
