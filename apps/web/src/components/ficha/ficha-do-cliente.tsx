@@ -34,6 +34,7 @@ import {
   type FichaForm,
 } from '@/lib/ficha';
 import { useEnvio } from '@/lib/envio';
+import type { ClienteDetalhe, Unidade } from '@/lib/tipos';
 import { CampoSenha } from './campo-senha';
 import { CamposExtras } from './campos-extras';
 import { PainelBling } from './painel-bling';
@@ -58,6 +59,11 @@ export function FichaDoCliente({ clienteId }: { clienteId: string }) {
     queryKey: ['ficha', clienteId],
     queryFn: () => api<FichaCliente>(`/api/clientes/${clienteId}/ficha`),
   });
+  // The units and sectors of the customer, for the place of each piece of equipment (the customer page already loaded them).
+  const cliente = useQuery({
+    queryKey: ['cliente', clienteId],
+    queryFn: () => api<ClienteDetalhe>(`/api/clientes/${clienteId}`),
+  });
   const [reinicio, setReinicio] = useState(0);
   // The "saved" notice lives here: the form below starts again with the new sheet right after a save.
   const [salva, setSalva] = useState(false);
@@ -72,6 +78,7 @@ export function FichaDoCliente({ clienteId }: { clienteId: string }) {
       key={`${q.data.atualizadoEm ?? 'nova'}-${reinicio}`}
       ficha={q.data}
       clienteId={clienteId}
+      unidades={cliente.data?.unidades ?? []}
       salva={salva}
       aoSalvar={() => setSalva(true)}
       aoEditar={() => setSalva(false)}
@@ -86,6 +93,7 @@ export function FichaDoCliente({ clienteId }: { clienteId: string }) {
 function Formulario({
   ficha,
   clienteId,
+  unidades,
   salva,
   aoSalvar,
   aoEditar,
@@ -93,6 +101,7 @@ function Formulario({
 }: {
   ficha: FichaCliente;
   clienteId: string;
+  unidades: Unidade[];
   salva: boolean;
   aoSalvar: () => void;
   aoEditar: () => void;
@@ -517,6 +526,38 @@ function Formulario({
                       maxLength={300}
                       onChange={(e) => trocarAtivo(a.chave, { ipAcesso: e.target.value })}
                     />
+                    <Selecao
+                      rotulo="Unidade onde está"
+                      value={a.unidadeId}
+                      onChange={(e) =>
+                        // Another unit: the old sector would not belong to it.
+                        trocarAtivo(a.chave, { unidadeId: e.target.value, setorId: '' })
+                      }
+                    >
+                      <option value="">Sem local definido</option>
+                      {unidades
+                        .filter((u) => u.ativo || u.id === a.unidadeId)
+                        .map((u) => (
+                          <option key={u.id} value={u.id}>
+                            {u.nome}
+                          </option>
+                        ))}
+                    </Selecao>
+                    <Selecao
+                      rotulo="Setor onde está"
+                      value={a.setorId}
+                      disabled={a.unidadeId === ''}
+                      onChange={(e) => trocarAtivo(a.chave, { setorId: e.target.value })}
+                    >
+                      <option value="">Sem setor</option>
+                      {(unidades.find((u) => u.id === a.unidadeId)?.setores ?? [])
+                        .filter((s) => s.ativo || s.id === a.setorId)
+                        .map((s) => (
+                          <option key={s.id} value={s.id}>
+                            {s.nome}
+                          </option>
+                        ))}
+                    </Selecao>
                     <Campo
                       rotulo="Usuário do administrador"
                       value={a.usuario}

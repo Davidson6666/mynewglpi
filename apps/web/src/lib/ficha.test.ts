@@ -39,6 +39,8 @@ const ficha: FichaCliente = {
       usuario: 'admin',
       temSenha: true,
       observacoes: null,
+      unidadeId: 'u1',
+      setorId: 's1',
       extras: [{ id: 'e2', rotulo: 'Wi-Fi', secreto: true, valor: null, temValor: true }],
     },
     {
@@ -50,6 +52,8 @@ const ficha: FichaCliente = {
       usuario: null,
       temSenha: false,
       observacoes: null,
+      unidadeId: null,
+      setorId: null,
       extras: [],
     },
   ],
@@ -98,6 +102,25 @@ describe('a ficha no formulário', () => {
     expect(e.ativos?.[2] && 'id' in e.ativos[2]).toBe(false);
     expect(e.contatos?.[1] && 'id' in e.contatos[1]).toBe(false);
     expect(e.extras?.[1] && 'id' in e.extras[1]).toBe(false);
+  });
+
+  it('o local do equipamento (unidade e setor) vai e volta; vazio vira null e o setor some sem unidade', () => {
+    const f = fichaParaForm(ficha);
+    expect(f.ativos[0]).toMatchObject({ unidadeId: 'u1', setorId: 's1' });
+    expect(f.ativos[1]).toMatchObject({ unidadeId: '', setorId: '' });
+    const e = formParaEntrada(f, ficha.atualizadoEm);
+    expect(e.ativos?.[0]).toMatchObject({ unidadeId: 'u1', setorId: 's1' });
+    // Always sent, even empty: null clears the place.
+    expect(e.ativos?.[1]).toMatchObject({ unidadeId: null, setorId: null });
+    const sem = fichaParaForm(ficha);
+    const a0 = sem.ativos[0];
+    if (!a0) throw new Error('sem ativo');
+    a0.unidadeId = '';
+    a0.setorId = 's1'; // a leftover sector must not travel without its unit
+    expect(formParaEntrada(sem, ficha.atualizadoEm).ativos?.[0]).toMatchObject({
+      unidadeId: null,
+      setorId: null,
+    });
   });
 
   it('as chaves locais dos itens novos são diferentes', () => {
@@ -164,6 +187,9 @@ describe('a proposta de importação no formulário', () => {
       senha: { modo: 'definir', texto: 'da-planilha' },
     });
     expect(f.ativos[1]).toMatchObject({ nome: 'Novo', temSenha: false, senha: { modo: 'manter' } });
+    // The proposal does not carry the place (the spreadsheet has none): who was already somewhere keeps it, a new one has none.
+    expect(f.ativos[0]).toMatchObject({ unidadeId: 'u1', setorId: 's1' });
+    expect(f.ativos[1]).toMatchObject({ unidadeId: '', setorId: '' });
     expect(f.ativos[1]?.id).toBeUndefined();
   });
 });

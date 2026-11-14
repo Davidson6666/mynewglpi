@@ -49,6 +49,9 @@ export interface AtivoForm {
   ipAcesso: string;
   usuario: string;
   observacoes: string;
+  /** Where the equipment is (the network map): the id of a unit and of a sector, or '' for none. */
+  unidadeId: string;
+  setorId: string;
   temSenha: boolean;
   senha: SenhaForm;
   extras: ExtraForm[];
@@ -97,6 +100,8 @@ export const novoAtivo = (tipo: TipoAtivoFicha = 'roteador'): AtivoForm => ({
   ipAcesso: '',
   usuario: '',
   observacoes: '',
+  unidadeId: '',
+  setorId: '',
   temSenha: false,
   senha: manter,
   extras: [],
@@ -140,6 +145,8 @@ export function fichaParaForm(f: FichaCliente): FichaForm {
       ipAcesso: a.ipAcesso ?? '',
       usuario: a.usuario ?? '',
       observacoes: a.observacoes ?? '',
+      unidadeId: a.unidadeId ?? '',
+      setorId: a.setorId ?? '',
       temSenha: a.temSenha,
       senha: manter,
       extras: a.extras.map(extraDoServidor),
@@ -190,6 +197,9 @@ export function formParaEntrada(form: FichaForm, atualizadoEm: string | null): F
       usuario: a.usuario,
       ...senhaParaEntrada(a.senha),
       observacoes: a.observacoes,
+      // The place is always sent (null clears it); a sector never travels without its unit.
+      unidadeId: a.unidadeId === '' ? null : a.unidadeId,
+      setorId: a.unidadeId === '' || a.setorId === '' ? null : a.setorId,
       extras: a.extras.map(extraParaEntrada),
     })),
     extras: form.extras.map(extraParaEntrada),
@@ -199,6 +209,7 @@ export function formParaEntrada(form: FichaForm, atualizadoEm: string | null): F
 /** The proposal of an import, as a form to review. The passwords of the file are set to be saved; who had a password still has one. */
 export function propostaParaForm(p: PropostaDaImportacao, atual: FichaCliente): FichaForm {
   const comSenha = new Set(atual.ativos.filter((a) => a.temSenha).map((a) => a.id));
+  const localAtual = new Map(atual.ativos.map((a) => [a.id, a] as const));
   const extra = (e: PropostaDaImportacao['ficha']['extras'][number]): ExtraForm => {
     const texto = e.valor ?? '';
     return {
@@ -237,6 +248,9 @@ export function propostaParaForm(p: PropostaDaImportacao, atual: FichaCliente): 
       ipAcesso: a.ipAcesso ?? '',
       usuario: a.usuario ?? '',
       observacoes: a.observacoes ?? '',
+      // The spreadsheet has no place: whoever was already somewhere keeps it.
+      unidadeId: (a.id ? localAtual.get(a.id)?.unidadeId : null) ?? '',
+      setorId: (a.id ? localAtual.get(a.id)?.setorId : null) ?? '',
       temSenha: a.id !== undefined && comSenha.has(a.id),
       senha: a.senha ? { modo: 'definir', texto: a.senha } : manter,
       extras: a.extras.map(extra),
