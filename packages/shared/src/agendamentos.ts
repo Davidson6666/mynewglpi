@@ -110,3 +110,7 @@ export const criarAgendamentoSchema = z
     }
   });
 export type CriarAgendamento = z.input<typeof criarAgendamentoSchema>;
+
+/** What happened to one machine in one occurrence (the final result of a "pedida" comes from its own action). */
+export const RESULTADOS_EXECUCAO_AGENDADA = ['pedida', 'recusada', 'pulada'] as const;
+export type ResultadoExecucaoAgendada = (typeof RESULTADOS_EXECUCAO_AGENDADA)[number];

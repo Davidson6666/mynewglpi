@@ -25,6 +25,9 @@ import {
   TIPOS_USUARIO,
   URGENCIAS,
   VISIBILIDADES_ARTIGO,
+  ALVOS_DO_AGENDAMENTO,
+  REPETICOES,
+  RESULTADOS_EXECUCAO_AGENDADA,
 } from '@glpi/shared';
 import { sql, type SQL } from 'drizzle-orm';
 import {
@@ -1753,5 +1756,125 @@ export const fichaCamposExtras = pgTable(
       foreignColumns: [fichaAtivos.id, fichaAtivos.clienteId],
     }).onDelete('cascade'),
     index('ficha_campos_extras_cliente_idx').on(t.clienteId, t.posicao),
+  ],
+);
+
+// ---------- Scheduled and repeated actions (2026-11-14, migration 0061) ----------
+// The tables are read through the application role (RLS: the team, inside the portfolio) and written only by the database functions
+// (agendamento_criar, agendamento_pausar, agendamento_apagar and the minute job of the system role).
+export const agendamentos = pgTable(
+  'agendamentos',
+  {
+    id: id(),
+    clienteId: uuid('cliente_id')
+      .notNull()
+      .references(() => clientes.id),
+    nome: text('nome'),
+    acao: text('acao').notNull(),
+    alvo: text('alvo', { enum: ALVOS_DO_AGENDAMENTO }).notNull(),
+    repeticao: text('repeticao', { enum: REPETICOES }).notNull(),
+    hora: time('hora').notNull(),
+    dataInicial: date('data_inicial'),
+    diaDaSemana: smallint('dia_da_semana'),
+    diaDoMes: smallint('dia_do_mes'),
+    janelaHoras: smallint('janela_horas').notNull().default(8),
+    ativo: boolean('ativo').notNull().default(true),
+    proximaEm: ts('proxima_em'),
+    criadoPorId: uuid('criado_por_id')
+      .notNull()
+      .references(() => usuarios.id),
+    criadoEm: agora('criado_em'),
+    apagadoEm: ts('apagado_em'),
+  },
+  (t) => [unique('agendamentos_id_cliente_unico').on(t.id, t.clienteId)],
+);
+
+export const agendamentoMaquinas = pgTable(
+  'agendamento_maquinas',
+  {
+    agendamentoId: uuid('agendamento_id').notNull(),
+    maquinaId: uuid('maquina_id').notNull(),
+    clienteId: uuid('cliente_id').notNull(),
+  },
+  (t) => [
+    primaryKey({ name: 'agendamento_maquinas_pk', columns: [t.agendamentoId, t.maquinaId] }),
+    foreignKey({
+      name: 'agendamento_maquinas_agendamento_fk',
+      columns: [t.agendamentoId, t.clienteId],
+      foreignColumns: [agendamentos.id, agendamentos.clienteId],
+    }),
+    foreignKey({
+      name: 'agendamento_maquinas_maquina_fk',
+      columns: [t.maquinaId, t.clienteId],
+      foreignColumns: [maquinas.id, maquinas.clienteId],
+    }),
+  ],
+);
+
+/** History (insert-only): the window that opened for a schedule. */
+export const agendamentoOcorrencias = pgTable(
+  'agendamento_ocorrencias',
+  {
+    id: id(),
+    agendamentoId: uuid('agendamento_id').notNull(),
+    clienteId: uuid('cliente_id').notNull(),
+    previstaEm: ts('prevista_em').notNull(),
+    fechaEm: ts('fecha_em').notNull(),
+    criadoEm: agora('criado_em'),
+  },
+  (t) => [
+    unique('agendamento_ocorrencias_id_cliente_unico').on(t.id, t.clienteId),
+    unique('agendamento_ocorrencias_unica').on(t.agendamentoId, t.previstaEm),
+    foreignKey({
+      name: 'agendamento_ocorrencias_agendamento_fk',
+      columns: [t.agendamentoId, t.clienteId],
+      foreignColumns: [agendamentos.id, agendamentos.clienteId],
+    }),
+  ],
+);
+
+/** History (insert-only): one row per machine and occurrence. */
+export const agendamentoExecucoes = pgTable(
+  'agendamento_execucoes',
+  {
+    id: id(),
+    ocorrenciaId: uuid('ocorrencia_id').notNull(),
+    maquinaId: uuid('maquina_id').notNull(),
+    clienteId: uuid('cliente_id').notNull(),
+    resultado: text('resultado', { enum: RESULTADOS_EXECUCAO_AGENDADA }).notNull(),
+    motivo: text('motivo'),
+    acaoId: uuid('acao_id').references(() => acoesRemotas.id),
+    criadoEm: agora('criado_em'),
+  },
+  (t) => [
+    unique('agendamento_execucoes_unica').on(t.ocorrenciaId, t.maquinaId),
+    foreignKey({
+      name: 'agendamento_execucoes_ocorrencia_fk',
+      columns: [t.ocorrenciaId, t.clienteId],
+      foreignColumns: [agendamentoOcorrencias.id, agendamentoOcorrencias.clienteId],
+    }),
+    foreignKey({
+      name: 'agendamento_execucoes_maquina_fk',
+      columns: [t.maquinaId, t.clienteId],
+      foreignColumns: [maquinas.id, maquinas.clienteId],
+    }),
+    index('agendamento_execucoes_maquina_idx').on(t.maquinaId),
+  ],
+);
+
+/** History (insert-only): the window of an occurrence was closed. */
+export const agendamentoFechamentos = pgTable(
+  'agendamento_fechamentos',
+  {
+    ocorrenciaId: uuid('ocorrencia_id').primaryKey(),
+    clienteId: uuid('cliente_id').notNull(),
+    criadoEm: agora('criado_em'),
+  },
+  (t) => [
+    foreignKey({
+      name: 'agendamento_fechamentos_ocorrencia_fk',
+      columns: [t.ocorrenciaId, t.clienteId],
+      foreignColumns: [agendamentoOcorrencias.id, agendamentoOcorrencias.clienteId],
+    }),
   ],
 );

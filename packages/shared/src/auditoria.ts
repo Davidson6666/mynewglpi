@@ -109,6 +109,10 @@ export const ACOES_AUDITORIA = [
   'ficha_importada',
   'bling_conectado',
   'bling_consultado',
+  // 2026-11-14: scheduled and repeated actions (migration 0061).
+  'agendamento_criado',
+  'agendamento_alterado',
+  'agendamento_apagado',
 ] as const;
 export type AcaoAuditoria = (typeof ACOES_AUDITORIA)[number];
 
