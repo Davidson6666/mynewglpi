@@ -4,6 +4,7 @@ import { ArrowLeft, Pencil, Plus } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { Link, useParams } from 'react-router';
 import { FichaDoCliente } from '@/components/ficha/ficha-do-cliente';
+import { BackupDoClienteTab } from '@/components/backup/backup-do-cliente';
 import { RedeDoClienteTab } from '@/components/rede/rede-do-cliente';
 import { FormCliente } from '@/components/formularios/cliente';
 import {
@@ -185,6 +186,11 @@ function Ficha({ c }: { c: ClienteDetalhe }) {
             id: 'rede',
             rotulo: 'Rede',
             conteudo: <RedeDoClienteTab clienteId={c.id} />,
+          },
+          {
+            id: 'backup',
+            rotulo: 'Backup',
+            conteudo: <BackupDoClienteTab clienteId={c.id} />,
           },
           {
             id: 'unidades',
