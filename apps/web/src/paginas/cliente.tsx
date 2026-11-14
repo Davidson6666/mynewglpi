@@ -15,6 +15,7 @@ import {
 } from '@/components/formularios/estrutura';
 import { FormMaquina } from '@/components/formularios/maquina';
 import { AcoesRemotasDoCliente } from '@/components/implantacao/acoes-do-cliente';
+import { AgendamentosDoCliente } from '@/components/implantacao/agendamentos';
 import { CodigosDeImplantacao } from '@/components/implantacao/codigos';
 import { MaquinasPendentes } from '@/components/implantacao/aprovacao';
 import { ArquivosNfoDoCliente } from '@/components/maquinas/arquivos-nfo-cliente';
@@ -326,6 +327,7 @@ function Ficha({ c }: { c: ClienteDetalhe }) {
                     <div className="flex flex-col gap-4">
                       <CodigosDeImplantacao cliente={c} />
                       <AcoesRemotasDoCliente cliente={c} />
+                      {tem(eu, 'executar_acoes_remotas') && <AgendamentosDoCliente cliente={c} />}
                     </div>
                   ),
                 },

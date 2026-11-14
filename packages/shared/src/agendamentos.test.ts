@@ -6,6 +6,7 @@ import {
   REPETICOES,
   ROTULO_REPETICAO,
   criarAgendamentoSchema,
+  descreverQuando,
 } from './agendamentos.js';
 
 const base = {
@@ -94,5 +95,56 @@ describe('criar um agendamento', () => {
     expect(ok({ nome: 'Limpeza da madrugada' }).success).toBe(true);
     expect(ok({ nome: 'x'.repeat(101) }).success).toBe(false);
     expect(ok({ qualquer: 1 }).success).toBe(false);
+  });
+});
+
+describe('o texto de quando roda', () => {
+  const quando = (a: Parameters<typeof descreverQuando>[0]) => descreverQuando(a);
+  it('diz a repetição, o dia e a hora em português', () => {
+    expect(
+      quando({
+        repeticao: 'diaria',
+        hora: '22:00',
+        dataInicial: null,
+        diaDaSemana: null,
+        diaDoMes: null,
+      }),
+    ).toBe('Todo dia, às 22:00');
+    expect(
+      quando({
+        repeticao: 'semanal',
+        hora: '08:30',
+        dataInicial: null,
+        diaDaSemana: 1,
+        diaDoMes: null,
+      }),
+    ).toBe('Toda segunda-feira, às 08:30');
+    expect(
+      quando({
+        repeticao: 'semanal',
+        hora: '08:30',
+        dataInicial: null,
+        diaDaSemana: 0,
+        diaDoMes: null,
+      }),
+    ).toBe('Todo domingo, às 08:30');
+    expect(
+      quando({
+        repeticao: 'mensal',
+        hora: '22:00',
+        dataInicial: null,
+        diaDaSemana: null,
+        diaDoMes: 15,
+      }),
+    ).toBe('Todo dia 15 do mês, às 22:00');
+    expect(
+      quando({
+        repeticao: 'uma_vez',
+        hora: '22:00',
+        dataInicial: '2026-12-01',
+        diaDaSemana: null,
+        diaDoMes: null,
+      }),
+    ).toBe('Uma vez, em 01/12/2026, às 22:00');
   });
 });

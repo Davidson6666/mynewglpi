@@ -181,3 +181,30 @@ export interface OcorrenciaDoAgendamento {
   fechada: boolean;
   execucoes: ExecucaoDaOcorrencia[];
 }
+
+const ARTIGO_DO_DIA = [
+  'Todo domingo',
+  'Toda segunda-feira',
+  'Toda terça-feira',
+  'Toda quarta-feira',
+  'Toda quinta-feira',
+  'Toda sexta-feira',
+  'Todo sábado',
+];
+
+/** "Todo dia, às 22:00", "Toda segunda-feira, às 08:30", "Todo dia 15 do mês, às 22:00", "Uma vez, em 01/12/2026, às 22:00". */
+export function descreverQuando(a: {
+  repeticao: Repeticao;
+  hora: string;
+  dataInicial: string | null;
+  diaDaSemana: number | null;
+  diaDoMes: number | null;
+}): string {
+  const as = `às ${a.hora}`;
+  if (a.repeticao === 'diaria') return `Todo dia, ${as}`;
+  if (a.repeticao === 'semanal')
+    return `${ARTIGO_DO_DIA[a.diaDaSemana ?? 0] ?? 'Toda semana'}, ${as}`;
+  if (a.repeticao === 'mensal') return `Todo dia ${a.diaDoMes ?? 1} do mês, ${as}`;
+  const [ano, mes, dia] = (a.dataInicial ?? '').split('-');
+  return `Uma vez, em ${dia}/${mes}/${ano}, ${as}`;
+}

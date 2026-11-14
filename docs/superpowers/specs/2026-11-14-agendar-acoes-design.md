@@ -10,12 +10,12 @@ A equipe quer deixar a limpeza, o reparo ou a leitura marcados para a madrugada 
 
 - **Janela** (David): cada agendamento tem hora de início e uma janela (padrão 8 horas, de 1 a 12). Dentro dela, cada máquina é tentada assim que aparece online. Fora, a máquina é registrada como "pulada: estava desligada" e tenta na próxima repetição.
 - **Uma vez por ocorrência** (David): se a máquina rodou às 23h, não roda de novo às 3h da mesma janela.
-- **Só leitura e reparo** (David): `gerar_nfo`, `correcao_rapida`, `correcao_profunda`, `windows_update_buscar`, `medir_temperatura`, `limpar_temporarios`, `rede_limpar_dns`. **Nunca** reiniciar, renomear, desinstalar, parar serviço nem trocar papel de parede.
+- **Só leitura e reparo** (David): `gerar_nfo`, `correcao_rapida`, `correcao_profunda`, `windows_update_buscar` e `medir_temperatura` (as cinco que já vão em lote; como construído, `limpar_temporarios` e `rede_limpar_dns` ficaram de fora). **Nunca** reiniciar, renomear, desinstalar, parar serviço nem trocar papel de parede.
 - **Quem pode** (David): quem tem `executar_acoes_remotas`, só nos clientes que enxerga. O pedido sai em nome de quem criou o agendamento (fica no histórico da máquina como ação dele).
 - **Repetição** (minha): uma vez, todo dia, toda semana (dia da semana) ou todo mês (dia 1 a 28). Horário de Brasília (`America/Sao_Paulo`).
 - **Alvo** (minha): "todas as máquinas ativas do cliente" (as novas entram sozinhas) ou "as máquinas marcadas" (lista fixa). Máquina desativada, pendente de aprovação ou de agente legado nunca entra.
 - **Ritmo** (minha): no máximo 5 máquinas novas por minuto e por agendamento, para não sobrecarregar a rede do cliente. A ação de cada máquina segue as travas de sempre (uma por vez, 20 por hora, cliente com ações ligadas).
-- **Registro** (minha): três tabelas de **só inserção** para o histórico: a ocorrência (a janela que abriu) e uma linha por máquina (`pedida`, `recusada` ou `pulada`), ligada à ação real, de modo que o resultado final vem da própria ação. Pausar, editar e apagar o agendamento (o histórico fica).
+- **Registro** (minha): tabelas de **só inserção** para o histórico: a ocorrência (a janela que abriu), uma linha por máquina (`pedida`, `recusada` ou `pulada`), ligada à ação real, de modo que o resultado final vem da própria ação, e o fechamento da janela (`agendamento_fechamentos`). Pausar e apagar o agendamento (o histórico fica). Como construído, **não há edição**: apaga e cria de novo. No máximo 30 agendamentos por cliente.
 - Sem mudança no agente e sem permissão nova.
 
 ## Não objetivos
