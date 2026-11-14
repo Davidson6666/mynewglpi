@@ -114,6 +114,31 @@ describe('o documento da ficha do cliente', () => {
     expect(fichaSchema.safeParse(extras({ valor: 'wifi123' })).success).toBe(true);
   });
 
+  it('o equipamento aceita unidade e setor (ids ou null); setor sem unidade é recusado', () => {
+    const u = '3f8e6f5a-1c2b-4d3e-9a4b-5c6d7e8f9a0b';
+    const st = '4a9f7a6b-2d3c-4e4f-8b5c-6d7e8f9a0b1c';
+    const ok = (extra: Record<string, unknown>) =>
+      fichaSchema.safeParse({ ...vazia, ativos: [ativo(extra)] }).success;
+    expect(ok({ unidadeId: u, setorId: st })).toBe(true);
+    expect(ok({ unidadeId: u })).toBe(true);
+    expect(ok({ unidadeId: null, setorId: null })).toBe(true);
+    expect(ok({})).toBe(true);
+    expect(ok({ setorId: st })).toBe(false);
+    expect(ok({ unidadeId: null, setorId: st })).toBe(false);
+    expect(ok({ unidadeId: 'nao-e-uuid' })).toBe(false);
+  });
+
+  it('o local ausente fica ausente (quer dizer "manter"), e null quer dizer "limpar"', () => {
+    const r = fichaSchema.parse({ ...vazia, ativos: [ativo({})] });
+    expect(r.ativos[0]?.unidadeId).toBeUndefined();
+    expect(r.ativos[0]?.setorId).toBeUndefined();
+    const limpo = fichaSchema.parse({
+      ...vazia,
+      ativos: [ativo({ unidadeId: null, setorId: null })],
+    });
+    expect(limpo.ativos[0]?.unidadeId).toBeNull();
+  });
+
   it('recusa campo desconhecido (documento estrito)', () => {
     expect(fichaSchema.safeParse({ ...vazia, qualquer: 1 }).success).toBe(false);
     expect(

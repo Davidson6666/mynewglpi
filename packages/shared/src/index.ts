@@ -26,3 +26,4 @@ export * from './maquinas-lote.js';
 export * from './nota.js';
 export * from './orcamentos.js';
 export * from './ficha-cliente.js';
+export * from './rede.js';

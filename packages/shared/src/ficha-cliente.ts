@@ -110,9 +110,16 @@ export const ativoSchema = z
       .nullable()
       .optional(),
     observacoes: textoOpcional(LIMITES_FICHA.observacoes),
+    /** Where the equipment is (2026-11-14, the network map): absent = keep, null = no place, an id = that unit / that sector. */
+    unidadeId: z.uuid().nullable().optional(),
+    setorId: z.uuid().nullable().optional(),
     extras: extrasDoItem,
   })
-  .strict();
+  .strict()
+  .refine((a) => !a.setorId || Boolean(a.unidadeId), {
+    message: 'Escolha a unidade do setor.',
+    path: ['setorId'],
+  });
 
 export const geralDaFichaSchema = z
   .object({
@@ -180,6 +187,9 @@ export interface FichaAtivo {
   usuario: string | null;
   temSenha: boolean;
   observacoes: string | null;
+  /** Where the equipment is (null: no place defined yet). */
+  unidadeId: string | null;
+  setorId: string | null;
   extras: FichaCampoExtra[];
 }
 
