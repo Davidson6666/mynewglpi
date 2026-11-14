@@ -14,6 +14,7 @@ import { rotasAcoesRemotas } from './agente/acoes.js';
 import { rotasPapelDeParede } from './agente/papel-de-parede.js';
 import { rotasFicha } from './ficha/rotas.js';
 import { rotasBling } from './bling/rotas.js';
+import { rotasRede } from './rede/rotas.js';
 import { rotasNfo } from './agente/nfo.js';
 import { rotasPublicarVersaoAgente } from './agente/publicar-versao.js';
 import { rotasOrcamentos } from './orcamentos/rotas.js';
@@ -167,6 +168,7 @@ export async function construirApp(
   rotasPapelDeParede(app);
   rotasFicha(app);
   rotasBling(app);
+  rotasRede(app);
   rotasNfo(app);
   rotasPublicarVersaoAgente(app);
   rotasOrcamentos(app);

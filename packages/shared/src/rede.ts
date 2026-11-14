@@ -163,3 +163,46 @@ export function avisosDeRede(
     itens: itens[tipo],
   }));
 }
+
+// ---------- What GET /api/clientes/:id/rede answers ----------
+
+export interface MaquinaNaRede {
+  id: string;
+  nome: string;
+  /** The main IPv4 (the one the warnings compare), or null. */
+  ip: string | null;
+  /** How the main interface connects, from the latest inventory; null when the agent does not tell. */
+  conexao: 'wifi' | 'cabo' | 'outro' | null;
+  statusAgente: string;
+  ultimoContatoEm: string | null;
+}
+
+export interface EquipamentoNaRede {
+  id: string;
+  nome: string | null;
+  tipo: string;
+  marcaModelo: string | null;
+  ipAcesso: string | null;
+}
+
+export interface SetorDaRede {
+  /** Null: "Sem setor" of the unit. */
+  id: string | null;
+  nome: string;
+  maquinas: MaquinaNaRede[];
+  equipamentos: EquipamentoNaRede[];
+}
+
+export interface UnidadeDaRede {
+  id: string;
+  nome: string;
+  ativa: boolean;
+  setores: SetorDaRede[];
+}
+
+export interface RedeDoCliente {
+  unidades: UnidadeDaRede[];
+  /** Network equipment whose unit was not told yet. */
+  semLocal: EquipamentoNaRede[];
+  avisos: AvisoDeRede[];
+}

@@ -37,6 +37,30 @@ export async function notasDasMaquinas(
   return notas;
 }
 
+/** How each machine's main interface connects (wifi, cabo, outro), from its LATEST inventory (VALID agent only). Team only. */
+export async function conexoesDasMaquinas(
+  tx: Tx,
+  ids: string[],
+): Promise<Map<string, 'wifi' | 'cabo' | 'outro'>> {
+  const conexoes = new Map<string, 'wifi' | 'cabo' | 'outro'>();
+  if (ids.length === 0) return conexoes;
+  const r = await tx.execute<{ maquina_id: string; conexao: string | null }>(sql`
+    select distinct on (s.maquina_id) s.maquina_id, s.dados->'rede'->>'conexao' as conexao
+    from inventario_snapshot s
+    join agentes a on a.id = s.agente_id and a.revogado_em is null
+    where s.maquina_id in (${sql.join(
+      ids.map((id) => sql`${id}::uuid`),
+      sql`, `,
+    )})
+    order by s.maquina_id, s.coletado_em desc`);
+  for (const x of r.rows) {
+    if (x.conexao === 'wifi' || x.conexao === 'cabo' || x.conexao === 'outro') {
+      conexoes.set(x.maquina_id, x.conexao);
+    }
+  }
+  return conexoes;
+}
+
 /** Which of these machines have the legacy agent (Windows 7 / Server 2008 R2) as their active agent. Team only (agents are hidden by RLS). */
 export async function maquinasComAgenteLegado(tx: Tx, ids: string[]): Promise<Set<string>> {
   if (ids.length === 0) return new Set();
