@@ -6,6 +6,7 @@ import { criarAppTeste, usuarioLogado, type AppTeste } from './helpers/app.js';
 import {
   comoApp,
   criarCliente,
+  criarSetor,
   encerrarConexoes,
   erroDoBanco,
   limparBanco,
@@ -331,5 +332,49 @@ describe('regras das linhas', () => {
         ),
       ),
     ).toMatch(/check/i);
+  });
+});
+
+describe('o local do equipamento (mapa de rede)', () => {
+  const guardar = (usuario: string, id: string, unidade: string | null, setor: string | null) =>
+    comoApp(usuario, (tx) =>
+      tx.execute(
+        sql`update ficha_ativos set unidade_id = ${unidade}::uuid, setor_id = ${setor}::uuid where id = ${id}::uuid`,
+      ),
+    );
+
+  it('o técnico da carteira põe o equipamento numa unidade e num setor do MESMO cliente', async () => {
+    const setor = await criarSetor(a, 'Recepção');
+    await guardar(tecnicoA, ativoA, a.unidadeId, setor.id);
+    const r = await owner.pool.query(
+      `select unidade_id, setor_id from ficha_ativos where id = $1`,
+      [ativoA],
+    );
+    expect(r.rows[0]).toEqual({ unidade_id: a.unidadeId, setor_id: setor.id });
+  });
+
+  it('unidade de OUTRO cliente é recusada pelo banco (chave composta)', async () => {
+    expect(await erroDoBanco(guardar(gestor, ativoA, b.unidadeId, null))).toMatch(/foreign key/i);
+  });
+
+  it('setor de outra unidade ou de outro cliente é recusado, e setor sem unidade também', async () => {
+    const setorDoB = await criarSetor(b, 'Sala do B');
+    expect(await erroDoBanco(guardar(gestor, ativoA, a.unidadeId, setorDoB.id))).toMatch(
+      /foreign key/i,
+    );
+    const setorDoA = await criarSetor(a, 'Recepção');
+    expect(await erroDoBanco(guardar(gestor, ativoA, null, setorDoA.id))).toMatch(/check/i);
+  });
+
+  it('a senha cifrada continua fora do alcance da aplicação com as colunas novas', async () => {
+    expect(
+      await erroDoBanco(comoApp(gestor, (tx) => tx.execute(sql`select * from ficha_ativos`))),
+    ).toMatch(/permission denied/i);
+    const r = await comoApp(gestor, (tx) =>
+      tx.execute<{ unidade_id: string | null }>(
+        sql`select id, unidade_id, setor_id from ficha_ativos limit 1`,
+      ),
+    );
+    expect(r.rows).toHaveLength(1);
   });
 });

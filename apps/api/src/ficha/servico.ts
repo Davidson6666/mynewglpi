@@ -9,7 +9,7 @@ import type {
   FichaValidada,
   TipoAtivoFicha,
 } from '@glpi/shared';
-import { asc, eq, inArray, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, sql } from 'drizzle-orm';
 import type { Tx } from '../db/cliente.js';
 import {
   clientes,
@@ -17,6 +17,8 @@ import {
   fichaCamposExtras,
   fichaCliente,
   fichaContatos,
+  setores as setoresTabela,
+  unidades as unidadesTabela,
 } from '../db/schema.js';
 import { ErroHttp } from '../erros.js';
 import { cifrar } from '../seguranca/tokens.js';
@@ -24,6 +26,55 @@ import { cifrar } from '../seguranca/tokens.js';
 export interface PermissoesDaFicha {
   podeEditar: boolean;
   podeVerSenhas: boolean;
+}
+
+const MSG_LOCAL = 'A unidade ou o setor escolhido não é deste cliente.';
+
+/** Every unit and sector named by an equipment belongs to this customer, and each sector is inside the unit named with it (400 otherwise). */
+async function conferirOLocalDosEquipamentos(
+  tx: Tx,
+  clienteId: string,
+  ativos: FichaValidada['ativos'],
+): Promise<void> {
+  const unidadesPedidas = new Set(ativos.flatMap((a) => (a.unidadeId ? [a.unidadeId] : [])));
+  const setoresPedidos = new Set(ativos.flatMap((a) => (a.setorId ? [a.setorId] : [])));
+  // A sector sent without a unit (a keep of the unit) is refused: the sheet always sends both.
+  if (ativos.some((a) => a.setorId && !a.unidadeId)) throw new ErroHttp(400, MSG_LOCAL);
+  if (unidadesPedidas.size === 0 && setoresPedidos.size === 0) return;
+  const unidades = new Set(
+    unidadesPedidas.size === 0
+      ? []
+      : (
+          await tx
+            .select({ id: unidadesTabela.id })
+            .from(unidadesTabela)
+            .where(
+              and(
+                eq(unidadesTabela.clienteId, clienteId),
+                inArray(unidadesTabela.id, [...unidadesPedidas]),
+              ),
+            )
+        ).map((u) => u.id),
+  );
+  const setores = new Map(
+    setoresPedidos.size === 0
+      ? []
+      : (
+          await tx
+            .select({ id: setoresTabela.id, unidadeId: setoresTabela.unidadeId })
+            .from(setoresTabela)
+            .where(
+              and(
+                eq(setoresTabela.clienteId, clienteId),
+                inArray(setoresTabela.id, [...setoresPedidos]),
+              ),
+            )
+        ).map((s) => [s.id, s.unidadeId] as const),
+  );
+  for (const a of ativos) {
+    if (a.unidadeId && !unidades.has(a.unidadeId)) throw new ErroHttp(400, MSG_LOCAL);
+    if (a.setorId && setores.get(a.setorId) !== a.unidadeId) throw new ErroHttp(400, MSG_LOCAL);
+  }
 }
 
 /** The first (and only) row of an INSERT ... RETURNING, or a failure when the database gave none. */
@@ -70,6 +121,8 @@ export async function lerFicha(
       usuario: fichaAtivos.usuario,
       temSenha: fichaAtivos.temSenha,
       observacoes: fichaAtivos.observacoes,
+      unidadeId: fichaAtivos.unidadeId,
+      setorId: fichaAtivos.setorId,
     })
     .from(fichaAtivos)
     .where(eq(fichaAtivos.clienteId, clienteId))
@@ -129,6 +182,8 @@ export async function lerFicha(
       usuario: x.usuario,
       temSenha: x.temSenha,
       observacoes: x.observacoes,
+      unidadeId: x.unidadeId,
+      setorId: x.setorId,
       extras: doDono('ativo', x.id),
     })),
     extras: doDono('geral', null),
@@ -237,6 +292,9 @@ export async function gravarFicha(
     if (criada.length === 0) throw new ErroHttp(409, MSG_CONFLITO);
   }
 
+  // ---- The place of the equipment: a unit and a sector of THIS customer, the sector inside that unit ----
+  await conferirOLocalDosEquipamentos(tx, clienteId, doc.ativos);
+
   // ---- Contacts ----
   const contatosAtuais = new Set(
     (
@@ -304,6 +362,9 @@ export async function gravarFicha(
       usuario: a.usuario,
       observacoes: a.observacoes,
       posicao,
+      // The place (2026-11-14): absent keeps it. Saying a unit without a sector makes the sector go: the old one would not belong to it.
+      ...(a.unidadeId !== undefined ? { unidadeId: a.unidadeId, setorId: a.setorId ?? null } : {}),
+      ...(a.unidadeId === undefined && a.setorId !== undefined ? { setorId: a.setorId } : {}),
     };
     let id: string;
     if (a.id) {

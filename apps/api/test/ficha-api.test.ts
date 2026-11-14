@@ -12,7 +12,7 @@ import {
   type AppTeste,
   type Cookies,
 } from './helpers/app.js';
-import { criarCliente, encerrarConexoes, limparBanco, owner } from './helpers/db.js';
+import { criarCliente, criarSetor, encerrarConexoes, limparBanco, owner } from './helpers/db.js';
 
 const CHAVE = Buffer.alloc(32, 9).toString('base64url');
 
@@ -464,5 +464,104 @@ describe('auditoria da ficha', () => {
       `select count(*)::int as n from auditoria where acao = 'ficha_alterada'`,
     );
     expect(n.rows[0].n).toBe(1);
+  });
+});
+
+describe('o local do equipamento (mapa de rede)', () => {
+  const doc = (ativos: object[], atualizadoEm: string | null = null) => ({
+    ...(atualizadoEm ? { atualizadoEm } : {}),
+    geral: {},
+    contatos: [],
+    ativos,
+    extras: [],
+  });
+
+  it('grava e devolve a unidade e o setor do equipamento; o técnico da carteira também pode', async () => {
+    const setor = await criarSetor(a, 'Recepção');
+    const r = await put(
+      t,
+      a.id,
+      doc([{ tipo: 'switch', nome: 'Switch do rack', unidadeId: a.unidadeId, setorId: setor.id }]),
+      tecnicoA,
+    );
+    expect(r.statusCode, r.body).toBe(200);
+    expect(r.json<FichaCliente>().ativos[0]).toMatchObject({
+      unidadeId: a.unidadeId,
+      setorId: setor.id,
+    });
+    const lido = (await ler(t, a.id, gestor)).json<FichaCliente>();
+    expect(lido.ativos[0]).toMatchObject({ unidadeId: a.unidadeId, setorId: setor.id });
+  });
+
+  it('o equipamento novo, sem local, vem com unidade e setor nulos', async () => {
+    const r = await put(t, a.id, doc([{ tipo: 'roteador', nome: 'R' }]), gestor);
+    expect(r.json<FichaCliente>().ativos[0]).toMatchObject({ unidadeId: null, setorId: null });
+  });
+
+  it('ausente mantém o local, null limpa, e trocar só a unidade zera o setor', async () => {
+    const setor = await criarSetor(a, 'Recepção');
+    const segunda = await owner.pool.query<{ id: string }>(
+      `insert into unidades (cliente_id, nome) values ($1, 'Filial') returning id`,
+      [a.id],
+    );
+    let f = (
+      await put(
+        t,
+        a.id,
+        doc([{ tipo: 'switch', unidadeId: a.unidadeId, setorId: setor.id }]),
+        gestor,
+      )
+    ).json<FichaCliente>();
+    const id = f.ativos[0]!.id;
+    // Absent: nothing changes.
+    f = (
+      await put(t, a.id, doc([{ id, tipo: 'switch', nome: 'novo nome' }], f.atualizadoEm), gestor)
+    ).json<FichaCliente>();
+    expect(f.ativos[0]).toMatchObject({
+      nome: 'novo nome',
+      unidadeId: a.unidadeId,
+      setorId: setor.id,
+    });
+    // Another unit and nothing said about the sector: the sector of the old unit would not fit, so it goes.
+    f = (
+      await put(
+        t,
+        a.id,
+        doc([{ id, tipo: 'switch', unidadeId: segunda.rows[0]!.id }], f.atualizadoEm),
+        gestor,
+      )
+    ).json<FichaCliente>();
+    expect(f.ativos[0]).toMatchObject({ unidadeId: segunda.rows[0]!.id, setorId: null });
+    // Null clears the place.
+    f = (
+      await put(
+        t,
+        a.id,
+        doc([{ id, tipo: 'switch', unidadeId: null, setorId: null }], f.atualizadoEm),
+        gestor,
+      )
+    ).json<FichaCliente>();
+    expect(f.ativos[0]).toMatchObject({ unidadeId: null, setorId: null });
+  });
+
+  it('unidade ou setor de outro cliente, ou setor de outra unidade, é recusado com 400 e nada é gravado', async () => {
+    const setorDoB = await criarSetor(b, 'Sala do B');
+    const setorDoA = await criarSetor(a, 'Recepção');
+    const segunda = await owner.pool.query<{ id: string }>(
+      `insert into unidades (cliente_id, nome) values ($1, 'Filial') returning id`,
+      [a.id],
+    );
+    const tenta = (extra: object) => put(t, a.id, doc([{ tipo: 'switch', ...extra }]), gestor);
+    expect((await tenta({ unidadeId: b.unidadeId })).statusCode).toBe(400);
+    expect((await tenta({ unidadeId: a.unidadeId, setorId: setorDoB.id })).statusCode).toBe(400);
+    expect((await tenta({ unidadeId: segunda.rows[0]!.id, setorId: setorDoA.id })).statusCode).toBe(
+      400,
+    );
+    expect((await tenta({ setorId: setorDoA.id })).statusCode).toBe(400);
+    const n = await owner.pool.query(
+      `select count(*)::int as n from ficha_ativos where cliente_id = $1`,
+      [a.id],
+    );
+    expect(n.rows[0].n).toBe(0);
   });
 });

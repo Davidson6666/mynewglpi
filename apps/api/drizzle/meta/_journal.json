@@ -421,6 +421,13 @@
       "when": 1794942988532,
       "tag": "0059_pc_motivo_da_recusa",
       "breakpoints": true
+    },
+    {
+      "idx": 60,
+      "version": "7",
+      "when": 1795029388532,
+      "tag": "0060_local_do_equipamento_da_ficha",
+      "breakpoints": true
     }
   ]
 }

@@ -1711,6 +1711,9 @@ export const fichaAtivos = pgTable(
       .generatedAlwaysAs(sql`senha_cifrada IS NOT NULL`)
       .notNull(),
     observacoes: text('observacoes'),
+    // Where the equipment is (2026-11-14, migration 0060): optional, the same customer, a sector needs its unit.
+    unidadeId: uuid('unidade_id'),
+    setorId: uuid('setor_id'),
     posicao: integer('posicao').notNull(),
   },
   (t) => [
