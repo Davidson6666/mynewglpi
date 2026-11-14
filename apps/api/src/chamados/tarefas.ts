@@ -223,6 +223,12 @@ export async function executarTarefas(d: DependenciasTarefas, agora = new Date()
     await limparNfoVencidos(db, (chave) => armazenamento.apagar(chave));
   }
 
+  // Scheduled actions (2026-11-14, migration 0061): open the occurrence that is due, ask the action on the machines that are online (at most
+  // 5 per schedule per minute, in the name of whoever created it) and close the windows that ended. Before the retention, which stays the last job.
+  await db.execute(sql`select agendamentos_abrir()`);
+  await db.execute(sql`select agendamentos_pedir()`);
+  await db.execute(sql`select agendamentos_fechar()`);
+
   // Retention of the inventory: the database function does the work, keeps the latest snapshot of every machine,
   // audits the run and refuses to run twice within 23 hours, so calling it every minute is harmless. It is the
   // LAST job, so a refusal (for instance, a period below the minimum) never stops the others.

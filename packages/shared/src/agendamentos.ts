@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { LOTE_MAXIMO_MAQUINAS, type AcaoRemota } from './acoes-remotas.js';
+import { LOTE_MAXIMO_MAQUINAS, type AcaoRemota, type EstadoAcaoRemota } from './acoes-remotas.js';
 
 // Scheduled and repeated actions (David, 2026-11-14; docs/superpowers/specs/2026-11-14-agendar-acoes-design.md): the server asks for an
 // action on the machines of a customer at a time of the night or of the month, by the same rules the team uses on the screen. Only reading
@@ -114,3 +114,70 @@ export type CriarAgendamento = z.input<typeof criarAgendamentoSchema>;
 /** What happened to one machine in one occurrence (the final result of a "pedida" comes from its own action). */
 export const RESULTADOS_EXECUCAO_AGENDADA = ['pedida', 'recusada', 'pulada'] as const;
 export type ResultadoExecucaoAgendada = (typeof RESULTADOS_EXECUCAO_AGENDADA)[number];
+
+export const ROTULO_MOTIVO_DA_EXECUCAO: Record<string, string> = {
+  desligada: 'A máquina não ficou ligada na janela',
+  pausado: 'O agendamento estava pausado',
+  acoes_desligadas: 'As ações remotas estão desligadas para este cliente',
+  sem_permissao: 'Quem criou o agendamento não pode mais pedir ações neste cliente',
+  maquina_indisponivel: 'A máquina foi desativada ou aguarda aprovação',
+  agente_legado: 'A máquina usa o agente legado',
+  acao_invalida: 'A ação não é mais aceita',
+  erro: 'O sistema não conseguiu pedir a ação',
+};
+
+/** How the last occurrence went (the result of each asked action comes from the action itself). */
+export interface ResumoDaOcorrencia {
+  previstaEm: string;
+  fechada: boolean;
+  total: number;
+  concluidas: number;
+  /** Asked and still waiting or running. */
+  emAndamento: number;
+  /** The action ended badly, was refused by the agent, expired or the agent did not answer. */
+  falhas: number;
+  /** Refused by the rules of the system (switch off, no permission...). */
+  recusadas: number;
+  /** Did not run in the window (the machine was off). */
+  puladas: number;
+}
+
+export interface AgendamentoDoCliente {
+  id: string;
+  nome: string | null;
+  acao: AcaoAgendavel;
+  alvo: AlvoDoAgendamento;
+  /** Only for "só as escolhidas". */
+  maquinaIds: string[];
+  repeticao: Repeticao;
+  /** HH:MM, local time of the shop. */
+  hora: string;
+  dataInicial: string | null;
+  diaDaSemana: number | null;
+  diaDoMes: number | null;
+  janelaHoras: number;
+  ativo: boolean;
+  /** "uma vez" that already ran: no next occurrence. */
+  concluido: boolean;
+  proximaEm: string | null;
+  criadoPor: string | null;
+  criadoEm: string;
+  ultima: ResumoDaOcorrencia | null;
+}
+
+export interface ExecucaoDaOcorrencia {
+  maquinaId: string;
+  maquina: string | null;
+  resultado: ResultadoExecucaoAgendada;
+  motivo: string | null;
+  /** Only for "pedida": how the action itself stands. */
+  estado: EstadoAcaoRemota | null;
+}
+
+export interface OcorrenciaDoAgendamento {
+  id: string;
+  previstaEm: string;
+  fechaEm: string;
+  fechada: boolean;
+  execucoes: ExecucaoDaOcorrencia[];
+}
