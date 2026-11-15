@@ -53,6 +53,8 @@ const schema = z.object({
   TENTATIVAS_LOGIN_RETENCAO_DIAS: minutos.default(30),
   // Stage 5, step 3: how long the inventory snapshots are kept (docs/retencao.md). PROVISIONAL: 1 year until the
   // accountant or the lawyer confirms. Outside NODE_ENV=test the smallest value is 30 days (see problemasRetencao).
+  // 2026-11-15: how long the events of the agent (diagnosis) are kept, in days (7 to 365). Default 30 (David).
+  EVENTOS_RETENCAO_DIAS: z.coerce.number().int().min(7).max(365).default(30),
   INVENTARIO_RETENCAO_DIAS: z.coerce
     .number()
     .int()

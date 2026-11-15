@@ -29,6 +29,8 @@ export interface DependenciasTarefas {
   anexos?: Omit<DependenciasVerificacao, 'db'>;
   /** Retention period of the inventory snapshots, in days (INVENTARIO_RETENCAO_DIAS). Absent: the job is off. */
   retencaoInventarioDias?: number;
+  /** Retention period of the events of the agent, in days (EVENTOS_RETENCAO_DIAS). Absent: the job is off. */
+  retencaoEventosDias?: number;
   /** The object store of the msinfo32 files: with it, the files that expired are removed. Absent: they stay (the job is off). */
   armazenamentoNfo?: Armazenamento;
 }
@@ -228,6 +230,11 @@ export async function executarTarefas(d: DependenciasTarefas, agora = new Date()
   await db.execute(sql`select agendamentos_abrir()`);
   await db.execute(sql`select agendamentos_pedir()`);
   await db.execute(sql`select agendamentos_fechar()`);
+
+  // Retention of the events of the agent (2026-11-15): removes what is older than the period; audits only when something was removed.
+  if (d.retencaoEventosDias) {
+    await db.execute(sql`select agente_eventos_limpar(${d.retencaoEventosDias}::integer)`);
+  }
 
   // Retention of the inventory: the database function does the work, keeps the latest snapshot of every machine,
   // audits the run and refuses to run twice within 23 hours, so calling it every minute is harmless. It is the

@@ -115,6 +115,8 @@ export const ACOES_AUDITORIA = [
   'agendamento_apagado',
   // 2026-11-14: the backup the team expects of a machine (migration 0062).
   'backup_esperado_alterado',
+  // 2026-11-15: someone read the events of a customer's machine (migration 0063).
+  'diagnostico_consultado',
 ] as const;
 export type AcaoAuditoria = (typeof ACOES_AUDITORIA)[number];
 

@@ -1910,3 +1910,29 @@ export const backupEsperado = pgTable(
       .where(sql`${t.maquinaId} is not null`),
   ],
 );
+
+// ---------- Events of the agent (2026-11-15, migration 0063) ----------
+// History, insert-only. The agent writes through agente_eventos_registrar; the application role only reads (RLS: the team, inside the portfolio).
+export const agenteEventos = pgTable(
+  'agente_eventos',
+  {
+    id: id(),
+    clienteId: uuid('cliente_id')
+      .notNull()
+      .references(() => clientes.id),
+    maquinaId: uuid('maquina_id').notNull(),
+    codigo: text('codigo').notNull(),
+    ocorridoEm: ts('ocorrido_em').notNull(),
+    recebidoEm: agora('recebido_em'),
+  },
+  (t) => [
+    foreignKey({
+      name: 'agente_eventos_maquina_fk',
+      columns: [t.maquinaId, t.clienteId],
+      foreignColumns: [maquinas.id, maquinas.clienteId],
+    }),
+    unique('agente_eventos_unico').on(t.maquinaId, t.codigo, t.ocorridoEm),
+    index('agente_eventos_cliente_idx').on(t.clienteId, t.ocorridoEm),
+    index('agente_eventos_recebido_idx').on(t.recebidoEm),
+  ],
+);
