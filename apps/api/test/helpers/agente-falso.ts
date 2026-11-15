@@ -230,6 +230,16 @@ export class AgenteFalso {
     });
   }
 
+  /** The events of the agent (diagnosis, 2026-11-15): fixed codes and a date. */
+  eventos(corpo: unknown): Promise<LightMyRequestResponse> {
+    return this.app.inject({
+      method: 'POST',
+      url: '/api/agente/eventos',
+      payload: corpo as object,
+      headers: this.cabecalhos(),
+    });
+  }
+
   inventario(
     dados: unknown = inventarioExemplo(),
     opcoes: { chave?: string; coletadoEm?: string } = {},
