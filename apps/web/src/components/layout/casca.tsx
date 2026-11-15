@@ -72,6 +72,7 @@ function Navegacao({ usuario }: { usuario: SessaoUsuario }) {
       rotulo: 'Relatórios',
       mostrar: tem(usuario, 'ver_relatorios', 'atender_chamados'),
     },
+    { para: '/problemas', rotulo: 'Problemas', mostrar: tem(usuario, 'ver_maquinas') },
     { para: '/importar', rotulo: 'Importar', mostrar: tem(usuario, 'importar_cadastros') },
     {
       para: '/lgpd',

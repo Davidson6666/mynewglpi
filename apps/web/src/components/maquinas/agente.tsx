@@ -16,6 +16,7 @@ import {
   BotoesDoServico,
   usePodeMexer,
 } from '@/components/maquinas/acoes-do-inventario';
+import { DiagnosticoDaMaquina } from '@/components/diagnostico/diagnostico';
 import { formatarBytes } from '@/components/maquinas/especificacoes';
 import { Carregando, ErroAoCarregar } from '@/components/ui/estados';
 import { api, mensagemDeErro } from '@/lib/api';
@@ -247,6 +248,8 @@ export function AbaAgente({ m }: { m: MaquinaFicha }) {
           )}
         </section>
       )}
+
+      <DiagnosticoDaMaquina maquinaId={m.id} />
 
       <Dialogo
         aberto={gerar.data !== undefined}
