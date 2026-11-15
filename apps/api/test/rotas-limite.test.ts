@@ -59,6 +59,8 @@ describe('every registered route', () => {
         'POST /api/agente/acoes/:id/nfo',
         // The wallpaper picture of an action of the agent (2026-11-06): the agent downloads it, only for an action of its own machine.
         'GET /api/agente/acoes/:id/imagem',
+        // The problems of the agent (diagnosis, 2026-11-15): fixed codes with the moment.
+        'POST /api/agente/eventos',
         'GET /api/agente/atualizacao',
         'GET /api/agente/atualizacao/arquivo',
         'POST /api/agente/atualizacao/resultado',
