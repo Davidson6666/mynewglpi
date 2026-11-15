@@ -165,6 +165,8 @@ func TestColetaWindowsSoUsaAsFuncoesPermitidas(t *testing.T) {
 		// Added on 2026-10-26: technical data of the machine approved by the David.
 		"InstallDate", "~MHz", "BaseBoardManufacturer", "BaseBoardProduct", "BIOSVendor", "BIOSVersion", "BIOSReleaseDate",
 		"DriverDesc", "DriverVersion", "HardwareInformation.qwMemorySize",
+		// 2026-11-15 (David, "aprovo tudo", the machine report): the date of the video driver, agent 0.24.0.
+		"DriverDate",
 		// Added on 2026-11-05 (machine health).
 		"UEFISecureBootEnabled", "EnableFirewall")
 

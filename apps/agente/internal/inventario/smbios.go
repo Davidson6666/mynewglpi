@@ -146,3 +146,97 @@ func tipoDeMemoria(codigo byte) string {
 	}
 	return ""
 }
+
+// ArranjoMemoria is how the memory of the machine is laid out (agent 0.24.0, 2026-11-15; docs/superpowers/specs/2026-11-14-relatorio-da-maquina-design.md):
+// how many slots the board reports, how many are empty, whether some memory is soldered to the board, and the most memory it takes. It is
+// what tells a notebook "has a free slot" from "the memory is soldered". Only counts and a flag.
+type ArranjoMemoria struct {
+	Slots       int    `json:"slots"`
+	Livres      int    `json:"livres"`
+	Soldada     *bool  `json:"soldada"`
+	MaximoBytes *int64 `json:"maximoBytes"`
+}
+
+// The form factors of SMBIOS type 17 that are chips on the board and not a stick: Chip (0x05), Row of chips (0x0B) and Die (0x10).
+func formatoSoldado(f byte) bool { return f == 0x05 || f == 0x0B || f == 0x10 }
+
+// ArranjoDeMemoria reads the physical memory array (type 16) and the memory devices (type 17). nil when the table has no memory device.
+func ArranjoDeMemoria(bruto []byte) *ArranjoMemoria {
+	var a ArranjoMemoria
+	vistos := 0
+	soldada := false
+	percorrerSMBIOS(bruto, func(tipo byte, f []byte, cadeias []string) bool {
+		switch tipo {
+		case 16:
+			if a.MaximoBytes == nil && len(f) >= 0x0F {
+				kb := int64(binary.LittleEndian.Uint32(f[0x07:0x0B]))
+				switch {
+				case kb == 0x80000000 && len(f) >= 0x17:
+					if v := int64(binary.LittleEndian.Uint64(f[0x0F:0x17])); v > 0 && v < 1<<50 {
+						a.MaximoBytes = &v
+					}
+				case kb > 0 && kb < 0x7FFFFFFF:
+					v := kb * 1024
+					a.MaximoBytes = &v
+				}
+			}
+		case 17:
+			if len(f) < 0x0F {
+				return true
+			}
+			vistos++
+			tamanho := binary.LittleEndian.Uint16(f[0x0C:0x0E])
+			if tamanho == 0 {
+				a.Livres++
+				return true
+			}
+			local := ""
+			if l := cadeiaCrua(f, 0x10, cadeias); l != "" {
+				local = strings.ToLower(l)
+			}
+			if formatoSoldado(f[0x0E]) || strings.Contains(local, "onboard") || strings.Contains(local, "on board") || strings.Contains(local, "soldered") {
+				soldada = true
+			}
+		}
+		return true
+	})
+	if vistos == 0 {
+		return nil
+	}
+	a.Slots = vistos
+	a.Soldada = &soldada
+	return &a
+}
+
+// cadeiaCrua is the text a structure points to, without the cleaning of cadeiaDe (used only to look for a word).
+func cadeiaCrua(f []byte, deslocamento int, cadeias []string) string {
+	if len(f) <= deslocamento {
+		return ""
+	}
+	i := int(f[deslocamento])
+	if i < 1 || i > len(cadeias) {
+		return ""
+	}
+	return cadeias[i-1]
+}
+
+// SocketDoProcessador is the socket label the BIOS gives the central processor (SMBIOS type 4), such as "LGA1151" or "AM4". It is the text
+// the maker wrote: the server reads it by pattern and only trusts what it recognises. Vague labels become nil.
+func SocketDoProcessador(bruto []byte) *string {
+	var socket *string
+	percorrerSMBIOS(bruto, func(tipo byte, f []byte, cadeias []string) bool {
+		if tipo == 4 && len(f) > 0x05 && f[0x05] == 0x03 {
+			socket = cadeiaDe(f, 0x04, cadeias)
+			if t := socket; t != nil && strings.Contains(strings.ToLower(*t), "o.e.m") {
+				socket = nil
+			}
+			return false
+		}
+		return true
+	})
+	if socket != nil {
+		s := Texto(*socket, 30)
+		return s
+	}
+	return nil
+}

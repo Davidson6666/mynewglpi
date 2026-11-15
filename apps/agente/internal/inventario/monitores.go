@@ -3,6 +3,7 @@ package inventario
 import (
 	"bytes"
 	"encoding/binary"
+	"fmt"
 	"math"
 	"strings"
 )
@@ -34,6 +35,17 @@ func MonitorDeEDID(edid []byte) (Monitor, bool) {
 		m.Fabricante = Texto(string(letras), maxFabricanteMon)
 	}
 	m.Polegadas = PolegadasDe(int(edid[21]), int(edid[22]))
+	// The product code (bytes 10 and 11, little endian) identifies the MODEL when the monitor has no name; the serial number (bytes 12 to 15)
+	// is never read. Byte 20, bit 7: a digital input; clear: analog (VGA).
+	if codigo := binary.LittleEndian.Uint16(edid[10:12]); codigo != 0 {
+		c := strings.ToUpper(fmt.Sprintf("%04x", codigo))
+		m.CodigoProduto = &c
+	}
+	entrada := "analogica"
+	if edid[20]&0x80 != 0 {
+		entrada = "digital"
+	}
+	m.Entrada = &entrada
 
 	// The first detailed descriptor (18 bytes from byte 54) is the preferred timing when its pixel clock is not zero.
 	d := edid[54:72]

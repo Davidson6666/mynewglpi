@@ -186,3 +186,88 @@ describe('saúde na nota', () => {
     expect(nota(i).nota).toBe(100);
   });
 });
+
+describe('os dados de hardware do agente 0.24.0 no contrato', () => {
+  const hw = (extra: Record<string, unknown>) => {
+    const b = base();
+    return inventarioSchema.safeParse({
+      ...b,
+      hardware: { ...(b.hardware as Record<string, unknown>), ...extra },
+    });
+  };
+
+  it('aceita os slots de memória, o socket, o código e a entrada do monitor e a data do driver; um agente antigo continua valendo', () => {
+    expect(inventarioSchema.safeParse(base()).success).toBe(true);
+    expect(
+      hw({
+        memoriaArranjo: { slots: 2, livres: 1, soldada: false, maximoBytes: 64 * GB },
+        processadorSocket: 'LGA1151',
+        monitores: [
+          {
+            fabricante: 'LGD',
+            modelo: null,
+            polegadas: 24,
+            larguraPx: 1920,
+            alturaPx: 1080,
+            hz: 60,
+            principal: true,
+            codigoProduto: '04AE',
+            entrada: 'digital',
+          },
+        ],
+        gpus: [
+          {
+            modelo: 'Intel(R) UHD Graphics 630',
+            memoriaBytes: null,
+            driver: '30.0',
+            dataDoDriver: '2024-03-05',
+          },
+        ],
+      }).success,
+    ).toBe(true);
+    expect(
+      hw({ memoriaArranjo: { slots: 2, livres: 0, soldada: null, maximoBytes: null } }).success,
+    ).toBe(true);
+  });
+
+  it('recusa o que está fora da faixa, campo estranho e texto onde devia haver código', () => {
+    for (const ruim of [
+      { memoriaArranjo: { slots: 0, livres: 0, soldada: false, maximoBytes: null } },
+      { memoriaArranjo: { slots: 200, livres: 0, soldada: false, maximoBytes: null } },
+      { memoriaArranjo: { slots: 2, livres: -1, soldada: false, maximoBytes: null } },
+      { memoriaArranjo: { slots: 2, livres: 1, soldada: false, maximoBytes: null, extra: 1 } },
+      { processadorSocket: 'x'.repeat(31) },
+      {
+        monitores: [
+          {
+            fabricante: null,
+            modelo: null,
+            polegadas: null,
+            larguraPx: null,
+            alturaPx: null,
+            hz: null,
+            principal: true,
+            codigoProduto: 'ZZZZ',
+          },
+        ],
+      },
+      {
+        monitores: [
+          {
+            fabricante: null,
+            modelo: null,
+            polegadas: null,
+            larguraPx: null,
+            alturaPx: null,
+            hz: null,
+            principal: true,
+            entrada: 'vga',
+          },
+        ],
+      },
+      { gpus: [{ modelo: 'X', memoriaBytes: null, driver: null, dataDoDriver: 'ontem' }] },
+    ]) {
+      expect(hw(ruim).success, JSON.stringify(ruim).slice(0, 80)).toBe(false);
+    }
+  });
+});

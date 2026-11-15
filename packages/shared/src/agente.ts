@@ -243,6 +243,8 @@ export const inventarioSchema = z
                 modelo: texto(160),
                 memoriaBytes: bytes.nullable(),
                 driver: textoOuNulo(60),
+                // Agent 0.24.0 (2026-11-15): the date of the driver.
+                dataDoDriver: z.iso.date().nullable().optional(),
               })
               .strict(),
           )
@@ -252,6 +254,17 @@ export const inventarioSchema = z
           .object({ fabricante: textoOuNulo(120), modelo: textoOuNulo(120) })
           .strict()
           .optional(),
+        // Agent 0.24.0 (2026-11-15): the memory slots (from the SMBIOS table) and the socket label of the processor. Siblings of `processador`.
+        memoriaArranjo: z
+          .object({
+            slots: z.number().int().min(1).max(64),
+            livres: z.number().int().min(0).max(64),
+            soldada: z.boolean().nullable(),
+            maximoBytes: bytes.nullable(),
+          })
+          .strict()
+          .optional(),
+        processadorSocket: textoOuNulo(30).optional(),
         bios: z
           .object({
             fabricante: textoOuNulo(120),
@@ -272,6 +285,13 @@ export const inventarioSchema = z
                 alturaPx: z.number().int().min(1).max(20000).nullable(),
                 hz: z.number().int().min(1).max(1000).nullable(),
                 principal: z.boolean(),
+                // Agent 0.24.0 (2026-11-15): the product code of the EDID (a model identifier, never the serial) and the kind of input.
+                codigoProduto: z
+                  .string()
+                  .regex(/^[0-9A-F]{4}$/)
+                  .nullable()
+                  .optional(),
+                entrada: z.enum(['digital', 'analogica']).nullable().optional(),
               })
               .strict(),
           )

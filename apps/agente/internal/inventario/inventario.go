@@ -17,6 +17,7 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"time"
 	"unicode"
 	"unicode/utf8"
 )
@@ -91,6 +92,11 @@ type Hardware struct {
 	BIOS           BIOS            `json:"bios"`
 	// Monitores: the active monitors, the main one flagged (agent 0.15.0). Always a list, never null.
 	Monitores []Monitor `json:"monitores"`
+	// MemoriaArranjo and ProcessadorSocket (agent 0.24.0, 2026-11-15): the memory slots (how many, how many free, soldered or not, the
+	// maximum) and the socket label of the processor. Siblings of `Processador` on purpose (a new key inside it would raise a false
+	// "hardware changed" on every machine). Absent when the firmware does not say.
+	MemoriaArranjo    *ArranjoMemoria `json:"memoriaArranjo,omitempty"`
+	ProcessadorSocket *string         `json:"processadorSocket,omitempty"`
 }
 
 // Monitor: what the monitor tells about itself (EDID) and how it is set. The serial number of a monitor is never read.
@@ -102,6 +108,10 @@ type Monitor struct {
 	AlturaPx   *int     `json:"alturaPx"`
 	Hz         *int     `json:"hz"`
 	Principal  bool     `json:"principal"`
+	// CodigoProduto is the product code of the EDID (4 hexadecimal digits, a model identifier and NEVER the serial number), and Entrada
+	// says whether the monitor takes a digital or an analog (VGA) signal. Agent 0.24.0.
+	CodigoProduto *string `json:"codigoProduto,omitempty"`
+	Entrada       *string `json:"entrada,omitempty"`
 }
 
 // ModuloMemoria: one memory stick (capacity, DDR generation, speed, maker and part number; never the serial number).
@@ -118,6 +128,8 @@ type GPU struct {
 	Modelo       string  `json:"modelo"`
 	MemoriaBytes *int64  `json:"memoriaBytes"`
 	Driver       *string `json:"driver"`
+	// DataDoDriver is the date of the driver, AAAA-MM-DD (agent 0.24.0): an old driver is a common cause of a screen that glitches.
+	DataDoDriver *string `json:"dataDoDriver,omitempty"`
 }
 
 // PlacaMae: maker and product of the motherboard.
@@ -354,6 +366,7 @@ func (inv *Inventario) Normalizar() {
 			g.MemoriaBytes = nil
 		}
 		g.Driver = refTexto(g.Driver, maxVersaoCurta)
+		g.DataDoDriver = dataPlausivel(g.DataDoDriver)
 		gpus = append(gpus, g)
 		if len(gpus) == maxGPUs {
 			break
@@ -361,6 +374,8 @@ func (inv *Inventario) Normalizar() {
 	}
 	inv.Hardware.GPUs = gpus
 	inv.Hardware.Monitores = monitoresNormalizados(inv.Hardware.Monitores)
+	inv.Hardware.MemoriaArranjo = arranjoNormalizado(inv.Hardware.MemoriaArranjo)
+	inv.Hardware.ProcessadorSocket = refTexto(inv.Hardware.ProcessadorSocket, 30)
 	inv.Hardware.PlacaMae.Fabricante = refTexto(inv.Hardware.PlacaMae.Fabricante, maxCurto)
 	inv.Hardware.PlacaMae.Modelo = refTexto(inv.Hardware.PlacaMae.Modelo, maxCurto)
 	inv.Hardware.BIOS.Fabricante = refTexto(inv.Hardware.BIOS.Fabricante, maxCurto)
@@ -483,6 +498,10 @@ func monitoresNormalizados(entrada []Monitor) []Monitor {
 		m.LarguraPx = dentro(m.LarguraPx, 1, 20000)
 		m.AlturaPx = dentro(m.AlturaPx, 1, 20000)
 		m.Hz = dentro(m.Hz, 1, 1000)
+		m.CodigoProduto = codigoDeProdutoValido(m.CodigoProduto)
+		if m.Entrada != nil && *m.Entrada != "digital" && *m.Entrada != "analogica" {
+			m.Entrada = nil
+		}
 		if m.Principal {
 			m.Principal = !principalVisto
 			principalVisto = true
@@ -594,4 +613,64 @@ type Coletor interface {
 	Coletar() (Inventario, []string)
 	// Verificar is the cheap look: current user, AnyDesk ID and IPv4 addresses.
 	Verificar() Verificacao
+}
+
+// arranjoNormalizado keeps the memory array only when it makes sense (1 to 64 slots; the free ones are at most the slots; a maximum above any
+// board is dropped).
+func arranjoNormalizado(a *ArranjoMemoria) *ArranjoMemoria {
+	if a == nil || a.Slots < 1 || a.Slots > 64 {
+		return nil
+	}
+	c := *a
+	if c.Livres < 0 {
+		c.Livres = 0
+	}
+	if c.Livres > c.Slots {
+		c.Livres = c.Slots
+	}
+	if c.MaximoBytes != nil && (*c.MaximoBytes <= 0 || *c.MaximoBytes > 1<<45) {
+		c.MaximoBytes = nil
+	}
+	return &c
+}
+
+// codigoDeProdutoValido keeps a code of exactly four hexadecimal digits (upper case) and drops anything else, including 0000.
+func codigoDeProdutoValido(p *string) *string {
+	if p == nil {
+		return nil
+	}
+	t := strings.ToUpper(strings.TrimSpace(*p))
+	if len(t) != 4 || t == "0000" {
+		return nil
+	}
+	for _, r := range t {
+		if (r < '0' || r > '9') && (r < 'A' || r > 'F') {
+			return nil
+		}
+	}
+	return &t
+}
+
+// dataPlausivel keeps a date AAAA-MM-DD between 1995 and today plus a year; anything else is nil.
+func dataPlausivel(p *string) *string {
+	if p == nil {
+		return nil
+	}
+	t, err := time.Parse("2006-01-02", *p)
+	if err != nil || t.Year() < 1995 || t.After(time.Now().AddDate(1, 0, 0)) {
+		return nil
+	}
+	return p
+}
+
+// DataDoDriver turns the date the registry keeps for a driver ("11-19-2024", month-day-year) into AAAA-MM-DD; nil when it is not a plausible date.
+func DataDoDriver(texto string) *string {
+	t := strings.TrimSpace(texto)
+	for _, formato := range []string{"1-2-2006", "2006-01-02"} {
+		if d, err := time.Parse(formato, t); err == nil {
+			s := d.Format("2006-01-02")
+			return dataPlausivel(&s)
+		}
+	}
+	return nil
 }

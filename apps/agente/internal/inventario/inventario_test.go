@@ -44,6 +44,10 @@ var camposAprovados = []string{
 	"saude.falhas30d.travamentos",
 	"saude.windows.ultimaAtualizacao", "saude.windows.reinicioPendente", "saude.windows.ativado", "saude.windows.firewallLigado",
 	"saude.windows.bitlocker",
+	// Added on 2026-11-15, approved by the David ("aprovo tudo", the machine report): the memory slots and the socket label (agent 0.24.0), the
+	// product code and the input of a monitor (never its serial) and the date of the video driver.
+	"hardware.memoriaArranjo.slots", "hardware.memoriaArranjo.livres", "hardware.memoriaArranjo.soldada", "hardware.memoriaArranjo.maximoBytes",
+	"hardware.processadorSocket", "hardware.monitores[].codigoProduto", "hardware.monitores[].entrada", "hardware.gpus[].dataDoDriver",
 	// Added on 2026-11-14, approved by the David ("fase 2 do backup", design docs/superpowers/specs/2026-11-14-status-de-backup-design.md):
 	// the moment of the last successful Windows backup and whether the newest backup event is a failure; never an event text or a path.
 	"saude.backup.ultimoSucessoEm", "saude.backup.ultimoFalhou",
@@ -100,20 +104,23 @@ func completo() Inventario {
 	mem := int64(16) << 30
 	livre := int64(200_000_000_000)
 	pol, larg, alt, hz := 24.0, 1920, 1080, 60
+	soldada, maximo := false, int64(64)<<30
 	return Inventario{
 		Agente:  Agente{Versao: "0.3.0", SegundosAtivo: 120},
 		Maquina: Maquina{Nome: "PC-FINANCEIRO", Fabricante: s("Dell Inc."), Modelo: s("OptiPlex 7090"), NumeroSerie: s("ABC123"), TipoEquipamento: s("desktop")},
 		Sistema: Sistema{Nome: "Windows 11 Pro", Versao: s("23H2"), Build: s("22631.4317"), Arquitetura: s("x64"), InstaladoEm: s("2024-03-05"), Antivirus: Antivirus{Estado: EstadoAVProtegido, Produtos: []string{"Microsoft Defender"}}},
 		Hardware: Hardware{
 			Processador: Processador{Modelo: s("Intel Core i5-11500"), Nucleos: &n}, Memoria: &mem,
-			Discos:         []Disco{{Nome: "C:", Tipo: "ssd", Tamanho: 512_110_190_592, Livre: &livre, NumeroSerie: s("XYZ")}},
-			Threads:        &threads,
-			FrequenciaMhz:  &mhz,
-			MemoriaModulos: []ModuloMemoria{{CapacidadeBytes: 8 << 30, Tipo: s("DDR4"), VelocidadeMhz: &mhz, Fabricante: s("Samsung"), PartNumber: s("M471A1K43")}},
-			GPUs:           []GPU{{Modelo: "Intel(R) UHD Graphics 750", MemoriaBytes: &mem, Driver: s("30.0.101.1340")}},
-			PlacaMae:       PlacaMae{Fabricante: s("Dell Inc."), Modelo: s("0K3CM7")},
-			BIOS:           BIOS{Fabricante: s("Dell Inc."), Versao: s("1.12.0"), Data: s("07/20/2021")},
-			Monitores:      []Monitor{{Fabricante: s("SAM"), Modelo: s("S24F350"), Polegadas: &pol, LarguraPx: &larg, AlturaPx: &alt, Hz: &hz, Principal: true}},
+			Discos:            []Disco{{Nome: "C:", Tipo: "ssd", Tamanho: 512_110_190_592, Livre: &livre, NumeroSerie: s("XYZ")}},
+			Threads:           &threads,
+			FrequenciaMhz:     &mhz,
+			MemoriaModulos:    []ModuloMemoria{{CapacidadeBytes: 8 << 30, Tipo: s("DDR4"), VelocidadeMhz: &mhz, Fabricante: s("Samsung"), PartNumber: s("M471A1K43")}},
+			GPUs:              []GPU{{Modelo: "Intel(R) UHD Graphics 750", MemoriaBytes: &mem, Driver: s("30.0.101.1340"), DataDoDriver: s("2024-03-05")}},
+			PlacaMae:          PlacaMae{Fabricante: s("Dell Inc."), Modelo: s("0K3CM7")},
+			BIOS:              BIOS{Fabricante: s("Dell Inc."), Versao: s("1.12.0"), Data: s("07/20/2021")},
+			Monitores:         []Monitor{{Fabricante: s("SAM"), Modelo: s("S24F350"), Polegadas: &pol, LarguraPx: &larg, AlturaPx: &alt, Hz: &hz, Principal: true, CodigoProduto: s("04AE"), Entrada: s("digital")}},
+			MemoriaArranjo:    &ArranjoMemoria{Slots: 2, Livres: 1, Soldada: &soldada, MaximoBytes: &maximo},
+			ProcessadorSocket: s("LGA1200"),
 		},
 		Rede:     Rede{MacPrincipal: s("AA:BB:CC:DD:EE:01"), IPv4: []string{"192.168.1.25", "10.0.0.4"}, Conexao: s("cabo")},
 		Software: []Program{{Nome: "Google Chrome", Versao: s("130.0.0.0"), Editor: s("Google LLC")}},

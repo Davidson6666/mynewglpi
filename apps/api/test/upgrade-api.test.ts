@@ -156,6 +156,68 @@ describe('a análise de uma máquina', () => {
   });
 });
 
+describe('os dados do agente 0.24.0', () => {
+  it('o inventário com slots, socket, monitor e data do driver é aceito e usado na análise', async () => {
+    const m = await criarMaquina(a, { nome: 'PC-NOVO' });
+    const agente = new AgenteFalso(t.app, 'e'.repeat(64));
+    await agente.registrarOuFalhar(await gerarCodigo(t.app, gestor, m.id));
+    const base = inventarioExemplo();
+    const r = await agente.inventario({
+      ...base,
+      maquina: { ...base.maquina, tipoEquipamento: 'notebook' },
+      hardware: {
+        ...base.hardware,
+        processador: { modelo: 'Intel(R) Core(TM) i5-1135G7 @ 2.40GHz', nucleos: 4 },
+        memoriaTotalBytes: 8 * GB,
+        memoriaModulos: [
+          {
+            capacidadeBytes: 8 * GB,
+            tipo: 'DDR4',
+            velocidadeMhz: 3200,
+            fabricante: null,
+            partNumber: null,
+          },
+        ],
+        memoriaArranjo: { slots: 1, livres: 0, soldada: true, maximoBytes: null },
+        processadorSocket: 'FCBGA1449',
+        gpus: [
+          {
+            modelo: 'Intel(R) Iris(R) Xe Graphics',
+            memoriaBytes: null,
+            driver: '31.0',
+            dataDoDriver: '2021-05-01',
+          },
+        ],
+        monitores: [
+          {
+            fabricante: 'LGD',
+            modelo: null,
+            polegadas: 15.6,
+            larguraPx: 1920,
+            alturaPx: 1080,
+            hz: 60,
+            principal: true,
+            codigoProduto: '04AE',
+            entrada: 'digital',
+          },
+        ],
+      },
+    });
+    expect(r.statusCode, r.body).toBe(200);
+    const { analise } = (await upgrade(m.id)).json<{ analise: AnaliseDeUpgrade }>();
+    expect(analise.arranjo).toEqual({ slots: 1, livres: 0, soldada: true, maximoBytes: null });
+    expect(analise.processador).toMatchObject({ soldado: 'sim', socketLido: true });
+    expect(analise.dadosQueFaltam).not.toContain('slots_de_memoria');
+    expect(analise.dadosQueFaltam).not.toContain('socket_do_processador');
+    const codigos = analise.recomendacoes.map((x) => x.codigo);
+    expect(codigos).toContain('memoria_soldada');
+    expect(codigos).toContain('driver_de_video_antigo');
+    expect(
+      analise.recomendacoes.find((x) => x.codigo === 'monitor_nao_identificado')!.porque,
+    ).toMatch(/04AE/);
+  });
+});
+
 describe('os preços de referência', () => {
   it('a lista traz todas as peças, com o preço quando existe, o rótulo e a data', async () => {
     await enviar(gestor, 'PUT', '/api/precos/ssd_480gb', {

@@ -40,7 +40,7 @@ func placasDeVideo(falha func(string)) []inventario.GPU {
 		if descricao == "" || strings.Contains(strings.ToLower(descricao), "remote display") {
 			continue
 		}
-		g := inventario.GPU{Modelo: descricao, Driver: inventario.Texto(lerTexto(caminho, "DriverVersion"), 60)}
+		g := inventario.GPU{Modelo: descricao, Driver: inventario.Texto(lerTexto(caminho, "DriverVersion"), 60), DataDoDriver: inventario.DataDoDriver(lerTexto(caminho, "DriverDate"))}
 		if v, ok := lerNumero(caminho, "HardwareInformation.qwMemorySize"); ok && v > 0 && v < (1<<50) {
 			m := int64(v)
 			g.MemoriaBytes = &m

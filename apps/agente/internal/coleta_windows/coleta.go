@@ -127,6 +127,9 @@ func (w *Windows) Coletar() (inventario.Inventario, []string) {
 		inv.Hardware.FrequenciaMhz = &v
 	}
 	inv.Hardware.MemoriaModulos = inventario.ModulosDeMemoria(tabelaSMBIOS)
+	// The slots and the socket come from the same SMBIOS table (agent 0.24.0): nothing more is read from the machine.
+	inv.Hardware.MemoriaArranjo = inventario.ArranjoDeMemoria(tabelaSMBIOS)
+	inv.Hardware.ProcessadorSocket = inventario.SocketDoProcessador(tabelaSMBIOS)
 	inv.Hardware.GPUs = placasDeVideo(falha)
 	inv.Hardware.Monitores = monitores(falha)
 	inv.Hardware.PlacaMae.Fabricante = inventario.Texto(lerTexto(chaveBIOS, "BaseBoardManufacturer"), 120)

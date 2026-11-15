@@ -22,6 +22,9 @@ function inv(o: {
   gpus?: string[];
   placa?: string | null;
   tpm2?: boolean;
+  arranjo?: { slots: number; livres: number; soldada: boolean | null; maximoGb?: number | null };
+  socket?: string;
+  gpuDriver?: string | null;
 }): Inventario {
   return {
     agente: { versao: '0.23.0', segundosAtivo: 1 },
@@ -52,7 +55,23 @@ function inv(o: {
         fabricante: null,
         partNumber: null,
       })),
-      gpus: (o.gpus ?? []).map((g) => ({ modelo: g, memoriaBytes: null, driver: null })),
+      gpus: (o.gpus ?? []).map((g) => ({
+        modelo: g,
+        memoriaBytes: null,
+        driver: null,
+        ...(o.gpuDriver !== undefined ? { dataDoDriver: o.gpuDriver } : {}),
+      })),
+      ...(o.arranjo
+        ? {
+            memoriaArranjo: {
+              slots: o.arranjo.slots,
+              livres: o.arranjo.livres,
+              soldada: o.arranjo.soldada,
+              maximoBytes: o.arranjo.maximoGb ? o.arranjo.maximoGb * GB : null,
+            },
+          }
+        : {}),
+      ...(o.socket ? { processadorSocket: o.socket } : {}),
       placaMae:
         o.placa === undefined
           ? { fabricante: 'ASUS', modelo: 'PRIME B360M-A' }
@@ -478,5 +497,177 @@ describe('os preços de referência', () => {
     )!;
     const nova = a.recomendacoes.find((r) => r.codigo === 'trocar_maquina')!;
     expect(nova.custo?.medianoCentavos).toBe(300000);
+  });
+});
+
+describe('os dados novos do agente 0.24.0 refinam a análise', () => {
+  const codigos = (a: NonNullable<ReturnType<typeof analiseDeUpgrade>>) =>
+    a.recomendacoes.map((r) => r.codigo);
+  const win11 = 'Microsoft Windows 11 Pro';
+
+  it('com os slots lidos, a recomendação diz quantos estão livres e o dado deixa de faltar', () => {
+    const a = analiseDeUpgrade(
+      inv({
+        tipo: 'notebook',
+        cpu: 'Intel(R) Core(TM) i5-1135G7 @ 2.40GHz',
+        ramGb: 8,
+        windows: win11,
+        modulos: [{ gb: 8, tipo: 'DDR4' }],
+        arranjo: { slots: 2, livres: 1, soldada: false, maximoGb: 32 },
+      }),
+      {},
+    )!;
+    const mem = a.recomendacoes.find((r) => r.codigo === 'aumentar_memoria')!;
+    expect(mem.conferir.join(' ')).toMatch(/1 slot livre/);
+    expect(a.dadosQueFaltam).not.toContain('slots_de_memoria');
+  });
+
+  it('memória soldada sem slot livre: não dá para aumentar, e 4 GB soldados em notebook pedem máquina nova', () => {
+    const a = analiseDeUpgrade(
+      inv({
+        tipo: 'notebook',
+        cpu: 'Intel(R) Core(TM) i5-1135G7 @ 2.40GHz',
+        ramGb: 8,
+        windows: win11,
+        modulos: [{ gb: 8, tipo: 'DDR4' }],
+        arranjo: { slots: 1, livres: 0, soldada: true },
+      }),
+      {},
+    )!;
+    expect(codigos(a)).toContain('memoria_soldada');
+    expect(codigos(a)).not.toContain('aumentar_memoria');
+    const pouca = analiseDeUpgrade(
+      inv({
+        tipo: 'notebook',
+        cpu: 'Intel(R) Core(TM) i5-1135G7 @ 2.40GHz',
+        ramGb: 4,
+        windows: win11,
+        modulos: [{ gb: 4, tipo: 'DDR4' }],
+        arranjo: { slots: 1, livres: 0, soldada: true },
+      }),
+      {},
+    )!;
+    expect(pouca.veredito).toBe('trocar_maquina');
+  });
+
+  it('o máximo que a placa aceita limita o alvo de memória', () => {
+    const a = analiseDeUpgrade(
+      inv({
+        cpu: 'Intel(R) Core(TM) i5-8400 CPU @ 2.80GHz',
+        ramGb: 4,
+        windows: win11,
+        modulos: [{ gb: 4, tipo: 'DDR4' }],
+        arranjo: { slots: 2, livres: 1, soldada: false, maximoGb: 8 },
+      }),
+      {},
+    )!;
+    const mem = a.recomendacoes.find((r) => r.codigo === 'aumentar_memoria')!;
+    expect(mem.conferir.join(' ')).toMatch(/máximo.*8 GB/i);
+  });
+
+  it('o socket lido da BIOS vale mais que o deduzido; "BGA" quer dizer soldado', () => {
+    const lido = analiseDeUpgrade(
+      inv({
+        cpu: 'Intel(R) Core(TM) i5-8400 CPU @ 2.80GHz',
+        socket: 'LGA1151',
+        modulos: [{ gb: 8, tipo: 'DDR4' }],
+        windows: win11,
+      }),
+      {},
+    )!;
+    expect(lido.processador.socket).toBe('LGA1151');
+    expect(lido.dadosQueFaltam).not.toContain('socket_do_processador');
+    const soldado = analiseDeUpgrade(
+      inv({ tipo: null, cpu: 'Intel(R) Core(TM) i5-8250U CPU @ 1.60GHz', socket: 'FCBGA1356' }),
+      {},
+    )!;
+    expect(soldado.processador.soldado).toBe('sim');
+    expect(soldado.processador.socket).toBeNull();
+    // A vague label is not trusted: the deduction stays and the socket still counts as missing.
+    const vago = analiseDeUpgrade(
+      inv({ cpu: 'Intel(R) Core(TM) i5-8400 CPU @ 2.80GHz', socket: 'U3E1' }),
+      {},
+    )!;
+    expect(vago.dadosQueFaltam).toContain('socket_do_processador');
+  });
+
+  it('com tudo lido a confiança pode ser alta', () => {
+    const a = analiseDeUpgrade(
+      inv({
+        cpu: 'Intel(R) Core(TM) i5-8400 CPU @ 2.80GHz',
+        socket: 'LGA1151',
+        ramGb: 8,
+        modulos: [
+          { gb: 8, tipo: 'DDR4' },
+          { gb: 0.0001, tipo: 'DDR4' },
+        ].slice(0, 1),
+        windows: win11,
+        arranjo: { slots: 2, livres: 1, soldada: false, maximoGb: 64 },
+      }),
+      {},
+    )!;
+    expect(a.dadosQueFaltam).toEqual([]);
+    expect(a.confianca).toBe('alta');
+  });
+
+  it('monitor por cabo VGA e monitor sem nome mas com código do produto', () => {
+    const base = inv({
+      windows: win11,
+      modulos: [
+        { gb: 8, tipo: 'DDR4' },
+        { gb: 8, tipo: 'DDR4' },
+      ],
+      ramGb: 16,
+    });
+    (base.hardware as { monitores?: unknown }).monitores = [
+      {
+        fabricante: 'LGD',
+        modelo: null,
+        polegadas: 15.6,
+        larguraPx: 1366,
+        alturaPx: 768,
+        hz: 60,
+        principal: true,
+        codigoProduto: '04AE',
+        entrada: 'analogica',
+      },
+    ];
+    const a = analiseDeUpgrade(base, {})!;
+    expect(codigos(a)).toContain('monitor_vga');
+    const sem = a.recomendacoes.find((r) => r.codigo === 'monitor_nao_identificado')!;
+    expect(sem.porque).toMatch(/04AE/);
+  });
+
+  it('driver de vídeo com mais de dois anos pede atualização; recente não', () => {
+    const velho = analiseDeUpgrade(
+      inv({
+        gpus: ['Intel(R) UHD Graphics 630'],
+        gpuDriver: '2022-01-10',
+        windows: win11,
+        modulos: [
+          { gb: 8, tipo: 'DDR4' },
+          { gb: 8, tipo: 'DDR4' },
+        ],
+        ramGb: 16,
+      }),
+      {},
+      { agora: new Date('2026-11-15T00:00:00Z') },
+    )!;
+    expect(codigos(velho)).toContain('driver_de_video_antigo');
+    const novo = analiseDeUpgrade(
+      inv({
+        gpus: ['Intel(R) UHD Graphics 630'],
+        gpuDriver: '2026-03-01',
+        windows: win11,
+        modulos: [
+          { gb: 8, tipo: 'DDR4' },
+          { gb: 8, tipo: 'DDR4' },
+        ],
+        ramGb: 16,
+      }),
+      {},
+      { agora: new Date('2026-11-15T00:00:00Z') },
+    )!;
+    expect(codigos(novo)).not.toContain('driver_de_video_antigo');
   });
 });

@@ -91,6 +91,8 @@ export interface PerfilDoProcessador {
   reconhecido: boolean;
   /** The suffix says it is a notebook part (U, Y, H, HQ, P, M, G1 to G7). */
   movel: boolean;
+  /** The socket (or "BGA", soldered) was READ from the BIOS of the machine (agent 0.24.0), not deduced from the name. */
+  socketLido: boolean;
 }
 
 const SEM_PERFIL: PerfilDoProcessador = {
@@ -103,6 +105,7 @@ const SEM_PERFIL: PerfilDoProcessador = {
   nivel: null,
   reconhecido: false,
   movel: false,
+  socketLido: false,
 };
 
 const SOCKET_INTEL: Record<number, string> = {
@@ -130,6 +133,37 @@ function memoriaIntel(geracao: number, movel: boolean): MemoriaDaPlataforma {
 
 /** Reads what the tables know of a processor from the name Windows gives it. Anything not recognised stays "unknown": it never guesses. */
 export function perfilDoProcessador(
+  modelo: string | null | undefined,
+  tipo: TipoDeEquipamento,
+  socketLido?: string | null,
+): PerfilDoProcessador {
+  return refinarComOSocketLido(perfilPeloNome(modelo, tipo), socketLido);
+}
+
+/**
+ * What the BIOS says of the socket beats the deduction from the name (agent 0.24.0). "BGA" in the label means the processor is soldered; a
+ * recognised socket label (LGA1151, AM4...) means it is socketed. Any other label (the makers write all sorts of things) is not trusted.
+ */
+function refinarComOSocketLido(
+  p: PerfilDoProcessador,
+  socketLido?: string | null,
+): PerfilDoProcessador {
+  const texto = (socketLido ?? '').trim();
+  if (!texto) return p;
+  if (/bga/i.test(texto)) return { ...p, soldado: 'sim', socket: null, socketLido: true };
+  const m = /\b(lga\s*-?\s*\d{3,4}|am[2345]|fm[12]|r?pga\s*-?\s*\d{3,4})\b/i.exec(texto);
+  if (m) {
+    return {
+      ...p,
+      soldado: 'nao',
+      socket: (m[1] ?? '').replace(/[\s-]/g, '').toUpperCase(),
+      socketLido: true,
+    };
+  }
+  return p;
+}
+
+function perfilPeloNome(
   modelo: string | null | undefined,
   tipo: TipoDeEquipamento,
 ): PerfilDoProcessador {
@@ -163,6 +197,7 @@ export function perfilDoProcessador(
       nivel,
       reconhecido: true,
       movel,
+      socketLido: false,
     };
   }
   if (/core\s*\(?tm\)?\s*ultra|core ultra/.test(m)) {
@@ -202,6 +237,7 @@ export function perfilDoProcessador(
       nivel,
       reconhecido: true,
       movel,
+      socketLido: false,
     };
   }
 
@@ -321,6 +357,13 @@ export interface AnaliseDeUpgrade {
   tipoDeEquipamento: TipoDeEquipamento;
   processador: PerfilDoProcessador;
   memoria: MemoriaDaMaquina;
+  /** The memory slots read from the SMBIOS table (agent 0.24.0); null when the machine did not send them. */
+  arranjo: {
+    slots: number;
+    livres: number;
+    soldada: boolean | null;
+    maximoBytes: number | null;
+  } | null;
   recomendacoes: Recomendacao[];
   dadosQueFaltam: string[];
 }
@@ -328,6 +371,8 @@ export interface AnaliseDeUpgrade {
 export interface OpcoesDaAnalise {
   /** The memory kind typed by the technician. */
   memoriaManual?: TipoDeMemoria | null;
+  /** Today (for the age of the video driver); the clock by default. */
+  agora?: Date;
 }
 
 const DEDICADA = /nvidia|geforce|quadro|radeon (rx|r[579]|pro)|\barc\b/i;
@@ -358,8 +403,14 @@ export function analiseDeUpgrade(
 ): AnaliseDeUpgrade | null {
   if (!inv) return null;
   const tipo: TipoDeEquipamento = inv.maquina?.tipoEquipamento ?? null;
-  const perfil = perfilDoProcessador(inv.hardware?.processador?.modelo, tipo);
+  const perfil = perfilDoProcessador(
+    inv.hardware?.processador?.modelo,
+    tipo,
+    inv.hardware?.processadorSocket,
+  );
   const memoria = tipoDeMemoria(inv, opcoes.memoriaManual);
+  const arranjo = inv.hardware?.memoriaArranjo ?? null;
+  const agora = opcoes.agora ?? new Date();
   const bytes = inv.hardware?.memoriaTotalBytes;
   const gb = bytes != null && bytes > 0 ? Math.round(bytes / GB) : null;
   const modulos = inv.hardware?.memoriaModulos ?? [];
@@ -372,9 +423,10 @@ export function analiseDeUpgrade(
   const velho = perfil.nivel === 'muito_antigo';
   const antigo = perfil.nivel === 'antigo';
   const recs: Recomendacao[] = [];
-  const faltam = new Set<string>(['slots_de_memoria']);
-  if (!movel || perfil.socket) faltam.add('socket_do_processador');
-  if (movel && !perfil.socket) faltam.add('socket_do_processador');
+  const faltam = new Set<string>();
+  if (!arranjo) faltam.add('slots_de_memoria');
+  if (!perfil.socketLido) faltam.add('socket_do_processador');
+  const memoriaSoldadaSemSlot = arranjo?.soldada === true && arranjo.livres === 0;
   if (memoria.valor === null) faltam.add('tipo_de_memoria');
   if (tipo === null || tipo === 'outro') faltam.add('tipo_de_equipamento');
 
@@ -389,6 +441,8 @@ export function analiseDeUpgrade(
       hdd || (gb !== null && gb <= 4) || windowsAntigo ? 'conferir_no_local' : 'vale_a_pena_manter';
   } else if ((tipo === null || tipo === 'outro') && movel && (velho || antigo)) {
     veredito = 'conferir_no_local';
+  } else if (movel && memoriaSoldadaSemSlot && gb !== null && gb <= 4) {
+    veredito = 'trocar_maquina';
   } else if (movel && (velho || (antigo && windowsAntigo))) {
     veredito = 'trocar_maquina';
   } else if (!movel && (velho || (antigo && windowsAntigo))) {
@@ -410,7 +464,9 @@ export function analiseDeUpgrade(
       codigo: 'trocar_maquina',
       titulo: `Comprar um ${movel ? 'notebook' : 'computador'} novo, ${nomeDoTier}`,
       porque:
-        'O processador é antigo e soldado na placa: trocar só ele não é possível, e trocar a placa equivale a comprar outra máquina.',
+        memoriaSoldadaSemSlot && gb !== null && gb <= 4
+          ? `A memória de ${gb} GB é soldada na placa e não há slot livre: ela não cresce, e o resto da máquina também não compensa um upgrade.`
+          : 'O processador é antigo e soldado na placa: trocar só ele não é possível, e trocar a placa equivale a comprar outra máquina.',
       prioridade: 100,
       custo: custoDe(chaveMaquinaNova, precos),
       conferir: [
@@ -475,32 +531,64 @@ export function analiseDeUpgrade(
       gb !== null &&
       (gb <= 4 || (gb <= 8 && (movel || modulos.length > 0)))
     ) {
-      const alvo = gb <= 4 ? 8 : 16;
+      const maximoGb = arranjo?.maximoBytes ? Math.floor(arranjo.maximoBytes / GB) : null;
+      let alvo = gb <= 4 ? 8 : 16;
+      if (maximoGb !== null && maximoGb < alvo) alvo = maximoGb;
       const tipoDaPeca = memoria.valor ? memoria.valor.toLowerCase() : null;
-      recs.push({
-        codigo: 'aumentar_memoria',
-        titulo: `Aumentar a memória para ${alvo} GB`,
-        porque:
-          gb <= 4
-            ? `Tem só ${gb} GB: o Windows e o navegador já ocupam quase tudo.`
-            : `Tem ${gb} GB: ${alvo} GB deixa a máquina folgada para vários programas.`,
-        prioridade: gb <= 4 ? 90 : 40,
-        custo: tipoDaPeca ? custoDe(`ram_${alvo}gb_${tipoDaPeca}`, precos) : null,
-        conferir: [
-          movel
-            ? 'Notebook: conferir se há slot de memória livre ou se a memória é soldada (em muitos modelos finos ela é soldada e não dá para trocar).'
-            : 'Conferir quantos slots de memória estão livres.',
+      if (memoriaSoldadaSemSlot) {
+        recs.push({
+          codigo: 'memoria_soldada',
+          titulo: 'A memória é soldada e não dá para aumentar',
+          porque:
+            `A memória (${gb} GB) é soldada na placa e não há slot livre. ${gb <= 8 ? 'Se ela for pouca para o uso do cliente, o caminho é trocar a máquina.' : ''}`.trim(),
+          prioridade: 30,
+          custo: null,
+          conferir: [
+            'Confirmar no local no manual do modelo: alguns têm um slot extra escondido sob a tampa.',
+          ],
+        });
+      } else if (maximoGb !== null && alvo <= gb) {
+        // Already at the most the board takes: nothing to recommend.
+      } else {
+        const conferirMemoria: string[] = [];
+        if (arranjo) {
+          conferirMemoria.push(
+            arranjo.livres > 0
+              ? `Há ${arranjo.livres} ${arranjo.livres === 1 ? 'slot livre' : 'slots livres'} de ${arranjo.slots}${arranjo.soldada ? ' (parte da memória é soldada, o pente novo soma a ela)' : ''}.`
+              : `Os ${arranjo.slots} slots estão ocupados: é preciso trocar os pentes por outros maiores.`,
+          );
+          if (maximoGb !== null) conferirMemoria.push(`A placa aceita no máximo ${maximoGb} GB.`);
+        } else {
+          conferirMemoria.push(
+            movel
+              ? 'Notebook: conferir se há slot de memória livre ou se a memória é soldada (em muitos modelos finos ela é soldada e não dá para trocar).'
+              : 'Conferir quantos slots de memória estão livres.',
+          );
+        }
+        conferirMemoria.push(
           memoria.valor === null
             ? 'Conferir o tipo da memória (DDR3, DDR4 ou DDR5) no pente ou na etiqueta: o Windows não informou.'
             : `Usar memória ${memoria.valor} (${memoria.fonte === 'leitura' ? 'lido do Windows' : memoria.fonte === 'tecnico' ? 'informado pelo técnico' : 'deduzido do processador, conferir'}).`,
-        ],
-      });
+        );
+        recs.push({
+          codigo: 'aumentar_memoria',
+          titulo: `Aumentar a memória para ${alvo} GB`,
+          porque:
+            gb <= 4
+              ? `Tem só ${gb} GB: o Windows e o navegador já ocupam quase tudo.`
+              : `Tem ${gb} GB: ${alvo} GB deixa a máquina folgada para vários programas.`,
+          prioridade: gb <= 4 ? 90 : 40,
+          custo: tipoDaPeca ? custoDe(`ram_${alvo}gb_${tipoDaPeca}`, precos) : null,
+          conferir: conferirMemoria,
+        });
+      }
     }
     if (
       veredito !== 'upgrade_com_placa' &&
       !movel &&
       tipo === 'desktop' &&
       modulos.length === 1 &&
+      (arranjo === null || arranjo.livres > 0) &&
       gb !== null &&
       gb >= 4
     ) {
@@ -556,17 +644,49 @@ export function analiseDeUpgrade(
   }
 
   const monitores = inv.hardware?.monitores ?? [];
-  if (monitores.some((m) => !m.modelo)) {
+  const semNome = monitores.find((m) => !m.modelo);
+  if (semNome) {
     faltam.add('monitor');
+    const codigo = semNome.codigoProduto ?? null;
     recs.push({
       codigo: 'monitor_nao_identificado',
       titulo: 'Monitor sem modelo identificado',
-      porque:
-        'O Windows não informou o modelo de um monitor. Sem ele não dá para saber a resolução ideal nem o tipo de cabo.',
+      porque: codigo
+        ? `O monitor${semNome.fabricante ? ` (fabricante ${semNome.fabricante})` : ''} não informa o nome. O código do produto é ${codigo}: pesquise esse código com o fabricante para achar o modelo.`
+        : 'O Windows não informou o modelo de um monitor. Sem ele não dá para saber a resolução ideal nem o tipo de cabo.',
       prioridade: 10,
       custo: null,
       conferir: [
         'Ver no local a etiqueta atrás do monitor (modelo e resolução) e o tipo de cabo (HDMI, DisplayPort ou VGA).',
+      ],
+    });
+  }
+  if (monitores.some((m) => m.entrada === 'analogica')) {
+    recs.push({
+      codigo: 'monitor_vga',
+      titulo: 'Monitor ligado por cabo analógico (VGA)',
+      porque:
+        'O cabo VGA limita a nitidez e pode causar tela tremida ou borrada. Se o monitor e a máquina têm HDMI ou DisplayPort, o cabo digital resolve.',
+      prioridade: 20,
+      custo: null,
+      conferir: ['Ver no local quais entradas o monitor e a máquina têm antes de comprar o cabo.'],
+    });
+  }
+
+  const driverAntigo = gpus.find((g) => {
+    if (!g.dataDoDriver) return false;
+    const idade = agora.getTime() - Date.parse(g.dataDoDriver);
+    return idade > 2 * 365 * 86_400_000;
+  });
+  if (driverAntigo) {
+    recs.push({
+      codigo: 'driver_de_video_antigo',
+      titulo: 'Atualizar o driver de vídeo',
+      porque: `O driver de vídeo é de ${driverAntigo.dataDoDriver}, com mais de dois anos. Driver velho é causa comum de tela que trava, pisca ou fica com a imagem errada.`,
+      prioridade: 30,
+      custo: null,
+      conferir: [
+        'Baixar o driver do site do fabricante da máquina ou da placa de vídeo, não de programa de terceiros.',
       ],
     });
   }
@@ -586,6 +706,14 @@ export function analiseDeUpgrade(
     tipoDeEquipamento: tipo,
     processador: perfil,
     memoria,
+    arranjo: arranjo
+      ? {
+          slots: arranjo.slots,
+          livres: arranjo.livres,
+          soldada: arranjo.soldada,
+          maximoBytes: arranjo.maximoBytes,
+        }
+      : null,
     recomendacoes: recs,
     dadosQueFaltam,
   };

@@ -156,7 +156,12 @@ function Resultado({ maquinaId, a }: { maquinaId: string; a: AnaliseDeUpgrade })
             <dt className="text-xs text-muted-foreground">Socket</dt>
             <dd>
               {p.socket ??
-                (p.soldado === 'provavelmente' ? 'Soldado na placa' : 'Não identificado')}
+                (p.soldado === 'sim' || p.soldado === 'provavelmente'
+                  ? 'Soldado na placa'
+                  : 'Não identificado')}
+              {p.socketLido && (
+                <span className="ml-1 text-xs text-muted-foreground">(lido da BIOS)</span>
+              )}
             </dd>
           </div>
           <div>
@@ -168,6 +173,34 @@ function Resultado({ maquinaId, a }: { maquinaId: string; a: AnaliseDeUpgrade })
             <dd>{SIM_NAO[p.soldado]}</dd>
           </div>
         </dl>
+        {a.arranjo && (
+          <dl className="mt-3 grid gap-x-6 gap-y-2 border-t border-border pt-3 text-sm sm:grid-cols-2 lg:grid-cols-4">
+            <div>
+              <dt className="text-xs text-muted-foreground">Slots de memória</dt>
+              <dd>
+                {a.arranjo.slots} ({a.arranjo.livres} {a.arranjo.livres === 1 ? 'livre' : 'livres'})
+              </dd>
+            </div>
+            <div>
+              <dt className="text-xs text-muted-foreground">Memória soldada</dt>
+              <dd>
+                {a.arranjo.soldada === null
+                  ? 'Não identificado'
+                  : a.arranjo.soldada
+                    ? 'Sim'
+                    : 'Não'}
+              </dd>
+            </div>
+            <div>
+              <dt className="text-xs text-muted-foreground">Máximo que a placa aceita</dt>
+              <dd>
+                {a.arranjo.maximoBytes
+                  ? `${Math.floor(a.arranjo.maximoBytes / 1024 ** 3)} GB`
+                  : 'Não informado'}
+              </dd>
+            </div>
+          </dl>
+        )}
         <div className="mt-3 border-t border-border pt-3">
           <Memoria maquinaId={maquinaId} a={a} />
         </div>
