@@ -1,12 +1,19 @@
 // The machine report (laudo, 2026-11-05; docs/superpowers/specs/2026-11-05-saude-e-reparos-design.md, block 3): a PDF with the score,
 // the summary of the machine, the health, the failures and the suggestions in order of importance. Team only. Same rules as the quote
 // PDF: never an IP, a user, the AnyDesk ID, a MAC or a serial. Generating it goes to the audit.
-import type { Inventario } from '@glpi/shared';
+import { analiseDeUpgrade, type Inventario } from '@glpi/shared';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { laudoParaPdf, montarLaudo } from '../src/maquinas/laudo.js';
 import { AgenteFalso, gerarCodigo, inventarioExemplo } from './helpers/agente-falso.js';
 import { criarAppTeste, get, usuarioLogado, type AppTeste, type Cookies } from './helpers/app.js';
 import { criarCliente, criarMaquina, encerrarConexoes, limparBanco, owner } from './helpers/db.js';
+
+/** The text drawn on an uncompressed PDF page: pdfkit writes it as hex strings. */
+function textoDoPdf(pdf: Buffer): string {
+  return [...pdf.toString('latin1').matchAll(/<([0-9a-f]+)>/gi)]
+    .map((m) => Buffer.from(m[1] ?? '', 'hex').toString('latin1'))
+    .join('');
+}
 
 let t: AppTeste;
 beforeAll(async () => {
@@ -195,6 +202,49 @@ describe('o que o laudo diz', () => {
       expect(pdf, interno).not.toContain(interno);
     }
     expect(pdf).toContain('Laudo da maquina');
+  });
+
+  it('o laudo leva a análise de upgrade: o veredito, as recomendações com o preço aproximado e o aviso de estimativa', async () => {
+    const { inv, quando } = dados();
+    const analise = analiseDeUpgrade(inv, {
+      ssd_480gb: {
+        minimoCentavos: 18000,
+        medianoCentavos: 22000,
+        maximoCentavos: 28000,
+        lojas: 5,
+        atualizadoEm: '2026-11-10T12:00:00Z',
+        fonte: 'manual',
+      },
+    });
+    const l = montarLaudo({
+      maquinaNome: 'PC-FINANCEIRO',
+      clienteNome: 'Hospital A',
+      inventario: inv,
+      coletadoEm: quando,
+      geradoEm: quando,
+      analise,
+    });
+    expect(l.analise?.veredito).toBeTruthy();
+    const pdf = textoDoPdf(await laudoParaPdf(l, { comprimir: false }));
+    expect(pdf).toContain('Análise de upgrade');
+    expect(pdf).toContain('Valor aproximado');
+    expect(pdf).toContain('estimativa');
+    // what is for the technician only stays out of the paper
+    expect(pdf).not.toContain('Conferir no local');
+    expect(pdf).not.toContain('slots_de_memoria');
+  });
+
+  it('sem análise (máquina sem dados suficientes) o laudo sai igual ao de antes, sem a seção', async () => {
+    const { inv, quando } = dados();
+    const l = montarLaudo({
+      maquinaNome: 'PC-FINANCEIRO',
+      clienteNome: 'Hospital A',
+      inventario: inv,
+      coletadoEm: quando,
+      geradoEm: quando,
+    });
+    const pdf = textoDoPdf(await laudoParaPdf(l, { comprimir: false }));
+    expect(pdf).not.toContain('Análise de upgrade');
   });
 
   it('máquina saudável: nota 100 e sem sugestões, o laudo continua saindo', async () => {

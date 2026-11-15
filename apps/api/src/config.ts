@@ -115,6 +115,11 @@ const schema = z.object({
   SEGREDOS_CHAVE: z.preprocess(vazioVira, segredo32.optional()),
   // 2026-11-07: the Bling connection (read only: a customer's record is looked up by CNPJ, nothing is ever written to Bling). Off by
   // default; on, it needs the three values of the Bling app and the key above.
+  // 2026-11-15: the weekly routine of reference prices (Mercado Livre API and stores). Built LATER, once the app and the rate limit are confirmed
+  // (docs/ligar-os-precos.md): until then these only hold the place, and the prices of the machine report are filled by hand.
+  PRECOS_AUTOMATICOS_ATIVO: z.enum(['true', 'false']).default('false'),
+  MERCADOLIVRE_CLIENT_ID: z.preprocess(vazioVira, z.string().min(1).optional()),
+  MERCADOLIVRE_CLIENT_SECRET: z.preprocess(vazioVira, z.string().min(1).optional()),
   BLING_ATIVO: z.enum(['true', 'false']).default('false'),
   BLING_CLIENT_ID: z.preprocess(vazioVira, z.string().min(1).optional()),
   BLING_CLIENT_SECRET: z.preprocess(vazioVira, z.string().min(1).optional()),
@@ -183,6 +188,12 @@ function problemasBling(c: z.infer<typeof schema>): string[] {
   ).filter((k) => !c[k]);
 }
 
+/** Cross-field rules for the price routine: turning it on needs the Mercado Livre data. Returns the offending variable names (never values). */
+function problemasPrecos(c: z.infer<typeof schema>): string[] {
+  if (c.PRECOS_AUTOMATICOS_ATIVO !== 'true') return [];
+  return (['MERCADOLIVRE_CLIENT_ID', 'MERCADOLIVRE_CLIENT_SECRET'] as const).filter((k) => !c[k]);
+}
+
 export type Config = z.infer<typeof schema>;
 
 export function carregarConfig(env: NodeJS.ProcessEnv = process.env): Config {
@@ -195,6 +206,7 @@ export function carregarConfig(env: NodeJS.ProcessEnv = process.env): Config {
   const problemas = [
     ...problemasAnexos(r.data),
     ...problemasBling(r.data),
+    ...problemasPrecos(r.data),
     ...problemasRetencao(r.data),
     ...problemasSmtp(r.data),
   ];

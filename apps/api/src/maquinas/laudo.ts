@@ -4,7 +4,10 @@
 // AnyDesk ID, serial number, program list or startup list). Built-in Helvetica (WinAnsi), no font file, no link, no script.
 import {
   ROTULO_FAIXA_NOTA,
+  ROTULO_VEREDITO,
+  formatarCentavos,
   notaDaMaquina,
+  type AnaliseDeUpgrade,
   type Inventario,
   type NotaDaMaquina,
   type SaudeDaMaquina,
@@ -32,6 +35,8 @@ export interface LaudoDaMaquina {
   nota: NotaDaMaquina;
   /** The health without the list of startup programs. */
   saude: SaudeDaMaquina | null;
+  /** The upgrade or replace analysis (2026-11-15), when it could be worked out. */
+  analise: AnaliseDeUpgrade | null;
 }
 
 /** Builds what the report says from the latest inventory, keeping out everything internal. */
@@ -41,6 +46,7 @@ export function montarLaudo(e: {
   inventario: Inventario;
   coletadoEm: Date;
   geradoEm: Date;
+  analise?: AnaliseDeUpgrade | null;
 }): LaudoDaMaquina {
   const inv = e.inventario;
   const nota = notaDaMaquina(inv, e.geradoEm) ?? {
@@ -77,6 +83,7 @@ export function montarLaudo(e: {
     },
     nota: { ...nota, motivos },
     saude,
+    analise: e.analise ?? null,
   };
 }
 
@@ -239,6 +246,35 @@ export function laudoParaPdf(
   if (saude.length > 0) {
     titulo('Saúde');
     for (const s of saude) linha(s);
+  }
+
+  if (l.analise) {
+    // For the customer: the verdict, what to do and about how much it costs. What is for the technician (what to check on site, what the
+    // inventory lacks) stays out of the paper.
+    const an = l.analise;
+    titulo('Análise de upgrade');
+    doc.font('Helvetica-Bold').fontSize(11).fillColor('black');
+    espaco(24);
+    doc.text(t(ROTULO_VEREDITO[an.veredito]), MARGEM, doc.y, { width: largura });
+    linha(an.resumo);
+    const recs = an.recomendacoes.filter((x) => x.prioridade > 0);
+    recs.forEach((x, i) => {
+      espaco(48);
+      doc.moveDown(0.3);
+      doc.font('Helvetica-Bold').fontSize(10).fillColor('black');
+      doc.text(t(`${i + 1}. ${x.titulo}`), MARGEM, doc.y, { width: largura });
+      linha(x.porque, { suave: true });
+      if (x.custo) {
+        linha(
+          `Valor aproximado: ${formatarCentavos(x.custo.medianoCentavos)} (de ${formatarCentavos(x.custo.minimoCentavos)} a ${formatarCentavos(x.custo.maximoCentavos)}, pesquisa de ${dataBr(x.custo.atualizadoEm)})`,
+        );
+      }
+    });
+    doc.moveDown(0.4);
+    linha(
+      'Os valores são uma estimativa para orientar a decisão. Confirmamos o modelo e o preço no local antes de qualquer compra.',
+      { suave: true },
+    );
   }
 
   titulo('Sugestões, da mais importante para a menos');

@@ -5,6 +5,7 @@
 import {
   ALFABETO_CODIGO,
   TAMANHO_CODIGO,
+  analiseDeUpgrade,
   estadoDoAgente,
   formatarCodigo,
   idParamSchema,
@@ -16,6 +17,7 @@ import {
   type NotaDaMaquina,
   type EspecificacoesDaMaquina,
   type InventarioDaMaquina,
+  type PrecosDeReferencia,
   MINUTOS_SEM_CONTATO_OFFLINE,
   type ResumoDasMaquinas,
   type MaquinaComSerialDivergente,
@@ -33,7 +35,9 @@ import {
   clientes,
   codigosRegistro,
   inventarioSnapshot,
+  maquinaMemoriaManual,
   maquinas,
+  precosDeReferencia,
   usuarios,
 } from '../db/schema.js';
 import { hashToken } from '../seguranca/tokens.js';
@@ -321,6 +325,11 @@ export function rotasAgenteEquipe(appBase: FastifyInstance): void {
           .from(maquinas)
           .where(eq(maquinas.id, m.id));
         const ultimo = await ultimoInventarioValido(tx, m.id);
+        const [manual] = await tx
+          .select({ tipo: maquinaMemoriaManual.tipo })
+          .from(maquinaMemoriaManual)
+          .where(eq(maquinaMemoriaManual.maquinaId, m.id));
+        const linhasDePreco = await tx.select().from(precosDeReferencia);
         if (ultimo) {
           await registrarAuditoria(tx, {
             acao: 'laudo_gerado',
@@ -331,7 +340,14 @@ export function rotasAgenteEquipe(appBase: FastifyInstance): void {
             ip: req.ip,
           });
         }
-        return { m, nomeDaMaquina: nomeDaMaquina?.nome ?? '', cliente: c?.nome ?? '', ultimo };
+        return {
+          m,
+          nomeDaMaquina: nomeDaMaquina?.nome ?? '',
+          cliente: c?.nome ?? '',
+          ultimo,
+          manual: manual?.tipo ?? null,
+          linhasDePreco,
+        };
       });
       if (!r) return naoEncontrado(req, 'maquinas', req.params.id);
       if (!r.ultimo) {
@@ -340,12 +356,25 @@ export function rotasAgenteEquipe(appBase: FastifyInstance): void {
           'Esta máquina ainda não enviou o inventário: não há dados para o laudo.',
         );
       }
+      const precos: PrecosDeReferencia = {};
+      for (const l of r.linhasDePreco) {
+        precos[l.chave] = {
+          minimoCentavos: l.minimoCentavos,
+          medianoCentavos: l.medianoCentavos,
+          maximoCentavos: l.maximoCentavos,
+          lojas: l.lojas,
+          atualizadoEm: l.atualizadoEm.toISOString(),
+          fonte: l.fonte,
+        };
+      }
+      const inventario = r.ultimo.dados as Inventario;
       const laudo = montarLaudo({
         maquinaNome: r.nomeDaMaquina,
         clienteNome: r.cliente,
-        inventario: r.ultimo.dados as Inventario,
+        inventario,
         coletadoEm: r.ultimo.coletadoEm,
         geradoEm: new Date(),
+        analise: analiseDeUpgrade(inventario, precos, { memoriaManual: r.manual }),
       });
       const nome = `laudo-${nomeSeguroDeArquivo(r.nomeDaMaquina)}-${new Date().toISOString().slice(0, 10)}.pdf`;
       return reply

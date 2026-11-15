@@ -65,6 +65,13 @@ services:
       # Encrypts the passwords of the customer sheet (2026-11-07). Generated once; losing it makes the saved passwords unreadable.
       - key: SEGREDOS_CHAVE
         generateValue: true
+      # Reference prices by the Mercado Livre API: OFF. The two values are typed here by the David (never in the chat or the repository).
+      - key: PRECOS_AUTOMATICOS_ATIVO
+        value: 'false'
+      - key: MERCADOLIVRE_CLIENT_ID
+        sync: false
+      - key: MERCADOLIVRE_CLIENT_SECRET
+        sync: false
       # Bling (read only), OFF until the app is created and the three values are typed here (docs/ligar-o-bling.md).
       - key: BLING_ATIVO
         value: 'false'
