@@ -1,3 +1,4 @@
+import { z } from 'zod';
 import type { Inventario } from './agente.js';
 import { nivelDoProcessador, type NivelDoProcessador } from './nota-diagnostico.js';
 
@@ -576,4 +577,47 @@ export function analiseDeUpgrade(
     recomendacoes: recs,
     dadosQueFaltam,
   };
+}
+
+// ---------- Inputs and answers of the API ----------
+
+export const definirPrecoSchema = z
+  .object({
+    minimoCentavos: z
+      .number()
+      .int('Use centavos, em número inteiro.')
+      .min(0, 'O preço não pode ser negativo.'),
+    medianoCentavos: z
+      .number()
+      .int('Use centavos, em número inteiro.')
+      .min(0, 'O preço não pode ser negativo.'),
+    maximoCentavos: z
+      .number()
+      .int('Use centavos, em número inteiro.')
+      .min(0, 'O preço não pode ser negativo.')
+      .max(100_000_000, 'O preço máximo é de 1 milhão de reais.'),
+    lojas: z.number().int().min(0).max(999).default(0),
+  })
+  .strict()
+  .refine((p) => p.minimoCentavos <= p.medianoCentavos && p.medianoCentavos <= p.maximoCentavos, {
+    message: 'O preço mínimo não pode ser maior que o mediano, nem o mediano maior que o máximo.',
+    path: ['minimoCentavos'],
+  });
+export type DefinirPreco = z.input<typeof definirPrecoSchema>;
+
+export const informarMemoriaSchema = z
+  .object({ tipo: z.enum(['DDR3', 'DDR4', 'DDR5']).nullable() })
+  .strict();
+
+export interface LinhaDePreco {
+  chave: string;
+  rotulo: string;
+  categoria: string;
+  preco: PrecoDeReferencia | null;
+}
+
+export interface RespostaDaAnaliseDeUpgrade {
+  /** When the inventory used arrived; null when the machine has none. */
+  coletadoEm: string | null;
+  analise: AnaliseDeUpgrade | null;
 }

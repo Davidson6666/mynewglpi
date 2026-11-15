@@ -18,6 +18,7 @@ import { rotasRede } from './rede/rotas.js';
 import { rotasAgendamentos } from './agendamentos/rotas.js';
 import { rotasBackup } from './backup/rotas.js';
 import { rotasDiagnostico } from './diagnostico/rotas.js';
+import { rotasUpgrade } from './upgrade/rotas.js';
 import { rotasNfo } from './agente/nfo.js';
 import { rotasPublicarVersaoAgente } from './agente/publicar-versao.js';
 import { rotasOrcamentos } from './orcamentos/rotas.js';
@@ -175,6 +176,7 @@ export async function construirApp(
   rotasAgendamentos(app);
   rotasBackup(app);
   rotasDiagnostico(app);
+  rotasUpgrade(app);
   rotasNfo(app);
   rotasPublicarVersaoAgente(app);
   rotasOrcamentos(app);

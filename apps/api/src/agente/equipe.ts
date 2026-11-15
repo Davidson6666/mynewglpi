@@ -74,7 +74,7 @@ async function maquinaVisivel(tx: Tx, id: string) {
  * The latest inventory of the machine's valid agent. Only what a still-valid agent sent: after a revocation the team no longer
  * sees the inventory, and a new agent registered later does not inherit the one of the revoked agent (for example a cloned disk).
  */
-async function ultimoInventarioValido(tx: Tx, maquinaId: string) {
+export async function ultimoInventarioValido(tx: Tx, maquinaId: string) {
   const [ultimo] = await tx
     .select({
       dados: inventarioSnapshot.dados,
