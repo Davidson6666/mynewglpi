@@ -1,0 +1,579 @@
+import type { Inventario } from './agente.js';
+import { nivelDoProcessador, type NivelDoProcessador } from './nota-diagnostico.js';
+
+// The machine report: upgrade or replace (David, 2026-11-14/15; docs/superpowers/specs/2026-11-14-relatorio-da-maquina-design.md). A pure
+// reading of the inventory: a verdict, the recommendations in order of effect, how sure we are, what is missing, what to check on site, and an
+// approximate price when the price table has one. It NEVER guesses: a part the inventory does not carry is listed as missing, and a processor
+// the tables do not know gives low confidence.
+
+const GB = 1024 ** 3;
+
+// ---------- Reference parts (the keys of the price table) ----------
+
+export const PECAS_DE_REFERENCIA = [
+  { chave: 'ssd_480gb', rotulo: 'SSD SATA de 480 GB', categoria: 'armazenamento' },
+  { chave: 'ram_8gb_ddr3', rotulo: 'Memória 8 GB DDR3', categoria: 'memoria' },
+  { chave: 'ram_8gb_ddr4', rotulo: 'Memória 8 GB DDR4', categoria: 'memoria' },
+  { chave: 'ram_8gb_ddr5', rotulo: 'Memória 8 GB DDR5', categoria: 'memoria' },
+  { chave: 'ram_16gb_ddr3', rotulo: 'Memória 16 GB DDR3', categoria: 'memoria' },
+  { chave: 'ram_16gb_ddr4', rotulo: 'Memória 16 GB DDR4', categoria: 'memoria' },
+  { chave: 'ram_16gb_ddr5', rotulo: 'Memória 16 GB DDR5', categoria: 'memoria' },
+  {
+    chave: 'kit_placa_cpu_memoria',
+    rotulo: 'Kit placa-mãe, processador e memória (intermediário)',
+    categoria: 'upgrade',
+  },
+  { chave: 'bateria_notebook', rotulo: 'Bateria de notebook (média)', categoria: 'notebook' },
+  {
+    chave: 'maquina_nova_desktop_entrada',
+    rotulo: 'Desktop novo, nível de entrada',
+    categoria: 'maquina_nova',
+  },
+  {
+    chave: 'maquina_nova_desktop_intermediaria',
+    rotulo: 'Desktop novo, nível intermediário',
+    categoria: 'maquina_nova',
+  },
+  {
+    chave: 'maquina_nova_desktop_avancada',
+    rotulo: 'Desktop novo, nível avançado',
+    categoria: 'maquina_nova',
+  },
+  {
+    chave: 'maquina_nova_notebook_entrada',
+    rotulo: 'Notebook novo, nível de entrada',
+    categoria: 'maquina_nova',
+  },
+  {
+    chave: 'maquina_nova_notebook_intermediaria',
+    rotulo: 'Notebook novo, nível intermediário',
+    categoria: 'maquina_nova',
+  },
+  {
+    chave: 'maquina_nova_notebook_avancada',
+    rotulo: 'Notebook novo, nível avançado',
+    categoria: 'maquina_nova',
+  },
+] as const;
+export type ChaveDePreco = (typeof PECAS_DE_REFERENCIA)[number]['chave'];
+export const CHAVES_DE_PRECO = PECAS_DE_REFERENCIA.map((p) => p.chave);
+
+/** One row of the price table: the range found, how many stores, when, and who put it (the person, or the routine of a store). */
+export interface PrecoDeReferencia {
+  minimoCentavos: number;
+  medianoCentavos: number;
+  maximoCentavos: number;
+  lojas: number;
+  /** ISO moment. */
+  atualizadoEm: string;
+  fonte: string;
+}
+export type PrecosDeReferencia = Partial<Record<string, PrecoDeReferencia>>;
+
+// ---------- The processor ----------
+
+export type TipoDeEquipamento = 'desktop' | 'notebook' | 'outro' | null;
+export type MemoriaDaPlataforma = 'DDR3' | 'DDR4' | 'DDR5' | 'DDR3_ou_DDR4' | 'DDR4_ou_DDR5';
+export type SimNaoDesconhecido = 'sim' | 'nao' | 'desconhecido';
+
+export interface PerfilDoProcessador {
+  familia: 'intel_core' | 'amd_ryzen' | 'outro';
+  geracao: number | null;
+  /** Only for desktop parts: a notebook processor is soldered, it has no socket. */
+  socket: string | null;
+  igpu: SimNaoDesconhecido;
+  soldado: 'sim' | 'provavelmente' | 'nao' | 'desconhecido';
+  /** What memory the platform takes (several kinds when it can take more than one). */
+  memoria: MemoriaDaPlataforma | null;
+  nivel: NivelDoProcessador;
+  /** The tables know this processor (or it is old enough to be sure). Never true by guessing. */
+  reconhecido: boolean;
+  /** The suffix says it is a notebook part (U, Y, H, HQ, P, M, G1 to G7). */
+  movel: boolean;
+}
+
+const SEM_PERFIL: PerfilDoProcessador = {
+  familia: 'outro',
+  geracao: null,
+  socket: null,
+  igpu: 'desconhecido',
+  soldado: 'desconhecido',
+  memoria: null,
+  nivel: null,
+  reconhecido: false,
+  movel: false,
+};
+
+const SOCKET_INTEL: Record<number, string> = {
+  2: 'LGA1155',
+  3: 'LGA1155',
+  4: 'LGA1150',
+  5: 'LGA1150',
+  6: 'LGA1151',
+  7: 'LGA1151',
+  8: 'LGA1151',
+  9: 'LGA1151',
+  10: 'LGA1200',
+  11: 'LGA1200',
+  12: 'LGA1700',
+  13: 'LGA1700',
+  14: 'LGA1700',
+};
+
+function memoriaIntel(geracao: number, movel: boolean): MemoriaDaPlataforma {
+  if (geracao <= 5) return 'DDR3';
+  if (geracao <= 7) return 'DDR3_ou_DDR4';
+  if (geracao <= 11) return 'DDR4';
+  return movel ? 'DDR4_ou_DDR5' : 'DDR4_ou_DDR5';
+}
+
+/** Reads what the tables know of a processor from the name Windows gives it. Anything not recognised stays "unknown": it never guesses. */
+export function perfilDoProcessador(
+  modelo: string | null | undefined,
+  tipo: TipoDeEquipamento,
+): PerfilDoProcessador {
+  const m = (modelo ?? '')
+    .toLowerCase()
+    .replace(/\(r\)|\(tm\)|\(c\)/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (!m) return { ...SEM_PERFIL };
+  const nivel = nivelDoProcessador(modelo);
+
+  // Intel Core i3/i5/i7/i9: "i5-8250U", "i7-9700F", "i3-1005G1".
+  const core = /\bi[3579][ -]?(\d{3,5})([a-z]{0,2})(\d)?\b/.exec(m);
+  if (core && /\bcore\b/.test(m)) {
+    const numero = core[1] ?? '';
+    const letras = core[2] ?? '';
+    const digitoFinal = core[3] ?? '';
+    let geracao: number;
+    if (numero.length === 3) geracao = 1;
+    else if (numero.length === 5) geracao = Number(numero.slice(0, 2));
+    else geracao = numero.startsWith('1') ? Number(numero.slice(0, 2)) : Number(numero[0]);
+    const movel =
+      /^(u|y|h|hq|hk|p|m|l)$/.test(letras) || (letras === 'g' && /^[1-7]$/.test(digitoFinal));
+    return {
+      familia: 'intel_core',
+      geracao,
+      socket: movel ? null : (SOCKET_INTEL[geracao] ?? null),
+      igpu: geracao < 2 ? 'desconhecido' : /f/.test(letras) && !movel ? 'nao' : 'sim',
+      soldado: soldado(movel, tipo),
+      memoria: memoriaIntel(geracao, movel),
+      nivel,
+      reconhecido: true,
+      movel,
+    };
+  }
+  if (/core\s*\(?tm\)?\s*ultra|core ultra/.test(m)) {
+    return {
+      ...SEM_PERFIL,
+      familia: 'intel_core',
+      geracao: 15,
+      igpu: 'sim',
+      memoria: 'DDR5',
+      reconhecido: true,
+      nivel,
+    };
+  }
+
+  // AMD Ryzen: "Ryzen 5 3600", "Ryzen 5 5600G", "Ryzen 7 7700X", "Ryzen 5 5500U".
+  const ryzen = /\bryzen [3579] (?:pro )?(\d)(\d{3})([a-z]{0,3})/.exec(m);
+  if (ryzen) {
+    const serie = Number(ryzen[1]);
+    const sufixo = ryzen[3] ?? '';
+    const movel = /^(u|h|hs|hx)/.test(sufixo);
+    const am5 = serie >= 7;
+    return {
+      familia: 'amd_ryzen',
+      geracao: serie,
+      socket: movel ? null : am5 ? 'AM5' : 'AM4',
+      igpu: movel
+        ? 'sim'
+        : am5
+          ? /f/.test(sufixo)
+            ? 'nao'
+            : 'sim'
+          : /^g/.test(sufixo)
+            ? 'sim'
+            : 'nao',
+      soldado: soldado(movel, tipo),
+      memoria: am5 ? 'DDR5' : 'DDR4',
+      nivel,
+      reconhecido: true,
+      movel,
+    };
+  }
+
+  // Old families that the rules of the score already recognise (Core 2, Pentium D, Atom, FX, Phenom...): sure it is old, nothing else.
+  if (nivel === 'muito_antigo') {
+    return {
+      ...SEM_PERFIL,
+      nivel,
+      reconhecido: true,
+      memoria: null,
+      soldado: tipo === 'notebook' ? 'provavelmente' : 'desconhecido',
+    };
+  }
+  return { ...SEM_PERFIL, nivel };
+}
+
+function soldado(movel: boolean, tipo: TipoDeEquipamento): PerfilDoProcessador['soldado'] {
+  if (movel) return 'provavelmente';
+  if (tipo === 'desktop') return 'nao';
+  return 'desconhecido';
+}
+
+// ---------- The memory kind (its own field: the technician may correct it) ----------
+
+export type TipoDeMemoria = 'DDR3' | 'DDR4' | 'DDR5';
+export interface MemoriaDaMaquina {
+  valor: TipoDeMemoria | null;
+  /** leitura: Windows said it. deducao: the platform takes only this kind. tecnico: typed by the team. desconhecido: nothing says. */
+  fonte: 'leitura' | 'deducao' | 'tecnico' | 'desconhecido';
+}
+
+function lerTipoDeMemoria(texto: string | null | undefined): TipoDeMemoria | null {
+  const m = /ddr\s*([345])/i.exec(texto ?? '');
+  return m ? (`DDR${m[1]}` as TipoDeMemoria) : null;
+}
+
+/** The reading beats the deduction, and what the technician typed beats both. */
+export function tipoDeMemoria(inv: Inventario, manual?: TipoDeMemoria | null): MemoriaDaMaquina {
+  if (manual) return { valor: manual, fonte: 'tecnico' };
+  for (const modulo of inv.hardware?.memoriaModulos ?? []) {
+    const lido = lerTipoDeMemoria(modulo.tipo);
+    if (lido) return { valor: lido, fonte: 'leitura' };
+  }
+  const perfil = perfilDoProcessador(
+    inv.hardware?.processador?.modelo,
+    inv.maquina?.tipoEquipamento ?? null,
+  );
+  if (perfil.memoria === 'DDR3' || perfil.memoria === 'DDR4' || perfil.memoria === 'DDR5') {
+    return { valor: perfil.memoria, fonte: 'deducao' };
+  }
+  return { valor: null, fonte: 'desconhecido' };
+}
+
+// ---------- The analysis ----------
+
+export const VEREDITOS_DE_UPGRADE = [
+  'vale_a_pena_manter',
+  'upgrade_simples',
+  'upgrade_com_placa',
+  'trocar_maquina',
+  'conferir_no_local',
+] as const;
+export type VereditoDeUpgrade = (typeof VEREDITOS_DE_UPGRADE)[number];
+
+export const ROTULO_VEREDITO: Record<VereditoDeUpgrade, string> = {
+  vale_a_pena_manter: 'Vale a pena manter',
+  upgrade_simples: 'Upgrade simples resolve',
+  upgrade_com_placa: 'Upgrade passa por trocar a placa',
+  trocar_maquina: 'Trocar a máquina',
+  conferir_no_local: 'Conferir no local',
+};
+
+export type ConfiancaDaAnalise = 'alta' | 'media' | 'baixa';
+export const ROTULO_CONFIANCA: Record<ConfiancaDaAnalise, string> = {
+  alta: 'Confiança alta',
+  media: 'Confiança média',
+  baixa: 'Confiança baixa',
+};
+
+/** What the inventory does not carry (yet): shown instead of guessed. */
+export const ROTULO_DADO_QUE_FALTA: Record<string, string> = {
+  slots_de_memoria:
+    'Quantos slots de memória a máquina tem e quantos estão livres (vem do agente 0.24.0)',
+  socket_do_processador: 'O socket do processador lido da máquina (vem do agente 0.24.0)',
+  tipo_de_memoria: 'O tipo da memória (DDR3, DDR4 ou DDR5): o Windows não informou',
+  monitor: 'O modelo do monitor: o Windows não informou',
+  tipo_de_equipamento: 'Se é desktop ou notebook',
+};
+
+export interface CustoAproximado {
+  minimoCentavos: number;
+  medianoCentavos: number;
+  maximoCentavos: number;
+  lojas: number;
+  atualizadoEm: string;
+  fonte: string;
+  /** What the price is of ("Memória 8 GB DDR4"). */
+  peca: string;
+}
+
+export interface Recomendacao {
+  codigo: string;
+  titulo: string;
+  porque: string;
+  /** Higher is more urgent; 0 is only an information. */
+  prioridade: number;
+  /** null: the price table has no price for this (or the part cannot be chosen without guessing). */
+  custo: CustoAproximado | null;
+  /** What the technician must check on site before buying. */
+  conferir: string[];
+}
+
+export interface AnaliseDeUpgrade {
+  veredito: VereditoDeUpgrade;
+  confianca: ConfiancaDaAnalise;
+  resumo: string;
+  tipoDeEquipamento: TipoDeEquipamento;
+  processador: PerfilDoProcessador;
+  memoria: MemoriaDaMaquina;
+  recomendacoes: Recomendacao[];
+  dadosQueFaltam: string[];
+}
+
+export interface OpcoesDaAnalise {
+  /** The memory kind typed by the technician. */
+  memoriaManual?: TipoDeMemoria | null;
+}
+
+const DEDICADA = /nvidia|geforce|quadro|radeon (rx|r[579]|pro)|\barc\b/i;
+
+const RESUMO: Record<VereditoDeUpgrade, string> = {
+  vale_a_pena_manter: 'A máquina atende bem. Não há upgrade que valha a pena agora.',
+  upgrade_simples: 'Dá para melhorar com peças simples, sem trocar a placa-mãe.',
+  upgrade_com_placa:
+    'A placa e o processador são antigos demais: o upgrade passa por trocar placa-mãe, processador e memória, o que custa perto de uma máquina nova. Compare antes de decidir.',
+  trocar_maquina:
+    'O processador é antigo e fica soldado na placa, então não dá para trocar só ele. O mais indicado é comprar uma máquina nova.',
+  conferir_no_local:
+    'Faltam dados para decidir com segurança. Confira no local (tipo do equipamento, slots de memória e socket) antes de recomendar.',
+};
+
+function custoDe(chave: string | null, precos: PrecosDeReferencia): CustoAproximado | null {
+  if (!chave) return null;
+  const p = precos[chave];
+  if (!p) return null;
+  const peca = PECAS_DE_REFERENCIA.find((x) => x.chave === chave)?.rotulo ?? chave;
+  return { ...p, peca };
+}
+
+export function analiseDeUpgrade(
+  inv: Inventario | null,
+  precos: PrecosDeReferencia,
+  opcoes: OpcoesDaAnalise = {},
+): AnaliseDeUpgrade | null {
+  if (!inv) return null;
+  const tipo: TipoDeEquipamento = inv.maquina?.tipoEquipamento ?? null;
+  const perfil = perfilDoProcessador(inv.hardware?.processador?.modelo, tipo);
+  const memoria = tipoDeMemoria(inv, opcoes.memoriaManual);
+  const bytes = inv.hardware?.memoriaTotalBytes;
+  const gb = bytes != null && bytes > 0 ? Math.round(bytes / GB) : null;
+  const modulos = inv.hardware?.memoriaModulos ?? [];
+  const disco = inv.hardware?.discos?.find((d) => /^c:/i.test(d.nome.trim()));
+  const hdd = disco?.tipo === 'hdd';
+  const versao = /\bWindows\s+(7|8(?:\.1)?|10|11)\b/i.exec(inv.sistema?.nome ?? '')?.[1];
+  const windowsAntigo = versao === '7' || versao === '10' || (versao?.startsWith('8') ?? false);
+  const movel =
+    perfil.soldado === 'sim' || perfil.soldado === 'provavelmente' || tipo === 'notebook';
+  const velho = perfil.nivel === 'muito_antigo';
+  const antigo = perfil.nivel === 'antigo';
+  const recs: Recomendacao[] = [];
+  const faltam = new Set<string>(['slots_de_memoria']);
+  if (!movel || perfil.socket) faltam.add('socket_do_processador');
+  if (movel && !perfil.socket) faltam.add('socket_do_processador');
+  if (memoria.valor === null) faltam.add('tipo_de_memoria');
+  if (tipo === null || tipo === 'outro') faltam.add('tipo_de_equipamento');
+
+  const tierDaMaquinaNova = velho || (gb !== null && gb <= 4) ? 'entrada' : 'intermediaria';
+  const chaveMaquinaNova = `maquina_nova_${movel ? 'notebook' : 'desktop'}_${tierDaMaquinaNova}`;
+  const nomeDoTier = tierDaMaquinaNova === 'entrada' ? 'de entrada' : 'intermediária';
+
+  // ---------- The verdict ----------
+  let veredito: VereditoDeUpgrade;
+  if (!perfil.reconhecido) {
+    veredito =
+      hdd || (gb !== null && gb <= 4) || windowsAntigo ? 'conferir_no_local' : 'vale_a_pena_manter';
+  } else if ((tipo === null || tipo === 'outro') && movel && (velho || antigo)) {
+    veredito = 'conferir_no_local';
+  } else if (movel && (velho || (antigo && windowsAntigo))) {
+    veredito = 'trocar_maquina';
+  } else if (!movel && (velho || (antigo && windowsAntigo))) {
+    veredito = 'upgrade_com_placa';
+  } else if (
+    hdd ||
+    (gb !== null && gb <= 4) ||
+    (movel && gb !== null && gb <= 8) ||
+    windowsAntigo
+  ) {
+    veredito = 'upgrade_simples';
+  } else {
+    veredito = 'vale_a_pena_manter';
+  }
+
+  // ---------- The recommendations ----------
+  if (veredito === 'trocar_maquina') {
+    recs.push({
+      codigo: 'trocar_maquina',
+      titulo: `Comprar um ${movel ? 'notebook' : 'computador'} novo, ${nomeDoTier}`,
+      porque:
+        'O processador é antigo e soldado na placa: trocar só ele não é possível, e trocar a placa equivale a comprar outra máquina.',
+      prioridade: 100,
+      custo: custoDe(chaveMaquinaNova, precos),
+      conferir: [
+        'Confirmar no local o modelo do notebook e o que o cliente faz nele, para escolher a faixa certa.',
+      ],
+    });
+  }
+  if (veredito === 'upgrade_com_placa') {
+    recs.push({
+      codigo: 'trocar_placa_e_processador',
+      titulo: 'Trocar placa-mãe, processador e memória',
+      porque: antigo
+        ? 'O processador não é aceito pelo Windows 11 e o Windows 10 já não recebe correções de segurança.'
+        : 'O processador e a plataforma são antigos (memória DDR3 ou mais velha): peças novas não encaixam na placa atual.',
+      prioridade: 95,
+      custo: custoDe('kit_placa_cpu_memoria', precos),
+      conferir: [
+        'Conferir a fonte de alimentação e o gabinete (não dá para ler pelo sistema) e se a placa de vídeo atual serve.',
+      ],
+    });
+    recs.push({
+      codigo: 'comparar_com_maquina_nova',
+      titulo: 'Comparar o upgrade com uma máquina nova',
+      porque:
+        'Quando o upgrade chega perto do preço de uma máquina nova, a máquina nova costuma compensar: vem com garantia e Windows 11.',
+      prioridade: 94,
+      custo: custoDe(chaveMaquinaNova, precos),
+      conferir: [],
+    });
+  }
+  if (antigo && windowsAntigo && !movel) {
+    recs.push({
+      codigo: 'windows_11_nao_instala',
+      titulo: 'O Windows 11 não instala neste processador',
+      porque:
+        'O processador é de uma geração que o Windows 11 não aceita, e o Windows 10 já não recebe atualizações de segurança desde outubro de 2025.',
+      prioridade: 96,
+      custo: null,
+      conferir: [
+        'Confirmar na BIOS se TPM 2.0 e inicialização segura estão desligados: com o processador desta geração, mesmo ligados o Windows 11 não é aceito.',
+      ],
+    });
+  }
+
+  if (veredito !== 'trocar_maquina') {
+    if (hdd) {
+      recs.push({
+        codigo: 'trocar_hd_por_ssd',
+        titulo: 'Trocar o HD por um SSD',
+        porque:
+          'O Windows está num HD mecânico. É o upgrade de maior efeito: a máquina liga e abre programas várias vezes mais rápido.',
+        prioridade: 100,
+        custo: custoDe('ssd_480gb', precos),
+        conferir: movel
+          ? ['Conferir se o notebook usa HD de 2,5 polegadas (a maioria usa) e o tipo de conexão.']
+          : ['Conferir se há espaço e cabo SATA livre.'],
+      });
+    }
+    if (gb !== null && (gb <= 4 || (gb <= 8 && (movel || modulos.length > 0)))) {
+      const alvo = gb <= 4 ? 8 : 16;
+      const tipoDaPeca = memoria.valor ? memoria.valor.toLowerCase() : null;
+      recs.push({
+        codigo: 'aumentar_memoria',
+        titulo: `Aumentar a memória para ${alvo} GB`,
+        porque:
+          gb <= 4
+            ? `Tem só ${gb} GB: o Windows e o navegador já ocupam quase tudo.`
+            : `Tem ${gb} GB: ${alvo} GB deixa a máquina folgada para vários programas.`,
+        prioridade: gb <= 4 ? 90 : 40,
+        custo: tipoDaPeca ? custoDe(`ram_${alvo}gb_${tipoDaPeca}`, precos) : null,
+        conferir: [
+          movel
+            ? 'Notebook: conferir se há slot de memória livre ou se a memória é soldada (em muitos modelos finos ela é soldada e não dá para trocar).'
+            : 'Conferir quantos slots de memória estão livres.',
+          memoria.valor === null
+            ? 'Conferir o tipo da memória (DDR3, DDR4 ou DDR5) no pente ou na etiqueta: o Windows não informou.'
+            : `Usar memória ${memoria.valor} (${memoria.fonte === 'leitura' ? 'lido do Windows' : memoria.fonte === 'tecnico' ? 'informado pelo técnico' : 'deduzido do processador, conferir'}).`,
+        ],
+      });
+    }
+    if (!movel && tipo === 'desktop' && modulos.length === 1 && gb !== null && gb >= 4) {
+      recs.push({
+        codigo: 'canal_duplo',
+        titulo: 'Colocar um segundo pente de memória igual',
+        porque:
+          'Com um pente só, a memória trabalha em canal simples. Dois pentes iguais ativam o canal duplo e deixam a máquina mais rápida.',
+        prioridade: 40,
+        custo: null,
+        conferir: ['Conferir se há um segundo slot livre e a velocidade do pente atual.'],
+      });
+    }
+    if (windowsAntigo && !antigo && !velho) {
+      recs.push({
+        codigo: 'atualizar_windows',
+        titulo: 'Atualizar para o Windows 11',
+        porque:
+          'O Windows 10 não recebe mais correções de segurança desde outubro de 2025. O processador desta máquina aceita o Windows 11.',
+        prioridade: 60,
+        custo: null,
+        conferir: ['Conferir TPM 2.0 e inicialização segura ligados na BIOS antes de atualizar.'],
+      });
+    }
+  }
+
+  const bateria = inv.saude?.bateria;
+  if (tipo === 'notebook' && bateria && bateria.capacidadeProjetoMWh > 0) {
+    const desgaste = 1 - bateria.capacidadeAtualMWh / bateria.capacidadeProjetoMWh;
+    if (desgaste > 0.5) {
+      recs.push({
+        codigo: 'trocar_bateria',
+        titulo: 'Trocar a bateria',
+        porque: `A bateria perdeu ${Math.round(desgaste * 100)}% da capacidade original.`,
+        prioridade: 50,
+        custo: custoDe('bateria_notebook', precos),
+        conferir: ['Conferir o modelo exato da bateria no fundo do notebook.'],
+      });
+    }
+  }
+
+  const gpus = inv.hardware?.gpus ?? [];
+  if (perfil.igpu === 'sim' && gpus.length > 0 && !gpus.some((g) => DEDICADA.test(g.modelo))) {
+    recs.push({
+      codigo: 'sem_placa_de_video',
+      titulo: 'Não precisa de placa de vídeo',
+      porque:
+        'O processador tem vídeo integrado e a máquina roda programas de escritório sem placa dedicada. Só compense a placa para jogos, edição ou vários monitores.',
+      prioridade: 0,
+      custo: null,
+      conferir: [],
+    });
+  }
+
+  const monitores = inv.hardware?.monitores ?? [];
+  if (monitores.some((m) => !m.modelo)) {
+    faltam.add('monitor');
+    recs.push({
+      codigo: 'monitor_nao_identificado',
+      titulo: 'Monitor sem modelo identificado',
+      porque:
+        'O Windows não informou o modelo de um monitor. Sem ele não dá para saber a resolução ideal nem o tipo de cabo.',
+      prioridade: 10,
+      custo: null,
+      conferir: [
+        'Ver no local a etiqueta atrás do monitor (modelo e resolução) e o tipo de cabo (HDMI, DisplayPort ou VGA).',
+      ],
+    });
+  }
+
+  recs.sort((a, b) => b.prioridade - a.prioridade);
+  const dadosQueFaltam = [...faltam];
+  // The analysis never says "alta" while the slots and the socket are not read from the machine.
+  const confianca: ConfiancaDaAnalise = !perfil.reconhecido
+    ? 'baixa'
+    : dadosQueFaltam.length === 0
+      ? 'alta'
+      : 'media';
+  return {
+    veredito,
+    confianca,
+    resumo: RESUMO[veredito],
+    tipoDeEquipamento: tipo,
+    processador: perfil,
+    memoria,
+    recomendacoes: recs,
+    dadosQueFaltam,
+  };
+}

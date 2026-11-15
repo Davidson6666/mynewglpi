@@ -30,3 +30,4 @@ export * from './rede.js';
 export * from './agendamentos.js';
 export * from './backup.js';
 export * from './diagnostico.js';
+export * from './upgrade.js';
