@@ -17,6 +17,7 @@ import { Artigos } from './paginas/artigos';
 import { PortalArtigo } from './paginas/portal-artigo';
 import { IrParaMaquinaDoQr } from './paginas/qr';
 import { PaginaDeProblemas } from './components/diagnostico/diagnostico';
+import { Precos } from './paginas/precos';
 import { Relatorios } from './paginas/relatorios';
 import { Maquina } from './paginas/maquina';
 import { Convites } from './paginas/convites';
@@ -366,6 +367,14 @@ export const roteador = createBrowserRouter([
           <ExigeVisao visao="meus_chamados">
             <PortalArtigo />
           </ExigeVisao>
+        ),
+      },
+      {
+        path: '/precos',
+        element: (
+          <ExigePermissao permissoes={['fazer_orcamentos']}>
+            <Precos />
+          </ExigePermissao>
         ),
       },
       {

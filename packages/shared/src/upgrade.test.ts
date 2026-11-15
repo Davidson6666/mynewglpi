@@ -248,6 +248,9 @@ describe('o veredito', () => {
     expect(a.resumo).toMatch(/placa/i);
     expect(codigos(a)).toContain('trocar_placa_e_processador');
     expect(codigos(a)).toContain('comparar_com_maquina_nova');
+    // the memory comes in the kit: no upgrade of the old memory on a platform that will be replaced
+    expect(codigos(a)).not.toContain('aumentar_memoria');
+    expect(codigos(a)).not.toContain('canal_duplo');
   });
 
   it('notebook com processador soldado e antigo: trocar a máquina, nunca "upgrade com placa"', () => {

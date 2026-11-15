@@ -19,6 +19,7 @@ import { numeroExibido } from '@glpi/shared';
 import { BadgeStatus, Urgencia } from '@/components/chamados/marcadores';
 import { NovoChamado } from '@/components/chamados/novo-chamado';
 import { AcoesDeAprovacao } from '@/components/implantacao/aprovacao';
+import { AbaUpgrade } from '@/components/upgrade/upgrade-da-maquina';
 import { AbaAgente, AvisoSerialDivergente, Origem, useAgente } from '@/components/maquinas/agente';
 import { PortalDoComputador } from '@/components/maquinas/portal-pc';
 import { QuemUsa } from '@/components/maquinas/quem-usa';
@@ -252,6 +253,7 @@ function Ficha({ m }: { m: MaquinaFicha }) {
           ...(equipe
             ? [
                 { id: 'agente', rotulo: 'Agente', conteudo: <AbaAgente m={m} /> },
+                { id: 'upgrade', rotulo: 'Upgrade', conteudo: <AbaUpgrade m={m} /> },
                 {
                   id: 'acoes',
                   rotulo: 'Ações',

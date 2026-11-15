@@ -469,7 +469,12 @@ export function analiseDeUpgrade(
           : ['Conferir se há espaço e cabo SATA livre.'],
       });
     }
-    if (gb !== null && (gb <= 4 || (gb <= 8 && (movel || modulos.length > 0)))) {
+    // With a new board the memory comes in the kit (it is a new platform): no point in upgrading the old one.
+    if (
+      veredito !== 'upgrade_com_placa' &&
+      gb !== null &&
+      (gb <= 4 || (gb <= 8 && (movel || modulos.length > 0)))
+    ) {
       const alvo = gb <= 4 ? 8 : 16;
       const tipoDaPeca = memoria.valor ? memoria.valor.toLowerCase() : null;
       recs.push({
@@ -491,7 +496,14 @@ export function analiseDeUpgrade(
         ],
       });
     }
-    if (!movel && tipo === 'desktop' && modulos.length === 1 && gb !== null && gb >= 4) {
+    if (
+      veredito !== 'upgrade_com_placa' &&
+      !movel &&
+      tipo === 'desktop' &&
+      modulos.length === 1 &&
+      gb !== null &&
+      gb >= 4
+    ) {
       recs.push({
         codigo: 'canal_duplo',
         titulo: 'Colocar um segundo pente de memória igual',
