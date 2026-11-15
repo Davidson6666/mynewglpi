@@ -117,6 +117,9 @@ export const ACOES_AUDITORIA = [
   'backup_esperado_alterado',
   // 2026-11-15: someone read the events of a customer's machine (migration 0063).
   'diagnostico_consultado',
+  // 2026-11-15: the reference prices and the memory kind typed for a machine (migration 0064).
+  'preco_de_referencia_alterado',
+  'memoria_da_maquina_alterada',
 ] as const;
 export type AcaoAuditoria = (typeof ACOES_AUDITORIA)[number];
 

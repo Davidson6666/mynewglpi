@@ -1936,3 +1936,34 @@ export const agenteEventos = pgTable(
     index('agente_eventos_recebido_idx').on(t.recebidoEm),
   ],
 );
+
+// ---------- The machine report: reference prices and the memory kind typed by a technician (2026-11-15, migration 0064) ----------
+// Read through the application role (the team); written only by the database functions.
+export const precosDeReferencia = pgTable('precos_de_referencia', {
+  chave: text('chave').primaryKey(),
+  minimoCentavos: integer('minimo_centavos').notNull(),
+  medianoCentavos: integer('mediano_centavos').notNull(),
+  maximoCentavos: integer('maximo_centavos').notNull(),
+  lojas: smallint('lojas').notNull().default(0),
+  fonte: text('fonte').notNull().default('manual'),
+  atualizadoPorId: uuid('atualizado_por_id').references(() => usuarios.id),
+  atualizadoEm: agora('atualizado_em'),
+});
+
+export const maquinaMemoriaManual = pgTable(
+  'maquina_memoria_manual',
+  {
+    maquinaId: uuid('maquina_id').primaryKey(),
+    clienteId: uuid('cliente_id').notNull(),
+    tipo: text('tipo', { enum: ['DDR3', 'DDR4', 'DDR5'] }).notNull(),
+    atualizadoPorId: uuid('atualizado_por_id').references(() => usuarios.id),
+    atualizadoEm: agora('atualizado_em'),
+  },
+  (t) => [
+    foreignKey({
+      name: 'maquina_memoria_manual_maquina_fk',
+      columns: [t.maquinaId, t.clienteId],
+      foreignColumns: [maquinas.id, maquinas.clienteId],
+    }),
+  ],
+);
