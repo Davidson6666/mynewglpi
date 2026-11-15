@@ -36,6 +36,7 @@ import (
 	"cybertec/agente/internal/config"
 	"cybertec/agente/internal/diario"
 	"cybertec/agente/internal/estado"
+	"cybertec/agente/internal/eventos"
 	"cybertec/agente/internal/guiado"
 	"cybertec/agente/internal/impressao"
 	"cybertec/agente/internal/inventario"
@@ -172,7 +173,11 @@ func montar(pasta string, servidorURL string) (*nucleo.Agente, *diario.Diario, e
 		return nil, nil, err
 	}
 	cliente := servidor.Novo(base, versao.Atual)
+	// The problems the agent writes in its own log also become fixed codes for the server (diagnosis, 2026-11-15).
+	problemas := eventos.Abrir(caminhos.Eventos, nil)
+	log.Gancho = problemas.DoDiario()
 	return &nucleo.Agente{
+		Eventos:   problemas,
 		Servidor:  cliente,
 		Token:     segredo.ArquivoToken{Caminho: caminhos.Token, Cofre: segredo.DPAPI{}},
 		Fonte:     impressao.FonteWindows{},

@@ -20,6 +20,7 @@ import (
 	"cybertec/agente/internal/config"
 	"cybertec/agente/internal/diario"
 	"cybertec/agente/internal/estado"
+	"cybertec/agente/internal/eventos"
 	"cybertec/agente/internal/fila"
 	"cybertec/agente/internal/impressao"
 	"cybertec/agente/internal/inventario"
@@ -74,6 +75,8 @@ type Agente struct {
 	// AtalhoPc keeps the desktop shortcut "Abrir chamado" with a fresh link to the portal of this computer (docs/acesso-pelo-pc.md).
 	// The zero value is off.
 	AtalhoPc ConfigAtalhoPc
+	// Eventos keeps the codes of the problems of this machine until the server takes them (diagnosis, 2026-11-15). nil = off.
+	Eventos *eventos.Fila
 	// NomeDoComputador is the name sent when the machine is deployed by a customer code. nil = the host name of the system.
 	NomeDoComputador func() (string, error)
 
@@ -288,6 +291,8 @@ func tipoDoErro(err error) string {
 	var srv *servidor.ErroServidor
 	var resp *servidor.ErroResposta
 	switch {
+	case errors.As(err, &rede) && servidor.ErroDeCertificado(err):
+		return "certificado"
 	case errors.As(err, &rede):
 		return "rede"
 	case errors.As(err, &srv):
@@ -367,6 +372,8 @@ func (a *Agente) Executar(ctx context.Context) error {
 			a.cicloPessoas(ctx, token, imp)
 			// Then the self-update: report what the updater left and, if the switch is on and it is time, ask for a version.
 			a.cicloAtualizacao(ctx, token, imp)
+			// The problems of this cycle (and the ones that happened while the server could not be reached) go last, so they carry the cycle.
+			a.cicloEventos(ctx, token, imp)
 			if ctx.Err() != nil {
 				return nil
 			}

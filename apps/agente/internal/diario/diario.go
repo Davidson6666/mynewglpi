@@ -23,6 +23,9 @@ type Diario struct {
 	fechar   io.Closer
 	segredos []string
 	agora    func() time.Time
+	// Gancho, when set, is called after each line with the event code and its pairs (2026-11-15: the events of the diagnosis come from here).
+	// It must not write to the diary.
+	Gancho func(codigo string, pares []string)
 }
 
 // Novo writes to any writer (tests, console).
@@ -78,6 +81,9 @@ func (d *Diario) Evento(codigo string, pares ...string) {
 		linha = strings.ReplaceAll(linha, s, "[segredo]")
 	}
 	_, _ = io.WriteString(d.saida, linha)
+	if d.Gancho != nil {
+		d.Gancho(codigo, pares)
+	}
 }
 
 // limpar keeps one value on one line, short, and without control characters.

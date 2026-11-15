@@ -59,6 +59,16 @@ func (e *ErroRecusado) Error() string {
 	return fmt.Sprintf("o servidor recusou o pedido (%d)", e.Status)
 }
 
+// ErroDeCertificado says whether a connection failed because Windows does not trust the certificate of the server (unknown authority,
+// invalid or expired certificate, wrong name), which is a different problem from a network that is down.
+func ErroDeCertificado(err error) bool {
+	var desconhecida x509.UnknownAuthorityError
+	var invalido x509.CertificateInvalidError
+	var nome x509.HostnameError
+	var verificacao *tls.CertificateVerificationError
+	return errors.As(err, &desconhecida) || errors.As(err, &invalido) || errors.As(err, &nome) || errors.As(err, &verificacao)
+}
+
 // ErroServidor is a 5xx or an unexpected status.
 type ErroServidor struct{ Status int }
 
@@ -651,6 +661,39 @@ func (c *Cliente) Pessoas(ctx context.Context, token, impressao string, lista []
 	default:
 		return erroDoStatus(status, dados)
 	}
+}
+
+// EventoDoAgente is one problem the agent reports: a fixed code and the moment. Nothing else.
+type EventoDoAgente struct {
+	Codigo     string
+	OcorridoEm time.Time
+}
+
+// Eventos sends a batch of events to the server (POST /api/agente/eventos). A 400 comes back as *ErroRecusado (the batch is not valid and
+// the same one would be refused again).
+func (c *Cliente) Eventos(ctx context.Context, token, impressao string, lote []EventoDoAgente) error {
+	if len(lote) == 0 {
+		return nil
+	}
+	if !formatoImpressao.MatchString(impressao) {
+		return &ErroResposta{Motivo: "impressão digital inválida"}
+	}
+	itens := make([]map[string]string, 0, len(lote))
+	for _, e := range lote {
+		itens = append(itens, map[string]string{"codigo": e.Codigo, "ocorridoEm": e.OcorridoEm.UTC().Format(time.RFC3339)})
+	}
+	cab := map[string]string{
+		"Authorization":      "Bearer " + token,
+		"X-Agente-Impressao": impressao,
+	}
+	status, dados, err := c.enviar(ctx, "/api/agente/eventos", map[string]any{"eventos": itens}, cab)
+	if err != nil {
+		return err
+	}
+	if status == http.StatusOK {
+		return nil
+	}
+	return erroDoStatus(status, dados)
 }
 
 // Identidade asks the server for the id of this agent's OWN machine (GET /api/agente/eu), for the desktop shortcut. Anything that is

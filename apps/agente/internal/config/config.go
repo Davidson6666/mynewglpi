@@ -80,6 +80,8 @@ type Caminhos struct {
 	FilaChave string
 	// Pessoas is "who uses this computer" (stage 5, step 9): written by an administrator, sent once by the service.
 	Pessoas string
+	// Eventos holds the codes of the problems that wait to be sent to the server (diagnosis, 2026-11-15).
+	Eventos string
 }
 
 // NovosCaminhos lays out the files inside `pasta`.
@@ -93,6 +95,7 @@ func NovosCaminhos(pasta string) Caminhos {
 		Fila:      filepath.Join(pasta, "fila.bin"),
 		FilaChave: filepath.Join(pasta, "fila.chave"),
 		Pessoas:   filepath.Join(pasta, "pessoas.json"),
+		Eventos:   filepath.Join(pasta, "eventos.json"),
 	}
 }
 

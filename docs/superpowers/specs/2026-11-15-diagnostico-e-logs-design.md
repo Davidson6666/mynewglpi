@@ -17,7 +17,7 @@ Transformar erro em informação útil. Cada problema conhecido tem um código f
 - **Códigos fixos, nunca texto livre.** O agente não manda mensagem, caminho, nome de usuário, nome de serviço nem trecho de log. Só um código do catálogo.
 - **Endpoint próprio** `POST /api/agente/eventos`, autenticado como o inventário. O contrato do inventário não muda.
 - **Só depois do cadastro.** Antes de se cadastrar, a máquina não tem como falar com o sistema. Para isso existe o código de instalação (abaixo).
-- **Catálogo versionado no repositório** (pacote compartilhado), com migração que carrega as receitas. Nada de tela de edição nesta fase.
+- **Catálogo versionado no repositório** (pacote compartilhado). Como construído, o catálogo é **só código**: não há tabela `diagnosticos` (uma fonte só, sem cópia na migração). Nada de tela de edição nesta fase.
 - **Retenção de 30 dias**, configurável, com função de limpeza do papel do sistema e registro na auditoria, como o inventário.
 - **Histórico só de inserção** (regra do projeto). A aplicação não apaga nem altera.
 - **Acesso registrado:** ver os eventos de um cliente é acesso a dado de cliente, então entra na auditoria (ação nova, sem o conteúdo).
@@ -55,11 +55,11 @@ Antes de publicar uma receita, ela é testada numa máquina de teste ou na VM do
 - Guarda os eventos a enviar num arquivo próprio na pasta do agente (fila pequena, até 500 eventos; se passar, descarta os mais antigos e registra um evento `COLETA_FALHOU` com o motivo "fila cheia").
 - Envia depois do cadastro, em lote de até 100, junto do batimento (sem conexão: guarda e tenta depois).
 - Limite de envio: no máximo um lote a cada 5 minutos, para não sobrecarregar a rede do cliente.
-- Campos aprovados: `codigo`, `nivel`, `ocorridoEm`, `versaoAgente`. Entram na lista de campos aprovados do teste.
+- Campos enviados: só `codigo` e `ocorridoEm`. O nível vem do catálogo e a versão do agente o servidor já sabe. Os eventos saem do próprio log do agente (o diário): uma tabela leva cada evento do diário ao código.
 
 ## Código de instalação (erro antes do cadastro)
 
-- O instalador mostra um código curto na tela no formato `CYB-XXXX-XXXX` (letras e números sem caracteres confusos), que codifica o código do erro e a hora. Ex.: `CYB-7K3M-9QWF`.
+- O instalador **já** mostra um código na tela, o do passo que falhou, com o número do Windows depois do traço (`internal/falha`, ex.: `gravar_endereco-5`). Como construído, o sistema usa esse mesmo código; não há formato novo `CYB-`.
 - O detalhe técnico continua no `%TEMP%\cybertec-instalador.log`, como hoje.
 - Na aba Implantação (ou em "Diagnosticar" no menu), o técnico digita o código e vê a receita correspondente. Não precisa ter máquina cadastrada.
 - O código não contém dado do cliente nem da máquina.
@@ -91,7 +91,7 @@ Antes de publicar uma receita, ela é testada numa máquina de teste ou na VM do
 
 - **Sem internet, nada sobe.** Por isso o código de instalação existe.
 - **Erro sem receita** aparece como "sem receita ainda", com o código e a data, para a equipe pedir a receita ao David.
-- **Máquina com WMI quebrado** pode não conseguir nem montar o evento. O envio tenta, mas a falha `COLETA_WMI_INDISPONIVEL` é registrada com o que for possível (o agente não depende do WMI para enviar o código).
+- **O agente não usa WMI na coleta**, então `COLETA_WMI_INDISPONIVEL` não é emitido por ele hoje. A receita existe para o problema do instalador e para a equipe consultar. `CODIGO_DE_REGISTRO_EXPIRADO` e `MAQUINA_AGUARDA_APROVACAO` dependem do servidor ou do instalador e ainda não são emitidos.
 - **Receita errada** é o pior resultado. Por isso a validação antes de publicar, e a marca "não validada".
 - **Volume:** fila limitada e envio espaçado, para não encher o banco nem a rede do cliente.
 
