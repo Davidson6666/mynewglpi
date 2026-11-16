@@ -1,3 +1,4 @@
+import { ROTULO_VEREDITO, VEREDITOS_DE_UPGRADE } from '@glpi/shared';
 import { estadoDoAgente } from '@glpi/shared';
 import { useQuery } from '@tanstack/react-query';
 import { ChevronRight, Plus } from 'lucide-react';
@@ -134,6 +135,11 @@ function Linha({
         </span>
         <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5 justify-self-end md:justify-self-start">
           {m.nota != null && m.faixa && <BadgeNota nome={m.nome} nota={m.nota} faixa={m.faixa} />}
+          {m.veredito && m.veredito !== 'vale_a_pena_manter' && (
+            <span className="rounded-control bg-surface px-1.5 py-0.5 text-xs text-muted-foreground">
+              {ROTULO_VEREDITO[m.veredito]}
+            </span>
+          )}
           <EstadoDaMaquina
             statusAgente={m.statusAgente}
             ultimoContatoEm={m.ultimoContatoEm}
@@ -194,6 +200,7 @@ export function MaquinasAgrupadas({
   const [filtro, setFiltro] = useState('');
   const [soLegado, setSoLegado] = useState(false);
   const [versao, setVersao] = useState('');
+  const [upgrade, setUpgrade] = useState('');
   const [marcadas, setMarcadas] = useState<Set<string>>(new Set());
   const podeMarcar = podePedirLote || podeDesativar || podeOrcar;
   const q = useQuery({
@@ -218,6 +225,12 @@ export function MaquinasAgrupadas({
         !(m.pendenteAprovacao && m.ativo) &&
         (!soLegado || m.agenteLegado === true) &&
         (!versao || (versao === SEM_AGENTE ? m.versaoAgente == null : m.versaoAgente === versao)) &&
+        (!upgrade ||
+          (upgrade === 'memoria_soldada'
+            ? m.memoriaSoldada === true
+            : upgrade === 'sem_slot_livre'
+              ? m.slotsLivres === 0
+              : m.veredito === upgrade)) &&
         (!texto ||
           [m.nome, m.ipInterno, m.sistemaOperacional, m.usuarioAtual, m.setor]
             .filter(Boolean)
@@ -241,7 +254,7 @@ export function MaquinasAgrupadas({
         return { unidade: u, maquinas: daUnidade, setores };
       })
       .filter((g) => g.maquinas.length > 0 || (!texto && g.unidade.ativo));
-  }, [q.data, cliente.unidades, filtro, soLegado, versao]);
+  }, [q.data, cliente.unidades, filtro, soLegado, versao, upgrade]);
 
   // Only machines that can answer (active, approved) can be marked; the marks that are no longer on the list are dropped.
   const marcaveis = useMemo(
@@ -316,6 +329,25 @@ export function MaquinasAgrupadas({
                   </option>
                 ))}
                 <option value={SEM_AGENTE}>Sem agente</option>
+              </select>
+            </label>
+          )}
+          {mostraVersoes && (
+            <label className="flex min-h-9 items-center gap-2 text-sm">
+              Upgrade
+              <select
+                value={upgrade}
+                onChange={(e) => setUpgrade(e.target.value)}
+                className={`${classeInput} w-auto`}
+              >
+                <option value="">Todas</option>
+                {VEREDITOS_DE_UPGRADE.map((v) => (
+                  <option key={v} value={v}>
+                    {ROTULO_VEREDITO[v]}
+                  </option>
+                ))}
+                <option value="memoria_soldada">Memória soldada</option>
+                <option value="sem_slot_livre">Sem slot de memória livre</option>
               </select>
             </label>
           )}

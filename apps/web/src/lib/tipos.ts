@@ -127,6 +127,10 @@ export interface MaquinaResumo {
   agenteLegado?: boolean;
   /** Version of the active agent (team only; null without an agent). */
   versaoAgente?: string | null;
+  /** The upgrade verdict, whether the memory is soldered and the free slots (team only, 2026-11-16; null without inventory). */
+  veredito?: import('@glpi/shared').VereditoDeUpgrade | null;
+  memoriaSoldada?: boolean | null;
+  slotsLivres?: number | null;
 }
 
 export interface MaquinaFicha {

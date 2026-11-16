@@ -110,5 +110,20 @@ test('o veredito, o preço da tabela e a correção do tipo de memória', async 
   // The technician corrects the memory kind.
   await page.getByLabel('Corrigir o tipo de memória').selectOption('DDR4');
   await expect(page.getByText(/informado pelo técnico/)).toBeVisible();
+
+  // The list of machines of the customer: the badge and the filter by verdict.
+  await page.goto(`/clientes/${cliente.id}`);
+  const linhaDaLista = page
+    .getByRole('link', { name: new RegExp(nome) })
+    .filter({ hasText: 'Trocar a máquina' });
+  await expect(linhaDaLista.getByText('Trocar a máquina')).toBeVisible();
+  await page.getByLabel('Upgrade').selectOption({ label: 'Vale a pena manter' });
+  await expect(
+    page.getByRole('link', { name: new RegExp(nome) }).filter({ hasText: 'Trocar a máquina' }),
+  ).toHaveCount(0);
+  await page.getByLabel('Upgrade').selectOption({ label: 'Trocar a máquina' });
+  await expect(
+    page.getByRole('link', { name: new RegExp(nome) }).filter({ hasText: 'Trocar a máquina' }),
+  ).toBeVisible();
   await semRolagemHorizontal(page);
 });
