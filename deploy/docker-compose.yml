@@ -77,15 +77,28 @@ services:
     restart: unless-stopped
     logging: *logs
     environment:
-      SITE_ADDRESS: ${SITE_ADDRESS:?preencha no .env}
-      ACME_EMAIL: ${ACME_EMAIL:?preencha no .env}
-    ports:
-      - '${HTTP_PORT:-80}:80'
-      - '${HTTPS_PORT:-443}:443'
+      # Behind the Cloudflare Tunnel (2026-11-16): plain HTTP inside the private network. Cloudflare keeps the HTTPS of the address.
+      SITE_ADDRESS: ${SITE_ADDRESS:-http://:80}
+      ACME_EMAIL: ${ACME_EMAIL:-admin@localhost}
+    # No published ports: nothing of the server is reachable from the internet except through the tunnel below.
     volumes:
       - caddy_data:/data
     depends_on:
       api: { condition: service_healthy }
+    networks: [interna]
+
+  # The Cloudflare Tunnel (2026-11-16): an OUTBOUND connection from the server to Cloudflare. No port is opened on the router.
+  # The public hostname is created in the Cloudflare panel (Zero Trust > Networks > Tunnels) and points to http://web:80.
+  # TODO before the first deploy: pin the version of cloudflared (CLAUDE.md, section 5: dependencies with fixed versions).
+  tunnel:
+    image: cloudflare/cloudflared:latest
+    restart: unless-stopped
+    logging: *logs
+    command: tunnel --no-autoupdate run
+    environment:
+      TUNNEL_TOKEN: ${TUNNEL_TOKEN:?preencha no .env (token do tunnel, no painel da Cloudflare)}
+    depends_on:
+      web: { condition: service_started }
     networks: [interna]
 
 volumes:
