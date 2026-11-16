@@ -138,6 +138,7 @@ export function Precos() {
     upgrade: 'Upgrade com troca de placa',
     notebook: 'Notebook',
     maquina_nova: 'Máquina nova',
+    processador: 'Processador (sem trocar a placa)',
   };
 
   return (

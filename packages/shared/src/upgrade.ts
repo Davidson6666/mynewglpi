@@ -55,6 +55,46 @@ export const PECAS_DE_REFERENCIA = [
     rotulo: 'Notebook novo, nível avançado',
     categoria: 'maquina_nova',
   },
+  {
+    chave: 'processador_lga1151_i7_9700',
+    rotulo: 'Processador Core i7-9700 (LGA1151, 8ª/9ª geração)',
+    categoria: 'processador',
+  },
+  {
+    chave: 'processador_lga1200_i7_10700',
+    rotulo: 'Processador Core i7-10700 (LGA1200)',
+    categoria: 'processador',
+  },
+  {
+    chave: 'processador_lga1200_i7_11700',
+    rotulo: 'Processador Core i7-11700 (LGA1200)',
+    categoria: 'processador',
+  },
+  {
+    chave: 'processador_lga1700_i7_12700',
+    rotulo: 'Processador Core i7-12700 (LGA1700)',
+    categoria: 'processador',
+  },
+  {
+    chave: 'processador_lga1700_i7_14700',
+    rotulo: 'Processador Core i7-14700 (LGA1700)',
+    categoria: 'processador',
+  },
+  {
+    chave: 'processador_am4_r7_5700x',
+    rotulo: 'Processador Ryzen 7 5700X (AM4, sem vídeo integrado)',
+    categoria: 'processador',
+  },
+  {
+    chave: 'processador_am4_r7_5700g',
+    rotulo: 'Processador Ryzen 7 5700G (AM4, com vídeo integrado)',
+    categoria: 'processador',
+  },
+  {
+    chave: 'processador_am5_r7_7700',
+    rotulo: 'Processador Ryzen 7 7700 (AM5)',
+    categoria: 'processador',
+  },
 ] as const;
 export type ChaveDePreco = (typeof PECAS_DE_REFERENCIA)[number]['chave'];
 export const CHAVES_DE_PRECO = PECAS_DE_REFERENCIA.map((p) => p.chave);
@@ -357,6 +397,8 @@ export interface AnaliseDeUpgrade {
   tipoDeEquipamento: TipoDeEquipamento;
   processador: PerfilDoProcessador;
   memoria: MemoriaDaMaquina;
+  /** The most memory the PLATFORM (socket) takes, from the table; null when the socket is not known. The board may take less. */
+  memoriaMaximaDaPlataformaGb: number | null;
   /** The memory slots read from the SMBIOS table (agent 0.24.0); null when the machine did not send them. */
   arranjo: {
     slots: number;
@@ -394,6 +436,95 @@ function custoDe(chave: string | null, precos: PrecosDeReferencia): CustoAproxim
   if (!p) return null;
   const peca = PECAS_DE_REFERENCIA.find((x) => x.chave === chave)?.rotulo ?? chave;
   return { ...p, peca };
+}
+
+/** The most memory each platform takes (the board may take less; the BIOS reading, when there is one, wins). */
+const MEMORIA_MAXIMA_POR_SOCKET: Record<string, number> = {
+  LGA1155: 32,
+  LGA1150: 32,
+  LGA1151: 64,
+  LGA1200: 128,
+  LGA1700: 128,
+  AM4: 128,
+  AM5: 192,
+};
+
+/** i3/Ryzen 3 = 3 ... i9/Ryzen 9 = 9; null when the name has no tier. */
+function faixaDoModelo(modelo: string | null | undefined): number | null {
+  const m = /\bi([3579])[ -]|ryzen ([3579]) /i.exec(modelo ?? '');
+  return m ? Number(m[1] ?? m[2]) : null;
+}
+
+interface ProcessadorSugerido {
+  nome: string;
+  chave: ChaveDePreco;
+  conferir: string;
+}
+
+/**
+ * The best processor that fits the SAME board, by the platform of the current one (the generation tells the chipset family). Only modern
+ * desktop platforms: an old one does not reach Windows 11 by a processor swap, and a notebook processor is soldered.
+ */
+function melhorProcessadorDaPlataforma(
+  p: PerfilDoProcessador,
+  temDedicada: boolean,
+): ProcessadorSugerido | null {
+  if (p.familia === 'intel_core' && p.geracao !== null) {
+    if (p.geracao === 8 || p.geracao === 9)
+      return {
+        nome: 'Core i7-9700',
+        chave: 'processador_lga1151_i7_9700',
+        conferir:
+          'Conferir se a BIOS está atualizada para a 9ª geração (placas Z370 e H310 mais antigas pedem atualização).',
+      };
+    if (p.geracao === 10)
+      return {
+        nome: 'Core i7-10700',
+        chave: 'processador_lga1200_i7_10700',
+        conferir:
+          'A 11ª geração só entra em placa da série 500 ou H470/Z490 com BIOS atualizada; o i7-10700 entra em qualquer placa LGA1200.',
+      };
+    if (p.geracao === 11)
+      return {
+        nome: 'Core i7-11700',
+        chave: 'processador_lga1200_i7_11700',
+        conferir: 'Conferir a BIOS atualizada.',
+      };
+    if (p.geracao === 12)
+      return {
+        nome: 'Core i7-12700',
+        chave: 'processador_lga1700_i7_12700',
+        conferir:
+          'A 13ª e a 14ª geração também entram nesta placa, com a BIOS atualizada (conferir o chipset no manual da placa).',
+      };
+    if (p.geracao === 13 || p.geracao === 14)
+      return {
+        nome: 'Core i7-14700',
+        chave: 'processador_lga1700_i7_14700',
+        conferir:
+          'Conferir a BIOS atualizada (inclui a correção da Intel de 2024 para a 13ª e a 14ª geração).',
+      };
+  }
+  if (p.familia === 'amd_ryzen' && p.geracao !== null) {
+    if (p.socket === 'AM4' && p.geracao >= 2) {
+      const conferir =
+        'Placas A320, B350 e X370 precisam de BIOS atualizada para a série 5000, e algumas A320 não aceitam: conferir o modelo da placa no site do fabricante.';
+      return temDedicada
+        ? { nome: 'Ryzen 7 5700X', chave: 'processador_am4_r7_5700x', conferir }
+        : {
+            nome: 'Ryzen 7 5700G',
+            chave: 'processador_am4_r7_5700g',
+            conferir: `${conferir} Sem placa de vídeo dedicada, é preciso um Ryzen com vídeo integrado (final G).`,
+          };
+    }
+    if (p.socket === 'AM5')
+      return {
+        nome: 'Ryzen 7 7700',
+        chave: 'processador_am5_r7_7700',
+        conferir: 'Conferir a BIOS atualizada.',
+      };
+  }
+  return null;
 }
 
 export function analiseDeUpgrade(
@@ -602,6 +733,27 @@ export function analiseDeUpgrade(
         conferir: ['Conferir se há um segundo slot livre e a velocidade do pente atual.'],
       });
     }
+    const sugerido =
+      !movel && tipo === 'desktop' && perfil.nivel === null && veredito !== 'upgrade_com_placa'
+        ? melhorProcessadorDaPlataforma(
+            perfil,
+            (inv.hardware?.gpus ?? []).some((g) => DEDICADA.test(g.modelo)),
+          )
+        : null;
+    const faixaAtual = faixaDoModelo(inv.hardware?.processador?.modelo);
+    if (sugerido && faixaAtual !== null && faixaAtual < 7) {
+      recs.push({
+        codigo: 'trocar_processador',
+        titulo: `Trocar o processador por um ${sugerido.nome}, sem trocar a placa`,
+        porque: `É o melhor processador que esta placa aceita. Vale quando o cliente precisa de mais desempenho (programas pesados, muitas abas, planilhas grandes); para uso de escritório leve o atual atende.`,
+        prioridade: 15,
+        custo: custoDe(sugerido.chave, precos),
+        conferir: [
+          sugerido.conferir,
+          'Conferir o cooler: o processador novo pode precisar de um melhor.',
+        ],
+      });
+    }
     if (windowsAntigo && !antigo && !velho) {
       recs.push({
         codigo: 'atualizar_windows',
@@ -706,6 +858,9 @@ export function analiseDeUpgrade(
     tipoDeEquipamento: tipo,
     processador: perfil,
     memoria,
+    memoriaMaximaDaPlataformaGb: perfil.socket
+      ? (MEMORIA_MAXIMA_POR_SOCKET[perfil.socket] ?? null)
+      : null,
     arranjo: arranjo
       ? {
           slots: arranjo.slots,

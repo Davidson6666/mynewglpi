@@ -236,7 +236,10 @@ describe('o veredito', () => {
       {},
     )!;
     expect(a.veredito).toBe('vale_a_pena_manter');
-    expect(a.recomendacoes.filter((r) => r.prioridade > 0)).toEqual([]);
+    // the only optional suggestion of a good machine is the best processor of the same board
+    expect(
+      a.recomendacoes.filter((r) => r.prioridade > 0 && r.codigo !== 'trocar_processador'),
+    ).toEqual([]);
   });
 
   it('desktop recente com HD e pouca memória: upgrade simples, SSD primeiro', () => {
@@ -669,5 +672,92 @@ describe('os dados novos do agente 0.24.0 refinam a análise', () => {
       { agora: new Date('2026-11-15T00:00:00Z') },
     )!;
     expect(codigos(novo)).not.toContain('driver_de_video_antigo');
+  });
+});
+
+describe('o melhor processador que a placa aceita', () => {
+  const win11 = 'Microsoft Windows 11 Pro';
+  const rec = (o: Parameters<typeof inv>[0]) =>
+    analiseDeUpgrade(
+      inv({
+        windows: win11,
+        ramGb: 16,
+        modulos: [
+          { gb: 8, tipo: 'DDR4' },
+          { gb: 8, tipo: 'DDR4' },
+        ],
+        ...o,
+      }),
+      {},
+    )!.recomendacoes.find((r) => r.codigo === 'trocar_processador');
+
+  it('desktop moderno com i5: sugere o i7 da mesma plataforma, sem trocar a placa', () => {
+    const r = rec({ cpu: 'Intel(R) Core(TM) i5-9400 CPU @ 2.90GHz' })!;
+    expect(r.titulo).toMatch(/i7-9700/);
+    expect(r.conferir.join(' ')).toMatch(/BIOS|chipset/i);
+    expect(rec({ cpu: 'Intel(R) Core(TM) i5-10400 CPU @ 2.90GHz' })!.titulo).toMatch(/i7-10700/);
+    expect(rec({ cpu: '12th Gen Intel(R) Core(TM) i5-12400' })!.titulo).toMatch(/i7-12700/);
+    expect(rec({ cpu: '13th Gen Intel(R) Core(TM) i5-13400' })!.titulo).toMatch(/i7-14700/);
+  });
+
+  it('AM4 sem placa de vídeo dedicada: sugere o Ryzen com vídeo integrado (5700G); com placa dedicada, o 5700X', () => {
+    expect(
+      rec({ cpu: 'AMD Ryzen 5 3600 6-Core Processor', gpus: ['AMD Radeon RX 580'] })!.titulo,
+    ).toMatch(/5700X/);
+    expect(
+      rec({ cpu: 'AMD Ryzen 5 5600G with Radeon Graphics', gpus: ['AMD Radeon(TM) Graphics'] })!
+        .titulo,
+    ).toMatch(/5700G/);
+    expect(rec({ cpu: 'AMD Ryzen 5 7600 6-Core Processor' })!.titulo).toMatch(/7700/);
+  });
+
+  it('não sugere quando já é i7/i9 ou Ryzen 7/9, nem em notebook, nem em plataforma antiga', () => {
+    expect(rec({ cpu: 'Intel(R) Core(TM) i7-9700 CPU @ 3.00GHz' })).toBeUndefined();
+    expect(
+      rec({ cpu: 'AMD Ryzen 7 5800X 8-Core Processor', gpus: ['NVIDIA GeForce GTX 1650'] }),
+    ).toBeUndefined();
+    expect(rec({ tipo: 'notebook', cpu: 'Intel(R) Core(TM) i5-1135G7 @ 2.40GHz' })).toBeUndefined();
+    expect(rec({ cpu: 'Intel(R) Core(TM) i5-4590 CPU @ 3.30GHz' })).toBeUndefined();
+  });
+
+  it('o preço vem da chave daquele processador', () => {
+    const a = analiseDeUpgrade(
+      inv({
+        cpu: 'Intel(R) Core(TM) i5-10400 CPU @ 2.90GHz',
+        windows: win11,
+        ramGb: 16,
+        modulos: [
+          { gb: 8, tipo: 'DDR4' },
+          { gb: 8, tipo: 'DDR4' },
+        ],
+      }),
+      {
+        processador_lga1200_i7_10700: {
+          minimoCentavos: 90000,
+          medianoCentavos: 110000,
+          maximoCentavos: 130000,
+          lojas: 3,
+          atualizadoEm: '2026-11-10T12:00:00Z',
+          fonte: 'manual',
+        },
+      },
+    )!;
+    expect(
+      a.recomendacoes.find((r) => r.codigo === 'trocar_processador')!.custo?.medianoCentavos,
+    ).toBe(110000);
+    expect(CHAVES_DE_PRECO).toContain('processador_am4_r7_5700g');
+  });
+
+  it('a memória máxima da plataforma aparece quando a BIOS não informa', () => {
+    const a = analiseDeUpgrade(
+      inv({
+        cpu: 'Intel(R) Core(TM) i5-10400 CPU @ 2.90GHz',
+        windows: win11,
+        ramGb: 8,
+        modulos: [{ gb: 8, tipo: 'DDR4' }],
+      }),
+      {},
+    )!;
+    expect(a.memoriaMaximaDaPlataformaGb).toBe(128);
   });
 });
