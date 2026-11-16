@@ -31,6 +31,15 @@ export interface LaudoDaMaquina {
     discos: { nome: string; tipo: string; tamanhoGb: number; livreGb: number | null }[];
     sistema: string | null;
     antivirus: string | null;
+    /** Desktop, Notebook or null. */
+    tipo: string | null;
+    placaMae: string | null;
+    /** The socket read from the BIOS, or the one of the platform deduced from the processor. */
+    socket: string | null;
+    /** Slots, free ones, soldered and the most the board (or the platform) takes. */
+    memoriaDetalhe: string | null;
+    /** One line per monitor: maker, model or product code, size, resolution and the kind of input. */
+    monitores: string[];
   };
   nota: NotaDaMaquina;
   /** The health without the list of startup programs. */
@@ -80,6 +89,19 @@ export function montarLaudo(e: {
       })),
       sistema: [inv.sistema.nome, inv.sistema.versao].filter(Boolean).join(' ') || null,
       antivirus: inv.sistema.antivirus?.produtos.join(', ') || null,
+      tipo:
+        inv.maquina.tipoEquipamento === 'notebook'
+          ? 'Notebook'
+          : inv.maquina.tipoEquipamento === 'desktop'
+            ? 'Desktop'
+            : null,
+      placaMae:
+        [inv.hardware.placaMae?.fabricante, inv.hardware.placaMae?.modelo]
+          .filter(Boolean)
+          .join(' ') || null,
+      socket: e.analise?.processador.socket ?? null,
+      memoriaDetalhe: detalheDaMemoria(e.analise ?? null),
+      monitores: (inv.hardware.monitores ?? []).map(linhaDoMonitor),
     },
     nota: { ...nota, motivos },
     saude,
@@ -94,6 +116,49 @@ const COR_FAIXA = { bom: '#1a7f37', atencao: '#9a6700', cuidado: '#cf222e' } as 
 function dataBr(iso: string): string {
   const [a, m, d] = iso.slice(0, 10).split('-');
   return `${d}/${m}/${a}`;
+}
+
+function detalheDaMemoria(a: AnaliseDeUpgrade | null): string | null {
+  if (!a) return null;
+  const partes: string[] = [];
+  if (a.memoria.valor) partes.push(a.memoria.valor);
+  if (a.arranjo) {
+    partes.push(
+      `${a.arranjo.slots} ${a.arranjo.slots === 1 ? 'slot' : 'slots'}, ${a.arranjo.livres} ${a.arranjo.livres === 1 ? 'livre' : 'livres'}`,
+    );
+    if (a.arranjo.soldada) partes.push('parte soldada na placa');
+    if (a.arranjo.maximoBytes)
+      partes.push(`a placa aceita até ${Math.floor(a.arranjo.maximoBytes / GB)} GB`);
+  } else if (a.memoriaMaximaDaPlataformaGb) {
+    partes.push(`a plataforma aceita até ${a.memoriaMaximaDaPlataformaGb} GB`);
+  }
+  return partes.length ? partes.join(', ') : null;
+}
+
+function linhaDoMonitor(m: {
+  fabricante: string | null;
+  modelo: string | null;
+  polegadas: number | null;
+  larguraPx: number | null;
+  alturaPx: number | null;
+  codigoProduto?: string | null;
+  entrada?: string | null;
+}): string {
+  const nome = [m.fabricante, m.modelo ?? (m.codigoProduto ? `código ${m.codigoProduto}` : null)]
+    .filter(Boolean)
+    .join(' ');
+  return [
+    nome || 'Monitor sem identificação',
+    m.polegadas !== null ? `${String(m.polegadas).replace('.', ',')} polegadas` : null,
+    m.larguraPx && m.alturaPx ? `${m.larguraPx} x ${m.alturaPx}` : null,
+    m.entrada === 'analogica'
+      ? 'cabo VGA (analógico)'
+      : m.entrada === 'digital'
+        ? 'entrada digital'
+        : null,
+  ]
+    .filter(Boolean)
+    .join(', ');
 }
 
 function linhasDaSaude(s: SaudeDaMaquina): string[] {
@@ -229,13 +294,22 @@ export function laudoParaPdf(
   titulo('Resumo da máquina');
   const r = l.resumo;
   const resumo = [
+    ['Tipo', r.tipo],
     ['Equipamento', [r.fabricante, r.modelo].filter(Boolean).join(' ') || null],
+    ['Placa-mãe', r.placaMae],
     ['Processador', r.processador],
-    ['Memória', r.memoriaGb !== null ? `${r.memoriaGb} GB` : null],
+    ['Socket do processador', r.socket],
+    [
+      'Memória',
+      r.memoriaGb !== null
+        ? `${r.memoriaGb} GB${r.memoriaDetalhe ? ` (${r.memoriaDetalhe})` : ''}`
+        : r.memoriaDetalhe,
+    ],
     ['Sistema', r.sistema],
     ['Antivírus', r.antivirus],
   ] as const;
   for (const [rotulo, valor] of resumo) if (valor) linha(`${rotulo}: ${valor}`);
+  r.monitores.forEach((m, i) => linha(`Monitor${r.monitores.length > 1 ? ` ${i + 1}` : ''}: ${m}`));
   for (const d of r.discos) {
     linha(
       `HD/SSD ${d.nome}: ${d.tipo.toUpperCase()}, ${d.tamanhoGb} GB${d.livreGb !== null ? `, ${d.livreGb} GB livres` : ''}`,

@@ -234,6 +234,58 @@ describe('o que o laudo diz', () => {
     expect(pdf).not.toContain('slots_de_memoria');
   });
 
+  it('o resumo do laudo traz o tipo de equipamento, a placa-mãe, os slots de memória, o socket e os monitores', async () => {
+    const { inv, quando } = dados();
+    inv.maquina.tipoEquipamento = 'desktop';
+    inv.hardware.placaMae = { fabricante: 'ASUS', modelo: 'PRIME B460M-A' };
+    inv.hardware.memoriaArranjo = {
+      slots: 2,
+      livres: 1,
+      soldada: false,
+      maximoBytes: 64 * 1024 ** 3,
+    };
+    inv.hardware.processadorSocket = 'LGA1200';
+    inv.hardware.monitores = [
+      {
+        fabricante: 'LGD',
+        modelo: null,
+        polegadas: 21.5,
+        larguraPx: 1920,
+        alturaPx: 1080,
+        hz: 60,
+        principal: true,
+        codigoProduto: '04AE',
+        entrada: 'analogica',
+      },
+    ];
+    const analise = analiseDeUpgrade(inv, {});
+    const l = montarLaudo({
+      maquinaNome: 'PC-FINANCEIRO',
+      clienteNome: 'Hospital A',
+      inventario: inv,
+      coletadoEm: quando,
+      geradoEm: quando,
+      analise,
+    });
+    expect(l.resumo).toMatchObject({
+      tipo: 'Desktop',
+      placaMae: 'ASUS PRIME B460M-A',
+      socket: 'LGA1200',
+    });
+    expect(l.resumo.memoriaDetalhe).toMatch(/2 slots, 1 livre.*64 GB/);
+    expect(l.resumo.monitores[0]).toMatch(/LGD.*04AE.*21,5.*1920 x 1080.*VGA/);
+    const pdf = textoDoPdf(await laudoParaPdf(l, { comprimir: false }));
+    for (const t of [
+      'Tipo: Desktop',
+      'Placa-mãe: ASUS PRIME B460M-A',
+      'Socket do processador: LGA1200',
+      '2 slots, 1 livre',
+      '04AE',
+    ]) {
+      expect(pdf, t).toContain(t);
+    }
+  });
+
   it('sem análise (máquina sem dados suficientes) o laudo sai igual ao de antes, sem a seção', async () => {
     const { inv, quando } = dados();
     const l = montarLaudo({
