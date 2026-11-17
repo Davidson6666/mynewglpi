@@ -133,7 +133,7 @@ function Linha({
         >
           {m.ipInterno ?? '—'}
         </span>
-        <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5 justify-self-end md:justify-self-start">
+        <span className="order-2 col-span-2 flex flex-wrap items-center gap-x-2 gap-y-0.5 justify-self-start md:order-none md:col-span-1 md:justify-self-start">
           {m.nota != null && m.faixa && <BadgeNota nome={m.nome} nota={m.nota} faixa={m.faixa} />}
           {m.veredito && m.veredito !== 'vale_a_pena_manter' && (
             <span className="rounded-control bg-surface px-1.5 py-0.5 text-xs text-muted-foreground">
