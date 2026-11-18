@@ -236,6 +236,33 @@ func (c *Cliente) Implantar(ctx context.Context, codigo, nome, impressao string)
 	}
 }
 
+// Saude asks the server "are you up?" (GET /api/saude), with no credential, and answers true only for 200 with {"ok":true}. It is the
+// check made before the agent moves to a new server address (2026-11-18): a redirect, a page that is not the system, an error or a
+// certificate that Windows does not know all count as "no". It uses the same restricted client as every other call.
+func (c *Cliente) Saude(ctx context.Context) bool {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.base.JoinPath("/api/saude").String(), nil)
+	if err != nil {
+		return false
+	}
+	req.Header.Set("Accept", "application/json")
+	req.Header.Set("User-Agent", "cybertec-agente/"+c.versao)
+	resp, err := c.http.Do(req)
+	if err != nil {
+		return false
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return false
+	}
+	var corpo struct {
+		Ok bool `json:"ok"`
+	}
+	if err := json.NewDecoder(io.LimitReader(resp.Body, 1024)).Decode(&corpo); err != nil {
+		return false
+	}
+	return corpo.Ok
+}
+
 // Batimento tells the server "I am alive" (POST /api/agente/batimento). The body is the version and
 // nothing else: it never carries inventory.
 func (c *Cliente) Batimento(ctx context.Context, token, impressao string) error {

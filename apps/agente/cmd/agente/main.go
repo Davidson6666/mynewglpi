@@ -152,14 +152,18 @@ func uso() {
 func montar(pasta string, servidorURL string) (*nucleo.Agente, *diario.Diario, error) {
 	caminhos := config.NovosCaminhos(pasta)
 	var cfg config.Config
+	migrou := false
 	if servidorURL != "" {
 		cfg = config.Config{Servidor: servidorURL}
 	} else {
-		c, err := config.Carregar(caminhos.Config)
+		// Server move (2026-11-18): an agent still pointing to the old Render address switches, once, to the store's address, but only
+		// when the new one answers its health check. Both addresses are written in internal/config/migrar.go (locked by tests in
+		// internal/regras/migracao_test.go). When the new address is down, the agent simply stays on the old one and tries again at the next start.
+		c, mudou, err := config.MigrarServidor(caminhos.Config, novoServidorSaudavel)
 		if err != nil {
 			return nil, nil, fmt.Errorf("configuração: %w", err)
 		}
-		cfg = c
+		cfg, migrou = c, mudou
 	}
 	base, err := cfg.BaseURL()
 	if err != nil {
@@ -171,6 +175,9 @@ func montar(pasta string, servidorURL string) (*nucleo.Agente, *diario.Diario, e
 	log, err := diario.AbrirArquivo(caminhos.Log)
 	if err != nil {
 		return nil, nil, err
+	}
+	if migrou {
+		log.Evento("servidor_migrado", "para", base.Host)
 	}
 	cliente := servidor.Novo(base, versao.Atual)
 	// The problems the agent writes in its own log also become fixed codes for the server (diagnosis, 2026-11-15).
@@ -214,6 +221,14 @@ func montar(pasta string, servidorURL string) (*nucleo.Agente, *diario.Diario, e
 			LerResultado:  func(id string) (acoes.Resultado, bool) { return servico.LerResultadoDaAcao(caminhos.Pasta, id) },
 		},
 	}, log, nil
+}
+
+// novoServidorSaudavel is the check made before the move to the new address: the same restricted client of every other call, asked
+// "are you up?" (internal/servidor Saude), within ten seconds.
+func novoServidorSaudavel(base *url.URL) bool {
+	ctx, cancelar := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancelar()
+	return servidor.Novo(base, versao.Atual).Saude(ctx)
 }
 
 // hostsDoPortal is the host of the portal address an administrator set (empty when none): the link of the shortcut may point to it.
