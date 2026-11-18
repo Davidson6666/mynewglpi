@@ -1,4 +1,4 @@
-﻿# Instalação do agente Cybertec nesta máquina (feita pelo INSTALAR.bat), apontando para o SERVIDOR DE VERDADE (Render).
+﻿# Instalação do agente Cybertec nesta máquina (feita pelo INSTALAR.bat), apontando para o SERVIDOR DE VERDADE (servidor da loja).
 # Faz, na ordem: confere o arquivo, confere que o servidor responde, pede o código, instala o agente e mostra a situação.
 # O certificado do servidor é de verdade: não instala autoridade nenhuma nesta máquina.
 # -Silencioso: roda sem perguntas (a ferramenta do instalador de rede chama assim). Pede o código pela variável de ambiente
@@ -6,8 +6,8 @@
 param([switch]$SoVerificar, [switch]$Silencioso)
 
 $ErrorActionPreference = 'Stop'
-$Servidor = 'https://glpi-web-oy72.onrender.com'
-$SomaEsperada = '743bbd5e94b99509566c88b8b2f3853ddd514c7aeed4f9f51510f4a1077cd5d8'
+$Servidor = 'https://chamados.cybertecinformatica.com.br'
+$SomaEsperada = '86815e0317f7750149fa2ca2062591652092d2fabdb277857bc77f11808c1575'
 $Pasta = $PSScriptRoot
 
 function Titulo($t) { Write-Host ''; Write-Host "== $t" -ForegroundColor Cyan }
@@ -50,7 +50,7 @@ Titulo '3/4  Conferindo se esta máquina alcança o servidor'
 $u = [uri]$Servidor
 $t = Test-NetConnection -ComputerName $u.Host -Port $u.Port -WarningAction SilentlyContinue
 if (-not $t.TcpTestSucceeded) {
-  Parar "não consegui falar com $($u.Host) na porta $($u.Port). Confira que esta máquina está com internet (abra https://glpi-web-oy72.onrender.com no navegador). Se o navegador abre e aqui não, avise o David."
+  Parar "não consegui falar com $($u.Host) na porta $($u.Port). Confira que esta máquina está com internet (abra https://chamados.cybertecinformatica.com.br no navegador). Se o navegador abre e aqui não, avise o David."
 }
 Ok "o servidor responde em $($u.Host):$($u.Port)."
 

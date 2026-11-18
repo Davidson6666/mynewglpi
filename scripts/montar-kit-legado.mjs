@@ -18,9 +18,9 @@ function argumento(nome) {
   return i >= 0 ? process.argv[i + 1] : undefined;
 }
 
-const servidor = argumento('servidor') ?? 'https://glpi-web-oy72.onrender.com';
+const servidor = argumento('servidor') ?? 'https://chamados.cybertecinformatica.com.br';
 if (!/^https:\/\/[A-Za-z0-9.-]+(:\d{1,5})?$/.test(servidor)) {
-  console.error('O endereço do servidor tem que ser https://nome, sem caminho (por exemplo https://glpi-web-oy72.onrender.com).');
+  console.error('O endereço do servidor tem que ser https://nome, sem caminho (por exemplo https://chamados.cybertecinformatica.com.br).');
   process.exit(2);
 }
 const saida = path.resolve(argumento('saida') ?? path.join(modulo, 'dist', 'kit-legado'));
