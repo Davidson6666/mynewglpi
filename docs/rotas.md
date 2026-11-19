@@ -105,3 +105,5 @@ Contrato completo, com cabeçalhos, corpos e códigos de resposta: `docs/agente-
 **Upgrade com o agente 0.24.0:** a resposta de `GET /api/maquinas/:id/upgrade` ganhou `analise.arranjo` (`{ slots, livres, soldada, maximoBytes }` ou `null`) e `analise.processador.socketLido`.
 
 **Lista de máquinas com upgrade (2026-11-16):** para a equipe, cada máquina de `GET /api/maquinas` traz também `veredito` (o da análise de upgrade, ou `null` sem inventário), `memoriaSoldada` e `slotsLivres` (`null` quando o agente não leu). O portal não recebe esses campos. A análise (`GET /api/maquinas/:id/upgrade`) ganhou `memoriaMaximaDaPlataformaGb` e a recomendação opcional `trocar_processador`.
+
+**Ajustes do Windows (2026-11-19):** `GET /api/maquinas/:id/ajustes` devolve, só para a equipe com acesso ao cliente (o portal recebe 404), `[{ id, estado, atualizadoEm }]` para cada ajuste do catálogo; o que a máquina ainda não leu vem como `desconhecido`. Os pedidos vão por `POST /api/maquinas/:id/acoes` com `ajuste_aplicar`/`ajuste_desfazer` (`alvo` = id do ajuste, permissão `aplicar_ajustes`, 403 sem ela) e `ajuste_ler`.
