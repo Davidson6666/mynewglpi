@@ -7,7 +7,12 @@ if [ -n "${1:-}" ]; then
   base="$1"
 else
   set -a; . ./.env; set +a
-  base="https://$SITE_ADDRESS"
+  case "$SITE_ADDRESS" in
+    # Behind the Cloudflare Tunnel (SITE_ADDRESS=http://:80) the port is not published on the server, so the check goes through the
+    # public address: Cloudflare, the tunnel, Caddy and the API, the same path that the people use.
+    http://*) base="${APP_URL:?APP_URL nao definida no .env}" ;;
+    *) base="https://$SITE_ADDRESS" ;;
+  esac
 fi
 falhou=0
 confere() { if [ "$2" = "ok" ]; then echo "  OK      $1"; else echo "  FALHOU  $1 ($2)"; falhou=1; fi; }
