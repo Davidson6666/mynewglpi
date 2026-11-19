@@ -201,7 +201,7 @@ func TestNenhumProgramaExternoNemShell(t *testing.T) {
 			if imp == "os/exec" && a.caminho != arquivoDoMsinfo && a.caminho != arquivoDosProgramas || imp == "plugin" || imp == "unsafe" && a.caminho != "internal/segredo/dpapi_windows.go" &&
 				a.caminho != "internal/impressao/fonte_windows.go" && a.caminho != "internal/servico/servico_windows.go" && !doPacoteDeColeta(a.caminho) &&
 				a.caminho != arquivoDoExecutor && a.caminho != arquivoDaSaudeDoExecutor && a.caminho != arquivoDoCom &&
-				a.caminho != arquivoDoPapelExecutor && a.caminho != arquivoDoPapelNaSessao {
+				a.caminho != arquivoDoPapelExecutor && a.caminho != arquivoDoPapelNaSessao && a.caminho != arquivoDosAjustes {
 				t.Errorf("%s importa %q", a.caminho, imp)
 			}
 		}
@@ -233,7 +233,7 @@ func TestAImpressaoLeSoOMachineGuidEOSMBIOS(t *testing.T) {
 	for _, a := range codigoDeProducao(t) {
 		if a.caminho != "internal/impressao/fonte_windows.go" {
 			if strings.Contains(semComentarios(a), "registry.") && !doPacoteDeColeta(a.caminho) && a.caminho != arquivoDoExecutor && a.caminho != arquivoDaDesinstalacao &&
-				a.caminho != arquivoDoPapelExecutor && a.caminho != arquivoDoPapelNaSessao {
+				a.caminho != arquivoDoPapelExecutor && a.caminho != arquivoDoPapelNaSessao && a.caminho != arquivoDosAjustes {
 				t.Errorf("%s lê o registro: só a fonte da impressão e o pacote de coleta podem", a.caminho)
 			}
 			continue

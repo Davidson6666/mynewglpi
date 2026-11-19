@@ -114,8 +114,9 @@ func TestOsValoresDaFase1(t *testing.T) {
 			{sys, "PublishUserActivities", dword(0), true, Valor{}},
 			{sys, "UploadUserActivities", dword(0), true, Valor{}},
 		},
+		// HibernateEnabled is NOT written: the hibernation operation (the Windows power function) sets it, in Control\Power (the reference
+		// wrote it in Session Manager\Power, which Windows does not read for this).
 		"hibernacao_desligar": {
-			{`SYSTEM\CurrentControlSet\Control\Session Manager\Power`, "HibernateEnabled", dword(0), false, dword(1)},
 			{`SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\FlyoutMenuSettings`, "ShowHibernateOption", dword(0), false, dword(1)},
 		},
 		"localizacao_desligar": {

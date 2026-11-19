@@ -23,7 +23,12 @@ const (
 	InicioDesabilitado Inicio = "desabilitado"
 	InicioManual       Inicio = "manual"
 	InicioAutomatico   Inicio = "automatico"
+	// InicioAutomaticoAtrasado is "automatic (delayed start)", the default of services like Windows Search.
+	InicioAutomaticoAtrasado Inicio = "automatico_atrasado"
 )
+
+// iniciaSozinho says whether a service of this start type should be running.
+func (i Inicio) iniciaSozinho() bool { return i == InicioAutomatico || i == InicioAutomaticoAtrasado }
 
 // TipoOp is the kind of an operation. Only these exist: nothing a tweak does can be anything else.
 type TipoOp int

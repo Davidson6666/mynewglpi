@@ -30,10 +30,11 @@ var Catalogo = []Ajuste{
 		},
 	},
 	{
-		// powercfg /hibernate off removes hiberfil.sys and writes HibernateEnabled; the second value hides "Hibernate" in the power menu.
+		// The hibernation operation uses the Windows power function (what powercfg /hibernate off does: it removes hiberfil.sys and sets
+		// HibernateEnabled in Control\Power). The reference also wrote HibernateEnabled in Session Manager\Power, which Windows does not read
+		// for this: left out. The registry value hides "Hibernate" in the power menu.
 		ID: "hibernacao_desligar",
 		Operacoes: []Operacao{
-			{Tipo: OpRegistro, Chave: sessaoManager + `\Power`, Nome: "HibernateEnabled", Aplicar: dw(0), Padrao: dw(1)},
 			{Tipo: OpRegistro, Chave: `SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\FlyoutMenuSettings`, Nome: "ShowHibernateOption", Aplicar: dw(0), Padrao: dw(1)},
 			{Tipo: OpHibernacao, Hibernar: false},
 		},

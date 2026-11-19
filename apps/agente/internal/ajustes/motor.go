@@ -99,7 +99,7 @@ func (m Motor) restaurarOp(op Operacao, ant Anterior, temAnterior bool) error {
 		if err := m.Svc.DefinirInicio(op.Nome, inicio); err != nil {
 			return err
 		}
-		if inicio == InicioAutomatico {
+		if inicio.iniciaSozinho() {
 			return m.Svc.Iniciar(op.Nome)
 		}
 		return nil

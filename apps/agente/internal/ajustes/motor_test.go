@@ -318,6 +318,21 @@ func TestHibernacaoAplicaEDesfaz(t *testing.T) {
 	}
 }
 
+// A service that was "automatic (delayed start)", like Windows Search, goes back to exactly that, and is started.
+func TestDesfazerVoltaAutomaticoAtrasadoEInicia(t *testing.T) {
+	b := novaBancada()
+	b.svc.inicio["lfsvc"] = InicioAutomaticoAtrasado
+	if _, err := b.m.Aplicar("com_servico"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.m.Desfazer("com_servico"); err != nil {
+		t.Fatal(err)
+	}
+	if b.svc.inicio["lfsvc"] != InicioAutomaticoAtrasado || !b.svc.iniciados["lfsvc"] {
+		t.Fatalf("início %v, iniciado %v", b.svc.inicio["lfsvc"], b.svc.iniciados["lfsvc"])
+	}
+}
+
 func TestLerTodosCobreOCatalogo(t *testing.T) {
 	b := novaBancada()
 	todos := b.m.LerTodos()
