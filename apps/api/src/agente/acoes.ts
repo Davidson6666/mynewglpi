@@ -19,7 +19,7 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import { naoEncontrado } from '../acesso.js';
-import { agente, exigir } from '../autorizacao.js';
+import { agente, exigir, usuarioObrigatorio } from '../autorizacao.js';
 import { acoesRemotas, usuarios } from '../db/schema.js';
 import { ErroHttp, MENSAGENS } from '../erros.js';
 
@@ -89,6 +89,14 @@ export function rotasAcoesRemotas(appBase: FastifyInstance): void {
     '/api/maquinas/:id/acoes',
     { config: executar, schema: { params: idParamSchema, body: pedirAcaoRemotaSchema } },
     async (req, reply): Promise<{ id: string }> => {
+      // Applying or undoing a Windows tweak needs its own permission (2026-11-19: admin and manager). Checked here so the answer is a clear
+      // 403; the database function checks it again.
+      if (
+        (req.body.acao === 'ajuste_aplicar' || req.body.acao === 'ajuste_desfazer') &&
+        !usuarioObrigatorio(req).permissoes.includes('aplicar_ajustes')
+      ) {
+        throw new ErroHttp(403, MENSAGENS.semPermissao);
+      }
       try {
         const id = await req.comoUsuario(async (tx) => {
           const r = await tx.execute<{ r: string }>(

@@ -1950,6 +1950,38 @@ export const precosDeReferencia = pgTable('precos_de_referencia', {
   atualizadoEm: agora('atualizado_em'),
 });
 
+// The Windows tweaks (2026-11-19, migration 0065; docs/superpowers/specs/2026-11-19-ajustes-do-windows-design.md). The catalog is the
+// same list as packages/shared/src/ajustes.ts; the state of each machine is written only by the result function of the agent.
+export const ajustesCatalogo = pgTable('ajustes_catalogo', {
+  id: text('id').primaryKey(),
+  classe: text('classe', { enum: ['essencial', 'avancado'] }).notNull(),
+  reinicia: boolean('reinicia').notNull().default(false),
+});
+
+export const ajustesDaMaquina = pgTable(
+  'ajustes_da_maquina',
+  {
+    maquinaId: uuid('maquina_id').notNull(),
+    clienteId: uuid('cliente_id').notNull(),
+    ajuste: text('ajuste')
+      .notNull()
+      .references(() => ajustesCatalogo.id),
+    estado: text('estado', {
+      enum: ['aplicado', 'nao_aplicado', 'parcial', 'desconhecido'],
+    }).notNull(),
+    atualizadoEm: agora('atualizado_em'),
+    porId: uuid('por_id').references(() => usuarios.id),
+  },
+  (t) => [
+    primaryKey({ name: 'ajustes_da_maquina_pk', columns: [t.maquinaId, t.ajuste] }),
+    foreignKey({
+      name: 'ajustes_da_maquina_maquina_fk',
+      columns: [t.maquinaId, t.clienteId],
+      foreignColumns: [maquinas.id, maquinas.clienteId],
+    }),
+  ],
+);
+
 export const maquinaMemoriaManual = pgTable(
   'maquina_memoria_manual',
   {
