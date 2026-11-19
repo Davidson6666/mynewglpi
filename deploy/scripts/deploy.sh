@@ -9,9 +9,9 @@ if [ -d ../.git ]; then
   git -C .. pull --ff-only
 fi
 if docker compose ps --status running --services 2>/dev/null | grep -q '^postgres$'; then
-  ./scripts/backup.sh
+  bash ./scripts/backup.sh
 else
   echo "Primeira subida: ainda nao ha banco para copiar."
 fi
 docker compose --env-file .env up -d --build
-./scripts/smoke.sh
+bash ./scripts/smoke.sh
