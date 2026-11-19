@@ -29,7 +29,7 @@ const (
 // ComAlvo says whether the action carries a target (the name of a service or of a program).
 func ComAlvo(acao string) bool {
 	switch acao {
-	case ServicoParar, ServicoIniciar, ServicoReiniciar, ProgramaDesinstalar:
+	case ServicoParar, ServicoIniciar, ServicoReiniciar, ProgramaDesinstalar, AjusteAplicar, AjusteDesfazer:
 		return true
 	}
 	return false
@@ -126,6 +126,9 @@ func ProgramaProtegido(nome string) bool {
 
 // validarAlvo checks the target of an action that takes one and returns it trimmed.
 func validarAlvo(acao, alvo string) (string, error) {
+	if acao == AjusteAplicar || acao == AjusteDesfazer {
+		return validarAjuste(alvo)
+	}
 	alvo = strings.TrimSpace(alvo)
 	if alvo == "" {
 		return "", ErrPedidoInvalido

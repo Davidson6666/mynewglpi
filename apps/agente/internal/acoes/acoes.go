@@ -9,6 +9,8 @@ import (
 	"path/filepath"
 	"regexp"
 	"strconv"
+
+	"cybertec/agente/internal/ajustes"
 )
 
 // The codes of the actions. The same words are in packages/shared/src/acoes-remotas.ts.
@@ -30,7 +32,7 @@ const (
 // Catalogo is the whole list.
 var Catalogo = []string{ImpressoraReiniciar, ImpressoraLimpar, RedeDNS, RedeRenovarIP, LimparTemporarios, Reiniciar, GerarNfo, RenomearComputador,
 	CorrecaoRapida, CorrecaoProfunda, RedeRedefinir, WindowsUpdateBuscar, ServicoParar, ServicoIniciar, ServicoReiniciar, ProgramaDesinstalar,
-	MedirTemperatura, PapelDeParedeAplicar, PapelDeParedeLer}
+	MedirTemperatura, PapelDeParedeAplicar, PapelDeParedeLer, AjusteAplicar, AjusteDesfazer, AjusteLer}
 
 // PalavraAgora is the third start word of the executor when the restart is "now, without warning".
 const PalavraAgora = "agora"
@@ -272,6 +274,11 @@ type Sistema interface {
 	TrocarPapel(id, estilo, sha256 string) (codigo string, err error)
 	// LerPapel reads the wallpaper of the user who is logged in (the type, the name of the file and the style; never the picture).
 	LerPapel() (PapelAtual, error)
+	// AplicarAjuste and DesfazerAjuste apply or undo the tweak of this id (an id of the fixed catalog of internal/ajustes); LerAjustes reads
+	// the state of every tweak. Nothing else is ever done for a tweak.
+	AplicarAjuste(id string) (ajustes.Estado, error)
+	DesfazerAjuste(id string) (ajustes.Estado, error)
+	LerAjustes() (map[string]ajustes.Estado, error)
 }
 
 // CaminhoDoNfo is where the .nfo of an action is written: the "nfo" folder inside the data folder of the agent, named by the id of
@@ -353,6 +360,8 @@ func Executar(p Pedido, s Sistema) Resultado {
 		return resultadoDoPapel(s.TrocarPapel(p.ID, p.Estilo, p.ImagemSHA256))
 	case PapelDeParedeLer:
 		return resultadoDaLeituraDoPapel(s.LerPapel())
+	case AjusteAplicar, AjusteDesfazer, AjusteLer:
+		return executarAjuste(p, s)
 	case RenomearComputador:
 		if err := s.RenomearComputador(p.NomeNovo); err != nil {
 			if errors.Is(err, ErrComputadorEmDominio) {

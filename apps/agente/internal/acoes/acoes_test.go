@@ -22,6 +22,9 @@ func TestValidarSoAceitaOCatalogoEUmIdDeVerdade(t *testing.T) {
 			if a == ProgramaDesinstalar {
 				pedido.Alvo = "Adobe Reader"
 			}
+			if a == AjusteAplicar || a == AjusteDesfazer {
+				pedido.Alvo = "indexacao_desligar" // the tweaks of 2026-11-19 take the id of a tweak of the catalog
+			}
 		}
 		if a == PapelDeParedeAplicar {
 			pedido = pedidoDoPapel() // the wallpaper needs its style and its picture (SHA-256 and size)

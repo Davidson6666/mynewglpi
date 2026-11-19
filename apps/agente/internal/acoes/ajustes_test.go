@@ -1,0 +1,154 @@
+package acoes
+
+import (
+	"errors"
+	"strings"
+	"testing"
+
+	"cybertec/agente/internal/ajustes"
+)
+
+// The old fake answers the three tweak calls with nothing: the tests of the other actions never reach them.
+func (s *sistemaFalso) AplicarAjuste(string) (ajustes.Estado, error) {
+	return "", errors.New("não usado")
+}
+func (s *sistemaFalso) DesfazerAjuste(string) (ajustes.Estado, error) {
+	return "", errors.New("não usado")
+}
+func (s *sistemaFalso) LerAjustes() (map[string]ajustes.Estado, error) {
+	return nil, errors.New("não usado")
+}
+
+type sistemaDeAjustes struct {
+	*sistemaFalso
+	estado  ajustes.Estado
+	falha   error
+	pedidos []string
+	leitura map[string]ajustes.Estado
+}
+
+func (s *sistemaDeAjustes) AplicarAjuste(id string) (ajustes.Estado, error) {
+	s.pedidos = append(s.pedidos, "aplicar:"+id)
+	return s.estado, s.falha
+}
+func (s *sistemaDeAjustes) DesfazerAjuste(id string) (ajustes.Estado, error) {
+	s.pedidos = append(s.pedidos, "desfazer:"+id)
+	return s.estado, s.falha
+}
+func (s *sistemaDeAjustes) LerAjustes() (map[string]ajustes.Estado, error) {
+	s.pedidos = append(s.pedidos, "ler")
+	return s.leitura, s.falha
+}
+
+const idDoTeste = "0f8fad5b-d9cb-469f-a165-70867728950e"
+
+func TestAjusteAplicarLevaOIDComoAlvo(t *testing.T) {
+	s := &sistemaDeAjustes{sistemaFalso: &sistemaFalso{}, estado: ajustes.EstadoAplicado}
+	r := Executar(Pedido{ID: idDoTeste, Acao: AjusteAplicar, Alvo: " indexacao_desligar "}, s)
+	if r.Resultado != ResultadoOK || r.Codigo != "aplicado" || strings.Join(s.pedidos, ",") != "aplicar:indexacao_desligar" {
+		t.Fatalf("%+v %v", r, s.pedidos)
+	}
+	r = Executar(Pedido{ID: idDoTeste, Acao: AjusteDesfazer, Alvo: "indexacao_desligar"}, &sistemaDeAjustes{sistemaFalso: &sistemaFalso{}, estado: ajustes.EstadoNaoAplicado})
+	if r.Resultado != ResultadoOK || r.Codigo != "desfeito" {
+		t.Fatalf("%+v", r)
+	}
+}
+
+func TestAlvoForaDoCatalogoERecusado(t *testing.T) {
+	for _, alvo := range []string{"", "bitlocker_desligar", `SOFTWARE\Policies`, "indexacao_desligar;rm", "INDEXACAO_DESLIGAR"} {
+		s := &sistemaDeAjustes{sistemaFalso: &sistemaFalso{}}
+		r := Executar(Pedido{ID: idDoTeste, Acao: AjusteAplicar, Alvo: alvo}, s)
+		if r.Resultado != ResultadoRecusada || len(s.pedidos) != 0 {
+			t.Fatalf("%q: %+v %v", alvo, r, s.pedidos)
+		}
+	}
+}
+
+func TestAjusteLerNaoAceitaAlvo(t *testing.T) {
+	if _, err := Validar(Pedido{ID: idDoTeste, Acao: AjusteLer, Alvo: "indexacao_desligar"}); err == nil {
+		t.Fatal("ajuste_ler não leva alvo")
+	}
+	if _, err := Validar(Pedido{ID: idDoTeste, Acao: AjusteLer}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestResultadoDoAjusteAplicadoQueReinicia(t *testing.T) {
+	s := &sistemaDeAjustes{sistemaFalso: &sistemaFalso{}, estado: ajustes.EstadoAplicado}
+	r := Executar(Pedido{ID: idDoTeste, Acao: AjusteAplicar, Alvo: "wpbt_desligar"}, s)
+	if r.Codigo != "aplicado" || r.Numeros["reinicia"] != 1 {
+		t.Fatalf("%+v", r)
+	}
+	r = Executar(Pedido{ID: idDoTeste, Acao: AjusteAplicar, Alvo: "indexacao_desligar"}, s)
+	if _, tem := r.Numeros["reinicia"]; tem {
+		t.Fatalf("%+v", r)
+	}
+}
+
+func TestResultadoDeFalhaENaoSeAplicaEProtegido(t *testing.T) {
+	casos := map[error][2]string{
+		errors.New(`C:\x acesso negado`): {ResultadoFalhou, "ajuste"},
+		ajustes.ErrNaoSeAplica:           {ResultadoRecusada, "nao_se_aplica"},
+		ajustes.ErrProtegido:             {ResultadoRecusada, "protegido"},
+	}
+	for falha, quer := range casos {
+		s := &sistemaDeAjustes{sistemaFalso: &sistemaFalso{}, falha: falha}
+		r := Executar(Pedido{ID: idDoTeste, Acao: AjusteAplicar, Alvo: "indexacao_desligar"}, s)
+		if r.Resultado != quer[0] || r.Codigo != quer[1] {
+			t.Fatalf("%v: %+v", falha, r)
+		}
+	}
+}
+
+func TestLerDevolveUmaLinhaIdDoisPontosEstado(t *testing.T) {
+	s := &sistemaDeAjustes{sistemaFalso: &sistemaFalso{}, leitura: map[string]ajustes.Estado{
+		"indexacao_desligar": ajustes.EstadoAplicado, "wpbt_desligar": ajustes.EstadoNaoAplicado,
+	}}
+	r := Executar(Pedido{ID: idDoTeste, Acao: AjusteLer}, s)
+	if r.Resultado != ResultadoOK || r.Codigo != "lido" {
+		t.Fatalf("%+v", r)
+	}
+	// In the order of the catalog, only ids of the catalog.
+	if strings.Join(r.Detalhes, ",") != "wpbt_desligar:nao_aplicado,indexacao_desligar:aplicado" {
+		t.Fatalf("%v", r.Detalhes)
+	}
+	s.falha = errors.New("x")
+	if r := Executar(Pedido{ID: idDoTeste, Acao: AjusteLer}, s); r.Resultado != ResultadoFalhou {
+		t.Fatalf("%+v", r)
+	}
+}
+
+func TestArgumentosEDeArgumentosDosAjustes(t *testing.T) {
+	for _, p := range []Pedido{
+		{ID: idDoTeste, Acao: AjusteAplicar, Alvo: "localizacao_desligar"},
+		{ID: idDoTeste, Acao: AjusteDesfazer, Alvo: "localizacao_desligar"},
+		{ID: idDoTeste, Acao: AjusteLer},
+	} {
+		args := Argumentos(p)
+		quer := 4
+		if p.Acao == AjusteLer {
+			quer = 3
+		}
+		if len(args) != quer {
+			t.Fatalf("%v", args)
+		}
+		volta, err := DeArgumentos(args)
+		if err != nil || volta.Acao != p.Acao || volta.Alvo != p.Alvo {
+			t.Fatalf("%+v %v", volta, err)
+		}
+	}
+	if _, err := DeArgumentos([]string{idDoTeste, AjusteAplicar, "0", "bitlocker_desligar"}); err == nil {
+		t.Fatal("o executor também confere o id")
+	}
+}
+
+func TestAsTresAcoesEstaoNoCatalogo(t *testing.T) {
+	for _, a := range []string{AjusteAplicar, AjusteDesfazer, AjusteLer} {
+		if !NoCatalogo(a) {
+			t.Fatalf("%s fora do catálogo", a)
+		}
+	}
+	if !ComAlvo(AjusteAplicar) || !ComAlvo(AjusteDesfazer) || ComAlvo(AjusteLer) {
+		t.Fatal("ComAlvo errado")
+	}
+}
