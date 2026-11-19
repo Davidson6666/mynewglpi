@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { ehIdDeAjuste } from './ajustes.js';
 
 // Remote actions (stage 5, step 8; docs/etapa-5.md "Passo 8"). A FIXED catalog: the server only ever sends the code of one of
 // these actions (and, for the restart, the warning time). It never sends a command, a path or any text for the agent to run.
@@ -29,6 +30,11 @@ export const ACOES_REMOTAS = [
   // Added on 2026-11-06 (docs/superpowers/specs/2026-11-06-papel-de-parede-design.md): the wallpaper of the logged-in user.
   'papel_de_parede_aplicar',
   'papel_de_parede_ler',
+  // Added on 2026-11-19 (docs/superpowers/specs/2026-11-19-ajustes-do-windows-design.md): the Windows tweaks. Apply and undo carry the
+  // id of a tweak of the fixed catalog (./ajustes.ts); the reading carries nothing.
+  'ajuste_aplicar',
+  'ajuste_desfazer',
+  'ajuste_ler',
 ] as const;
 export type AcaoRemota = (typeof ACOES_REMOTAS)[number];
 
@@ -52,6 +58,9 @@ export const ROTULO_ACAO_REMOTA: Record<AcaoRemota, string> = {
   medir_temperatura: 'Medir a temperatura do processador',
   papel_de_parede_aplicar: 'Trocar o papel de parede',
   papel_de_parede_ler: 'Ver o papel de parede atual',
+  ajuste_aplicar: 'Aplicar um ajuste do Windows',
+  ajuste_desfazer: 'Desfazer um ajuste do Windows',
+  ajuste_ler: 'Ler o estado dos ajustes do Windows',
 };
 
 /** What the technician reads before confirming: what the action does and what it does not. */
@@ -93,6 +102,12 @@ export const EXPLICACAO_ACAO_REMOTA: Record<AcaoRemota, string> = {
     'Troca o papel de parede de quem está logado no computador agora, com a imagem que você escolher. Quem usa o computador pode trocar de volta quando quiser. Se ninguém estiver logado, a ação falha e você tenta de novo depois.',
   papel_de_parede_ler:
     'Mostra qual é o papel de parede de quem está logado: o tipo (imagem, cor sólida ou apresentação), o nome do arquivo e como ele ocupa a tela. Não mostra a imagem e não envia nenhum arquivo do usuário.',
+  ajuste_aplicar:
+    'Aplica um ajuste do Windows da lista. Antes, o computador guarda como estava, para o desfazer voltar exatamente ao que era. Não reinicia o computador.',
+  ajuste_desfazer:
+    'Volta o ajuste ao que o computador tinha antes de ser aplicado (ou ao padrão do Windows, se não houver o registro de antes). Não reinicia o computador.',
+  ajuste_ler:
+    'Lê, sem mudar nada, quais ajustes da lista estão aplicados neste computador.',
 };
 
 /** Actions that interrupt the person at the machine: the screen asks the technician to confirm and the person is warned. */
@@ -111,8 +126,13 @@ export const ACOES_COM_ALVO = [
   'servico_iniciar',
   'servico_reiniciar',
   'programa_desinstalar',
+  'ajuste_aplicar',
+  'ajuste_desfazer',
 ] as const satisfies readonly AcaoRemota[];
 export type AcaoComAlvo = (typeof ACOES_COM_ALVO)[number];
+/** The two actions whose target is the id of a tweak of the catalog (not a name from the inventory). */
+export const ehAcaoDeAjusteComAlvo = (a: string): a is 'ajuste_aplicar' | 'ajuste_desfazer' =>
+  a === 'ajuste_aplicar' || a === 'ajuste_desfazer';
 export const ehAcaoComAlvo = (a: string): a is AcaoComAlvo =>
   (ACOES_COM_ALVO as readonly string[]).includes(a);
 
@@ -380,6 +400,17 @@ export const pedirAcaoRemotaSchema = z
   .strict()
   .superRefine((v, ctx) => {
     conferirPapel(v, ctx);
+    if (ehAcaoDeAjusteComAlvo(v.acao)) {
+      if (!v.alvo || !ehIdDeAjuste(v.alvo)) {
+        ctx.addIssue({ code: 'custom', path: ['alvo'], message: 'Esse ajuste não existe na lista.' });
+      }
+      for (const campo of ['nomeNovo', 'reiniciarDepois', 'atualizarNomeSistema'] as const) {
+        if (v[campo] !== undefined) {
+          ctx.addIssue({ code: 'custom', path: [campo], message: 'Esse campo só vale para renomear o computador.' });
+        }
+      }
+      return;
+    }
     if (ehAcaoComAlvo(v.acao)) {
       const alvo = v.alvo?.trim();
       const regra = v.acao === 'programa_desinstalar' ? PROGRAMA_ALVO_REGEX : SERVICO_ALVO_REGEX;

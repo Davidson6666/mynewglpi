@@ -62,9 +62,17 @@ describe('the new actions are in the catalog', () => {
 });
 
 describe('the target (alvo) of service and program actions', () => {
-  it('only service and uninstall actions carry one, and they need it', () => {
+  it('only service, uninstall and tweak actions carry one, and they need it', () => {
+    // The two tweak actions (2026-11-19) take the id of a tweak of the catalog: see ajustes.test.ts.
     expect([...ACOES_COM_ALVO].sort()).toEqual(
-      ['programa_desinstalar', 'servico_iniciar', 'servico_parar', 'servico_reiniciar'].sort(),
+      [
+        'programa_desinstalar',
+        'servico_iniciar',
+        'servico_parar',
+        'servico_reiniciar',
+        'ajuste_aplicar',
+        'ajuste_desfazer',
+      ].sort(),
     );
     expect(pedir({ acao: 'servico_parar', alvo: 'Spooler' }).success).toBe(true);
     expect(pedir({ acao: 'servico_parar' }).success).toBe(false);

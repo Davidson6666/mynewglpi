@@ -23,7 +23,8 @@ import type { MaquinaFicha } from '@/lib/tipos';
 // list of the agent tab. The server only receives the NAME that is on the list, and checks it again against the machine's last
 // inventory and against the protected lists; here the buttons are simply not shown for what can never be touched.
 
-type Acao = AcaoComAlvo;
+// The tweak actions (2026-11-19) also carry a target, but they have their own tab (ajustes.tsx), not these list buttons.
+type Acao = Exclude<AcaoComAlvo, 'ajuste_aplicar' | 'ajuste_desfazer'>;
 
 const VERBO: Record<Acao, string> = {
   servico_parar: 'parar o serviço',

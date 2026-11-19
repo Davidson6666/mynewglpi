@@ -39,6 +39,8 @@ export const PERMISSOES = [
   // (admin and manager only: the team list includes it by itself).
   'editar_ficha_cliente',
   'ver_senhas_da_ficha',
+  // 2026-11-19: apply and undo the Windows tweaks on machines (admin and manager; a technician only reads their state).
+  'aplicar_ajustes',
 ] as const;
 
 export type Permissao = (typeof PERMISSOES)[number];
@@ -171,4 +173,5 @@ export const ROTULO_PERMISSAO: Record<Permissao, string> = {
   fazer_orcamentos: 'Fazer e imprimir orçamentos de melhoria das máquinas',
   editar_ficha_cliente: 'Editar, exportar e importar a ficha do cliente',
   ver_senhas_da_ficha: 'Ver e guardar as senhas da ficha do cliente',
+  aplicar_ajustes: 'Aplicar e desfazer ajustes do Windows nas máquinas',
 };
