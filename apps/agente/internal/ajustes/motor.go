@@ -128,6 +128,9 @@ func (m Motor) Aplicar(id string) (Estado, error) {
 		return EstadoDesconhecido, err
 	}
 	antes, jaGuardado := guardados[id]
+	if jaGuardado && len(antes) != len(a.Operacoes) {
+		jaGuardado = false // kept by another version of the catalog: read the machine again instead of indexing past the end
+	}
 	if !jaGuardado {
 		antes = make([]Anterior, len(a.Operacoes))
 		algum := false

@@ -333,6 +333,19 @@ func TestDesfazerVoltaAutomaticoAtrasadoEInicia(t *testing.T) {
 	}
 }
 
+// A kept record of another version of the catalog (different number of operations) must not break the apply (it would index past the end).
+func TestAplicarComGuardadoDeOutraVersaoDoCatalogo(t *testing.T) {
+	b := novaBancada()
+	b.arm.dados = map[string][]Anterior{"dois_valores": {{Existia: true, Valor: dword(9)}}} // the catalog has two operations now
+	e, err := b.m.Aplicar("dois_valores")
+	if err != nil || e != EstadoAplicado {
+		t.Fatalf("estado %v, erro %v", e, err)
+	}
+	if g := b.arm.dados["dois_valores"]; len(g) != 2 {
+		t.Fatalf("o guardado deveria ser refeito com as duas operações: %+v", g)
+	}
+}
+
 func TestLerTodosCobreOCatalogo(t *testing.T) {
 	b := novaBancada()
 	todos := b.m.LerTodos()
