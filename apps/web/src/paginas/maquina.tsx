@@ -25,6 +25,7 @@ import { PortalDoComputador } from '@/components/maquinas/portal-pc';
 import { QuemUsa } from '@/components/maquinas/quem-usa';
 import { QrDaMaquinaTela } from '@/components/maquinas/qr';
 import { AcoesRemotas } from '@/components/maquinas/acoes-remotas';
+import { AbaAjustes } from '@/components/maquinas/ajustes';
 import { EstadoDaMaquina } from '@/components/maquinas/estado';
 import { Especificacoes, Grupo } from '@/components/maquinas/especificacoes';
 import { NotaDaMaquinaBloco } from '@/components/maquinas/nota';
@@ -254,6 +255,7 @@ function Ficha({ m }: { m: MaquinaFicha }) {
             ? [
                 { id: 'agente', rotulo: 'Agente', conteudo: <AbaAgente m={m} /> },
                 { id: 'upgrade', rotulo: 'Upgrade', conteudo: <AbaUpgrade m={m} /> },
+                { id: 'ajustes', rotulo: 'Ajustes', conteudo: <AbaAjustes m={m} /> },
                 {
                   id: 'acoes',
                   rotulo: 'Ações',
