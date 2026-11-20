@@ -10,10 +10,16 @@
 {$SITE_ADDRESS} {
 	encode zstd gzip
 
-	# The API sets its own headers (helmet, Cache-Control: no-store). The address of the person is the one Caddy saw
-	# (the API runs with TRUST_PROXY=true and only Caddy can reach it).
+	# The API sets its own headers (helmet, Cache-Control: no-store). The address of the person (limits per address, login lockout, audit):
+	# behind the Cloudflare Tunnel, the "remote" address Caddy sees is the cloudflared container, the same for EVERY request, so the API
+	# would take everybody as one address (found 2026-11-20: 429 on every action poll of an agent). CF-Connecting-IP is set by the edge of
+	# Cloudflare and cannot be forged; the server publishes no port (docker-compose.yml), so only the tunnel reaches Caddy. The API gets
+	# ONLY this address, as the single X-Forwarded-For value (same rule as deploy/render/Caddyfile). If this server ever answers the
+	# internet directly (no tunnel), REMOVE the header_up line: there the header would be whatever the client sends.
 	handle /api/* {
-		reverse_proxy api:3000
+		reverse_proxy api:3000 {
+			header_up X-Forwarded-For {http.request.header.CF-Connecting-IP}
+		}
 	}
 
 	handle {
