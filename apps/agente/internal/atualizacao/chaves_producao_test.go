@@ -2,12 +2,12 @@ package atualizacao
 
 import "testing"
 
-// The production keys made by the David on 2026-11-05 (main and backup). Each one is a valid Ed25519 public key, both are in the
+// The production keys REMADE on 2026-11-21 (main and backup; the first pair was lost). Each one is a valid Ed25519 public key, both are in the
 // program, and an offer signed by any other key is still refused.
 func TestAsDuasChavesDeProducaoEstaoEmbutidas(t *testing.T) {
 	esperadas := []string{
-		"m9kiWdI4BHU1zxhY/wXIYD0DV+Pn80bl05oyG4yawUE=", // principal
-		"8tlhXQAFvikdttHdlduJ+t8KO+uBJ5wF8qIXLNnwqJA=", // reserva
+		"3DrKglz5Td6t8Y4QCWoIFfzYhasZG83lOh/GDOZL0Iw=", // principal
+		"KSqtHTRXV5/xrEAN6rgeOgxEjhV3ogzvk5qWvZMrKNc=", // reserva
 	}
 	if len(chavesBase64) != len(esperadas) {
 		t.Fatalf("esperava %d chaves de produção, há %d", len(esperadas), len(chavesBase64))

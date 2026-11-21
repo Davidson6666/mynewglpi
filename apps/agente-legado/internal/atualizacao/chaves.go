@@ -11,9 +11,10 @@ import (
 // be changed without losing the machines (a release signed by the new key is accepted by a program that already trusts it).
 // Empty means that no version is ever taken (fail closed): a build without keys cannot update itself.
 var chavesBase64 = []string{
-	// Production keys made by the David on 2026-11-05; the private halves are kept outside the repository, with copies.
-	"m9kiWdI4BHU1zxhY/wXIYD0DV+Pn80bl05oyG4yawUE=", // principal
-	"8tlhXQAFvikdttHdlduJ+t8KO+uBJ5wF8qIXLNnwqJA=", // reserva
+	// Production keys REMADE on 2026-11-21: the private halves of the first pair (2026-11-05) were lost, so a new pair was made
+	// (the private halves are kept outside the repository, in more than one place). Agents built before this date trust only the old pair.
+	"3DrKglz5Td6t8Y4QCWoIFfzYhasZG83lOh/GDOZL0Iw=", // principal
+	"KSqtHTRXV5/xrEAN6rgeOgxEjhV3ogzvk5qWvZMrKNc=", // reserva
 }
 
 // chavesDeTeste is set ONLY by the build of the test kit for the virtual machine (go build -ldflags "-X
