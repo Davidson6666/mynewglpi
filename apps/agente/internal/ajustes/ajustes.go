@@ -43,6 +43,16 @@ const (
 	// OpRegistroUsuario writes (or removes) one value in the registry of EACH user profile that is loaded (people with a session open;
 	// "HKCU" of each of them). The previous value is kept per profile. Phase 2 (2026-11-21).
 	OpRegistroUsuario
+	// OpApp removes one package of the Store (by its fixed name) for every user and from the image for new users. No way back.
+	OpApp
+	// OpRecurso turns one optional feature of Windows on or off (by its fixed name).
+	OpRecurso
+	// OpArmazenamentoReservado turns reserved storage on or off.
+	OpArmazenamentoReservado
+	// OpOneDrive removes OneDrive. No way back.
+	OpOneDrive
+	// OpPlano creates the "maximum performance" power plan, makes it the active one, and the undo puts the previous one back.
+	OpPlano
 )
 
 // TipoValor is the type of a registry value.
@@ -74,12 +84,17 @@ type Operacao struct {
 	InicioAplicar, InicioPadrao Inicio
 	// Hibernar is the state OpHibernacao sets (false = off); the default of Windows is the opposite.
 	Hibernar bool
+	// Ativar is the state OpRecurso and OpArmazenamentoReservado set when the tweak is applied (true = on).
+	Ativar bool
 }
 
 // Ajuste is one tweak of the catalog.
 type Ajuste struct {
 	ID       string
 	Reinicia bool
+	// SemDesfazer: what the tweak does cannot be undone from here (a package or OneDrive is removed). The undo is refused before anything
+	// is touched, and no previous value is kept.
+	SemDesfazer bool
 	// Operacoes run in order; they are undone in reverse order.
 	Operacoes []Operacao
 }
@@ -99,6 +114,11 @@ type Anterior struct {
 	Valor      Valor
 	Inicio     Inicio
 	Hibernacao bool
+	// Ativo is the previous state of an optional feature or of reserved storage.
+	Ativo bool
+	// Texto is the previous active power plan (OpPlano) and Criado the plan the tweak created, to delete it in the undo.
+	Texto  string
+	Criado string
 }
 
 // Registro is the HKLM registry.
@@ -136,6 +156,37 @@ type Energia interface {
 	DefinirHibernacao(ligada bool) error
 }
 
+// Windows is what the tweaks need from Windows beyond the registry: packages of the Store, optional features, reserved storage and
+// OneDrive. The implementation of the executor starts a fixed PowerShell script or a fixed program for each of these; here they are
+// only the questions and the orders.
+type Windows interface {
+	// AppInstalado says whether the package is installed for any user or in the image for new users.
+	AppInstalado(nome string) (bool, error)
+	// RemoverApp removes it for every user and from the image. A package that is not there is not an error.
+	RemoverApp(nome string) error
+	// RecursoAtivo says whether the optional feature is on; existe is false when this edition of Windows does not have it.
+	RecursoAtivo(nome string) (ativo, existe bool, err error)
+	DefinirRecurso(nome string, ativo bool) error
+	ArmazenamentoReservado() (bool, error)
+	DefinirArmazenamentoReservado(ativo bool) error
+	OneDriveInstalado() (bool, error)
+	// RemoverOneDrive removes OneDrive. It returns ErrPastasNoOneDrive, and removes nothing, when the Desktop, Documents or Pictures of a
+	// loaded profile are inside the OneDrive folder.
+	RemoverOneDrive() error
+}
+
+// Planos is the power plan of the machine.
+type Planos interface {
+	TemBateria() (bool, error)
+	// DesempenhoMaximoAtivo says whether the active plan is the one this tweak created.
+	DesempenhoMaximoAtivo() (bool, error)
+	// AtivarDesempenhoMaximo creates the plan, makes it the active one, and returns the GUID of the plan that was active before and the
+	// GUID of the created one.
+	AtivarDesempenhoMaximo() (anterior, criado string, err error)
+	// Restaurar makes `ativo` the active plan again (when not empty) and deletes the plan `criado` (when not empty).
+	Restaurar(ativo, criado string) error
+}
+
 // Armazem keeps the previous values, by tweak id, one entry per operation.
 type Armazem interface {
 	Carregar() (map[string][]Anterior, error)
@@ -149,4 +200,8 @@ var (
 	ErrNaoSeAplica = errors.New("o ajuste não se aplica a esta máquina")
 	// ErrProtegido: the tweak would touch a protected service. Nothing is changed.
 	ErrProtegido = errors.New("o ajuste mexe num serviço protegido")
+	// ErrSemDesfazer: what the tweak did cannot be undone from here. Nothing is touched.
+	ErrSemDesfazer = errors.New("este ajuste não tem desfazer")
+	// ErrPastasNoOneDrive: the Desktop, Documents or Pictures of a profile are inside OneDrive. Nothing is removed.
+	ErrPastasNoOneDrive = errors.New("as pastas do usuário estão dentro do OneDrive")
 )

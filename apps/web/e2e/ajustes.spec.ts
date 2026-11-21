@@ -46,6 +46,19 @@ test('o gestor vê os ajustes da máquina e pede para aplicar um', async ({ page
   await expect(page.getByText('Sem leitura').first()).toBeVisible();
   await semRolagemHorizontal(page);
 
+  // What has no way back (OneDrive): marking it blocks the undo, and the confirmation warns before anything is sent. Cancel sends nothing.
+  await page.getByRole('checkbox', { name: ROTULO_AJUSTE.onedrive_remover }).check();
+  await expect(page.getByRole('button', { name: 'Undo Selected Tweaks' })).toBeDisabled();
+  await expect(page.getByText('há item sem desfazer')).toBeVisible();
+  await page.getByRole('button', { name: 'Run Tweaks' }).click();
+  const aviso = page.getByRole('dialog');
+  await expect(aviso).toContainText('Não tem volta');
+  await expect(aviso).toContainText(ROTULO_AJUSTE.onedrive_remover);
+  await semRolagemHorizontal(page);
+  await aviso.getByRole('button', { name: 'Cancelar' }).click();
+  await page.getByRole('checkbox', { name: ROTULO_AJUSTE.onedrive_remover }).uncheck();
+  await expect(page.getByRole('button', { name: 'Undo Selected Tweaks' })).toBeDisabled(); // nothing marked
+
   // One tweak ticked and run (the batch screen, 2026-11-21; the batch itself is proven in ajustes-em-lote.spec.ts).
   await page.getByRole('checkbox', { name: ROTULO_AJUSTE.indexacao_desligar }).check();
   await page.getByRole('button', { name: 'Run Tweaks' }).click();

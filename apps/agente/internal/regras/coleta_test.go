@@ -100,6 +100,11 @@ func TestColetaDoSistemaSoNoPacoteDeColeta(t *testing.T) {
 				if p == `CurrentVersion\Uninstall` && a.caminho == arquivoDaDesinstalacao {
 					continue
 				}
+				// The OneDrive tweak (2026-11-21) checks whether ONE uninstall entry exists, by its fixed name; it never lists programs
+				// (pinned in ajustes_programas_test.go: TestOArquivoDosAjustesProgramaSoLeORegistroEPinaOQueRemove).
+				if p == `CurrentVersion\Uninstall` && a.caminho == arquivoDosAjustesPrograma {
+					continue
+				}
 				if p == "GetLogicalDrives" && a.caminho == arquivoDosReparos {
 					continue
 				}

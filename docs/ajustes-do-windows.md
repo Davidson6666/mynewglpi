@@ -9,6 +9,17 @@ Na ficha da máquina, aba **Ajustes**. Os ajustes ficam em três colunas (**Esse
 
 Fase 1 (alcance máquina): histórico de atividades, hibernação, localização, sugestões da Loja, entrega P2P de atualizações, programas do fabricante no boot, apps ao conectar aparelhos e indexação da pesquisa. Ficam **de fora** (decisão do David): desativar BitLocker, aviso de RDP, O&O ShutUp10++, desativar todas as atualizações, login automático, servidor OpenSSH e o envio de amostras do Defender. As próximas fases (remoção de componentes, rede, recursos do Windows, programas) seguem `docs/superpowers/specs/2026-11-19-ajustes-do-windows-design.md`.
 
+## Fase 3, parte 2: remover apps, OneDrive, recursos do Windows e plano de energia
+
+Todos são avançados e pedem a frase de confirmação.
+
+- **Remover apps (coluna "Remove Apps — NO UNDO")** e **Remover o OneDrive não têm desfazer.** A tela avisa "Não tem volta" ao confirmar e bloqueia o botão Desfazer enquanto um desses estiver marcado. Para voltar, é preciso reinstalar (Loja da Microsoft ou site do OneDrive). Só entram apps de uma lista fechada; a Loja, Fotos, Calculadora, Bloco de Notas, Terminal, Segurança do Windows e o instalador do winget nunca são tocados. O Edge **não** é removido.
+- **OneDrive:** o computador **recusa** e não remove nada se a Área de Trabalho, os Documentos ou as Imagens de alguém estiverem dentro da pasta do OneDrive. Arquivos que só existem na nuvem (ícone de nuvem) deixam de abrir neste computador: combine com o cliente antes. Os que já estão no disco ficam.
+- **Recursos do Windows (.NET 3.5, Hyper-V, mídia antiga, NFS, WSL, Sandbox):** pedem reiniciar o computador (nada reinicia sozinho) e têm desfazer. Em edição do Windows que não tem o recurso (Hyper-V e Sandbox no Home), ele é pulado. O .NET 3.5 pode baixar do Windows Update e levar vários minutos.
+- **Armazenamento reservado** e **backup diário do registro:** têm desfazer.
+- **Plano de energia "desempenho máximo":** só em computador de mesa (recusa em notebook). O Desfazer volta ao plano que estava e apaga o criado.
+- **Demora:** remover apps e ligar recursos pode levar muitos minutos. A tela espera até 35 minutos por ajuste, um de cada vez, e para no primeiro que falhar mostrando o motivo.
+
 ## Fase 3, parte 1: ajustes avançados só de registro
 
 Todos ficam na coluna **Advanced Tweaks – CAUTION** e pedem a frase de confirmação: Copilot e Recall (por política; nada é desinstalado), limpeza do Edge e do Brave (por política; só valem onde o programa está instalado e na próxima vez que ele abrir), notificações, Storage Sense, "Início" e "Galeria" do Explorador e relógio em UTC (pede reinício; use só em computador que também roda Linux). Remoção de aplicativos, do Edge e do OneDrive, recursos do Windows e plano de energia ainda não existem: dependem de decisão (`docs/superpowers/plans/2026-11-21-ajustes-do-windows-fase-3.md`).

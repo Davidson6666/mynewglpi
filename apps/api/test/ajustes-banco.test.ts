@@ -100,6 +100,25 @@ describe('pedido de ajuste', () => {
     expect(entregue).toMatchObject({ acao: 'ajuste_aplicar', alvo: 'indexacao_desligar' });
   });
 
+  it('um ajuste pendente mantém a máquina ocupada por 35 minutos; a leitura, só por 15', async () => {
+    // A feature or a removal can take many minutes: 20 minutes after it was delivered it still holds the machine.
+    expect((await pedir({ acao: 'ajuste_aplicar', alvo: 'dotnet_ativar' })).statusCode).toBe(201);
+    await owner.pool.query(
+      "update acoes_remotas set pedida_em = now() - interval '20 minutes', entregue_em = now() - interval '19 minutes' where maquina_id = $1",
+      [maquina.id],
+    );
+    expect((await pedir({ acao: 'ajuste_ler' })).statusCode).toBe(409);
+    // After 36 minutes without an answer the machine is free again.
+    await owner.pool.query("update acoes_remotas set pedida_em = now() - interval '36 minutes' where maquina_id = $1", [maquina.id]);
+    expect((await pedir({ acao: 'ajuste_ler' })).statusCode).toBe(201);
+    // A reading (15 minutes) pending for 20 minutes does not block.
+    await owner.pool.query(
+      "update acoes_remotas set pedida_em = now() - interval '20 minutes', entregue_em = now() - interval '19 minutes' where maquina_id = $1 and acao = 'ajuste_ler'",
+      [maquina.id],
+    );
+    expect((await pedir({ acao: 'ajuste_aplicar', alvo: 'dotnet_ativar' })).statusCode).toBe(201);
+  });
+
   it('ajuste_ler não aceita alvo e ajuste_aplicar exige um', async () => {
     expect((await pedir({ acao: 'ajuste_ler', alvo: 'wpbt_desligar' })).statusCode).toBe(400);
     expect((await pedir({ acao: 'ajuste_aplicar' })).statusCode).toBe(400);

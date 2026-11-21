@@ -65,6 +65,10 @@ func executarAjuste(p Pedido, s Sistema) Resultado {
 		return Resultado{Resultado: ResultadoRecusada, Codigo: "protegido"}
 	case errors.Is(err, ajustes.ErrForaDoCatalogo):
 		return Resultado{Resultado: ResultadoRecusada, Codigo: "fora_do_catalogo"}
+	case errors.Is(err, ajustes.ErrSemDesfazer):
+		return Resultado{Resultado: ResultadoRecusada, Codigo: "sem_desfazer"}
+	case errors.Is(err, ajustes.ErrPastasNoOneDrive):
+		return Resultado{Resultado: ResultadoRecusada, Codigo: "pastas_no_onedrive"}
 	case err != nil:
 		return Resultado{Resultado: ResultadoFalhou, Codigo: "ajuste"}
 	}

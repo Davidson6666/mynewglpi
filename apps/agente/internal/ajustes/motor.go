@@ -3,6 +3,7 @@ package ajustes
 import "errors"
 
 var errSemPerfis = errors.New("sem acesso aos perfis de usuário")
+var errSemWindows = errors.New("sem acesso às funções do Windows")
 
 // Motor applies, undoes and reads the tweaks of its catalog.
 type Motor struct {
@@ -10,7 +11,10 @@ type Motor struct {
 	Svc Servicos
 	Pot Energia
 	// Usr is the registry of the loaded user profiles. Nil means the user tweaks fail (the engine fails closed).
-	Usr      Perfis
+	Usr Perfis
+	// Win and Planos serve the tweaks of packages, optional features, reserved storage, OneDrive and the power plan. Nil means they fail.
+	Win      Windows
+	Planos   Planos
 	Arm      Armazem
 	Catalogo []Ajuste
 	// Protegido says whether a service must never be touched. Nil means every service is protected (the engine fails closed).
@@ -88,12 +92,62 @@ func (m Motor) anterior(op Operacao) (Anterior, error) {
 			return Anterior{}, err
 		}
 		return ant, nil
+	case OpApp:
+		if m.Win == nil {
+			return Anterior{}, errSemWindows
+		}
+		instalado, err := m.Win.AppInstalado(op.Nome)
+		return Anterior{Existia: instalado}, err
+	case OpRecurso:
+		if m.Win == nil {
+			return Anterior{}, errSemWindows
+		}
+		ativo, existe, err := m.Win.RecursoAtivo(op.Nome)
+		return Anterior{Existia: existe, Ativo: ativo}, err
+	case OpArmazenamentoReservado:
+		if m.Win == nil {
+			return Anterior{}, errSemWindows
+		}
+		ativo, err := m.Win.ArmazenamentoReservado()
+		return Anterior{Existia: true, Ativo: ativo}, err
+	case OpOneDrive:
+		if m.Win == nil {
+			return Anterior{}, errSemWindows
+		}
+		instalado, err := m.Win.OneDriveInstalado()
+		return Anterior{Existia: instalado}, err
+	case OpPlano:
+		if m.Planos == nil {
+			return Anterior{}, errSemWindows
+		}
+		bateria, err := m.Planos.TemBateria()
+		if err != nil {
+			return Anterior{}, err
+		}
+		if bateria {
+			return Anterior{}, ErrNaoSeAplica // the maximum performance plan is for desktops: on a notebook it drains the battery
+		}
+		return Anterior{Existia: true}, nil
 	}
 	return Anterior{}, ErrForaDoCatalogo
 }
 
-// aplicarOp applies one operation. A service that does not exist was recorded as such and is skipped.
-func (m Motor) aplicarOp(op Operacao, ant Anterior) error {
+// aplicarOp applies one operation. A service that does not exist was recorded as such and is skipped. It reports whether it changed the
+// record of the previous values (the power plan adds the plan it created), so the caller keeps the file up to date.
+func (m Motor) aplicarOp(op Operacao, ant *Anterior) (bool, error) {
+	switch op.Tipo {
+	case OpPlano:
+		anterior, criado, err := m.Planos.AtivarDesempenhoMaximo()
+		if err != nil {
+			return false, err
+		}
+		ant.Texto, ant.Criado = anterior, criado
+		return true, nil
+	}
+	return false, m.aplicarOpSimples(op, *ant)
+}
+
+func (m Motor) aplicarOpSimples(op Operacao, ant Anterior) error {
 	switch op.Tipo {
 	case OpRegistro:
 		return m.Reg.Gravar(op.Chave, op.Nome, op.Aplicar)
@@ -110,6 +164,23 @@ func (m Motor) aplicarOp(op Operacao, ant Anterior) error {
 		return nil
 	case OpHibernacao:
 		return m.Pot.DefinirHibernacao(op.Hibernar)
+	case OpApp:
+		if !ant.Existia {
+			return nil
+		}
+		return m.Win.RemoverApp(op.Nome)
+	case OpRecurso:
+		if !ant.Existia {
+			return nil // this edition of Windows does not have the feature
+		}
+		return m.Win.DefinirRecurso(op.Nome, op.Ativar)
+	case OpArmazenamentoReservado:
+		return m.Win.DefinirArmazenamentoReservado(op.Ativar)
+	case OpOneDrive:
+		if !ant.Existia {
+			return nil
+		}
+		return m.Win.RemoverOneDrive()
 	case OpRegistroUsuario:
 		sids, err := m.perfis()
 		if err != nil {
@@ -196,9 +267,34 @@ func (m Motor) restaurarOp(op Operacao, ant Anterior, temAnterior bool) error {
 			}
 		}
 		return falha
+	case OpApp, OpOneDrive:
+		return nil // removals have no way back: the undo of a tweak with them is refused before it gets here, and a rollback leaves them
+	case OpRecurso:
+		if temAnterior && !ant.Existia {
+			return nil
+		}
+		ativo := !op.Ativar
+		if temAnterior {
+			ativo = ant.Ativo
+		}
+		return m.Win.DefinirRecurso(op.Nome, ativo)
+	case OpArmazenamentoReservado:
+		ativo := !op.Ativar
+		if temAnterior {
+			ativo = ant.Ativo
+		}
+		return m.Win.DefinirArmazenamentoReservado(ativo)
+	case OpPlano:
+		if temAnterior {
+			return m.Planos.Restaurar(ant.Texto, ant.Criado)
+		}
+		return m.Planos.Restaurar(planoEquilibrado, "") // nothing was kept: Balanced, the default of Windows
 	}
 	return ErrForaDoCatalogo
 }
+
+// planoEquilibrado is the GUID of the built-in Balanced power plan.
+const planoEquilibrado = "381b4222-f694-41f0-9685-ff5bb260df2e"
 
 // Aplicar applies a tweak. The previous values are kept BEFORE anything is written (and never replaced by a second apply), so the undo
 // always returns to what the machine had. If an operation fails, the ones already done are undone and the error is returned.
@@ -246,31 +342,48 @@ func (m Motor) Aplicar(id string) (Estado, error) {
 				return EstadoDesconhecido, err
 			}
 			antes[i] = ant
-			if ant.Existia || (op.Tipo != OpServico && op.Tipo != OpRegistroUsuario) {
+			if ant.Existia || !soContaSeExiste(op.Tipo) {
 				algum = true
 			}
 		}
 		if !algum {
 			return EstadoDesconhecido, ErrNaoSeAplica
 		}
-		guardados[id] = antes
-		if err := m.Arm.Salvar(guardados); err != nil {
-			return EstadoDesconhecido, err
+		if !a.SemDesfazer { // what cannot be undone keeps no previous value
+			guardados[id] = antes
+			if err := m.Arm.Salvar(guardados); err != nil {
+				return EstadoDesconhecido, err
+			}
 		}
 	}
+	atualizou := false
 	for i, op := range a.Operacoes {
-		if err := m.aplicarOp(op, antes[i]); err != nil {
+		mudou, err := m.aplicarOp(op, &antes[i])
+		if err != nil {
 			for j := i - 1; j >= 0; j-- {
 				_ = m.restaurarOp(a.Operacoes[j], antes[j], true)
 			}
-			if !jaGuardado {
+			if !jaGuardado && !a.SemDesfazer {
 				delete(guardados, id)
 				_ = m.Arm.Salvar(guardados)
 			}
 			return EstadoDesconhecido, err
 		}
+		atualizou = atualizou || mudou
+	}
+	if atualizou && !a.SemDesfazer { // the power plan adds the plan it created: keep it for the undo
+		guardados[id] = antes
+		if err := m.Arm.Salvar(guardados); err != nil {
+			return EstadoDesconhecido, err
+		}
 	}
 	return m.Ler(id)
+}
+
+// soContaSeExiste says whether an operation counts as "something to apply" only when what it acts on exists on this machine (a service,
+// a profile or an optional feature that another edition of Windows does not have is skipped).
+func soContaSeExiste(t TipoOp) bool {
+	return t == OpServico || t == OpRegistroUsuario || t == OpRecurso
 }
 
 // Desfazer returns a tweak to what the machine had before (or to the default of Windows when nothing was kept) and forgets the kept values.
@@ -278,6 +391,9 @@ func (m Motor) Desfazer(id string) (Estado, error) {
 	a, err := m.achar(id)
 	if err != nil {
 		return EstadoDesconhecido, err
+	}
+	if a.SemDesfazer {
+		return EstadoDesconhecido, ErrSemDesfazer // before anything is read or touched
 	}
 	if err := m.conferir(a); err != nil {
 		return EstadoDesconhecido, err
@@ -366,6 +482,69 @@ func (m Motor) Ler(id string) (Estado, error) {
 				if existe && v == op.Aplicar {
 					aplicados++
 				}
+			}
+		case OpApp:
+			if m.Win == nil {
+				return EstadoDesconhecido, nil
+			}
+			instalado, err := m.Win.AppInstalado(op.Nome)
+			if err != nil {
+				return EstadoDesconhecido, nil
+			}
+			total++
+			if !instalado {
+				aplicados++
+			}
+		case OpRecurso:
+			if m.Win == nil {
+				return EstadoDesconhecido, nil
+			}
+			ativo, existe, err := m.Win.RecursoAtivo(op.Nome)
+			if err != nil {
+				return EstadoDesconhecido, nil
+			}
+			if !existe {
+				continue
+			}
+			total++
+			if ativo == op.Ativar {
+				aplicados++
+			}
+		case OpArmazenamentoReservado:
+			if m.Win == nil {
+				return EstadoDesconhecido, nil
+			}
+			ativo, err := m.Win.ArmazenamentoReservado()
+			if err != nil {
+				return EstadoDesconhecido, nil
+			}
+			total++
+			if ativo == op.Ativar {
+				aplicados++
+			}
+		case OpOneDrive:
+			if m.Win == nil {
+				return EstadoDesconhecido, nil
+			}
+			instalado, err := m.Win.OneDriveInstalado()
+			if err != nil {
+				return EstadoDesconhecido, nil
+			}
+			total++
+			if !instalado {
+				aplicados++
+			}
+		case OpPlano:
+			if m.Planos == nil {
+				return EstadoDesconhecido, nil
+			}
+			ativo, err := m.Planos.DesempenhoMaximoAtivo()
+			if err != nil {
+				return EstadoDesconhecido, nil
+			}
+			total++
+			if ativo {
+				aplicados++
 			}
 		default:
 			return EstadoDesconhecido, errors.New("operação desconhecida")

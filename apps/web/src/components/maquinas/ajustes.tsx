@@ -1,10 +1,12 @@
 import {
   AJUSTES_QUE_REINICIAM,
+  AJUSTES_SEM_DESFAZER,
   CLASSE_AJUSTE,
   EXPLICACAO_AJUSTE,
   FRASE_CONFIRMACAO_AJUSTE,
   ROTULO_AJUSTE,
   ROTULO_ESTADO_AJUSTE,
+  TEXTO_DO_RESULTADO_AJUSTE,
   type AcaoRemotaDaMaquina,
   type AjusteDaMaquina,
   type EstadoAjuste,
@@ -35,6 +37,9 @@ const COR_DO_ESTADO: Record<EstadoAjuste, string> = {
   parcial: 'border-amber-600/40 bg-amber-600/10 text-amber-800 dark:text-amber-300',
   desconhecido: 'border-border bg-muted text-muted-foreground',
 };
+
+/** A failure of the batch that already carries the sentence for the person (the code the agent reported, or the wait that ran out). */
+class FalhaDoLote extends Error {}
 
 function SeloDoEstado({ estado }: { estado: EstadoAjuste }) {
   return (
@@ -112,25 +117,28 @@ export function AbaAjustes({ m }: { m: MaquinaFicha }) {
         const { id } = await api<{ id: string }>(`/api/maquinas/${m.id}/acoes`, {
           corpo: { acao: p.acao, alvo: p.alvo },
         });
-        // One pending action per machine: wait for the answer before the next request (up to ~5 minutes per tweak).
+        // One pending action per machine: wait for the answer before the next request. A removal or an optional feature can take many
+        // minutes, so the wait goes up to 35 (the same time the server keeps the machine busy for a tweak).
+        let ultima: AcaoRemotaDaMaquina | undefined;
         const estado = await esperarResposta(
           async () => {
             const hist = await api<AcaoRemotaDaMaquina[]>(`/api/maquinas/${m.id}/acoes`);
-            return hist.find((a) => a.id === id)?.estado ?? 'aguardando';
+            ultima = hist.find((a) => a.id === id);
+            return ultima?.estado ?? 'aguardando';
           },
-          { espera: () => new Promise((r) => setTimeout(r, 2000)), tentativas: 150 },
+          { espera: () => new Promise((r) => setTimeout(r, 3000)), tentativas: 700 },
         );
         if (estado !== 'concluida') {
-          throw new Error(
+          const codigo = ultima?.codigoResultado ?? '';
+          throw new FalhaDoLote(
             estado === null
               ? 'A máquina não respondeu a tempo.'
-              : estado === 'recusada'
-                ? 'A máquina recusou o pedido.'
-                : 'O pedido não deu certo na máquina.',
+              : (TEXTO_DO_RESULTADO_AJUSTE[codigo] ??
+                  (estado === 'recusada' ? 'A máquina recusou o pedido.' : 'O pedido não deu certo na máquina.')),
           );
         }
       } catch (e) {
-        setFalha({ alvo: p.alvo as IdDeAjuste, mensagem: mensagemDeErro(e) });
+        setFalha({ alvo: p.alvo as IdDeAjuste, mensagem: e instanceof FalhaDoLote ? e.message : mensagemDeErro(e) });
         setProgresso(null);
         void lista.refetch();
         return;
@@ -149,6 +157,8 @@ export function AbaAjustes({ m }: { m: MaquinaFicha }) {
   const fraseCerta = digitado.trim().toLowerCase().replace(/\s+/g, ' ') === FRASE_CONFIRMACAO_AJUSTE;
   const reinicia = marcados.some((id) => AJUSTES_QUE_REINICIAM.includes(id));
   const ocupado = progresso !== null;
+  // What has no way back (packages and OneDrive are removed): the confirmation warns, and the undo is blocked while one is marked.
+  const semVolta = emOrdem.filter((id) => AJUSTES_SEM_DESFAZER.includes(id));
 
   return (
     <div className="flex flex-col gap-4 pb-24">
@@ -228,11 +238,13 @@ export function AbaAjustes({ m }: { m: MaquinaFicha }) {
       <div className="fixed inset-x-0 bottom-0 z-10 flex flex-wrap items-center justify-between gap-2 border-t border-border bg-background p-3">
         <span className="text-sm text-muted-foreground">
           {marcados.length === 0 ? 'Nada marcado' : `${marcados.length} marcado(s)`}
+          {semVolta.length > 0 && ' · há item sem desfazer'}
         </span>
         <div className="flex flex-wrap gap-2">
           <Button
             variante="secundario"
-            disabled={!podeAplicar || marcados.length === 0 || ocupado}
+            disabled={!podeAplicar || marcados.length === 0 || ocupado || semVolta.length > 0}
+            title={semVolta.length > 0 ? 'Há itens marcados que não têm desfazer.' : undefined}
             onClick={() => setConfirmando('ajuste_desfazer')}
           >
             Undo Selected Tweaks
@@ -264,6 +276,12 @@ export function AbaAjustes({ m }: { m: MaquinaFicha }) {
                 </li>
               ))}
             </ol>
+            {semVolta.length > 0 && confirmando === 'ajuste_aplicar' && (
+              <Alerta tipo="aviso">
+                <strong>Não tem volta.</strong> {semVolta.length} item(ns) da lista removem programas do Windows e só voltam reinstalando. Confira
+                os nomes acima antes de continuar.
+              </Alerta>
+            )}
             {reinicia && confirmando === 'ajuste_aplicar' && (
               <Alerta tipo="info">Um ou mais ajustes só valem depois de reiniciar o computador. Nada reinicia sozinho.</Alerta>
             )}

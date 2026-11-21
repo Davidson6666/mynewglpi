@@ -169,12 +169,20 @@ const (
 	prazoDaEsperaDaBusca = 10 * time.Minute
 	// PrazoDoLimiteDaDesinstalacao is how long the executor lets an uninstaller work before it ends it.
 	PrazoDoLimiteDaDesinstalacao = 10 * time.Minute
+	// The Windows tweaks (2026-11-21): removing packages and turning optional features on can take many minutes (the .NET Framework 3.5
+	// may download from Windows Update). The reading goes through PowerShell for the packages and features, so it waits a bit longer.
+	prazoDoExecutorDosAjustes = 28 * time.Minute
+	prazoDaEsperaDosAjustes   = 30 * time.Minute
+	prazoDaEsperaDaLeitura    = 5 * time.Minute
 )
 
 // PrazoDoExecutor is the hard limit of the executor service for this action (it stops itself when it passes).
 func PrazoDoExecutor(acao string) time.Duration {
 	if acao == CorrecaoProfunda {
 		return prazoDaCorrecaoProfunda
+	}
+	if acao == AjusteAplicar || acao == AjusteDesfazer {
+		return prazoDoExecutorDosAjustes
 	}
 	return prazoPadraoDoExecutor
 }
@@ -191,6 +199,10 @@ func PrazoDaEsperaDoAgente(acao string) time.Duration {
 		return prazoDaEsperaDaDesinstalacao
 	case WindowsUpdateBuscar:
 		return prazoDaEsperaDaBusca
+	case AjusteAplicar, AjusteDesfazer:
+		return prazoDaEsperaDosAjustes
+	case AjusteLer:
+		return prazoDaEsperaDaLeitura
 	}
 	return prazoDaEsperaPadrao
 }

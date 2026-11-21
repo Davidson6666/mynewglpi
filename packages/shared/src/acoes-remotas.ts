@@ -258,6 +258,10 @@ export const MINUTOS_ACAO_SEM_RESPOSTA = 15;
  */
 export const MINUTOS_SEM_RESPOSTA_POR_ACAO: Partial<Record<AcaoRemota, number>> = {
   correcao_profunda: 75,
+  // The Windows tweaks (2026-11-21): a feature may download from Windows Update and a removal can take minutes. The same 35 as the
+  // database function that asks for the action (migration 0068); the agent waits 30 and the executor stops at 28.
+  ajuste_aplicar: 35,
+  ajuste_desfazer: 35,
 };
 export const minutosSemResposta = (acao: string | null | undefined): number =>
   (acao ? MINUTOS_SEM_RESPOSTA_POR_ACAO[acao as AcaoRemota] : undefined) ??

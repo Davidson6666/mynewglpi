@@ -4,6 +4,7 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
 
 	"cybertec/agente/internal/ajustes"
 )
@@ -150,5 +151,36 @@ func TestAsTresAcoesEstaoNoCatalogo(t *testing.T) {
 	}
 	if !ComAlvo(AjusteAplicar) || !ComAlvo(AjusteDesfazer) || ComAlvo(AjusteLer) {
 		t.Fatal("ComAlvo errado")
+	}
+}
+
+// Phase 3, part 2 (2026-11-21): two new refusals, and the waits of the tweak actions (removals and optional features can take minutes).
+func TestSemDesfazerEPastasNoOneDriveSaoRecusasComCodigoProprio(t *testing.T) {
+	r := Executar(Pedido{ID: idDoTeste, Acao: AjusteDesfazer, Alvo: "onedrive_remover"},
+		&sistemaDeAjustes{sistemaFalso: &sistemaFalso{}, falha: ajustes.ErrSemDesfazer})
+	if r.Resultado != ResultadoRecusada || r.Codigo != "sem_desfazer" {
+		t.Fatalf("%+v", r)
+	}
+	r = Executar(Pedido{ID: idDoTeste, Acao: AjusteAplicar, Alvo: "onedrive_remover"},
+		&sistemaDeAjustes{sistemaFalso: &sistemaFalso{}, falha: ajustes.ErrPastasNoOneDrive})
+	if r.Resultado != ResultadoRecusada || r.Codigo != "pastas_no_onedrive" {
+		t.Fatalf("%+v", r)
+	}
+}
+
+func TestOsPrazosDosAjustesCabemOsMinutosDeUmRecurso(t *testing.T) {
+	for _, a := range []string{AjusteAplicar, AjusteDesfazer} {
+		if PrazoDoExecutor(a) != 28*time.Minute {
+			t.Errorf("%s: o executor deixa trabalhar até 28 minutos, achei %v", a, PrazoDoExecutor(a))
+		}
+		if PrazoDaEsperaDoAgente(a) != 30*time.Minute {
+			t.Errorf("%s: o agente espera 30 minutos, achei %v", a, PrazoDaEsperaDoAgente(a))
+		}
+		if PrazoDaEsperaDoAgente(a) <= PrazoDoExecutor(a) {
+			t.Errorf("%s: o agente espera mais que o executor", a)
+		}
+	}
+	if PrazoDaEsperaDoAgente(AjusteLer) != 5*time.Minute || PrazoDoExecutor(AjusteLer) != 15*time.Minute {
+		t.Errorf("a leitura espera 5 minutos e o executor 15: %v %v", PrazoDaEsperaDoAgente(AjusteLer), PrazoDoExecutor(AjusteLer))
 	}
 }

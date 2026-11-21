@@ -48,8 +48,41 @@ export const AJUSTES_FASE_3 = [
   'relogio_utc',
 ] as const;
 
+/**
+ * Phase 3, part 2 (2026-11-21): removal of Store packages and of OneDrive (NO way back), optional features of Windows, reserved storage,
+ * the periodic backup of the registry and the maximum performance power plan.
+ */
+export const AJUSTES_FASE_3B = [
+  'apps_noticias_clima_remover',
+  'apps_ajuda_dicas_remover',
+  'apps_office_hub_remover',
+  'apps_solitario_remover',
+  'apps_pessoas_remover',
+  'apps_power_automate_remover',
+  'apps_tarefas_remover',
+  'apps_alarmes_gravador_remover',
+  'apps_feedback_remover',
+  'apps_mapas_remover',
+  'apps_seu_telefone_remover',
+  'apps_groove_filmes_remover',
+  'apps_teams_remover',
+  'apps_clipchamp_remover',
+  'apps_skype_remover',
+  'apps_xbox_remover',
+  'onedrive_remover',
+  'dotnet_ativar',
+  'hyperv_ativar',
+  'midia_antiga_ativar',
+  'nfs_ativar',
+  'wsl_ativar',
+  'sandbox_ativar',
+  'armazenamento_reservado_desligar',
+  'backup_registro_diario_ativar',
+  'energia_desempenho_maximo',
+] as const;
+
 /** The whole catalog, in the order of the Go catalog and of the table ajustes_catalogo. */
-export const AJUSTES = [...AJUSTES_FASE_1, ...AJUSTES_FASE_2, ...AJUSTES_FASE_3] as const;
+export const AJUSTES = [...AJUSTES_FASE_1, ...AJUSTES_FASE_2, ...AJUSTES_FASE_3, ...AJUSTES_FASE_3B] as const;
 export type IdDeAjuste = (typeof AJUSTES)[number];
 
 export const ehIdDeAjuste = (v: string): v is IdDeAjuste => (AJUSTES as readonly string[]).includes(v);
@@ -112,10 +145,66 @@ export const CLASSE_AJUSTE: Record<IdDeAjuste, ClasseAjuste> = {
   storage_sense_desligar: 'avancado',
   inicio_galeria_remover: 'avancado',
   relogio_utc: 'avancado',
+  apps_noticias_clima_remover: 'avancado',
+  apps_ajuda_dicas_remover: 'avancado',
+  apps_office_hub_remover: 'avancado',
+  apps_solitario_remover: 'avancado',
+  apps_pessoas_remover: 'avancado',
+  apps_power_automate_remover: 'avancado',
+  apps_tarefas_remover: 'avancado',
+  apps_alarmes_gravador_remover: 'avancado',
+  apps_feedback_remover: 'avancado',
+  apps_mapas_remover: 'avancado',
+  apps_seu_telefone_remover: 'avancado',
+  apps_groove_filmes_remover: 'avancado',
+  apps_teams_remover: 'avancado',
+  apps_clipchamp_remover: 'avancado',
+  apps_skype_remover: 'avancado',
+  apps_xbox_remover: 'avancado',
+  onedrive_remover: 'avancado',
+  dotnet_ativar: 'avancado',
+  hyperv_ativar: 'avancado',
+  midia_antiga_ativar: 'avancado',
+  nfs_ativar: 'avancado',
+  wsl_ativar: 'avancado',
+  sandbox_ativar: 'avancado',
+  armazenamento_reservado_desligar: 'avancado',
+  backup_registro_diario_ativar: 'avancado',
+  energia_desempenho_maximo: 'avancado',
 };
 
 /** Tweaks that only take effect after the next restart (nothing restarts the computer by itself). */
-export const AJUSTES_QUE_REINICIAM: readonly IdDeAjuste[] = ['wpbt_desligar', 'relogio_utc'];
+export const AJUSTES_QUE_REINICIAM: readonly IdDeAjuste[] = [
+  'wpbt_desligar',
+  'relogio_utc',
+  'dotnet_ativar',
+  'hyperv_ativar',
+  'midia_antiga_ativar',
+  'nfs_ativar',
+  'wsl_ativar',
+  'sandbox_ativar',
+];
+
+/** What these tweaks do cannot be undone from the system: a package or OneDrive is removed. The agent refuses the undo before touching anything. */
+export const AJUSTES_SEM_DESFAZER: readonly IdDeAjuste[] = [
+  'apps_noticias_clima_remover',
+  'apps_ajuda_dicas_remover',
+  'apps_office_hub_remover',
+  'apps_solitario_remover',
+  'apps_pessoas_remover',
+  'apps_power_automate_remover',
+  'apps_tarefas_remover',
+  'apps_alarmes_gravador_remover',
+  'apps_feedback_remover',
+  'apps_mapas_remover',
+  'apps_seu_telefone_remover',
+  'apps_groove_filmes_remover',
+  'apps_teams_remover',
+  'apps_clipchamp_remover',
+  'apps_skype_remover',
+  'apps_xbox_remover',
+  'onedrive_remover',
+];
 
 export const ROTULO_AJUSTE: Record<IdDeAjuste, string> = {
   atividades_desligar: 'Desligar o histórico de atividades',
@@ -151,8 +240,39 @@ export const ROTULO_AJUSTE: Record<IdDeAjuste, string> = {
   notificacoes_desligar: 'Desligar todas as notificações',
   storage_sense_desligar: 'Desligar a limpeza automática do Windows (Storage Sense)',
   inicio_galeria_remover: 'Tirar "Início" e "Galeria" do Explorador de Arquivos',
-  relogio_utc: 'Relógio do computador em UTC (só para quem usa Linux junto)',
+  relogio_utc: 'Relógio do computador em UTC (só para quem usa Linux junto)',  apps_noticias_clima_remover: 'Remover Notícias e Clima',
+  apps_ajuda_dicas_remover: 'Remover Obter Ajuda e Dicas',
+  apps_office_hub_remover: 'Remover o app "Office" (atalho da Microsoft)',
+  apps_solitario_remover: 'Remover o Paciência (Solitaire)',
+  apps_pessoas_remover: 'Remover o app Pessoas',
+  apps_power_automate_remover: 'Remover o Power Automate',
+  apps_tarefas_remover: 'Remover o Microsoft To Do',
+  apps_alarmes_gravador_remover: 'Remover Alarmes e Gravador de Voz',
+  apps_feedback_remover: 'Remover o Hub de Comentários',
+  apps_mapas_remover: 'Remover o app Mapas',
+  apps_seu_telefone_remover: 'Remover o app Seu Telefone',
+  apps_groove_filmes_remover: 'Remover Groove Música e Filmes e TV',
+  apps_teams_remover: 'Remover o Teams (versão pessoal)',
+  apps_clipchamp_remover: 'Remover o Clipchamp',
+  apps_skype_remover: 'Remover o Skype',
+  apps_xbox_remover: 'Remover os apps do Xbox',
+  onedrive_remover: 'Remover o OneDrive',
+  dotnet_ativar: 'Ligar o .NET Framework 3.5',
+  hyperv_ativar: 'Ligar o Hyper-V',
+  midia_antiga_ativar: 'Ligar a mídia antiga (Media Player, DirectPlay)',
+  nfs_ativar: 'Ligar o cliente NFS',
+  wsl_ativar: 'Ligar o Subsistema Windows para Linux (WSL)',
+  sandbox_ativar: 'Ligar o Windows Sandbox',
+  armazenamento_reservado_desligar: 'Desligar o armazenamento reservado',
+  backup_registro_diario_ativar: 'Ligar o backup diário do registro',
+  energia_desempenho_maximo: 'Plano de energia: desempenho máximo',
 };
+
+const SEM_VOLTA = ' NÃO TEM DESFAZER por aqui: para voltar, é preciso reinstalar pela Loja da Microsoft.';
+const PACOTE = (o: string, ficam: string) =>
+  `Remove ${o} de todas as contas deste computador e da imagem do Windows, então contas novas também não recebem. ${ficam}${SEM_VOLTA}`;
+const RECURSO = (o: string) =>
+  `${o} Pede reiniciar o computador (nada reinicia sozinho). Em algumas edições do Windows o recurso não existe e é pulado. Dá para desfazer (desliga de novo).`;
 
 /** What the technician reads before applying: what it does, what it does not, and how to undo. */
 export const EXPLICACAO_AJUSTE: Record<IdDeAjuste, string> = {
@@ -222,7 +342,36 @@ export const EXPLICACAO_AJUSTE: Record<IdDeAjuste, string> = {
   inicio_galeria_remover:
     'No Windows 11, o Explorador de Arquivos deixa de mostrar "Início" e "Galeria" na lista da esquerda. Vale para quem está com a sessão aberta agora e depois de reabrir o Explorador. Dá para desfazer.',
   relogio_utc:
-    'O Windows passa a ler o relógio da placa-mãe como horário universal (UTC), como o Linux faz. Em um computador só com Windows a hora pode aparecer errada até a próxima sincronização. Use só em computador que também roda Linux. Vale depois de reiniciar. Dá para desfazer.',
+    'O Windows passa a ler o relógio da placa-mãe como horário universal (UTC), como o Linux faz. Em um computador só com Windows a hora pode aparecer errada até a próxima sincronização. Use só em computador que também roda Linux. Vale depois de reiniciar. Dá para desfazer.',  apps_noticias_clima_remover: PACOTE('os apps Notícias e Clima', 'O resto do Windows não depende deles.'),
+  apps_ajuda_dicas_remover: PACOTE('os apps Obter Ajuda e Dicas', 'O resto do Windows não depende deles.'),
+  apps_office_hub_remover: PACOTE('o app "Office" (o atalho da Microsoft para o Office na nuvem)', 'O Word, o Excel e os outros programas do Office instalados não são tocados.'),
+  apps_solitario_remover: PACOTE('o jogo Paciência (Microsoft Solitaire Collection)', 'Outros jogos não são tocados.'),
+  apps_pessoas_remover: PACOTE('o app Pessoas', 'Os contatos do e-mail e do Outlook não são tocados.'),
+  apps_power_automate_remover: PACOTE('o Power Automate Desktop', 'Fluxos que alguém tenha criado nele deixam de funcionar.'),
+  apps_tarefas_remover: PACOTE('o Microsoft To Do', 'As tarefas ficam na conta da Microsoft da pessoa, e não aqui.'),
+  apps_alarmes_gravador_remover: PACOTE('os apps Alarmes e Relógio e Gravador de Voz', 'Os arquivos gravados continuam nas pastas.'),
+  apps_feedback_remover: PACOTE('o Hub de Comentários', 'Não afeta o funcionamento do Windows.'),
+  apps_mapas_remover: PACOTE('o app Mapas', 'Mapas do navegador continuam funcionando.'),
+  apps_seu_telefone_remover: PACOTE('o app Seu Telefone', 'Quem usa o celular ligado ao computador perde essa função.'),
+  apps_groove_filmes_remover: PACOTE('os apps Groove Música e Filmes e TV', 'Os arquivos de música e vídeo continuam nas pastas e abrem em outros programas.'),
+  apps_teams_remover: PACOTE('o Teams que vem com o Windows (versão pessoal)', 'O Teams instalado para trabalho ou escola não é tocado.'),
+  apps_clipchamp_remover: PACOTE('o editor de vídeo Clipchamp', 'Os vídeos criados nele ficam nas pastas.'),
+  apps_skype_remover: PACOTE('o Skype', 'Quem usa o Skype precisa instalar de novo pelo site.'),
+  apps_xbox_remover: PACOTE('os apps do Xbox (barra de jogo, identidade e fala)', 'Jogos que entram na conta Xbox ou da Loja deixam de funcionar direito.'),
+  onedrive_remover:
+    'Desinstala o OneDrive. O computador RECUSA se a Área de Trabalho, os Documentos ou as Imagens de alguém estiverem dentro da pasta do OneDrive (para não esconder os arquivos da pessoa). Arquivos que só existem na nuvem (com o ícone de nuvem) deixam de abrir aqui: confirme com o cliente antes. Os arquivos que já estão no computador continuam nas pastas. NÃO TEM DESFAZER por aqui: para voltar, é preciso instalar de novo pelo site da Microsoft.',
+  dotnet_ativar: RECURSO('Liga o .NET Framework 3.5, que programas antigos pedem. Pode baixar arquivos do Windows Update (leva alguns minutos).'),
+  hyperv_ativar: RECURSO('Liga o Hyper-V para máquinas virtuais (só nas edições Pro, Enterprise e Education).'),
+  midia_antiga_ativar: RECURSO('Liga os componentes antigos de mídia (Media Player e DirectPlay), que alguns jogos e programas antigos pedem.'),
+  nfs_ativar: RECURSO('Liga o cliente NFS, para acessar pastas de servidores Linux e NAS pela rede.'),
+  wsl_ativar: RECURSO('Liga o Subsistema Windows para Linux e a plataforma de máquina virtual.'),
+  sandbox_ativar: RECURSO('Liga o Windows Sandbox, uma janela isolada para testar programas (só nas edições Pro, Enterprise e Education).'),
+  armazenamento_reservado_desligar:
+    'O Windows para de reservar alguns GB do disco para atualizações, o que libera espaço. As atualizações podem falhar se o disco ficar muito cheio. Dá para desfazer.',
+  backup_registro_diario_ativar:
+    'O Windows volta a guardar uma cópia diária do registro (a base de configurações), que ajuda a recuperar um computador que não liga. Dá para desfazer.',
+  energia_desempenho_maximo:
+    'Cria e ativa um plano de energia de desempenho máximo, que não reduz a velocidade do processador. Aumenta o consumo e o calor. O computador RECUSA em notebook. O Desfazer volta ao plano que estava e apaga o criado.',
 };
 
 export const ESTADOS_AJUSTE = ['aplicado', 'nao_aplicado', 'parcial', 'desconhecido'] as const;
@@ -241,3 +390,14 @@ export interface AjusteDaMaquina {
   estado: EstadoAjuste;
   atualizadoEm: string | null;
 }
+
+/** What the agent says when it refuses or fails a tweak (the short code it reports), in plain words. */
+export const TEXTO_DO_RESULTADO_AJUSTE: Record<string, string> = {
+  nao_se_aplica: 'Este ajuste não se aplica a este computador (por exemplo, é um notebook, ou esta edição do Windows não tem o recurso).',
+  protegido: 'Este ajuste mexeria em algo protegido. Nada foi alterado.',
+  fora_do_catalogo: 'O agente deste computador não conhece este ajuste. Atualize o agente.',
+  sem_desfazer: 'Este ajuste não tem desfazer: o que foi removido só volta reinstalando.',
+  pastas_no_onedrive:
+    'Recusado: a Área de Trabalho, os Documentos ou as Imagens de alguém estão dentro do OneDrive. Nada foi removido.',
+  ajuste: 'O ajuste não deu certo neste computador.',
+};

@@ -198,10 +198,10 @@ func TestNenhumaConfiguracaoPorVariavelDeAmbiente(t *testing.T) {
 func TestNenhumProgramaExternoNemShell(t *testing.T) {
 	for _, a := range codigoDeProducao(t) {
 		for _, imp := range importacoes(a) {
-			if imp == "os/exec" && a.caminho != arquivoDoMsinfo && a.caminho != arquivoDosProgramas || imp == "plugin" || imp == "unsafe" && a.caminho != "internal/segredo/dpapi_windows.go" &&
+			if imp == "os/exec" && a.caminho != arquivoDoMsinfo && a.caminho != arquivoDosProgramas && a.caminho != arquivoDosAjustesPrograma || imp == "plugin" || imp == "unsafe" && a.caminho != "internal/segredo/dpapi_windows.go" &&
 				a.caminho != "internal/impressao/fonte_windows.go" && a.caminho != "internal/servico/servico_windows.go" && !doPacoteDeColeta(a.caminho) &&
 				a.caminho != arquivoDoExecutor && a.caminho != arquivoDaSaudeDoExecutor && a.caminho != arquivoDoCom &&
-				a.caminho != arquivoDoPapelExecutor && a.caminho != arquivoDoPapelNaSessao && a.caminho != arquivoDosAjustes {
+				a.caminho != arquivoDoPapelExecutor && a.caminho != arquivoDoPapelNaSessao && a.caminho != arquivoDosAjustes && a.caminho != arquivoDosPlanos {
 				t.Errorf("%s importa %q", a.caminho, imp)
 			}
 		}
@@ -213,6 +213,11 @@ func TestNenhumProgramaExternoNemShell(t *testing.T) {
 		for _, p := range []string{"powershell", "cmd.exe", "wmic", "exec.command", "shellexecute", "createprocess", "winexec"} {
 			// The ONE exception (msinfo_test.go) may call exec.CommandContext; everything else about it is still forbidden here.
 			if (a.caminho == arquivoDoMsinfo || a.caminho == arquivoDosProgramas) && p == "exec.command" {
+				continue
+			}
+			// The PowerShell exception (David, 2026-11-21: "pode abrir a exceção pro agente"): ONE file starts powershell.exe, in ONE
+			// way, with fixed scripts; everything else about it is pinned in ajustes_programas_test.go.
+			if a.caminho == arquivoDosAjustesPrograma && (p == "powershell" || p == "exec.command") {
 				continue
 			}
 			// The names of the shells that are NEVER run as an uninstaller are written in the deny list of the pure rules (internal/acoes):
@@ -237,7 +242,8 @@ func TestAImpressaoLeSoOMachineGuidEOSMBIOS(t *testing.T) {
 	for _, a := range codigoDeProducao(t) {
 		if a.caminho != "internal/impressao/fonte_windows.go" {
 			if strings.Contains(semComentarios(a), "registry.") && !doPacoteDeColeta(a.caminho) && a.caminho != arquivoDoExecutor && a.caminho != arquivoDaDesinstalacao &&
-				a.caminho != arquivoDoPapelExecutor && a.caminho != arquivoDoPapelNaSessao && a.caminho != arquivoDosAjustes && a.caminho != arquivoDosAjustesDeUsuario {
+				a.caminho != arquivoDoPapelExecutor && a.caminho != arquivoDoPapelNaSessao && a.caminho != arquivoDosAjustes && a.caminho != arquivoDosAjustesDeUsuario &&
+				a.caminho != arquivoDosAjustesPrograma {
 				t.Errorf("%s lê o registro: só a fonte da impressão e o pacote de coleta podem", a.caminho)
 			}
 			continue

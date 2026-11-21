@@ -17,12 +17,13 @@ func TestSoOArquivoDoMsinfoImportaOsExec(t *testing.T) {
 			if imp != "os/exec" {
 				continue
 			}
-			if a.caminho != arquivoDoMsinfo && a.caminho != arquivoDosProgramas {
-				t.Errorf("%s importa os/exec: só %s e %s podem", a.caminho, arquivoDoMsinfo, arquivoDosProgramas)
+			if a.caminho != arquivoDoMsinfo && a.caminho != arquivoDosProgramas && a.caminho != arquivoDosAjustesPrograma {
+				t.Errorf("%s importa os/exec: só %s, %s e %s podem", a.caminho, arquivoDoMsinfo, arquivoDosProgramas, arquivoDosAjustesPrograma)
 			}
 			achou = true
 		}
-		if a.caminho != arquivoDoMsinfo && a.caminho != arquivoDosProgramas && strings.Contains(strings.ToLower(semComentarios(a)), "exec.command") {
+		if a.caminho != arquivoDoMsinfo && a.caminho != arquivoDosProgramas && a.caminho != arquivoDosAjustesPrograma &&
+			strings.Contains(strings.ToLower(semComentarios(a)), "exec.command") {
 			t.Errorf("%s chama exec.Command", a.caminho)
 		}
 	}

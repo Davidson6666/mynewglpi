@@ -294,6 +294,75 @@ var Catalogo = []Ajuste{
 		Reinicia:  true,
 		Operacoes: []Operacao{politica(`SYSTEM\CurrentControlSet\Control\TimeZoneInformation`, "RealTimeIsUniversal", 1)},
 	},
+
+	// ---------------- Phase 3, part 2 (David, 2026-11-21: "pode abrir a exceção pro agente", OneDrive yes, Edge no, DISM released, power plan
+	// with the others). Removal of Store packages and of OneDrive has NO way back; the optional features and reserved storage have. ----------------
+
+	removerApps("apps_noticias_clima_remover", "Microsoft.BingNews", "Microsoft.BingWeather"),
+	removerApps("apps_ajuda_dicas_remover", "Microsoft.GetHelp", "Microsoft.Getstarted"),
+	removerApps("apps_office_hub_remover", "Microsoft.MicrosoftOfficeHub"),
+	removerApps("apps_solitario_remover", "Microsoft.MicrosoftSolitaireCollection"),
+	removerApps("apps_pessoas_remover", "Microsoft.People"),
+	removerApps("apps_power_automate_remover", "Microsoft.PowerAutomateDesktop"),
+	removerApps("apps_tarefas_remover", "Microsoft.Todos"),
+	removerApps("apps_alarmes_gravador_remover", "Microsoft.WindowsAlarms", "Microsoft.WindowsSoundRecorder"),
+	removerApps("apps_feedback_remover", "Microsoft.WindowsFeedbackHub"),
+	removerApps("apps_mapas_remover", "Microsoft.WindowsMaps"),
+	removerApps("apps_seu_telefone_remover", "Microsoft.YourPhone"),
+	removerApps("apps_groove_filmes_remover", "Microsoft.ZuneMusic", "Microsoft.ZuneVideo"),
+	removerApps("apps_teams_remover", "MicrosoftTeams", "MSTeams"),
+	removerApps("apps_clipchamp_remover", "Clipchamp.Clipchamp"),
+	removerApps("apps_skype_remover", "Microsoft.SkypeApp"),
+	removerApps("apps_xbox_remover", "Microsoft.Xbox.TCUI", "Microsoft.XboxApp", "Microsoft.XboxGameOverlay", "Microsoft.XboxGamingOverlay",
+		"Microsoft.XboxIdentityProvider", "Microsoft.XboxSpeechToTextOverlay", "Microsoft.GamingApp"),
+	{
+		// OneDrive: the uninstaller of Windows, after the process is stopped. Refused (nothing removed) when the Desktop, Documents or
+		// Pictures of a loaded profile are inside the OneDrive folder. No way back from here.
+		ID:          "onedrive_remover",
+		SemDesfazer: true,
+		Operacoes:   []Operacao{{Tipo: OpOneDrive}},
+	},
+	ligarRecursos("dotnet_ativar", "NetFx3"),
+	ligarRecursos("hyperv_ativar", "Microsoft-Hyper-V-All"),
+	ligarRecursos("midia_antiga_ativar", "LegacyComponents", "DirectPlay", "MediaPlayback", "WindowsMediaPlayer"),
+	ligarRecursos("nfs_ativar", "ServicesForNFS-ClientOnly", "ClientForNFS-Infrastructure"),
+	ligarRecursos("wsl_ativar", "Microsoft-Windows-Subsystem-Linux", "VirtualMachinePlatform"),
+	ligarRecursos("sandbox_ativar", "Containers-DisposableClientVM"),
+	{
+		// Reserved storage off: Windows stops keeping a few GB for updates. The undo turns it back on.
+		ID:        "armazenamento_reservado_desligar",
+		Operacoes: []Operacao{{Tipo: OpArmazenamentoReservado, Ativar: false}},
+	},
+	{
+		// The daily backup of the registry hives (Configuration Manager\EnablePeriodicBackup 1): Windows 10 and 11 stopped doing it.
+		ID: "backup_registro_diario_ativar",
+		Operacoes: []Operacao{
+			politica(`SYSTEM\CurrentControlSet\Control\Session Manager\Configuration Manager`, "EnablePeriodicBackup", 1),
+		},
+	},
+	{
+		// Power plan "maximum performance" (a copy of the plan of Windows, named by us so it can be told apart). Not on a notebook.
+		ID:        "energia_desempenho_maximo",
+		Operacoes: []Operacao{{Tipo: OpPlano}},
+	},
+}
+
+// removerApps is a tweak that removes Store packages, by their fixed names, for every user and from the image for new users.
+func removerApps(id string, nomes ...string) Ajuste {
+	ops := make([]Operacao, len(nomes))
+	for i, n := range nomes {
+		ops[i] = Operacao{Tipo: OpApp, Nome: n}
+	}
+	return Ajuste{ID: id, SemDesfazer: true, Operacoes: ops}
+}
+
+// ligarRecursos is a tweak that turns optional features of Windows on, by their fixed names. They need a restart.
+func ligarRecursos(id string, nomes ...string) Ajuste {
+	ops := make([]Operacao, len(nomes))
+	for i, n := range nomes {
+		ops[i] = Operacao{Tipo: OpRecurso, Nome: n, Ativar: true}
+	}
+	return Ajuste{ID: id, Reinicia: true, Operacoes: ops}
 }
 
 // IDs is the list of ids, in the order of the catalog.

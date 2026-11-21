@@ -45,7 +45,7 @@ func TestCadaAjusteTemPadraoParaDesfazer(t *testing.T) {
 				if op.InicioPadrao == "" || op.InicioAplicar == "" {
 					t.Errorf("%s/%s sem início", a.ID, op.Nome)
 				}
-			case OpHibernacao:
+			case OpHibernacao, OpApp, OpRecurso, OpArmazenamentoReservado, OpOneDrive, OpPlano:
 			default:
 				t.Errorf("%s: operação desconhecida", a.ID)
 			}
@@ -299,7 +299,7 @@ func TestOsValoresDaFase2(t *testing.T) {
 func TestCatalogoDaFase3(t *testing.T) {
 	quer := []string{"ia_do_windows_remover", "edge_limpar", "brave_limpar", "notificacoes_desligar", "storage_sense_desligar",
 		"inicio_galeria_remover", "relogio_utc"}
-	got := IDs()[27:]
+	got := IDs()[27:34]
 	if strings.Join(got, ",") != strings.Join(quer, ",") {
 		t.Fatalf("ids da fase 3: %v, queria: %v", got, quer)
 	}
@@ -394,6 +394,123 @@ func TestChavesDaFase3DoUsuarioEDaMaquina(t *testing.T) {
 	for _, ruim := range []string{`Software\Classes\CLSID`, `Software\Classes\CLSID\{86ca1aa0-34aa-4e8b-a509-50c905bae2a2}\InprocServer32`, `Software\Classes`} {
 		if ChaveDoUsuarioPermitida(ruim) {
 			t.Errorf("%q não pode ser permitida (o menu clássico precisa apagar chave: fora)", ruim)
+		}
+	}
+}
+
+// Phase 3, part 2 (David, 2026-11-21): removal of Store packages and OneDrive (no way back), optional features, reserved storage, the
+// periodic registry backup and the maximum performance power plan. The same list is in packages/shared/src/ajustes.ts (AJUSTES_FASE_3B).
+func TestCatalogoDaFase3Parte2(t *testing.T) {
+	quer := []string{"apps_noticias_clima_remover", "apps_ajuda_dicas_remover", "apps_office_hub_remover", "apps_solitario_remover",
+		"apps_pessoas_remover", "apps_power_automate_remover", "apps_tarefas_remover", "apps_alarmes_gravador_remover",
+		"apps_feedback_remover", "apps_mapas_remover", "apps_seu_telefone_remover", "apps_groove_filmes_remover", "apps_teams_remover",
+		"apps_clipchamp_remover", "apps_skype_remover", "apps_xbox_remover", "onedrive_remover",
+		"dotnet_ativar", "hyperv_ativar", "midia_antiga_ativar", "nfs_ativar", "wsl_ativar", "sandbox_ativar",
+		"armazenamento_reservado_desligar", "backup_registro_diario_ativar", "energia_desempenho_maximo"}
+	got := IDs()[34:]
+	if strings.Join(got, ",") != strings.Join(quer, ",") {
+		t.Fatalf("ids da fase 3 parte 2:\n%v\nqueria:\n%v", got, quer)
+	}
+}
+
+// The ONLY packages a tweak may remove. Everything else (Store, Photos, Calculator, Notepad, Terminal, the security app, the runtimes, the
+// installer of winget, Edge and WebView2) is never named, and a test below says so.
+var pacotesPermitidos = map[string]bool{
+	"Microsoft.BingNews": true, "Microsoft.BingWeather": true, "Microsoft.GetHelp": true, "Microsoft.Getstarted": true,
+	"Microsoft.MicrosoftOfficeHub": true, "Microsoft.MicrosoftSolitaireCollection": true, "Microsoft.People": true,
+	"Microsoft.PowerAutomateDesktop": true, "Microsoft.Todos": true, "Microsoft.WindowsAlarms": true,
+	"Microsoft.WindowsSoundRecorder": true, "Microsoft.WindowsFeedbackHub": true, "Microsoft.WindowsMaps": true,
+	"Microsoft.YourPhone": true, "Microsoft.ZuneMusic": true, "Microsoft.ZuneVideo": true, "MicrosoftTeams": true, "MSTeams": true,
+	"Clipchamp.Clipchamp": true, "Microsoft.SkypeApp": true, "Microsoft.Xbox.TCUI": true, "Microsoft.XboxApp": true,
+	"Microsoft.XboxGameOverlay": true, "Microsoft.XboxGamingOverlay": true, "Microsoft.XboxIdentityProvider": true,
+	"Microsoft.XboxSpeechToTextOverlay": true, "Microsoft.GamingApp": true,
+}
+
+var recursosPermitidos = map[string]bool{
+	"NetFx3": true, "Microsoft-Hyper-V-All": true, "LegacyComponents": true, "DirectPlay": true, "MediaPlayback": true,
+	"WindowsMediaPlayer": true, "ServicesForNFS-ClientOnly": true, "ClientForNFS-Infrastructure": true,
+	"Microsoft-Windows-Subsystem-Linux": true, "VirtualMachinePlatform": true, "Containers-DisposableClientVM": true,
+}
+
+func TestSoOsPacotesEORecursosCombinados(t *testing.T) {
+	nomeSeguro := regexp.MustCompile(`^[A-Za-z0-9._-]{1,80}$`)
+	apps, recursos := 0, 0
+	for _, a := range Catalogo {
+		for _, op := range a.Operacoes {
+			switch op.Tipo {
+			case OpApp:
+				apps++
+				if !pacotesPermitidos[op.Nome] || !nomeSeguro.MatchString(op.Nome) {
+					t.Errorf("%s remove %q, que não está na lista combinada", a.ID, op.Nome)
+				}
+			case OpRecurso:
+				recursos++
+				if !recursosPermitidos[op.Nome] || !nomeSeguro.MatchString(op.Nome) {
+					t.Errorf("%s mexe no recurso %q, que não está na lista combinada", a.ID, op.Nome)
+				}
+			}
+		}
+	}
+	if apps < 20 || recursos < 8 {
+		t.Fatalf("achei %d pacotes e %d recursos: o catálogo da parte 2 não está todo aqui", apps, recursos)
+	}
+}
+
+func TestNenhumPacoteProtegidoNoCatalogo(t *testing.T) {
+	protegidos := []string{"windowsstore", "storepurchase", "calculator", "photos", "notepad", "terminal", "sechealth", "securityhealth",
+		"windowsappruntime", "desktopappinstaller", "vclibs", "net.native", "ui.xaml", "edge", "webview", "shellexperience",
+		"startmenuexperience", "windowscamera", "screensketch", "paint", "defender", "appinstaller", "wallet", "cbs"}
+	for _, a := range Catalogo {
+		for _, op := range a.Operacoes {
+			if op.Tipo != OpApp {
+				continue
+			}
+			b := strings.ToLower(op.Nome)
+			for _, p := range protegidos {
+				if strings.Contains(b, p) {
+					t.Errorf("%s remove %q, que parece um componente protegido (%s)", a.ID, op.Nome, p)
+				}
+			}
+		}
+	}
+}
+
+func TestSemDesfazerSoOQueRemoveERecursosPedemReinicio(t *testing.T) {
+	for _, a := range Catalogo {
+		remove, recurso := false, false
+		for _, op := range a.Operacoes {
+			remove = remove || op.Tipo == OpApp || op.Tipo == OpOneDrive
+			recurso = recurso || op.Tipo == OpRecurso
+		}
+		if a.SemDesfazer != remove {
+			t.Errorf("%s: SemDesfazer=%v mas remove=%v", a.ID, a.SemDesfazer, remove)
+		}
+		if recurso && !a.Reinicia {
+			t.Errorf("%s: recurso opcional do Windows pede reinício", a.ID)
+		}
+	}
+}
+
+func TestOsValoresDaParte2(t *testing.T) {
+	for _, a := range Catalogo {
+		switch a.ID {
+		case "armazenamento_reservado_desligar":
+			if len(a.Operacoes) != 1 || a.Operacoes[0].Tipo != OpArmazenamentoReservado || a.Operacoes[0].Ativar {
+				t.Errorf("%s: %+v", a.ID, a.Operacoes)
+			}
+		case "backup_registro_diario_ativar":
+			op := a.Operacoes[0]
+			if op.Tipo != OpRegistro || op.Nome != "EnablePeriodicBackup" || op.Aplicar != dw(1) || !op.PadraoRemover {
+				t.Errorf("%s: %+v", a.ID, op)
+			}
+		case "energia_desempenho_maximo":
+			if len(a.Operacoes) != 1 || a.Operacoes[0].Tipo != OpPlano {
+				t.Errorf("%s: %+v", a.ID, a.Operacoes)
+			}
+		case "onedrive_remover":
+			if len(a.Operacoes) != 1 || a.Operacoes[0].Tipo != OpOneDrive || !a.SemDesfazer {
+				t.Errorf("%s: %+v", a.ID, a.Operacoes)
+			}
 		}
 	}
 }
