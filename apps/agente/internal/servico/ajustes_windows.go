@@ -299,6 +299,7 @@ func novoMotor(pastaDados string) ajustes.Motor {
 		Reg:      registroWindows{},
 		Svc:      servicosWindows{},
 		Pot:      energiaWindows{},
+		Usr:      perfisWindows{},
 		Arm:      armazemArquivo{caminho: filepath.Join(pastaDados, "ajustes.json")},
 		Catalogo: ajustes.Catalogo,
 		// The same protected list as the service actions (with "stop" rules: Windows Update is never disabled).

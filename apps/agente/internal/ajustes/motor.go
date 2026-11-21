@@ -2,11 +2,15 @@ package ajustes
 
 import "errors"
 
+var errSemPerfis = errors.New("sem acesso aos perfis de usuário")
+
 // Motor applies, undoes and reads the tweaks of its catalog.
 type Motor struct {
 	Reg      Registro
 	Svc      Servicos
 	Pot      Energia
+	// Usr is the registry of the loaded user profiles. Nil means the user tweaks fail (the engine fails closed).
+	Usr      Perfis
 	Arm      Armazem
 	Catalogo []Ajuste
 	// Protegido says whether a service must never be touched. Nil means every service is protected (the engine fails closed).
@@ -32,6 +36,40 @@ func (m Motor) conferir(a Ajuste) error {
 	return nil
 }
 
+// perfis lists the loaded user profiles.
+func (m Motor) perfis() ([]string, error) {
+	if m.Usr == nil {
+		return nil, errSemPerfis
+	}
+	return m.Usr.Carregados()
+}
+
+// completarPerfis adds to the kept values the profiles that were loaded after the tweak was first applied (what they have NOW, before the
+// tweak touches them). It never replaces what is already kept. It reports whether something was added.
+func (m Motor) completarPerfis(op Operacao, ant *Anterior) (bool, error) {
+	sids, err := m.perfis()
+	if err != nil {
+		return false, err
+	}
+	mudou := false
+	for _, sid := range sids {
+		if _, ok := ant.Perfis[sid]; ok {
+			continue
+		}
+		v, existe, err := m.Usr.Ler(sid, op.Chave, op.Nome)
+		if err != nil {
+			return mudou, err
+		}
+		if ant.Perfis == nil {
+			ant.Perfis = map[string]AnteriorValor{}
+		}
+		ant.Perfis[sid] = AnteriorValor{Existia: existe, Valor: v}
+		mudou = true
+	}
+	ant.Existia = len(ant.Perfis) > 0
+	return mudou, nil
+}
+
 // anterior reads what the machine has now for one operation.
 func (m Motor) anterior(op Operacao) (Anterior, error) {
 	switch op.Tipo {
@@ -44,6 +82,12 @@ func (m Motor) anterior(op Operacao) (Anterior, error) {
 	case OpHibernacao:
 		h, err := m.Pot.Hibernacao()
 		return Anterior{Existia: true, Hibernacao: h}, err
+	case OpRegistroUsuario:
+		var ant Anterior
+		if _, err := m.completarPerfis(op, &ant); err != nil {
+			return Anterior{}, err
+		}
+		return ant, nil
 	}
 	return Anterior{}, ErrForaDoCatalogo
 }
@@ -66,6 +110,20 @@ func (m Motor) aplicarOp(op Operacao, ant Anterior) error {
 		return nil
 	case OpHibernacao:
 		return m.Pot.DefinirHibernacao(op.Hibernar)
+	case OpRegistroUsuario:
+		sids, err := m.perfis()
+		if err != nil {
+			return err
+		}
+		for _, sid := range sids {
+			if _, ok := ant.Perfis[sid]; !ok {
+				continue // a profile the tweak did not record is never touched
+			}
+			if err := m.Usr.Gravar(sid, op.Chave, op.Nome, op.Aplicar); err != nil {
+				return err
+			}
+		}
+		return nil
 	}
 	return ErrForaDoCatalogo
 }
@@ -109,6 +167,35 @@ func (m Motor) restaurarOp(op Operacao, ant Anterior, temAnterior bool) error {
 			ligada = ant.Hibernacao
 		}
 		return m.Pot.DefinirHibernacao(ligada)
+	case OpRegistroUsuario:
+		sids, err := m.perfis()
+		if err != nil {
+			return err
+		}
+		var falha error
+		for _, sid := range sids { // only profiles that are loaded now: a profile that left keeps what it has
+			var err error
+			switch {
+			case temAnterior:
+				av, ok := ant.Perfis[sid]
+				switch {
+				case !ok:
+					continue // arrived after the tweak: the tweak never touched it
+				case av.Existia:
+					err = m.Usr.Gravar(sid, op.Chave, op.Nome, av.Valor)
+				default:
+					err = m.Usr.Remover(sid, op.Chave, op.Nome)
+				}
+			case op.PadraoRemover:
+				err = m.Usr.Remover(sid, op.Chave, op.Nome)
+			default:
+				err = m.Usr.Gravar(sid, op.Chave, op.Nome, op.Padrao)
+			}
+			if err != nil && falha == nil {
+				falha = err
+			}
+		}
+		return falha
 	}
 	return ErrForaDoCatalogo
 }
@@ -131,6 +218,25 @@ func (m Motor) Aplicar(id string) (Estado, error) {
 	if jaGuardado && len(antes) != len(a.Operacoes) {
 		jaGuardado = false // kept by another version of the catalog: read the machine again instead of indexing past the end
 	}
+	if jaGuardado {
+		mudou := false
+		for i, op := range a.Operacoes {
+			if op.Tipo != OpRegistroUsuario {
+				continue
+			}
+			c, err := m.completarPerfis(op, &antes[i])
+			if err != nil {
+				return EstadoDesconhecido, err
+			}
+			mudou = mudou || c
+		}
+		if mudou {
+			guardados[id] = antes
+			if err := m.Arm.Salvar(guardados); err != nil {
+				return EstadoDesconhecido, err
+			}
+		}
+	}
 	if !jaGuardado {
 		antes = make([]Anterior, len(a.Operacoes))
 		algum := false
@@ -140,7 +246,7 @@ func (m Motor) Aplicar(id string) (Estado, error) {
 				return EstadoDesconhecido, err
 			}
 			antes[i] = ant
-			if ant.Existia || op.Tipo != OpServico {
+			if ant.Existia || (op.Tipo != OpServico && op.Tipo != OpRegistroUsuario) {
 				algum = true
 			}
 		}
@@ -245,6 +351,21 @@ func (m Motor) Ler(id string) (Estado, error) {
 			total++
 			if h == op.Hibernar {
 				aplicados++
+			}
+		case OpRegistroUsuario:
+			sids, err := m.perfis()
+			if err != nil {
+				return EstadoDesconhecido, nil
+			}
+			for _, sid := range sids {
+				v, existe, err := m.Usr.Ler(sid, op.Chave, op.Nome)
+				if err != nil {
+					return EstadoDesconhecido, nil
+				}
+				total++
+				if existe && v == op.Aplicar {
+					aplicados++
+				}
 			}
 		default:
 			return EstadoDesconhecido, errors.New("operação desconhecida")

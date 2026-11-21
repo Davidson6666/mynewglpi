@@ -21,30 +21,13 @@ import { tem, useSessao } from '@/lib/sessao';
 import type { MaquinaFicha } from '@/lib/tipos';
 import { formatarDataHora } from '@/lib/utils';
 import { usePodeMexer } from './acoes-do-inventario';
+import { CATEGORIAS } from './ajustes-categorias';
 import { esperarResposta, sequenciaDoLote, type AcaoDeAjuste } from './ajustes-em-lote';
 
 // The Windows tweaks of a machine (David, 2026-11-19 and 2026-11-21; docs/superpowers/specs/2026-11-21-tela-de-ajustes-como-o-christitus.md).
-// Layout of the reference tool: categories in columns, a checkbox per tweak, the switches for the preferences, and "Run Tweaks" / "Undo
+// Layout of the reference tool: categories in columns, a checkbox per tweak, and "Run Tweaks" / "Undo
 // Selected Tweaks" at the bottom. Nothing is sent before the confirmation lists every marked tweak; the batch goes one request per tweak,
 // in order, and stops at the first failure.
-
-const CATEGORIAS: { titulo: string; ids: IdDeAjuste[]; interruptores?: boolean }[] = [
-  {
-    titulo: 'Essential Tweaks',
-    ids: [
-      'atividades_desligar',
-      'sugestoes_loja_reduzir',
-      'localizacao_desligar',
-      'hibernacao_desligar',
-      'entrega_p2p_desligar',
-      'metadados_dispositivo_rede_bloquear',
-      'wpbt_desligar',
-      'indexacao_desligar',
-    ],
-  },
-  { titulo: 'Advanced Tweaks — CAUTION', ids: [] },
-  { titulo: 'Customize Preferences', ids: [], interruptores: true },
-];
 
 const COR_DO_ESTADO: Record<EstadoAjuste, string> = {
   aplicado: 'border-emerald-600/40 bg-emerald-600/10 text-emerald-800 dark:text-emerald-300',
@@ -81,35 +64,6 @@ function Caixinha({
       aria-label={ROTULO_AJUSTE[id]}
       onChange={(e) => aoMudar(e.target.checked)}
     />
-  );
-}
-
-/** A switch for the preferences: on or off, as the reference tool shows them. */
-function Interruptor({
-  id,
-  ligado,
-  disabled,
-  aoMudar,
-}: {
-  id: IdDeAjuste;
-  ligado: boolean;
-  disabled: boolean;
-  aoMudar: (ligado: boolean) => void;
-}) {
-  return (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={ligado}
-      aria-label={ROTULO_AJUSTE[id]}
-      disabled={disabled}
-      onClick={() => aoMudar(!ligado)}
-      className={`relative mt-1 h-5 w-9 shrink-0 rounded-full transition-colors ${ligado ? 'bg-primary' : 'bg-muted'} disabled:opacity-50`}
-    >
-      <span
-        className={`absolute top-0.5 size-4 rounded-full bg-background transition-transform ${ligado ? 'translate-x-4' : 'translate-x-0.5'}`}
-      />
-    </button>
   );
 }
 
@@ -236,12 +190,7 @@ export function AbaAjustes({ m }: { m: MaquinaFicha }) {
         {CATEGORIAS.map((cat) => (
           <section key={cat.titulo} className="rounded-md border border-border p-3">
             <h3 className="mb-2 text-sm font-semibold">{cat.titulo}</h3>
-            {cat.ids.length === 0 && cat.titulo.startsWith('Advanced') && (
-              <p className="text-xs text-muted-foreground">Ajustes avançados ainda não estão disponíveis nesta versão.</p>
-            )}
-            {cat.ids.length === 0 && cat.interruptores && (
-              <p className="text-xs text-muted-foreground">Preferências visuais e de comportamento ainda não estão disponíveis nesta versão.</p>
-            )}
+            {cat.nota && <p className="mb-2 text-xs text-muted-foreground">{cat.nota}</p>}
             <ul className="flex flex-col gap-2">
               {cat.ids.map((id) => {
                 const a = porId.get(id);
@@ -272,15 +221,6 @@ export function AbaAjustes({ m }: { m: MaquinaFicha }) {
                 );
               })}
             </ul>
-            {cat.interruptores && (
-              <ul className="mt-2 flex flex-col gap-2">
-                {/* The preferences of the reference tool come in the phases after this one: shown here, disabled, until they exist. */}
-                <li className="flex items-center gap-2 text-sm text-muted-foreground">
-                  <Interruptor id="atividades_desligar" ligado={false} disabled aoMudar={() => {}} />
-                  <span>Em breve</span>
-                </li>
-              </ul>
-            )}
           </section>
         ))}
       </div>

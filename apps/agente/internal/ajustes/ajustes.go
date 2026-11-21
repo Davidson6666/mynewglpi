@@ -40,6 +40,9 @@ const (
 	OpServico
 	// OpHibernacao turns hibernation on or off.
 	OpHibernacao
+	// OpRegistroUsuario writes (or removes) one value in the registry of EACH user profile that is loaded (people with a session open;
+	// "HKCU" of each of them). The previous value is kept per profile. Phase 2 (2026-11-21).
+	OpRegistroUsuario
 )
 
 // TipoValor is the type of a registry value.
@@ -81,8 +84,16 @@ type Ajuste struct {
 	Operacoes []Operacao
 }
 
+// AnteriorValor is what one user profile had in a registry value before an OpRegistroUsuario was applied.
+type AnteriorValor struct {
+	Existia bool
+	Valor   Valor
+}
+
 // Anterior is what a machine had before an operation was applied, kept to undo it exactly.
 type Anterior struct {
+	// Perfis is only for OpRegistroUsuario: what each profile (by its SID) had. A profile that is not here was not touched by the tweak.
+	Perfis map[string]AnteriorValor
 	// Existia: the registry value or the service existed. A service that did not exist is "not applicable" and is skipped.
 	Existia    bool
 	Valor      Valor
@@ -96,6 +107,17 @@ type Registro interface {
 	Gravar(chave, nome string, v Valor) error
 	// Remover removes a value; a value that does not exist is not an error.
 	Remover(chave, nome string) error
+}
+
+// Perfis is the registry of the user profiles that are loaded. The profile is named by its SID; the implementation checks the key against
+// the allowed list and never writes in a profile that is not loaded.
+type Perfis interface {
+	// Carregados lists the SIDs of the profiles whose registry is loaded (people with a session open).
+	Carregados() ([]string, error)
+	Ler(perfil, chave, nome string) (Valor, bool, error)
+	Gravar(perfil, chave, nome string, v Valor) error
+	// Remover removes a value; a value that does not exist is not an error.
+	Remover(perfil, chave, nome string) error
 }
 
 // Servicos is the service manager.

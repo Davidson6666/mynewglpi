@@ -13,10 +13,51 @@ export const AJUSTES_FASE_1 = [
   'metadados_dispositivo_rede_bloquear',
   'indexacao_desligar',
 ] as const;
-export type IdDeAjuste = (typeof AJUSTES_FASE_1)[number];
 
-export const ehIdDeAjuste = (v: string): v is IdDeAjuste =>
-  (AJUSTES_FASE_1 as readonly string[]).includes(v);
+/** Phase 2 (2026-11-21): more machine-wide tweaks and the toggles of each user profile (people with a session open). */
+export const AJUSTES_FASE_2 = [
+  'telemetria_desligar',
+  'widgets_remover',
+  'bsod_detalhado',
+  'logon_detalhado',
+  'logon_desfoque',
+  'tela_bloqueio_pular',
+  'caminhos_longos',
+  'apps_segundo_plano_desligar',
+  'tema_escuro',
+  'extensoes_mostrar',
+  'ocultos_mostrar',
+  'barra_alinhamento',
+  'barra_busca',
+  'barra_exibicao_tarefas',
+  'bing_busca',
+  'encerrar_tarefa_barra',
+  'teclas_aderencia',
+  'mouse_aceleracao',
+  'barras_rolagem',
+] as const;
+
+/** The whole catalog, in the order of the Go catalog and of the table ajustes_catalogo. */
+export const AJUSTES = [...AJUSTES_FASE_1, ...AJUSTES_FASE_2] as const;
+export type IdDeAjuste = (typeof AJUSTES)[number];
+
+export const ehIdDeAjuste = (v: string): v is IdDeAjuste => (AJUSTES as readonly string[]).includes(v);
+
+/** The tweaks that change each user profile that is signed in (the others change the whole machine). */
+export const AJUSTES_POR_USUARIO: readonly IdDeAjuste[] = [
+  'apps_segundo_plano_desligar',
+  'tema_escuro',
+  'extensoes_mostrar',
+  'ocultos_mostrar',
+  'barra_alinhamento',
+  'barra_busca',
+  'barra_exibicao_tarefas',
+  'bing_busca',
+  'encerrar_tarefa_barra',
+  'teclas_aderencia',
+  'mouse_aceleracao',
+  'barras_rolagem',
+];
 
 /** "avancado" asks the technician to type FRASE_CONFIRMACAO_AJUSTE before applying. */
 export type ClasseAjuste = 'essencial' | 'avancado';
@@ -31,6 +72,25 @@ export const CLASSE_AJUSTE: Record<IdDeAjuste, ClasseAjuste> = {
   wpbt_desligar: 'essencial',
   metadados_dispositivo_rede_bloquear: 'essencial',
   indexacao_desligar: 'essencial',
+  telemetria_desligar: 'essencial',
+  widgets_remover: 'essencial',
+  bsod_detalhado: 'essencial',
+  logon_detalhado: 'essencial',
+  logon_desfoque: 'essencial',
+  tela_bloqueio_pular: 'essencial',
+  caminhos_longos: 'essencial',
+  apps_segundo_plano_desligar: 'avancado',
+  tema_escuro: 'essencial',
+  extensoes_mostrar: 'essencial',
+  ocultos_mostrar: 'essencial',
+  barra_alinhamento: 'essencial',
+  barra_busca: 'essencial',
+  barra_exibicao_tarefas: 'essencial',
+  bing_busca: 'essencial',
+  encerrar_tarefa_barra: 'essencial',
+  teclas_aderencia: 'essencial',
+  mouse_aceleracao: 'essencial',
+  barras_rolagem: 'essencial',
 };
 
 /** Tweaks that only take effect after the next restart (nothing restarts the computer by itself). */
@@ -45,6 +105,25 @@ export const ROTULO_AJUSTE: Record<IdDeAjuste, string> = {
   wpbt_desligar: 'Bloquear programas do fabricante no início',
   metadados_dispositivo_rede_bloquear: 'Não instalar apps ao conectar aparelhos',
   indexacao_desligar: 'Desligar a indexação da pesquisa',
+  telemetria_desligar: 'Desligar a telemetria e os relatórios de erro',
+  widgets_remover: 'Tirar os widgets da barra de tarefas',
+  bsod_detalhado: 'Mostrar detalhes na tela azul',
+  logon_detalhado: 'Mostrar mensagens detalhadas ao ligar e entrar',
+  logon_desfoque: 'Tirar o desfoque da tela de entrada',
+  tela_bloqueio_pular: 'Pular a tela de bloqueio',
+  caminhos_longos: 'Permitir caminhos de arquivo longos',
+  apps_segundo_plano_desligar: 'Impedir apps de rodar em segundo plano',
+  tema_escuro: 'Usar o tema escuro',
+  extensoes_mostrar: 'Mostrar a extensão dos arquivos',
+  ocultos_mostrar: 'Mostrar arquivos e pastas ocultos',
+  barra_alinhamento: 'Alinhar a barra de tarefas à esquerda',
+  barra_busca: 'Esconder a caixa de pesquisa da barra',
+  barra_exibicao_tarefas: 'Esconder o botão de visão de tarefas',
+  bing_busca: 'Tirar resultados da internet da pesquisa do Iniciar',
+  encerrar_tarefa_barra: 'Botão "Encerrar tarefa" na barra de tarefas',
+  teclas_aderencia: 'Desligar o aviso das teclas de aderência',
+  mouse_aceleracao: 'Desligar a aceleração do mouse',
+  barras_rolagem: 'Deixar as barras de rolagem sempre visíveis',
 };
 
 /** What the technician reads before applying: what it does, what it does not, and how to undo. */
@@ -65,6 +144,43 @@ export const EXPLICACAO_AJUSTE: Record<IdDeAjuste, string> = {
     'O Windows para de baixar ícones e aplicativos do fabricante quando um aparelho é conectado (impressora, mouse, celular). O aparelho continua funcionando. Dá para desfazer.',
   indexacao_desligar:
     'Desliga o serviço que indexa os arquivos para a pesquisa. O computador fica mais leve, mas a pesquisa de arquivos fica mais lenta. Dá para desfazer (o serviço volta a ligar sozinho).',
+  telemetria_desligar:
+    'Reduz o envio de dados de uso à Microsoft ao mínimo que a edição permite, desliga os pedidos de opinião, os relatórios de erro e o serviço de experiências conectadas. Não mexe no envio de amostras do antivírus. Dá para desfazer.',
+  widgets_remover: 'Tira o botão e o painel de widgets (notícias e clima) da barra de tarefas. Dá para desfazer.',
+  bsod_detalhado:
+    'Quando o Windows trava numa tela azul, ela mostra também os códigos técnicos do erro, que ajudam a achar a causa. Dá para desfazer.',
+  logon_detalhado:
+    'Ao ligar, entrar e desligar, o Windows mostra o que está fazendo em cada passo, em vez de só "Aguarde". Ajuda a achar o que demora. Dá para desfazer.',
+  logon_desfoque:
+    'A tela de entrada (onde se digita a senha) fica nítida, sem o fundo desfocado. Dá para desfazer.',
+  tela_bloqueio_pular:
+    'Ao ligar ou bloquear, o Windows vai direto para a senha, sem a tela com foto e relógio. Dá para desfazer.',
+  caminhos_longos:
+    'Libera arquivos e pastas com caminho maior que 260 caracteres, para os programas que sabem usar. Dá para desfazer.',
+  apps_segundo_plano_desligar:
+    'Os aplicativos da Loja deixam de rodar escondidos (para receber avisos e atualizar), o que poupa bateria e memória. Alguns apps deixam de avisar quando estão fechados. Vale para quem está com a sessão aberta agora. Dá para desfazer.',
+  tema_escuro:
+    'Janelas e aplicativos do Windows ficam no tema escuro. Vale para quem está com a sessão aberta agora. Dá para desfazer.',
+  extensoes_mostrar:
+    'Os nomes dos arquivos passam a mostrar o final (.pdf, .docx, .exe), o que ajuda a perceber arquivos disfarçados. Vale para quem está com a sessão aberta agora. Dá para desfazer.',
+  ocultos_mostrar:
+    'O Explorador de Arquivos mostra os arquivos e pastas ocultos. Vale para quem está com a sessão aberta agora. Dá para desfazer.',
+  barra_alinhamento:
+    'No Windows 11, os ícones da barra de tarefas ficam à esquerda, como no Windows 10. Vale para quem está com a sessão aberta agora. Dá para desfazer.',
+  barra_busca:
+    'Esconde a caixa de pesquisa da barra de tarefas (a pesquisa continua na tecla Windows). Vale para quem está com a sessão aberta agora. Dá para desfazer.',
+  barra_exibicao_tarefas:
+    'Esconde o botão de visão de tarefas da barra de tarefas. Vale para quem está com a sessão aberta agora. Dá para desfazer.',
+  bing_busca:
+    'A pesquisa do Menu Iniciar mostra só o que há no computador, sem resultados da internet. Vale para quem está com a sessão aberta agora. Dá para desfazer.',
+  encerrar_tarefa_barra:
+    'Acrescenta "Encerrar tarefa" ao clicar com o botão direito num programa da barra de tarefas (Windows 11). Vale para quem está com a sessão aberta agora. Dá para desfazer.',
+  teclas_aderencia:
+    'Apertar Shift cinco vezes deixa de abrir o aviso das teclas de aderência. Vale para quem está com a sessão aberta agora. Dá para desfazer.',
+  mouse_aceleracao:
+    'O ponteiro anda sempre a mesma distância para o mesmo movimento da mão (sem "aceleração"), útil em jogos e desenho. Só vale depois de a pessoa sair e entrar de novo, e para quem está com a sessão aberta agora. Dá para desfazer.',
+  barras_rolagem:
+    'As barras de rolagem não somem mais sozinhas. Vale para quem está com a sessão aberta agora. Dá para desfazer.',
 };
 
 export const ESTADOS_AJUSTE = ['aplicado', 'nao_aplicado', 'parcial', 'desconhecido'] as const;

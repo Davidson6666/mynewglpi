@@ -24,7 +24,7 @@ func TestOPacoteAjustesNaoFalaComRedeNemIniciaProgramas(t *testing.T) {
 		}
 		achou = true
 		for _, imp := range importacoes(a) {
-			if imp != "errors" {
+			if imp != "errors" && imp != "strings" { // strings: pure text functions, no I/O
 				t.Errorf("%s importa %q: o pacote ajustes é puro (só decide o que fazer)", a.caminho, imp)
 			}
 		}
@@ -133,5 +133,66 @@ func TestAcoesDeAjusteSaoAsTresDoCatalogo(t *testing.T) {
 	}
 	if strings.Join(achadas, ",") != "ajuste_aplicar,ajuste_desfazer,ajuste_ler" {
 		t.Fatalf("ações de ajuste: %v", achadas)
+	}
+}
+
+// Phase 2 (2026-11-21): the tweaks of the user profiles. The executor (SYSTEM) writes values in HKEY_USERS\<SID>\... of the profiles that are
+// ALREADY LOADED (people with a session open), under a fixed list of keys. It never asks Windows for sessions or for user NAMES (only the
+// names of the subkeys of HKEY_USERS, which are SIDs, are listed), never loads or unloads a hive and never creates a profile key.
+const arquivoDosAjustesDeUsuario = "internal/servico/ajustes_usuarios_windows.go"
+
+func TestOArquivoDosAjustesDeUsuarioSoGravaNasChavesDaListaDePerfisCarregados(t *testing.T) {
+	codigo := codigoDe(t, arquivoDosAjustesDeUsuario)
+	if n := strings.Count(codigo, "caminhoDoPerfil(perfil, chave)"); n != 3 {
+		t.Errorf("ler, gravar e remover montam o caminho pela função que confere o SID e a chave: achei %d (esperava 3)", n)
+	}
+	if !strings.Contains(codigo, "ajustes.ChaveDoUsuarioPermitida(chave)") || !strings.Contains(codigo, "reSID.MatchString(perfil)") {
+		t.Error("o caminho só sai depois de conferir a chave contra a lista do catálogo e o formato do SID")
+	}
+	if strings.Count(codigo, "registry.CreateKey(") != 1 {
+		t.Error("só o gravar cria a chave, e só depois de confirmar que o perfil está carregado")
+	}
+	if !strings.Contains(codigo, "perfilCarregado(perfil)") {
+		t.Error("o gravar confere que o perfil está carregado antes de criar qualquer chave")
+	}
+	for _, proibido := range []string{"registry.CURRENT_USER", "registry.CLASSES_ROOT", "registry.LOCAL_MACHINE", "DeleteKey", "registry.ALL_ACCESS",
+		"registry.WRITE", "SetBinaryValue", "SetQWordValue", "SetExpandStringValue", "SetStringsValue", "RegLoadKey", "RegUnLoadKey", "LoadUserProfile",
+		"WTS", "LookupAccount", "user.Current", "user.Lookup", "unsafe", "os/exec", "CreateProcess", "ShellExecute", "NetUser"} {
+		if strings.Contains(codigo, proibido) {
+			t.Errorf("o arquivo dos ajustes de usuário menciona %q", proibido)
+		}
+	}
+	if !strings.Contains(codigo, "registry.USERS") {
+		t.Error("o arquivo dos ajustes de usuário usa HKEY_USERS")
+	}
+}
+
+func TestOArquivoDosAjustesDeUsuarioSoListaSIDsDeContasReais(t *testing.T) {
+	codigo := codigoDe(t, arquivoDosAjustesDeUsuario)
+	if !strings.Contains(codigo, `^S-1-(5-21|12-1)(-[0-9]+)+$`) {
+		t.Error("só SIDs de contas (locais, de domínio e da nuvem) são perfis; nunca .DEFAULT, _Classes nem contas do sistema")
+	}
+}
+
+func TestOsAjustesDeUsuarioDoCatalogoSoTemValoresSimples(t *testing.T) {
+	achou := false
+	for _, a := range ajustes.Catalogo {
+		for _, op := range a.Operacoes {
+			if op.Tipo != ajustes.OpRegistroUsuario {
+				continue
+			}
+			achou = true
+			if strings.EqualFold(op.Nome, "") || strings.ContainsAny(op.Nome, `\/`) {
+				t.Errorf("%s: nome de valor %q", a.ID, op.Nome)
+			}
+			for _, proibido := range []string{`\run`, `runonce`, `\shell`, `winlogon`, `userinit`, `policies\explorer\run`, `environment`, `startup`} {
+				if strings.Contains(strings.ToLower(op.Chave), proibido) {
+					t.Errorf("%s grava em %q: chave de inicialização de programas nunca entra", a.ID, op.Chave)
+				}
+			}
+		}
+	}
+	if !achou {
+		t.Fatal("não achei ajustes de usuário no catálogo")
 	}
 }

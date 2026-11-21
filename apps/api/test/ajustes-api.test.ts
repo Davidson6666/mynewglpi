@@ -1,6 +1,6 @@
 // The Windows tweaks in the API (2026-11-19; docs/superpowers/plans/2026-11-19-ajustes-do-windows-fase-1.md, Task 7): the state list of a
 // machine for the team, never for the customer portal, never of a machine out of the portfolio; tweaks are never asked in a batch.
-import { AJUSTES_FASE_1 } from '@glpi/shared';
+import { AJUSTES } from '@glpi/shared';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { criarAppTeste, get, ORIGEM, usuarioLogado, type AppTeste, type Cookies } from './helpers/app.js';
 import { criarCliente, criarMaquina, encerrarConexoes, limparBanco, owner } from './helpers/db.js';
@@ -40,7 +40,7 @@ describe('GET /api/maquinas/:id/ajustes', () => {
     const r = await get(t.app, `/api/maquinas/${maquina.id}/ajustes`, gestor);
     expect(r.statusCode, r.body).toBe(200);
     const linhas = r.json<Linha[]>();
-    expect(linhas.map((l) => l.id)).toEqual([...AJUSTES_FASE_1]);
+    expect(linhas.map((l) => l.id)).toEqual([...AJUSTES]);
     expect(linhas.find((l) => l.id === 'wpbt_desligar')).toMatchObject({ estado: 'aplicado' });
     expect(linhas.find((l) => l.id === 'indexacao_desligar')).toMatchObject({ estado: 'desconhecido', atualizadoEm: null });
   });

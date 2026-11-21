@@ -1,10 +1,20 @@
-# Ajustes do Windows: guia do técnico (fase 1)
+# Ajustes do Windows: guia do técnico (fases 1 e 2)
 
-Na ficha da máquina, aba **Ajustes**. Cada ajuste mostra o que faz, o estado (**Aplicado**, **Não aplicado**, **Parcial** ou **Sem leitura**) e, para admin e gestor, os botões **Aplicar** e **Desfazer**. O técnico vê o estado, mas não aplica.
+Na ficha da máquina, aba **Ajustes**. Os ajustes ficam em três colunas (**Essential Tweaks**, **Advanced Tweaks – CAUTION**, **Customize Preferences**). Cada um mostra o que faz e o estado (**Aplicado**, **Não aplicado**, **Parcial** ou **Sem leitura**). Admin e gestor marcam as caixinhas e usam **Run Tweaks** (aplicar) ou **Undo Selected Tweaks** (desfazer): a tela lista tudo o que foi marcado antes de enviar, manda um pedido por vez e para no primeiro que falhar. O técnico vê o estado, mas não aplica.
 
 - O computador guarda como estava **antes** de aplicar; **Desfazer** volta exatamente a isso. Aplicar duas vezes não perde o "antes".
 - **Ler estado agora** pede à máquina uma leitura (não muda nada). A máquina precisa estar online e as ações remotas ligadas no cliente.
 - Um ajuste que pede reinício avisa na tela. Nada reinicia o computador sozinho.
 - Se parte do ajuste não existe naquele Windows (ex.: um serviço de outra edição), ele diz "não se aplica" para aquela parte e aplica o resto.
 
-Fase 1 (alcance máquina): histórico de atividades, hibernação, localização, sugestões da Loja, entrega P2P de atualizações, programas do fabricante no boot, apps ao conectar aparelhos e indexação da pesquisa. Ficam **de fora** (decisão do David): desativar BitLocker, aviso de RDP, O&O ShutUp10++, desativar todas as atualizações, login automático, servidor OpenSSH e o envio de amostras do Defender. As próximas fases (ajustes por usuário, remoção de componentes, rede, recursos do Windows, programas) seguem `docs/superpowers/specs/2026-11-19-ajustes-do-windows-design.md`.
+Fase 1 (alcance máquina): histórico de atividades, hibernação, localização, sugestões da Loja, entrega P2P de atualizações, programas do fabricante no boot, apps ao conectar aparelhos e indexação da pesquisa. Ficam **de fora** (decisão do David): desativar BitLocker, aviso de RDP, O&O ShutUp10++, desativar todas as atualizações, login automático, servidor OpenSSH e o envio de amostras do Defender. As próximas fases (remoção de componentes, rede, recursos do Windows, programas) seguem `docs/superpowers/specs/2026-11-19-ajustes-do-windows-design.md`.
+
+## Fase 2: preferências de cada pessoa e mais ajustes da máquina
+
+Os ajustes da coluna **Customize Preferences** (tema escuro, mostrar extensões e arquivos ocultos, alinhamento da barra, caixa de pesquisa, visão de tarefas, Bing na pesquisa, "Encerrar tarefa", teclas de aderência, aceleração do mouse e barras de rolagem) e o de apps em segundo plano mudam **a conta de cada pessoa**, não a máquina.
+
+- **Só vale para quem está com a sessão aberta no computador no momento.** Quem não estava logado não é alterado, e nada é criado para essa pessoa. Quem entrar depois continua com as próprias preferências.
+- O computador guarda o valor que **cada pessoa** tinha; **Desfazer** devolve a cada uma o que era dela. Se alguém entrar depois de aplicado, o Desfazer não mexe na conta dessa pessoa.
+- O estado fica **Parcial** quando há pessoas com a sessão aberta que têm o ajuste e outras que não têm.
+- Sem ninguém com a sessão aberta, o ajuste responde "não se aplica". Alguns efeitos só aparecem depois de a pessoa sair e entrar de novo (aceleração do mouse) ou de reabrir o Explorador de Arquivos.
+- Mais ajustes da máquina: telemetria e relatórios de erro (sem mexer no envio de amostras do antivírus), widgets, detalhes na tela azul, mensagens detalhadas ao ligar, desfoque e tela de bloqueio, caminhos de arquivo longos.

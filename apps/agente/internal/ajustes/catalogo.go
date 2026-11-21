@@ -1,5 +1,7 @@
 package ajustes
 
+import "strings"
+
 // The catalog of phase 1 (docs/superpowers/plans/2026-11-19-ajustes-do-windows-fase-1.md, Task 2): eight machine-wide tweaks, all of the
 // "essential" class. The list of WHAT exists came from the Windows Utility of Chris Titus (config/tweaks.json, read only); every VALUE was
 // checked against Microsoft's documentation before being written here, and where the two disagree Microsoft wins (noted below). The same
@@ -14,6 +16,27 @@ func dw(n uint32) Valor  { return Valor{Tipo: ValorDWord, DWord: n} }
 func txt(s string) Valor { return Valor{Tipo: ValorTexto, Texto: s} }
 func politica(chave, nome string, aplicar uint32) Operacao {
 	return Operacao{Tipo: OpRegistro, Chave: chave, Nome: nome, Aplicar: dw(aplicar), PadraoRemover: true}
+}
+
+// Keys of the user profiles (HKCU of each loaded profile), phase 2.
+const (
+	chaveTema      = `Software\Microsoft\Windows\CurrentVersion\Themes\Personalize`
+	chaveExplorer  = `Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced`
+	chaveBusca     = `Software\Microsoft\Windows\CurrentVersion\Search`
+	chaveSegundo   = `Software\Microsoft\Windows\CurrentVersion\BackgroundAccessApplications`
+	chaveAcesso    = `Control Panel\Accessibility`
+	chaveAderencia = `Control Panel\Accessibility\StickyKeys`
+	chaveMouse     = `Control Panel\Mouse`
+)
+
+// usuarioRemover is a value in each loaded profile whose default in Windows is "the value does not exist".
+func usuarioRemover(chave, nome string, aplicar Valor) Operacao {
+	return Operacao{Tipo: OpRegistroUsuario, Chave: chave, Nome: nome, Aplicar: aplicar, PadraoRemover: true}
+}
+
+// usuarioPadrao is a value in each loaded profile with a documented default (used to undo when nothing was kept).
+func usuarioPadrao(chave, nome string, aplicar, padrao Valor) Operacao {
+	return Operacao{Tipo: OpRegistroUsuario, Chave: chave, Nome: nome, Aplicar: aplicar, Padrao: padrao}
 }
 
 // Catalogo is the whole list, in the order the screen shows it.
@@ -77,6 +100,124 @@ var Catalogo = []Ajuste{
 		ID:        "indexacao_desligar",
 		Operacoes: []Operacao{{Tipo: OpServico, Nome: "WSearch", InicioAplicar: InicioDesabilitado, InicioPadrao: InicioAutomatico}},
 	},
+
+	// ---------------- Phase 2 (2026-11-21): more machine-wide tweaks and the toggles of each user profile ----------------
+
+	{
+		// Policy "Allow Diagnostic Data" 0 (honoured as "required only" on Pro; fully off on Enterprise/Education), feedback prompts off,
+		// Windows Error Reporting off, and the Connected User Experiences service (DiagTrack) disabled. Nothing about Defender sample
+		// submission (excluded by David, 2026-11-19).
+		ID: "telemetria_desligar",
+		Operacoes: []Operacao{
+			politica(`SOFTWARE\Policies\Microsoft\Windows\DataCollection`, "AllowTelemetry", 0),
+			politica(`SOFTWARE\Policies\Microsoft\Windows\DataCollection`, "DoNotShowFeedbackNotifications", 1),
+			politica(`SOFTWARE\Policies\Microsoft\Windows\Windows Error Reporting`, "Disabled", 1),
+			{Tipo: OpServico, Nome: "DiagTrack", InicioAplicar: InicioDesabilitado, InicioPadrao: InicioAutomatico},
+		},
+	},
+	{
+		// Policy "Allow widgets" (Dsh\AllowNewsAndInterests) 0: no Widgets button or board.
+		ID:        "widgets_remover",
+		Operacoes: []Operacao{politica(`SOFTWARE\Policies\Microsoft\Dsh`, "AllowNewsAndInterests", 0)},
+	},
+	{
+		// The blue screen shows the details of the stop (parameters) as well.
+		ID:        "bsod_detalhado",
+		Operacoes: []Operacao{politica(`SYSTEM\CurrentControlSet\Control\CrashControl`, "DisplayParameters", 1)},
+	},
+	{
+		// Policy "Display highly detailed status messages" while starting and signing in.
+		ID:        "logon_detalhado",
+		Operacoes: []Operacao{politica(`SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System`, "VerboseStatus", 1)},
+	},
+	{
+		// Policy "Show clear logon background": no acrylic blur on the sign-in screen.
+		ID:        "logon_desfoque",
+		Operacoes: []Operacao{politica(sistemaPolitica, "DisableAcrylicBackgroundOnLogon", 1)},
+	},
+	{
+		// Policy "Do not display the lock screen" (Personalization\NoLockScreen).
+		ID:        "tela_bloqueio_pular",
+		Operacoes: []Operacao{politica(`SOFTWARE\Policies\Microsoft\Windows\Personalization`, "NoLockScreen", 1)},
+	},
+	{
+		// Paths longer than 260 characters (Windows 10 1607 and later; the program must also opt in). Default 0.
+		ID: "caminhos_longos",
+		Operacoes: []Operacao{
+			{Tipo: OpRegistro, Chave: `SYSTEM\CurrentControlSet\Control\FileSystem`, Nome: "LongPathsEnabled", Aplicar: dw(1), Padrao: dw(0)},
+		},
+	},
+	{
+		// Policy "Let Windows apps run in the background": 2 = force deny (Policy CSP Privacy/LetAppsRunInBackground), and the switch of each
+		// profile "Let apps run in the background" off. Some apps stop notifying.
+		ID: "apps_segundo_plano_desligar",
+		Operacoes: []Operacao{
+			politica(`SOFTWARE\Policies\Microsoft\Windows\AppPrivacy`, "LetAppsRunInBackground", 2),
+			usuarioRemover(chaveSegundo, "GlobalUserDisabled", dw(1)),
+		},
+	},
+	{
+		// Apps and Windows in the dark theme. Default 1 (light).
+		ID: "tema_escuro",
+		Operacoes: []Operacao{
+			usuarioPadrao(chaveTema, "AppsUseLightTheme", dw(0), dw(1)),
+			usuarioPadrao(chaveTema, "SystemUsesLightTheme", dw(0), dw(1)),
+		},
+	},
+	{
+		// Show file name extensions (HideFileExt 0). Default 1.
+		ID:        "extensoes_mostrar",
+		Operacoes: []Operacao{usuarioPadrao(chaveExplorer, "HideFileExt", dw(0), dw(1))},
+	},
+	{
+		// Show hidden files and folders (Hidden 1). Default 2.
+		ID:        "ocultos_mostrar",
+		Operacoes: []Operacao{usuarioPadrao(chaveExplorer, "Hidden", dw(1), dw(2))},
+	},
+	{
+		// Windows 11: taskbar icons aligned to the left (TaskbarAl 0). Default 1 (center).
+		ID:        "barra_alinhamento",
+		Operacoes: []Operacao{usuarioPadrao(chaveExplorer, "TaskbarAl", dw(0), dw(1))},
+	},
+	{
+		// Hide the search box of the taskbar (SearchboxTaskbarMode 0). The default depends on the edition: the undo goes back to "no value".
+		ID:        "barra_busca",
+		Operacoes: []Operacao{usuarioRemover(chaveBusca, "SearchboxTaskbarMode", dw(0))},
+	},
+	{
+		// Hide the Task View button (ShowTaskViewButton 0). Default 1.
+		ID:        "barra_exibicao_tarefas",
+		Operacoes: []Operacao{usuarioPadrao(chaveExplorer, "ShowTaskViewButton", dw(0), dw(1))},
+	},
+	{
+		// No web (Bing) results in the Start search.
+		ID:        "bing_busca",
+		Operacoes: []Operacao{usuarioRemover(chaveBusca, "BingSearchEnabled", dw(0))},
+	},
+	{
+		// "End task" in the right-click menu of a taskbar button (Windows 11).
+		ID:        "encerrar_tarefa_barra",
+		Operacoes: []Operacao{usuarioRemover(chaveExplorer+`\TaskbarDeveloperSettings`, "TaskbarEndTask", dw(1))},
+	},
+	{
+		// Sticky keys: no shortcut and no prompt when Shift is pressed five times (Flags "58"). Default "510".
+		ID:        "teclas_aderencia",
+		Operacoes: []Operacao{usuarioPadrao(chaveAderencia, "Flags", txt("58"), txt("510"))},
+	},
+	{
+		// Pointer precision ("mouse acceleration") off. Defaults "1", "6", "10". Takes effect at the next sign-in.
+		ID: "mouse_aceleracao",
+		Operacoes: []Operacao{
+			usuarioPadrao(chaveMouse, "MouseSpeed", txt("0"), txt("1")),
+			usuarioPadrao(chaveMouse, "MouseThreshold1", txt("0"), txt("6")),
+			usuarioPadrao(chaveMouse, "MouseThreshold2", txt("0"), txt("10")),
+		},
+	},
+	{
+		// Scroll bars always visible (DynamicScrollbars 0). Default 1.
+		ID:        "barras_rolagem",
+		Operacoes: []Operacao{usuarioPadrao(chaveAcesso, "DynamicScrollbars", dw(0), dw(1))},
+	},
 }
 
 // IDs is the list of ids, in the order of the catalog.
@@ -106,5 +247,24 @@ func ChavesPermitidas() []string {
 		`SYSTEM\Maps`,
 		`SOFTWARE\Microsoft\Windows\CurrentVersion\`,
 		`SOFTWARE\Microsoft\Windows NT\CurrentVersion\Sensor\`,
+		`SOFTWARE\Policies\Microsoft\Dsh`,
 	}
+}
+
+// ChavesDoUsuario are the only keys (HKCU of a loaded profile) a user tweak may write under.
+func ChavesDoUsuario() []string {
+	return []string{chaveTema, chaveExplorer, chaveBusca, chaveSegundo, chaveAcesso, chaveMouse}
+}
+
+// ChaveDoUsuarioPermitida says whether a key is one of ChavesDoUsuario or below one of them. No "..", no leading backslash.
+func ChaveDoUsuarioPermitida(chave string) bool {
+	if chave == "" || strings.Contains(chave, "..") || strings.HasPrefix(chave, `\`) {
+		return false
+	}
+	for _, raiz := range ChavesDoUsuario() {
+		if chave == raiz || strings.HasPrefix(chave, raiz+`\`) {
+			return true
+		}
+	}
+	return false
 }

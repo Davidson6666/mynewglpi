@@ -233,7 +233,7 @@ func TestAImpressaoLeSoOMachineGuidEOSMBIOS(t *testing.T) {
 	for _, a := range codigoDeProducao(t) {
 		if a.caminho != "internal/impressao/fonte_windows.go" {
 			if strings.Contains(semComentarios(a), "registry.") && !doPacoteDeColeta(a.caminho) && a.caminho != arquivoDoExecutor && a.caminho != arquivoDaDesinstalacao &&
-				a.caminho != arquivoDoPapelExecutor && a.caminho != arquivoDoPapelNaSessao && a.caminho != arquivoDosAjustes {
+				a.caminho != arquivoDoPapelExecutor && a.caminho != arquivoDoPapelNaSessao && a.caminho != arquivoDosAjustes && a.caminho != arquivoDosAjustesDeUsuario {
 				t.Errorf("%s lê o registro: só a fonte da impressão e o pacote de coleta podem", a.caminho)
 			}
 			continue

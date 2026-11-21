@@ -1,7 +1,7 @@
 // The Windows tweaks in the database (2026-11-19, migration 0065; docs/superpowers/plans/2026-11-19-ajustes-do-windows-fase-1.md, Task 6):
 // the catalog table is the shared list; applying and undoing need aplicar_ajustes; the id is checked by the request function against the
 // catalog; the state is written only by the result of the agent; the application can read it (by RLS) but never write it.
-import { AJUSTES_FASE_1 } from '@glpi/shared';
+import { AJUSTES, AJUSTES_QUE_REINICIAM, CLASSE_AJUSTE } from '@glpi/shared';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { AgenteFalso, gerarCodigo, inventarioExemplo } from './helpers/agente-falso.js';
 import { criarAppTeste, ORIGEM, usuarioLogado, type AppTeste, type Cookies } from './helpers/app.js';
@@ -68,7 +68,18 @@ beforeEach(async () => {
 describe('catálogo de ajustes no banco', () => {
   it('a tabela tem exatamente os ids da lista compartilhada', async () => {
     const { rows } = await owner.pool.query<{ id: string }>('select id from ajustes_catalogo order by id');
-    expect(rows.map((r) => r.id)).toEqual([...AJUSTES_FASE_1].sort());
+    expect(rows.map((r) => r.id)).toEqual([...AJUSTES].sort());
+  });
+
+  it('a classe e o aviso de reinício de cada ajuste são os mesmos do contrato compartilhado', async () => {
+    const { rows } = await owner.pool.query<{ id: string; classe: string; reinicia: boolean }>(
+      'select id, classe, reinicia from ajustes_catalogo',
+    );
+    expect(rows).toHaveLength(AJUSTES.length);
+    for (const r of rows) {
+      expect(r.classe, r.id).toBe(CLASSE_AJUSTE[r.id as (typeof AJUSTES)[number]]);
+      expect(r.reinicia, r.id).toBe(AJUSTES_QUE_REINICIAM.includes(r.id as (typeof AJUSTES)[number]));
+    }
   });
 
   it('a função recusa um id que o banco não conhece, mesmo bem formado', async () => {

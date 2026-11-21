@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import { pedirAcaoRemotaSchema } from './acoes-remotas.js';
 import {
-  AJUSTES_FASE_1,
+  AJUSTES,
   CLASSE_AJUSTE,
   EXPLICACAO_AJUSTE,
   ROTULO_AJUSTE,
@@ -13,7 +13,7 @@ import { DEFINICAO_PERFIS } from './permissoes.js';
 
 describe('catálogo de ajustes', () => {
   it('todo ajuste tem rótulo, explicação e classe', () => {
-    for (const id of AJUSTES_FASE_1) {
+    for (const id of AJUSTES) {
       expect(ROTULO_AJUSTE[id].length).toBeGreaterThan(3);
       expect(EXPLICACAO_AJUSTE[id].length).toBeGreaterThan(20);
       expect(['essencial', 'avancado']).toContain(CLASSE_AJUSTE[id]);

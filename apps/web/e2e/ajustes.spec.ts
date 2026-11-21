@@ -1,7 +1,7 @@
 // The Windows tweaks in a real browser (2026-11-19; docs/superpowers/plans/2026-11-19-ajustes-do-windows-fase-1.md, Task 8): the manager
 // opens the tab "Ajustes" of an online machine, sees the eight tweaks with their state, applies one and the request is sent. Both projects
 // (celular and desktop); no horizontal scroll.
-import { AJUSTES_FASE_1, ROTULO_AJUSTE } from '@glpi/shared';
+import { AJUSTES, ROTULO_AJUSTE } from '@glpi/shared';
 import { expect, test } from '@playwright/test';
 import { criarClienteDeTeste, entrarComo, semRolagemHorizontal } from './apoio';
 
@@ -40,7 +40,7 @@ test('o gestor vê os ajustes da máquina e pede para aplicar um', async ({ page
 
   await page.goto(`/maquinas/${maquinaId}`);
   await page.getByRole('tab', { name: 'Ajustes' }).click();
-  for (const id of AJUSTES_FASE_1) {
+  for (const id of AJUSTES) {
     await expect(page.getByText(ROTULO_AJUSTE[id], { exact: true })).toBeVisible();
   }
   await expect(page.getByText('Sem leitura').first()).toBeVisible();
