@@ -37,8 +37,19 @@ export const AJUSTES_FASE_2 = [
   'barras_rolagem',
 ] as const;
 
+/** Phase 3, part 1 (2026-11-21): tweaks that only write the registry (policies and per-profile switches). */
+export const AJUSTES_FASE_3 = [
+  'ia_do_windows_remover',
+  'edge_limpar',
+  'brave_limpar',
+  'notificacoes_desligar',
+  'storage_sense_desligar',
+  'inicio_galeria_remover',
+  'relogio_utc',
+] as const;
+
 /** The whole catalog, in the order of the Go catalog and of the table ajustes_catalogo. */
-export const AJUSTES = [...AJUSTES_FASE_1, ...AJUSTES_FASE_2] as const;
+export const AJUSTES = [...AJUSTES_FASE_1, ...AJUSTES_FASE_2, ...AJUSTES_FASE_3] as const;
 export type IdDeAjuste = (typeof AJUSTES)[number];
 
 export const ehIdDeAjuste = (v: string): v is IdDeAjuste => (AJUSTES as readonly string[]).includes(v);
@@ -57,6 +68,9 @@ export const AJUSTES_POR_USUARIO: readonly IdDeAjuste[] = [
   'teclas_aderencia',
   'mouse_aceleracao',
   'barras_rolagem',
+  'notificacoes_desligar',
+  'storage_sense_desligar',
+  'inicio_galeria_remover',
 ];
 
 /** "avancado" asks the technician to type FRASE_CONFIRMACAO_AJUSTE before applying. */
@@ -91,10 +105,17 @@ export const CLASSE_AJUSTE: Record<IdDeAjuste, ClasseAjuste> = {
   teclas_aderencia: 'essencial',
   mouse_aceleracao: 'essencial',
   barras_rolagem: 'essencial',
+  ia_do_windows_remover: 'avancado',
+  edge_limpar: 'avancado',
+  brave_limpar: 'avancado',
+  notificacoes_desligar: 'avancado',
+  storage_sense_desligar: 'avancado',
+  inicio_galeria_remover: 'avancado',
+  relogio_utc: 'avancado',
 };
 
 /** Tweaks that only take effect after the next restart (nothing restarts the computer by itself). */
-export const AJUSTES_QUE_REINICIAM: readonly IdDeAjuste[] = ['wpbt_desligar'];
+export const AJUSTES_QUE_REINICIAM: readonly IdDeAjuste[] = ['wpbt_desligar', 'relogio_utc'];
 
 export const ROTULO_AJUSTE: Record<IdDeAjuste, string> = {
   atividades_desligar: 'Desligar o histórico de atividades',
@@ -124,6 +145,13 @@ export const ROTULO_AJUSTE: Record<IdDeAjuste, string> = {
   teclas_aderencia: 'Desligar o aviso das teclas de aderência',
   mouse_aceleracao: 'Desligar a aceleração do mouse',
   barras_rolagem: 'Deixar as barras de rolagem sempre visíveis',
+  ia_do_windows_remover: 'Desligar o Copilot e o Recall',
+  edge_limpar: 'Limpar o Microsoft Edge (propaganda e coleta de dados)',
+  brave_limpar: 'Limpar o Brave (Rewards, carteira, VPN e IA)',
+  notificacoes_desligar: 'Desligar todas as notificações',
+  storage_sense_desligar: 'Desligar a limpeza automática do Windows (Storage Sense)',
+  inicio_galeria_remover: 'Tirar "Início" e "Galeria" do Explorador de Arquivos',
+  relogio_utc: 'Relógio do computador em UTC (só para quem usa Linux junto)',
 };
 
 /** What the technician reads before applying: what it does, what it does not, and how to undo. */
@@ -181,6 +209,20 @@ export const EXPLICACAO_AJUSTE: Record<IdDeAjuste, string> = {
     'O ponteiro anda sempre a mesma distância para o mesmo movimento da mão (sem "aceleração"), útil em jogos e desenho. Só vale depois de a pessoa sair e entrar de novo, e para quem está com a sessão aberta agora. Dá para desfazer.',
   barras_rolagem:
     'As barras de rolagem não somem mais sozinhas. Vale para quem está com a sessão aberta agora. Dá para desfazer.',
+  ia_do_windows_remover:
+    'Liga as regras do Windows que desligam o Copilot e o Recall (o histórico de telas que a IA guarda). Nada é desinstalado: ao desfazer, os recursos voltam como estavam. Dá para desfazer.',
+  edge_limpar:
+    'Regras do Edge: sem início antecipado nem execução em segundo plano, sem anúncios personalizados, recomendações, assistente de compras, prêmios, coleções e dados de diagnóstico, e sem a tela de boas-vindas. Não mexe no SmartScreen nem na extensão do antivírus. Vale na próxima vez que o Edge abrir. Dá para desfazer.',
+  brave_limpar:
+    'Regras do Brave: desliga Rewards, carteira, VPN e chat de IA. Só tem efeito onde o Brave está instalado. Dá para desfazer.',
+  notificacoes_desligar:
+    'Desliga os avisos que aparecem no canto da tela (de todos os programas). Quem usa o computador deixa de ver lembretes e alertas. Vale para quem está com a sessão aberta agora. Dá para desfazer.',
+  storage_sense_desligar:
+    'O Windows deixa de apagar sozinho arquivos temporários e da lixeira. Vale para quem está com a sessão aberta agora. Dá para desfazer.',
+  inicio_galeria_remover:
+    'No Windows 11, o Explorador de Arquivos deixa de mostrar "Início" e "Galeria" na lista da esquerda. Vale para quem está com a sessão aberta agora e depois de reabrir o Explorador. Dá para desfazer.',
+  relogio_utc:
+    'O Windows passa a ler o relógio da placa-mãe como horário universal (UTC), como o Linux faz. Em um computador só com Windows a hora pode aparecer errada até a próxima sincronização. Use só em computador que também roda Linux. Vale depois de reiniciar. Dá para desfazer.',
 };
 
 export const ESTADOS_AJUSTE = ['aplicado', 'nao_aplicado', 'parcial', 'desconhecido'] as const;

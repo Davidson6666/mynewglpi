@@ -16,7 +16,7 @@ func TestOsIDsSaoOsMesmosDoServidor(t *testing.T) {
 		t.Fatal(err)
 	}
 	var ts []string
-	for _, nome := range []string{"AJUSTES_FASE_1", "AJUSTES_FASE_2"} {
+	for _, nome := range []string{"AJUSTES_FASE_1", "AJUSTES_FASE_2", "AJUSTES_FASE_3"} {
 		bloco := regexp.MustCompile(`(?s)export const ` + nome + ` = \[(.*?)\] as const`).FindStringSubmatch(string(bruto))
 		if bloco == nil {
 			t.Fatalf("não achei %s", nome)

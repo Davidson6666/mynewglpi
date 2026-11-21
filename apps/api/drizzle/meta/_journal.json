@@ -470,6 +470,13 @@
       "when": 1795375108532,
       "tag": "0066_ajustes_do_windows_fase_2",
       "breakpoints": true
+    },
+    {
+      "idx": 67,
+      "version": "7",
+      "when": 1795375168532,
+      "tag": "0067_ajustes_do_windows_fase_3",
+      "breakpoints": true
     }
   ]
 }

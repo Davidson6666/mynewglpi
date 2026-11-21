@@ -206,6 +206,10 @@ func TestNenhumProgramaExternoNemShell(t *testing.T) {
 			}
 		}
 		codigo := strings.ToLower(semComentarios(a))
+		if a.caminho == "internal/ajustes/catalogo.go" {
+			// The Edge policy "ShowMicrosoftRewards" contains the letters "wmic" (sho-WMIC-rosoft). Only that name is taken out before the check.
+			codigo = strings.ReplaceAll(codigo, "showmicrosoftrewards", "")
+		}
 		for _, p := range []string{"powershell", "cmd.exe", "wmic", "exec.command", "shellexecute", "createprocess", "winexec"} {
 			// The ONE exception (msinfo_test.go) may call exec.CommandContext; everything else about it is still forbidden here.
 			if (a.caminho == arquivoDoMsinfo || a.caminho == arquivoDosProgramas) && p == "exec.command" {

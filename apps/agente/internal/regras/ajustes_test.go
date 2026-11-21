@@ -196,3 +196,17 @@ func TestOsAjustesDeUsuarioDoCatalogoSoTemValoresSimples(t *testing.T) {
 		t.Fatal("não achei ajustes de usuário no catálogo")
 	}
 }
+
+// Phase 3 (2026-11-21): the catalog names Edge and Brave only as the registry key of their POLICIES (what it writes); it never touches
+// the data of a browser (profile, history, cookies, saved logins).
+func TestOCatalogoSoCitaOEdgeComoPolitica(t *testing.T) {
+	codigo := codigoDe(t, "internal/ajustes/catalogo.go")
+	for _, proibido := range []string{"User Data", "Login Data", "Cookies", "History", "AppData", `\Users\`, "Chrome", "Firefox", "Web Data", "Bookmarks"} {
+		if strings.Contains(codigo, proibido) {
+			t.Errorf("o catálogo menciona %q: dados de navegador nunca entram", proibido)
+		}
+	}
+	if !regexp.MustCompile("chaveEdge\\s+= `SOFTWARE.Policies.Microsoft.Edge`").MatchString(codigo) {
+		t.Error("a chave do Edge é a das políticas")
+	}
+}

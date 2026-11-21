@@ -9,6 +9,10 @@ Na ficha da máquina, aba **Ajustes**. Os ajustes ficam em três colunas (**Esse
 
 Fase 1 (alcance máquina): histórico de atividades, hibernação, localização, sugestões da Loja, entrega P2P de atualizações, programas do fabricante no boot, apps ao conectar aparelhos e indexação da pesquisa. Ficam **de fora** (decisão do David): desativar BitLocker, aviso de RDP, O&O ShutUp10++, desativar todas as atualizações, login automático, servidor OpenSSH e o envio de amostras do Defender. As próximas fases (remoção de componentes, rede, recursos do Windows, programas) seguem `docs/superpowers/specs/2026-11-19-ajustes-do-windows-design.md`.
 
+## Fase 3, parte 1: ajustes avançados só de registro
+
+Todos ficam na coluna **Advanced Tweaks – CAUTION** e pedem a frase de confirmação: Copilot e Recall (por política; nada é desinstalado), limpeza do Edge e do Brave (por política; só valem onde o programa está instalado e na próxima vez que ele abrir), notificações, Storage Sense, "Início" e "Galeria" do Explorador e relógio em UTC (pede reinício; use só em computador que também roda Linux). Remoção de aplicativos, do Edge e do OneDrive, recursos do Windows e plano de energia ainda não existem: dependem de decisão (`docs/superpowers/plans/2026-11-21-ajustes-do-windows-fase-3.md`).
+
 ## Fase 2: preferências de cada pessoa e mais ajustes da máquina
 
 Os ajustes da coluna **Customize Preferences** (tema escuro, mostrar extensões e arquivos ocultos, alinhamento da barra, caixa de pesquisa, visão de tarefas, Bing na pesquisa, "Encerrar tarefa", teclas de aderência, aceleração do mouse e barras de rolagem) e o de apps em segundo plano mudam **a conta de cada pessoa**, não a máquina.

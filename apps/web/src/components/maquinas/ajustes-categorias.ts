@@ -38,7 +38,16 @@ export const CATEGORIAS: Categoria[] = [
   {
     titulo: 'Advanced Tweaks — CAUTION',
     nota: 'Mudam o jeito de o Windows funcionar. Peça só quando souber o motivo.',
-    ids: ['apps_segundo_plano_desligar'],
+    ids: [
+      'apps_segundo_plano_desligar',
+      'ia_do_windows_remover',
+      'edge_limpar',
+      'brave_limpar',
+      'notificacoes_desligar',
+      'storage_sense_desligar',
+      'inicio_galeria_remover',
+      'relogio_utc',
+    ],
     avancada: true,
   },
   {

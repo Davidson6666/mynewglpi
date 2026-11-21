@@ -57,6 +57,11 @@ func TestNuncaColetado(t *testing.T) {
 			if p == "GetTickCount" && a.caminho == arquivoDaSaudeDoColetor {
 				continue
 			}
+			// Phase 3 (2026-11-21): the tweak catalog names the POLICIES of Edge (a registry key it writes); it never reads anything of
+			// the browser. Pinned in ajustes_test.go (TestOCatalogoSoCitaOEdgeComoPolitica).
+			if p == "Edge" && a.caminho == "internal/ajustes/catalogo.go" {
+				continue
+			}
 			if strings.Contains(codigo, p) {
 				t.Errorf("%s menciona %q: isso nunca é coletado (D4/D5)", a.caminho, p)
 			}

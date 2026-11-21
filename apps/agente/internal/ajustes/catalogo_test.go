@@ -187,7 +187,7 @@ func TestCatalogoDaFase2(t *testing.T) {
 	quer := []string{"telemetria_desligar", "widgets_remover", "bsod_detalhado", "logon_detalhado", "logon_desfoque", "tela_bloqueio_pular",
 		"caminhos_longos", "apps_segundo_plano_desligar", "tema_escuro", "extensoes_mostrar", "ocultos_mostrar", "barra_alinhamento",
 		"barra_busca", "barra_exibicao_tarefas", "bing_busca", "encerrar_tarefa_barra", "teclas_aderencia", "mouse_aceleracao", "barras_rolagem"}
-	got := IDs()[8:]
+	got := IDs()[8:27]
 	if strings.Join(got, ",") != strings.Join(quer, ",") {
 		t.Fatalf("ids da fase 2: %v, queria: %v", got, quer)
 	}
@@ -291,5 +291,109 @@ func TestOsValoresDaFase2(t *testing.T) {
 	}
 	if op := achar("barra_alinhamento", "TaskbarAl"); op.Padrao != dw(1) {
 		t.Error("o padrão de TaskbarAl é 1 (centralizada)")
+	}
+}
+
+// Phase 3, part 1 (2026-11-21): tweaks that only write the registry (policies of Windows, Edge and Brave, per-profile switches).
+// The same list is in packages/shared/src/ajustes.ts (AJUSTES_FASE_3).
+func TestCatalogoDaFase3(t *testing.T) {
+	quer := []string{"ia_do_windows_remover", "edge_limpar", "brave_limpar", "notificacoes_desligar", "storage_sense_desligar",
+		"inicio_galeria_remover", "relogio_utc"}
+	got := IDs()[27:]
+	if strings.Join(got, ",") != strings.Join(quer, ",") {
+		t.Fatalf("ids da fase 3: %v, queria: %v", got, quer)
+	}
+}
+
+func TestOsValoresDaFase3(t *testing.T) {
+	achar := func(id, nome string) Operacao {
+		for _, a := range Catalogo {
+			if a.ID != id {
+				continue
+			}
+			for _, op := range a.Operacoes {
+				if op.Nome == nome {
+					return op
+				}
+			}
+		}
+		t.Fatalf("%s/%s não existe", id, nome)
+		return Operacao{}
+	}
+	casos := []struct {
+		id, nome string
+		tipo     TipoOp
+		aplicar  Valor
+	}{
+		{"ia_do_windows_remover", "TurnOffWindowsCopilot", OpRegistro, dw(1)},
+		{"ia_do_windows_remover", "DisableAIDataAnalysis", OpRegistro, dw(1)},
+		{"edge_limpar", "StartupBoostEnabled", OpRegistro, dw(0)},
+		{"edge_limpar", "BackgroundModeEnabled", OpRegistro, dw(0)},
+		{"edge_limpar", "PersonalizationReportingEnabled", OpRegistro, dw(0)},
+		{"edge_limpar", "ShowRecommendationsEnabled", OpRegistro, dw(0)},
+		{"edge_limpar", "HideFirstRunExperience", OpRegistro, dw(1)},
+		{"edge_limpar", "UserFeedbackAllowed", OpRegistro, dw(0)},
+		{"edge_limpar", "EdgeShoppingAssistantEnabled", OpRegistro, dw(0)},
+		{"edge_limpar", "MicrosoftEdgeInsiderPromotionEnabled", OpRegistro, dw(0)},
+		{"edge_limpar", "ShowMicrosoftRewards", OpRegistro, dw(0)},
+		{"edge_limpar", "DiagnosticData", OpRegistro, dw(0)},
+		{"edge_limpar", "EdgeCollectionsEnabled", OpRegistro, dw(0)},
+		{"brave_limpar", "BraveRewardsDisabled", OpRegistro, dw(1)},
+		{"brave_limpar", "BraveWalletDisabled", OpRegistro, dw(1)},
+		{"brave_limpar", "BraveVPNDisabled", OpRegistro, dw(1)},
+		{"brave_limpar", "BraveAIChatEnabled", OpRegistro, dw(0)},
+		{"notificacoes_desligar", "ToastEnabled", OpRegistroUsuario, dw(0)},
+		{"storage_sense_desligar", "01", OpRegistroUsuario, dw(0)},
+		{"relogio_utc", "RealTimeIsUniversal", OpRegistro, dw(1)},
+	}
+	for _, c := range casos {
+		op := achar(c.id, c.nome)
+		if op.Tipo != c.tipo || op.Aplicar != c.aplicar {
+			t.Errorf("%s/%s: tipo %v valor %+v, queria %v %+v", c.id, c.nome, op.Tipo, op.Aplicar, c.tipo, c.aplicar)
+		}
+	}
+	// The Gallery and Home of the Explorer: two classes, both set to "not pinned to the navigation pane" (0); the default is 1.
+	for _, a := range Catalogo {
+		if a.ID != "inicio_galeria_remover" {
+			continue
+		}
+		if len(a.Operacoes) != 2 {
+			t.Fatalf("inicio_galeria_remover tem %d operações", len(a.Operacoes))
+		}
+		for _, op := range a.Operacoes {
+			if op.Tipo != OpRegistroUsuario || op.Nome != "System.IsPinnedToNameSpaceTree" || op.Aplicar != dw(0) || op.Padrao != dw(1) {
+				t.Errorf("inicio_galeria_remover: %+v", op)
+			}
+		}
+	}
+	// Nothing about SmartScreen or the Defender extension of Edge (excluded by David, 2026-11-19).
+	for _, a := range Catalogo {
+		if a.ID != "edge_limpar" {
+			continue
+		}
+		for _, op := range a.Operacoes {
+			b := strings.ToLower(op.Nome + op.Chave)
+			if strings.Contains(b, "smartscreen") || strings.Contains(b, "defender") || strings.Contains(b, "extension") {
+				t.Errorf("edge_limpar mexe em %q: excluído", op.Nome)
+			}
+		}
+	}
+}
+
+func TestChavesDaFase3DoUsuarioEDaMaquina(t *testing.T) {
+	for _, boa := range []string{
+		`Software\Microsoft\Windows\CurrentVersion\PushNotifications`,
+		`Software\Microsoft\Windows\CurrentVersion\StorageSense\Parameters\StoragePolicy`,
+		`Software\Classes\CLSID\{e88865ea-0e1c-4e20-9aa6-edcd0212c87c}`,
+		`Software\Classes\CLSID\{f874310e-b6b7-47dc-bc84-b9e6b38f5903}`,
+	} {
+		if !ChaveDoUsuarioPermitida(boa) {
+			t.Errorf("%q deveria ser permitida", boa)
+		}
+	}
+	for _, ruim := range []string{`Software\Classes\CLSID`, `Software\Classes\CLSID\{86ca1aa0-34aa-4e8b-a509-50c905bae2a2}\InprocServer32`, `Software\Classes`} {
+		if ChaveDoUsuarioPermitida(ruim) {
+			t.Errorf("%q não pode ser permitida (o menu clássico precisa apagar chave: fora)", ruim)
+		}
 	}
 }

@@ -27,6 +27,15 @@ const (
 	chaveAcesso    = `Control Panel\Accessibility`
 	chaveAderencia = `Control Panel\Accessibility\StickyKeys`
 	chaveMouse     = `Control Panel\Mouse`
+
+	// Phase 3.
+	chaveNotificacoes = `Software\Microsoft\Windows\CurrentVersion\PushNotifications`
+	chaveStorageSense = `Software\Microsoft\Windows\CurrentVersion\StorageSense\Parameters\StoragePolicy`
+	chaveGaleria      = `Software\Classes\CLSID\{e88865ea-0e1c-4e20-9aa6-edcd0212c87c}`
+	chaveInicio       = `Software\Classes\CLSID\{f874310e-b6b7-47dc-bc84-b9e6b38f5903}`
+
+	chaveEdge  = `SOFTWARE\Policies\Microsoft\Edge`
+	chaveBrave = `SOFTWARE\Policies\BraveSoftware\Brave`
 )
 
 // usuarioRemover is a value in each loaded profile whose default in Windows is "the value does not exist".
@@ -218,6 +227,73 @@ var Catalogo = []Ajuste{
 		ID:        "barras_rolagem",
 		Operacoes: []Operacao{usuarioPadrao(chaveAcesso, "DynamicScrollbars", dw(0), dw(1))},
 	},
+
+	// ---------------- Phase 3, part 1 (2026-11-21): registry-only tweaks (policies and per-profile switches). The tweaks that start a
+	// program or remove a package (Appx, Edge, OneDrive, optional features) need the David's decision on how, and are not here. ----------------
+
+	{
+		// Policy "Turn off Windows Copilot" and policy "Turn off saving snapshots for Windows" (Recall). Policies, so nothing is
+		// uninstalled: the undo removes them and the features are as before.
+		ID: "ia_do_windows_remover",
+		Operacoes: []Operacao{
+			politica(`SOFTWARE\Policies\Microsoft\Windows\WindowsCopilot`, "TurnOffWindowsCopilot", 1),
+			politica(`SOFTWARE\Policies\Microsoft\Windows\WindowsAI`, "DisableAIDataAnalysis", 1),
+		},
+	},
+	{
+		// Policies of Microsoft Edge (documented in the Edge policy reference): no startup boost or background run, no personalised
+		// ads, recommendations, feedback, shopping assistant, insider promotion, rewards, diagnostic data or collections, and no first
+		// run screen. Nothing about SmartScreen or the Defender extension (excluded by David, 2026-11-19).
+		ID: "edge_limpar",
+		Operacoes: []Operacao{
+			politica(chaveEdge, "StartupBoostEnabled", 0),
+			politica(chaveEdge, "BackgroundModeEnabled", 0),
+			politica(chaveEdge, "PersonalizationReportingEnabled", 0),
+			politica(chaveEdge, "ShowRecommendationsEnabled", 0),
+			politica(chaveEdge, "HideFirstRunExperience", 1),
+			politica(chaveEdge, "UserFeedbackAllowed", 0),
+			politica(chaveEdge, "EdgeShoppingAssistantEnabled", 0),
+			politica(chaveEdge, "MicrosoftEdgeInsiderPromotionEnabled", 0),
+			politica(chaveEdge, "ShowMicrosoftRewards", 0),
+			politica(chaveEdge, "DiagnosticData", 0),
+			politica(chaveEdge, "EdgeCollectionsEnabled", 0),
+		},
+	},
+	{
+		// Policies of Brave (documented in the Brave policy reference): no Rewards, Wallet, VPN or AI chat.
+		ID: "brave_limpar",
+		Operacoes: []Operacao{
+			politica(chaveBrave, "BraveRewardsDisabled", 1),
+			politica(chaveBrave, "BraveWalletDisabled", 1),
+			politica(chaveBrave, "BraveVPNDisabled", 1),
+			politica(chaveBrave, "BraveAIChatEnabled", 0),
+		},
+	},
+	{
+		// Notification banners off for each profile (PushNotifications\ToastEnabled 0).
+		ID:        "notificacoes_desligar",
+		Operacoes: []Operacao{usuarioRemover(chaveNotificacoes, "ToastEnabled", dw(0))},
+	},
+	{
+		// Storage Sense off for each profile (StoragePolicy "01" 0): Windows stops deleting files by itself.
+		ID:        "storage_sense_desligar",
+		Operacoes: []Operacao{usuarioRemover(chaveStorageSense, "01", dw(0))},
+	},
+	{
+		// Windows 11 Explorer: Home and Gallery leave the navigation pane (System.IsPinnedToNameSpaceTree 0). Default 1.
+		ID: "inicio_galeria_remover",
+		Operacoes: []Operacao{
+			usuarioPadrao(chaveGaleria, "System.IsPinnedToNameSpaceTree", dw(0), dw(1)),
+			usuarioPadrao(chaveInicio, "System.IsPinnedToNameSpaceTree", dw(0), dw(1)),
+		},
+	},
+	{
+		// The hardware clock is read as UTC (for a machine that also runs Linux). On a normal Windows-only machine this shows the wrong
+		// time until the next time sync: advanced.
+		ID:        "relogio_utc",
+		Reinicia:  true,
+		Operacoes: []Operacao{politica(`SYSTEM\CurrentControlSet\Control\TimeZoneInformation`, "RealTimeIsUniversal", 1)},
+	},
 }
 
 // IDs is the list of ids, in the order of the catalog.
@@ -248,12 +324,15 @@ func ChavesPermitidas() []string {
 		`SOFTWARE\Microsoft\Windows\CurrentVersion\`,
 		`SOFTWARE\Microsoft\Windows NT\CurrentVersion\Sensor\`,
 		`SOFTWARE\Policies\Microsoft\Dsh`,
+		chaveEdge,
+		chaveBrave,
 	}
 }
 
 // ChavesDoUsuario are the only keys (HKCU of a loaded profile) a user tweak may write under.
 func ChavesDoUsuario() []string {
-	return []string{chaveTema, chaveExplorer, chaveBusca, chaveSegundo, chaveAcesso, chaveMouse}
+	return []string{chaveTema, chaveExplorer, chaveBusca, chaveSegundo, chaveAcesso, chaveMouse,
+		chaveNotificacoes, chaveStorageSense, chaveGaleria, chaveInicio}
 }
 
 // ChaveDoUsuarioPermitida says whether a key is one of ChavesDoUsuario or below one of them. No "..", no leading backslash.
