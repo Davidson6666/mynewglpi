@@ -219,10 +219,20 @@ export function AbaAjustes({ m }: { m: MaquinaFicha }) {
                         <SeloDoEstado estado={a?.estado ?? 'desconhecido'} />
                         {ligado && <span className="sr-only">aplicado</span>}
                       </div>
-                      <p className="mt-0.5 text-xs text-muted-foreground">{EXPLICACAO_AJUSTE[id]}</p>
-                      {AJUSTES_QUE_REINICIAM.includes(id) && (
-                        <p className="mt-0.5 text-xs text-muted-foreground">Vale depois de reiniciar o computador.</p>
+                      {((AJUSTES_SEM_DESFAZER.includes(id) && !cat.semDesfazer) || AJUSTES_QUE_REINICIAM.includes(id)) && (
+                        <p className="mt-0.5 text-xs font-medium text-muted-foreground">
+                          {[
+                            AJUSTES_SEM_DESFAZER.includes(id) && !cat.semDesfazer ? 'Sem desfazer' : null,
+                            AJUSTES_QUE_REINICIAM.includes(id) ? 'Pede reiniciar o computador' : null,
+                          ]
+                            .filter(Boolean)
+                            .join(' · ')}
+                        </p>
                       )}
+                      <details className="mt-0.5 text-xs text-muted-foreground">
+                        <summary className="w-fit cursor-pointer py-1 text-foreground underline underline-offset-2">O que faz</summary>
+                        <p className="mt-0.5">{EXPLICACAO_AJUSTE[id]}</p>
+                      </details>
                       {a?.atualizadoEm && (
                         <p className="mt-0.5 text-xs text-muted-foreground">Última mudança: {formatarDataHora(a.atualizadoEm)}</p>
                       )}
@@ -287,7 +297,9 @@ export function AbaAjustes({ m }: { m: MaquinaFicha }) {
             )}
             {algumAvancado && confirmando === 'ajuste_aplicar' && (
               <label className="flex flex-col gap-1 text-sm">
-                Há ajuste avançado na lista. Para confirmar, digite <strong>{FRASE_CONFIRMACAO_AJUSTE}</strong>:
+                <span>
+                  Há ajuste avançado na lista. Para confirmar, digite <strong>{FRASE_CONFIRMACAO_AJUSTE}</strong>:
+                </span>
                 <input
                   className="rounded-md border border-border bg-background px-3 py-2"
                   value={digitado}
