@@ -46,9 +46,11 @@ test('o gestor vê os ajustes da máquina e pede para aplicar um', async ({ page
   await expect(page.getByText('Sem leitura').first()).toBeVisible();
   await semRolagemHorizontal(page);
 
-  await page.getByRole('button', { name: `Aplicar ${ROTULO_AJUSTE.indexacao_desligar}` }).click();
+  // One tweak ticked and run (the batch screen, 2026-11-21; the batch itself is proven in ajustes-em-lote.spec.ts).
+  await page.getByRole('checkbox', { name: ROTULO_AJUSTE.indexacao_desligar }).check();
+  await page.getByRole('button', { name: 'Run Tweaks' }).click();
   await expect(page.getByRole('dialog')).toContainText(ROTULO_AJUSTE.indexacao_desligar);
   await page.getByRole('button', { name: 'Confirmar' }).click();
-  await expect(page.getByText(/Pedido enviado: aplicar/)).toBeVisible();
+  await expect(page.getByText(/Enviando 0 de 1/)).toBeVisible();
   await semRolagemHorizontal(page);
 });
