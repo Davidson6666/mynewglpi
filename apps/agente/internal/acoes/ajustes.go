@@ -48,7 +48,7 @@ func executarAjuste(p Pedido, s Sistema) Resultado {
 				linhas = append(linhas, id+":"+string(e))
 			}
 		}
-		return Resultado{Resultado: ResultadoOK, Codigo: "lido", Detalhes: textosDeDetalhe(linhas)}
+		return Resultado{Resultado: ResultadoOK, Codigo: "lido", Detalhes: textosDeDetalheAte(linhas, LimiteDeDetalhesDaLeituraDeAjustes)}
 	}
 	var err error
 	codigo := "aplicado"

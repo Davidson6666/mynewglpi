@@ -272,6 +272,11 @@ export const ACOES_POR_HORA_NA_MAQUINA = 20;
 /** The list of texts an update search may report: how many and how long (the same limits as the database). */
 export const DETALHES_MAX = 30;
 export const DETALHE_TEXTO_MAX = 200;
+/**
+ * Only the reading of the Windows tweaks (ajuste_ler) brings more than DETALHES_MAX lines: one "id:estado" per tweak of the catalog (60 on
+ * 2026-11-21; found on the first real test, when only the first 30 got a state). The database function enforces 30 for every other action.
+ */
+export const DETALHES_MAX_LEITURA_DE_AJUSTES = 200;
 
 export const RESULTADOS_ACAO = ['concluida', 'falhou', 'recusada'] as const;
 export type ResultadoAcao = (typeof RESULTADOS_ACAO)[number];
@@ -565,7 +570,7 @@ export const resultadoDaAcaoSchema = z
           .max(DETALHE_TEXTO_MAX)
           .regex(/^[^\u0000-\u001f\u007f-\u009f]+$/),
       )
-      .max(DETALHES_MAX)
+      .max(DETALHES_MAX_LEITURA_DE_AJUSTES) // 30 for every action but ajuste_ler: the database function checks it per action
       .optional(),
     numeros: z
       .record(

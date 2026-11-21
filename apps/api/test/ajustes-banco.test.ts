@@ -177,6 +177,24 @@ describe('estado dos ajustes', () => {
     ]);
   });
 
+  it('a leitura traz o catálogo inteiro: todos os ajustes ganham estado (achado no teste real de 2026-11-21: só os 30 primeiros ganhavam)', async () => {
+    expect(AJUSTES.length).toBeGreaterThan(30);
+    expect((await pedir({ acao: 'ajuste_ler' })).statusCode).toBe(201);
+    await concluir({ resultado: 'concluida', codigo: 'lido', detalhes: AJUSTES.map((id) => `${id}:nao_aplicado`) });
+    expect((await estados()).map((e) => e.ajuste).sort()).toEqual([...AJUSTES].sort());
+  });
+
+  it('só a leitura de ajustes passa de 30 textos: a busca do Windows Update continua limitada a 30', async () => {
+    expect((await pedir({ acao: 'windows_update_buscar' })).statusCode).toBe(201);
+    const a = (await agente.acoes()).json<{ acoes: Array<{ id: string }> }>().acoes[0]!;
+    const r = await agente.resultadoDaAcao(a.id, {
+      resultado: 'concluida',
+      codigo: 'ok',
+      detalhes: Array.from({ length: 31 }, (_, i) => `Atualização ${i + 1}`),
+    });
+    expect(r.statusCode).toBe(400);
+  });
+
   it('a aplicação lê o estado pelo RLS, mas não escreve', async () => {
     await owner.pool.query(
       "insert into ajustes_da_maquina (maquina_id, cliente_id, ajuste, estado) values ($1, $2, 'wpbt_desligar', 'aplicado')",

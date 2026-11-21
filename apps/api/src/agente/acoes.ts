@@ -286,12 +286,19 @@ export function rotasAcoesRemotas(appBase: FastifyInstance): void {
     { config: agente, schema: { params: idDaAcaoSchema, body: resultadoDaAcaoSchema } },
     async (req): Promise<{ ok: true }> => {
       const { tokenHash, impressao } = credencial(req);
-      const r = await req.comoUsuario(async (tx) => {
-        const x = await tx.execute<{ r: string }>(
-          sql`select agente_acao_resultado(${tokenHash}, ${impressao}, ${req.params.id}::uuid, ${req.body.resultado}, ${req.body.codigo}, ${req.body.numeros ? JSON.stringify(req.body.numeros) : null}::jsonb, ${req.body.detalhes ? JSON.stringify(req.body.detalhes) : null}::jsonb) as r`,
-        );
-        return x.rows[0]?.r;
-      });
+      let r: string | undefined;
+      try {
+        r = await req.comoUsuario(async (tx) => {
+          const x = await tx.execute<{ r: string }>(
+            sql`select agente_acao_resultado(${tokenHash}, ${impressao}, ${req.params.id}::uuid, ${req.body.resultado}, ${req.body.codigo}, ${req.body.numeros ? JSON.stringify(req.body.numeros) : null}::jsonb, ${req.body.detalhes ? JSON.stringify(req.body.detalhes) : null}::jsonb) as r`,
+          );
+          return x.rows[0]?.r;
+        });
+      } catch (e) {
+        // The list of texts is checked by action in the database (30 for every action but the reading of the tweaks): a bad one is a bad body.
+        if (/resultado_invalido/.test(mensagemDoBanco(e))) throw new ErroHttp(400, 'Confira os campos destacados.');
+        throw e;
+      }
       if (r === 'nao_autorizado') throw new ErroHttp(401, MENSAGENS.agenteNaoAutorizado);
       // A result for something that is not this machine's (or already closed) is told apart from a bad body, and changes nothing.
       if (r === 'nao_encontrada') throw new ErroHttp(404, 'Ação não encontrada.');

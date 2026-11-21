@@ -28,9 +28,17 @@ const (
 // textosDeDetalhe cleans the texts the system gave: control characters become spaces, the ends are trimmed, invalid UTF-8 is dropped, an
 // empty text is skipped, each one is cut to MaxTextoDeDetalhe characters and the list to LimiteDeDetalhes.
 func textosDeDetalhe(brutos []string) []string {
+	return textosDeDetalheAte(brutos, LimiteDeDetalhes)
+}
+
+// LimiteDeDetalhesDaLeituraDeAjustes: the reading of the Windows tweaks brings one line per tweak of the catalog, more than the 30 of
+// the other actions (the server checks the same 200 for this action only).
+const LimiteDeDetalhesDaLeituraDeAjustes = 200
+
+func textosDeDetalheAte(brutos []string, limite int) []string {
 	var limpos []string
 	for _, b := range brutos {
-		if len(limpos) >= LimiteDeDetalhes {
+		if len(limpos) >= limite {
 			break
 		}
 		if !utf8.ValidString(b) {

@@ -184,3 +184,29 @@ func TestOsPrazosDosAjustesCabemOsMinutosDeUmRecurso(t *testing.T) {
 		t.Errorf("a leitura espera 5 minutos e o executor 15: %v %v", PrazoDaEsperaDoAgente(AjusteLer), PrazoDoExecutor(AjusteLer))
 	}
 }
+
+// Found on the first real test (2026-11-21): with 60 tweaks only the first 30 lines of the reading reached the server, so the other half
+// showed "sem leitura". The reading brings every tweak of the catalog; the other actions keep the 30 of the list.
+func TestALeituraTrazOCatalogoInteiroMaisDe30Linhas(t *testing.T) {
+	leitura := map[string]ajustes.Estado{}
+	for _, id := range ajustes.IDs() {
+		leitura[id] = ajustes.EstadoNaoAplicado
+	}
+	if len(leitura) <= LimiteDeDetalhes {
+		t.Fatalf("o catálogo tem só %d ajustes: o teste não prova nada", len(leitura))
+	}
+	r := Executar(Pedido{ID: idDoTeste, Acao: AjusteLer}, &sistemaDeAjustes{sistemaFalso: &sistemaFalso{}, leitura: leitura})
+	if r.Resultado != ResultadoOK || len(r.Detalhes) != len(leitura) {
+		t.Fatalf("a leitura trouxe %d linhas de %d: %+v", len(r.Detalhes), len(leitura), r.Resultado)
+	}
+	if got := len(textosDeDetalhe(make([]string, 0))); got != 0 {
+		t.Fatal("lista vazia")
+	}
+	muitos := make([]string, 50)
+	for i := range muitos {
+		muitos[i] = "titulo " + string(rune('a'+i%26)) + string(rune('a'+i/26))
+	}
+	if n := len(textosDeDetalhe(muitos)); n != LimiteDeDetalhes {
+		t.Fatalf("as outras ações continuam com %d: %d", LimiteDeDetalhes, n)
+	}
+}

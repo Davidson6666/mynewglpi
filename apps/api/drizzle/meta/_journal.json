@@ -484,6 +484,13 @@
       "when": 1795375228532,
       "tag": "0068_ajustes_do_windows_fase_3_parte_2",
       "breakpoints": true
+    },
+    {
+      "idx": 69,
+      "version": "7",
+      "when": 1795375288532,
+      "tag": "0069_leitura_de_ajustes_completa",
+      "breakpoints": true
     }
   ]
 }
