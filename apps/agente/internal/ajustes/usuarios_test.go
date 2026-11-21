@@ -48,7 +48,9 @@ func (p *perfisFalsos) estaCarregado(sid string) bool {
 	return false
 }
 
-func (p *perfisFalsos) Carregados() ([]string, error) { return append([]string(nil), p.carregados...), nil }
+func (p *perfisFalsos) Carregados() ([]string, error) {
+	return append([]string(nil), p.carregados...), nil
+}
 func (p *perfisFalsos) Ler(sid, chave, nome string) (Valor, bool, error) {
 	if !p.estaCarregado(sid) {
 		return Valor{}, false, errors.New("perfil não carregado")

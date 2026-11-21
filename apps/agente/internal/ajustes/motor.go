@@ -6,9 +6,9 @@ var errSemPerfis = errors.New("sem acesso aos perfis de usuário")
 
 // Motor applies, undoes and reads the tweaks of its catalog.
 type Motor struct {
-	Reg      Registro
-	Svc      Servicos
-	Pot      Energia
+	Reg Registro
+	Svc Servicos
+	Pot Energia
 	// Usr is the registry of the loaded user profiles. Nil means the user tweaks fail (the engine fails closed).
 	Usr      Perfis
 	Arm      Armazem
