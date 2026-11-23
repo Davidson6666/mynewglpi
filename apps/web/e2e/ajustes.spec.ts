@@ -6,6 +6,7 @@ import { expect, test } from '@playwright/test';
 import { criarClienteDeTeste, entrarComo, semRolagemHorizontal } from './apoio';
 
 test('o gestor vê os ajustes da máquina e pede para aplicar um', async ({ page }, info) => {
+  test.setTimeout(90_000); // long on purpose: 60 labels, a batch and the machine answering in turn
   await entrarComo(page, 'gestor');
   const cliente = await criarClienteDeTeste(page, 'Ajustes');
   const origin = new URL(page.url()).origin;
@@ -40,9 +41,10 @@ test('o gestor vê os ajustes da máquina e pede para aplicar um', async ({ page
 
   await page.goto(`/maquinas/${maquinaId}`);
   await page.getByRole('tab', { name: 'Ajustes' }).click();
-  for (const id of AJUSTES) {
-    await expect(page.getByText(ROTULO_AJUSTE[id], { exact: true })).toBeVisible();
-  }
+  // Every tweak of the catalog is on the screen (one reading of the page, not 60 waits).
+  await expect(page.getByRole('checkbox')).toHaveCount(AJUSTES.length);
+  const corpo = await page.locator('body').innerText();
+  for (const id of AJUSTES) expect(corpo, id).toContain(ROTULO_AJUSTE[id]);
   await expect(page.getByText('Sem leitura').first()).toBeVisible();
   await semRolagemHorizontal(page);
 

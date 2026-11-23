@@ -25,6 +25,7 @@ import { formatarDataHora } from '@/lib/utils';
 import { usePodeMexer } from './acoes-do-inventario';
 import { CATEGORIAS } from './ajustes-categorias';
 import { esperarResposta, sequenciaDoLote, type AcaoDeAjuste } from './ajustes-em-lote';
+import { contarAplicados, filtrarIds, type FiltroDeEstado } from './ajustes-filtro';
 
 // The Windows tweaks of a machine (David, 2026-11-19 and 2026-11-21; docs/superpowers/specs/2026-11-21-tela-de-ajustes-como-o-christitus.md).
 // Layout of the reference tool: categories in columns, a checkbox per tweak, and "Run Tweaks" / "Undo
@@ -77,6 +78,8 @@ export function AbaAjustes({ m }: { m: MaquinaFicha }) {
   const { pode, online } = usePodeMexer(m);
   const podeAplicar = pode && (eu ? tem(eu, 'aplicar_ajustes') : false);
   const [marcados, setMarcados] = useState<IdDeAjuste[]>([]);
+  const [busca, setBusca] = useState('');
+  const [filtroDeEstado, setFiltroDeEstado] = useState<FiltroDeEstado>('todos');
   const [confirmando, setConfirmando] = useState<AcaoDeAjuste | null>(null);
   const [digitado, setDigitado] = useState('');
   const [progresso, setProgresso] = useState<{ feitos: number; total: number } | null>(null);
@@ -97,6 +100,14 @@ export function AbaAjustes({ m }: { m: MaquinaFicha }) {
     return <ErroAoCarregar mensagem={mensagemDeErro(lista.error)} tentarDeNovo={() => void lista.refetch()} />;
 
   const porId = new Map(lista.data.map((a) => [a.id, a]));
+  const estadoDe = (id: IdDeAjuste) => porId.get(id)?.estado ?? 'desconhecido';
+  const filtro = { busca, estado: filtroDeEstado };
+  const colunas = CATEGORIAS.map((cat) => ({
+    cat,
+    visiveis: filtrarIds(cat.ids, filtro, (id) => ROTULO_AJUSTE[id], estadoDe),
+    aplicados: contarAplicados(cat.ids, estadoDe),
+  }));
+  const nadaAchado = colunas.every((c) => c.visiveis.length === 0);
   // The batch and its confirmation follow the order of the screen, not the order of the clicks.
   const ordemDaTela = CATEGORIAS.flatMap((c) => c.ids);
   const emOrdem = [...marcados].sort((a, b) => ordemDaTela.indexOf(a) - ordemDaTela.indexOf(b));
@@ -184,6 +195,37 @@ export function AbaAjustes({ m }: { m: MaquinaFicha }) {
         </Button>
       </div>
 
+      <div className="flex flex-wrap items-center gap-2">
+        <input
+          type="search"
+          value={busca}
+          onChange={(e) => setBusca(e.target.value)}
+          placeholder="Buscar ajuste (ex.: tema, OneDrive, Xbox)"
+          aria-label="Buscar ajuste"
+          autoComplete="off"
+          className="min-w-0 basis-full rounded-md border border-border bg-background px-3 py-2 text-sm sm:max-w-sm sm:flex-1 sm:basis-auto"
+        />
+        <div role="group" aria-label="Mostrar" className="flex overflow-hidden rounded-md border border-border text-sm">
+          {(
+            [
+              ['todos', 'Todos'],
+              ['aplicados', 'Aplicados'],
+              ['nao_aplicados', 'Não aplicados'],
+            ] as const
+          ).map(([valor, texto]) => (
+            <button
+              key={valor}
+              type="button"
+              aria-pressed={filtroDeEstado === valor}
+              onClick={() => setFiltroDeEstado(valor)}
+              className={`px-3 py-2 ${filtroDeEstado === valor ? 'bg-primary text-primary-foreground' : 'bg-background text-foreground'}`}
+            >
+              {texto}
+            </button>
+          ))}
+        </div>
+      </div>
+
       {aviso && <Alerta tipo="sucesso">{aviso}</Alerta>}
       {falha && (
         <Alerta tipo="erro">
@@ -196,53 +238,53 @@ export function AbaAjustes({ m }: { m: MaquinaFicha }) {
         </Alerta>
       )}
 
-      <div className="grid gap-4 md:grid-cols-2">
-        {CATEGORIAS.map((cat) => (
-          <section key={cat.titulo} className="rounded-md border border-border p-3">
-            <h3 className="mb-2 text-sm font-semibold">{cat.titulo}</h3>
-            {cat.nota && <p className="mb-2 text-xs text-muted-foreground">{cat.nota}</p>}
-            <ul className="flex flex-col gap-2">
-              {cat.ids.map((id) => {
-                const a = porId.get(id);
-                const ligado = a?.estado === 'aplicado';
-                return (
-                  <li key={id} className="flex items-start gap-2">
-                    <Caixinha
-                      id={id}
-                      marcado={marcados.includes(id)}
-                      disabled={!podeAplicar || ocupado}
-                      aoMudar={(sim) => alternar(id, sim)}
-                    />
-                    <div className="min-w-0 flex-1">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="break-words text-sm">{ROTULO_AJUSTE[id]}</span>
-                        <SeloDoEstado estado={a?.estado ?? 'desconhecido'} />
-                        {ligado && <span className="sr-only">aplicado</span>}
+      {nadaAchado && <p className="text-sm text-muted-foreground">Nenhum ajuste encontrado com essa busca e esse filtro.</p>}
+      <div className="md:columns-2 md:gap-4">
+        {colunas.map(({ cat, visiveis, aplicados }) =>
+          visiveis.length === 0 ? null : (
+            <details key={cat.titulo} open className="mb-4 break-inside-avoid rounded-md border border-border p-3">
+              <summary className="flex cursor-pointer items-center justify-between gap-2">
+                <h3 className="text-sm font-semibold">{cat.titulo}</h3>
+                <span className="shrink-0 text-xs text-muted-foreground">
+                  {aplicados} de {cat.ids.length} aplicados
+                </span>
+              </summary>
+              {cat.nota && <p className="mt-2 text-xs text-muted-foreground">{cat.nota}</p>}
+              <ul className="mt-2 flex flex-col gap-2.5">
+                {visiveis.map((id) => {
+                  const a = porId.get(id);
+                  const ligado = a?.estado === 'aplicado';
+                  const semVoltaAqui = AJUSTES_SEM_DESFAZER.includes(id) && !cat.semDesfazer;
+                  const reiniciaAqui = AJUSTES_QUE_REINICIAM.includes(id);
+                  return (
+                    <li key={id} className="flex items-start gap-2">
+                      <Caixinha
+                        id={id}
+                        marcado={marcados.includes(id)}
+                        disabled={!podeAplicar || ocupado}
+                        aoMudar={(sim) => alternar(id, sim)}
+                      />
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                          <span className="break-words text-sm">{ROTULO_AJUSTE[id]}</span>
+                          <SeloDoEstado estado={a?.estado ?? 'desconhecido'} />
+                          {ligado && <span className="sr-only">aplicado</span>}
+                          {semVoltaAqui && <span className="text-xs font-medium text-muted-foreground">Sem desfazer</span>}
+                          {reiniciaAqui && <span className="text-xs font-medium text-muted-foreground">Pede reiniciar</span>}
+                        </div>
+                        <details className="text-xs text-muted-foreground">
+                          <summary className="w-fit cursor-pointer py-0.5 text-foreground underline underline-offset-2">O que faz</summary>
+                          <p className="mt-0.5">{EXPLICACAO_AJUSTE[id]}</p>
+                          {a?.atualizadoEm && <p className="mt-1">Estado lido em {formatarDataHora(a.atualizadoEm)}.</p>}
+                        </details>
                       </div>
-                      {((AJUSTES_SEM_DESFAZER.includes(id) && !cat.semDesfazer) || AJUSTES_QUE_REINICIAM.includes(id)) && (
-                        <p className="mt-0.5 text-xs font-medium text-muted-foreground">
-                          {[
-                            AJUSTES_SEM_DESFAZER.includes(id) && !cat.semDesfazer ? 'Sem desfazer' : null,
-                            AJUSTES_QUE_REINICIAM.includes(id) ? 'Pede reiniciar o computador' : null,
-                          ]
-                            .filter(Boolean)
-                            .join(' · ')}
-                        </p>
-                      )}
-                      <details className="mt-0.5 text-xs text-muted-foreground">
-                        <summary className="w-fit cursor-pointer py-1 text-foreground underline underline-offset-2">O que faz</summary>
-                        <p className="mt-0.5">{EXPLICACAO_AJUSTE[id]}</p>
-                      </details>
-                      {a?.atualizadoEm && (
-                        <p className="mt-0.5 text-xs text-muted-foreground">Última mudança: {formatarDataHora(a.atualizadoEm)}</p>
-                      )}
-                    </div>
-                  </li>
-                );
-              })}
-            </ul>
-          </section>
-        ))}
+                    </li>
+                  );
+                })}
+              </ul>
+            </details>
+          ),
+        )}
       </div>
 
       <div className="fixed inset-x-0 bottom-0 z-10 flex flex-wrap items-center justify-between gap-2 border-t border-border bg-background p-3">

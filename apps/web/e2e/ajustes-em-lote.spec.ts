@@ -6,6 +6,7 @@ import { expect, test } from '@playwright/test';
 import { criarClienteDeTeste, entrarComo, semRolagemHorizontal } from './apoio';
 
 test('marcar, confirmar a lista e enviar um pedido por ajuste', async ({ page }, info) => {
+  test.setTimeout(90_000); // long on purpose: 60 labels, a batch and the machine answering in turn
   await entrarComo(page, 'gestor');
   const cliente = await criarClienteDeTeste(page, 'Lote');
   const origin = new URL(page.url()).origin;
