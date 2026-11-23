@@ -7,7 +7,7 @@ param([switch]$SoVerificar, [switch]$Silencioso)
 
 $ErrorActionPreference = 'Stop'
 $Servidor = 'https://chamados.cybertecinformatica.com.br'
-$SomaEsperada = '86815e0317f7750149fa2ca2062591652092d2fabdb277857bc77f11808c1575'
+$SomaEsperada = '0535c52c9959e4f3fd2e6e30ec436ada8329078b6a280a7153b163e37b399772'
 $Pasta = $PSScriptRoot
 
 function Titulo($t) { Write-Host ''; Write-Host "== $t" -ForegroundColor Cyan }

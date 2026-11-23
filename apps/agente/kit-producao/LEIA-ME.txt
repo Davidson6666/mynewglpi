@@ -1,6 +1,16 @@
 ﻿INSTALAÇÃO DO AGENTE CYBERTEC (SERVIDOR DE VERDADE)
 ===================================================
 
+ATENÇÃO (fase de teste da versão 0.28.3)
+----------------------------------------
+Esta versão é nova. Em CADA máquina onde instalar:
+  1. Depois de instalar, espere 2 minutos e confira que o agente aparece ONLINE no sistema.
+  2. Se o Windows Defender (ou outro antivírus) apagar ou bloquear o agente.exe, NÃO tente de novo e NÃO desligue o antivírus:
+     anote o nome da máquina, o nome do alerta que apareceu (ex.: Trojan:Win32/...) e avise o David.
+  3. Se der qualquer erro, anote o código que o instalador mostra (ex.: gravar_endereco-5) e avise o David.
+Instale em poucas máquinas por vez, de tipos diferentes (Windows 10, Windows 11), e só continue se estiverem online.
+
+
 O que é isto
 ------------
 O agente é um programa pequeno que avisa o sistema da Cybertec que esta máquina está ligada e envia a lista do que há nela
@@ -13,10 +23,10 @@ O que tem nesta pasta
 ---------------------
   INSTALAR.bat   faz a instalação inteira (é só este que você precisa)
   REMOVER.bat    tira o agente da máquina
-  agente.exe     o programa do agente (versão 0.18.0)
+  agente.exe     o programa do agente (versão 0.28.3)
   instalar.ps1 e remover.ps1   os roteiros que os .bat usam (não precisa abrir)
 
-Atualização automática (a partir da 0.18.0)
+Atualização automática
 -------------------------------------------
 O agente se atualiza sozinho: quando a equipe publica uma versão nova e a marca como estável, cada máquina ligada pega
 em até 6 horas, sem ninguém ir até ela. Em máquina que já tem o agente, rode INSTALAR.bat por cima: o cadastro é mantido
