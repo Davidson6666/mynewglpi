@@ -3,7 +3,9 @@
 # O certificado do servidor é de verdade: não instala autoridade nenhuma nesta máquina.
 # -Silencioso: roda sem perguntas (a ferramenta do instalador de rede chama assim). Pede o código pela variável de ambiente
 # CYBERTEC_CODIGO, que é apagada logo depois de lida, e não pela linha de comando (ela fica visível para outros processos).
-param([switch]$SoVerificar, [switch]$Silencioso)
+# -LigarAcoes: no modo silencioso, liga as ações remotas nesta máquina (sem isso fica desligado). -SemAtalho: não cria o atalho "Abrir chamado".
+# ATUALIZAR-RAPIDO.bat usa -Silencioso -SemAtalho em máquina que já tem o agente: um clique, sem perguntas.
+param([switch]$SoVerificar, [switch]$Silencioso, [switch]$LigarAcoes, [switch]$SemAtalho)
 
 $ErrorActionPreference = 'Stop'
 $Servidor = 'https://chamados.cybertecinformatica.com.br'
@@ -123,7 +125,7 @@ if ($implantacao -and -not $Silencioso) {
 Titulo 'Ações remotas'
 Write-Host '   O agente 0.10.0 sabe fazer ações de suporte (impressora, rede, arquivos temporários, reiniciar), mas só se você ligar aqui E o cliente'
 Write-Host '   estiver com as ações ligadas no sistema (página do cliente, aba Implantação). Nada é ligado sem você responder.'
-$resp = if ($Silencioso) { '' } else { Read-Host '   Ligar as ações remotas NESTA máquina? (S para ligar, só Enter para deixar desligado)' }
+$resp = if ($Silencioso) { if ($LigarAcoes) { 'S' } else { '' } } else { Read-Host '   Ligar as ações remotas NESTA máquina? (S para ligar, só Enter para deixar desligado)' }
 if ($resp -match '^[sS]') {
   & $exeInstalado acoes-remotas ligar 2>&1 | ForEach-Object { Write-Host "   $_" }
 } else {
@@ -133,7 +135,7 @@ if ($resp -match '^[sS]') {
 Titulo 'Atalho "Abrir chamado" na área de trabalho'
 Write-Host '   O atalho abre o portal DESTE computador, sem senha e sem conta: a pessoa escolhe o próprio nome, escreve o problema e envia.'
 Write-Host '   Ele só funciona depois que a equipe aprovar esta máquina no sistema (página do cliente, "Máquinas aguardando aprovação").'
-$criarAtalho = if ($Silencioso) { '' } else { Read-Host '   Criar o atalho agora? (Enter para criar, N para pular)' }
+$criarAtalho = if ($Silencioso) { if ($SemAtalho) { 'N' } else { '' } } else { Read-Host '   Criar o atalho agora? (Enter para criar, N para pular)' }
 if ($criarAtalho -notmatch '^[nN]') {
   & $exeInstalado atalho criar 2>&1 | ForEach-Object { Write-Host "   $_" }
 } else {
@@ -146,3 +148,12 @@ Write-Host ''
 Write-Host '   Pronto. Com o código IMPL, a máquina aparece em "Máquinas aguardando aprovação" na página do cliente:' -ForegroundColor Green
 Write-Host '   confira o nome e clique em Aprovar. Com o código de 16 letras, ela aparece como Online na ficha em instantes.' -ForegroundColor Green
 Write-Host '   O inventário aparece em "Ver inventário" depois de alguns minutos.' -ForegroundColor Green
+
+# Lista de máquinas feitas, no próprio pendrive (a pasta deste arquivo): uma linha por instalação, para ninguém perder a conta.
+try {
+  $linhaRegistro = '{0};{1};{2}' -f (Get-Date -Format 'yyyy-MM-dd HH:mm'), $env:COMPUTERNAME, $(if ($atualizando) { 'atualizada' } else { 'instalada' })
+  Add-Content -Path (Join-Path $Pasta 'registro-instalacoes.csv') -Value $linhaRegistro -Encoding UTF8 -ErrorAction Stop
+} catch { }
+Write-Host ''
+Write-Host ('   ====  PRONTO: ' + $env:COMPUTERNAME + ' (' + $(if ($atualizando) { 'atualizada' } else { 'instalada' }) + ')  ====') -ForegroundColor Green
+Write-Host '   Confira no sistema: a máquina aparece ONLINE com a versão 0.28.3 em até 3 minutos. Se o Windows Defender reclamou, anote o nome do alerta.' -ForegroundColor Green

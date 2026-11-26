@@ -11,6 +11,20 @@ Esta versão é nova. Em CADA máquina onde instalar:
 Instale em poucas máquinas por vez, de tipos diferentes (Windows 10, Windows 11), e só continue se estiverem online.
 
 
+MAQUINAS QUE JA TEM O AGENTE (ex.: as do SISNOR com a versao 0.16.1) - USE O ATALHO RAPIDO
+------------------------------------------------------------------------------------------
+Para atualizar uma maquina que JA tem o agente, sem perguntas e sem digitar nada:
+  1. Encaixe o pendrive e abra esta pasta.
+  2. De DOIS CLIQUES em  ATUALIZAR-RAPIDO.bat  (as acoes remotas ficam DESLIGADAS)
+     ou em  ATUALIZAR-RAPIDO-COM-ACOES.bat  (as acoes remotas ficam LIGADAS; o David diz qual usar).
+     Responda SIM ao Windows. Nao precisa de codigo: o cadastro da maquina e mantido.
+  3. Espere aparecer  ====  PRONTO: NOME-DA-MAQUINA (atualizada)  ====  e aperte uma tecla para fechar.
+  4. Em ate 3 minutos a maquina aparece ONLINE no sistema com a versao 0.28.3.
+O proprio pendrive guarda a lista das maquinas feitas, no arquivo  registro-instalacoes.csv  (data, nome da maquina, resultado).
+Se o atalho rapido disser que precisa de codigo, a maquina e NOVA ou foi cadastrada depois de 17/11: use o INSTALAR.bat e o codigo de implantacao.
+Se aparecer PAROU ou um erro com codigo (ex.: gravar_endereco-5), anote a maquina e o codigo e avise o David. Nao tente de novo mais de uma vez.
+
+
 O que é isto
 ------------
 O agente é um programa pequeno que avisa o sistema da Cybertec que esta máquina está ligada e envia a lista do que há nela
