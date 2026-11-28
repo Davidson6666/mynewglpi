@@ -30,6 +30,7 @@ import { rotasPainelDoGestor } from './painel/gestor.js';
 import { rotasArtigos } from './artigos/rotas.js';
 import { rotasEquipamentos } from './equipamentos/rotas.js';
 import { rotasQr } from './qr/rotas.js';
+import { rotasFrota } from './frota/rotas.js';
 import { rotasRelatorios } from './relatorios/rotas.js';
 import { rotasRetencaoInventario } from './agente/retencao.js';
 import { rotasAnexos } from './anexos/rotas.js';
@@ -186,6 +187,7 @@ export async function construirApp(
   rotasPc(app);
   rotasPainelDoGestor(app);
   rotasRelatorios(app);
+  rotasFrota(app);
   rotasArtigos(app);
   rotasEquipamentos(app);
   rotasQr(app);
