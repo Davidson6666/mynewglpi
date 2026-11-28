@@ -18,6 +18,7 @@ import { PortalArtigo } from './paginas/portal-artigo';
 import { IrParaMaquinaDoQr } from './paginas/qr';
 import { PaginaDeProblemas } from './components/diagnostico/diagnostico';
 import { Precos } from './paginas/precos';
+import { Frota } from './paginas/frota';
 import { Relatorios } from './paginas/relatorios';
 import { Maquina } from './paginas/maquina';
 import { Convites } from './paginas/convites';
@@ -382,6 +383,14 @@ export const roteador = createBrowserRouter([
         element: (
           <ExigePermissao permissoes={['ver_maquinas']}>
             <PaginaDeProblemas />
+          </ExigePermissao>
+        ),
+      },
+      {
+        path: '/frota',
+        element: (
+          <ExigePermissao permissoes={['ver_relatorios']}>
+            <Frota />
           </ExigePermissao>
         ),
       },
