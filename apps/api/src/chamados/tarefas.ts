@@ -11,6 +11,7 @@ import { verificarAnexosPendentes, type DependenciasVerificacao } from '../anexo
 import type { Armazenamento } from '../anexos/armazenamento.js';
 import { limparNfoVencidos } from '../agente/nfo-retencao.js';
 import { vigiarQuedaEmMassa } from '../frota/vigia-queda.js';
+import { conferirLiberacao } from '../agente/liberacao-vigia.js';
 
 /**
  * Scheduled jobs (every minute): SLA alerts, escalations, overdue tickets, auto-close and
@@ -247,6 +248,9 @@ export async function executarTarefas(d: DependenciasTarefas, agora = new Date()
       sql`select inventario_retencao(${d.retencaoInventarioDias}::integer, 'agendada')`,
     );
   }
+
+  // Pilot release (2026-12-03): pauses the offer when the machines that updated went silent. Not tied to FROTA_VIGIA_ATIVO: it is a protection.
+  await conferirLiberacao({ db, telegram: d.telegram, appUrl: d.appUrl });
 
   // Fleet mass-drop watcher (2026-12-03). LAST, after the retention: a failure here is reported but never stops another job.
   if (d.frotaVigiaAtivo) await vigiarQuedaEmMassa({ db, telegram: d.telegram, appUrl: d.appUrl });
