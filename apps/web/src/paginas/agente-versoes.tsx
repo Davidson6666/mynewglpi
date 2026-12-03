@@ -8,6 +8,7 @@ import {
 } from '@glpi/shared';
 import { useQuery } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
+import { LiberacaoEmEtapas } from '@/components/agente/liberacao-em-etapas';
 import { PublicarVersao } from '@/components/agente/publicar-versao';
 import { Alerta } from '@/components/ui/alerta';
 import { Button } from '@/components/ui/button';
@@ -141,6 +142,8 @@ export function AgenteVersoes() {
               </div>
             )}
           </section>
+
+          <LiberacaoEmEtapas plataforma={plataforma} versoes={q.data.versoes} />
 
           <PublicarVersao />
 
