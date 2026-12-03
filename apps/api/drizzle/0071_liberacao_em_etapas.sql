@@ -219,3 +219,122 @@ REVOKE ALL ON FUNCTION agente_versao_maior(text, text), agente_piloto_criar(text
   agente_piloto_retomar(uuid, text), agente_piloto_encerrar(uuid, text), agente_piloto_promover(uuid, text) FROM PUBLIC;--> statement-breakpoint
 GRANT EXECUTE ON FUNCTION agente_versao_maior(text, text), agente_piloto_criar(text, uuid, jsonb, text),
   agente_piloto_retomar(uuid, text), agente_piloto_encerrar(uuid, text), agente_piloto_promover(uuid, text) TO glpi_app;
+--> statement-breakpoint
+
+-- ==========================================================================================
+-- Part 2: what the agent is offered. ONE place decides (agente_versao_para) and the three functions of the agent use it.
+--   1. a machine that is a target of an ACTIVE pilot gets the pilot version; of a PAUSED pilot, nothing (not even the stable one);
+--   2. everybody else gets the stable version, unless its offer paused by itself (pausa_automatica_em);
+--   3. a version that is not greater than the one the machine has is never offered (the agent refuses it with "versao_nao_maior" and
+--      would record a "recusada" every time).
+-- A null row means "nothing to offer".
+-- ==========================================================================================
+CREATE FUNCTION agente_versao_para(a agentes) RETURNS agente_versoes
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public, pg_temp
+AS $$
+DECLARE
+  v agente_versoes;
+  v_piloto agente_pilotos;
+BEGIN
+  SELECT p.* INTO v_piloto
+  FROM agente_pilotos p
+  WHERE p.plataforma = a.plataforma AND p.estado IN ('ativo', 'pausado')
+    AND EXISTS (
+      SELECT 1 FROM agente_piloto_alvos t
+      WHERE t.piloto_id = p.id AND t.cliente_id = a.cliente_id AND (t.maquina_id IS NULL OR t.maquina_id = a.maquina_id)
+    );
+  IF FOUND THEN
+    IF v_piloto.estado = 'pausado' THEN
+      RETURN NULL;
+    END IF;
+    SELECT * INTO v FROM agente_versoes WHERE id = v_piloto.versao_id;
+  ELSE
+    SELECT av.* INTO v
+    FROM agente_distribuicao d JOIN agente_versoes av ON av.id = d.versao_estavel_id
+    WHERE d.plataforma = a.plataforma AND d.pausa_automatica_em IS NULL;
+  END IF;
+  IF v.id IS NULL OR NOT agente_versao_maior(v.versao, a.versao) THEN
+    RETURN NULL;
+  END IF;
+  RETURN v;
+END
+$$;--> statement-breakpoint
+
+CREATE OR REPLACE FUNCTION agente_atualizacao_oferta(p_token_hash text, p_impressao text, p_plataforma text)
+RETURNS TABLE (estado text, manifesto text, assinatura text)
+LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = public, pg_temp
+AS $$
+DECLARE
+  a agentes := agente_resolver(p_token_hash, p_impressao);
+  v agente_versoes;
+BEGIN
+  IF a.id IS NULL THEN
+    RETURN QUERY SELECT 'nao_autorizado'::text, NULL::text, NULL::text;
+    RETURN;
+  END IF;
+  -- Another platform than the one of this agent: nothing to offer (never the file of a different build).
+  IF p_plataforma IS DISTINCT FROM a.plataforma THEN
+    RETURN QUERY SELECT 'nenhuma'::text, NULL::text, NULL::text;
+    RETURN;
+  END IF;
+  v := agente_versao_para(a);
+  IF v.id IS NULL THEN
+    RETURN QUERY SELECT 'nenhuma'::text, NULL::text, NULL::text;
+    RETURN;
+  END IF;
+  RETURN QUERY SELECT 'oferta'::text, v.manifesto, v.assinatura;
+END
+$$;--> statement-breakpoint
+
+CREATE OR REPLACE FUNCTION agente_atualizacao_arquivo(p_token_hash text, p_impressao text, p_plataforma text, p_versao text)
+RETURNS TABLE (estado text, conteudo bytea)
+LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = public, pg_temp
+AS $$
+DECLARE
+  a agentes := agente_resolver(p_token_hash, p_impressao);
+  v agente_versoes;
+  v_conteudo bytea;
+BEGIN
+  IF a.id IS NULL THEN
+    RETURN QUERY SELECT 'nao_autorizado'::text, NULL::bytea;
+    RETURN;
+  END IF;
+  IF p_plataforma IS DISTINCT FROM a.plataforma THEN
+    RETURN QUERY SELECT 'nao_encontrado'::text, NULL::bytea;
+    RETURN;
+  END IF;
+  -- Only the file of the version that is OFFERED to this machine, never any other (the offer and the file always agree).
+  v := agente_versao_para(a);
+  IF v.id IS NULL OR v.versao IS DISTINCT FROM p_versao THEN
+    RETURN QUERY SELECT 'nao_encontrado'::text, NULL::bytea;
+    RETURN;
+  END IF;
+  SELECT ar.conteudo INTO v_conteudo FROM agente_arquivos ar WHERE ar.versao_id = v.id;
+  IF NOT FOUND THEN
+    RETURN QUERY SELECT 'nao_encontrado'::text, NULL::bytea;
+    RETURN;
+  END IF;
+  RETURN QUERY SELECT 'ok'::text, v_conteudo;
+END
+$$;--> statement-breakpoint
+
+CREATE OR REPLACE FUNCTION agente_dica_de_atualizacao(p_token_hash text, p_impressao text, p_versao_do_agente text)
+RETURNS text
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public, pg_temp
+AS $$
+DECLARE
+  a agentes := agente_resolver(p_token_hash, p_impressao);
+  v agente_versoes;
+BEGIN
+  IF a.id IS NULL THEN
+    RETURN NULL;
+  END IF;
+  v := agente_versao_para(a);
+  IF v.id IS NULL OR v.versao = p_versao_do_agente THEN
+    RETURN NULL;
+  END IF;
+  RETURN v.versao;
+END
+$$;--> statement-breakpoint
+
+REVOKE ALL ON FUNCTION agente_versao_para(agentes) FROM PUBLIC;
