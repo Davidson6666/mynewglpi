@@ -1,0 +1,221 @@
+-- ==========================================================================================
+-- Pilot release of the agent (docs/superpowers/specs/2026-12-03-liberacao-em-etapas-design.md; plan 2026-12-03-liberacao-em-etapas.md).
+-- A published version offered only to chosen customers and machines, paused by itself when the machines that updated go silent.
+--   * agente_pilotos / agente_piloto_alvos: state objects (like agente_distribuicao), changed ONLY by the functions below; every change is
+--     audited. A target is a whole customer (maquina_id null: also the machines it gets later) or one machine of that customer.
+--   * agente_distribuicao.pausa_automatica_em: the stable offer paused by itself (the stable version is NOT cleared).
+-- Permission of everything: gerenciar_configuracoes, the same one that chooses the stable version. No permission is created or changed.
+-- The functions that decide the offer follow in the second part of this file. No history table changes.
+-- ==========================================================================================
+ALTER TYPE "public"."acao_auditoria" ADD VALUE 'agente_piloto_criado';--> statement-breakpoint
+ALTER TYPE "public"."acao_auditoria" ADD VALUE 'agente_piloto_pausado';--> statement-breakpoint
+ALTER TYPE "public"."acao_auditoria" ADD VALUE 'agente_piloto_retomado';--> statement-breakpoint
+ALTER TYPE "public"."acao_auditoria" ADD VALUE 'agente_piloto_promovido';--> statement-breakpoint
+ALTER TYPE "public"."acao_auditoria" ADD VALUE 'agente_piloto_encerrado';--> statement-breakpoint
+
+ALTER TABLE "agente_distribuicao" ADD COLUMN "pausa_automatica_em" timestamp with time zone;--> statement-breakpoint
+GRANT SELECT (pausa_automatica_em) ON agente_distribuicao TO glpi_app;--> statement-breakpoint
+
+CREATE TABLE "agente_pilotos" (
+  "id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
+  "plataforma" text NOT NULL,
+  "versao_id" uuid NOT NULL,
+  "estado" text DEFAULT 'ativo' NOT NULL,
+  "motivo" text,
+  -- Only updates made after this moment count for the automatic pause (creation or the last resume).
+  "medir_desde" timestamp with time zone DEFAULT now() NOT NULL,
+  "criado_por_id" uuid,
+  "criado_em" timestamp with time zone DEFAULT now() NOT NULL,
+  "encerrado_em" timestamp with time zone,
+  CONSTRAINT "agente_pilotos_versao_fk" FOREIGN KEY ("versao_id") REFERENCES "public"."agente_versoes"("id"),
+  CONSTRAINT "agente_pilotos_usuario_fk" FOREIGN KEY ("criado_por_id") REFERENCES "public"."usuarios"("id"),
+  CONSTRAINT "agente_pilotos_plataforma" CHECK ("plataforma" IN ('windows-amd64', 'windows-legado-amd64', 'windows-legado-386')),
+  CONSTRAINT "agente_pilotos_estado" CHECK ("estado" IN ('ativo', 'pausado', 'encerrado', 'promovido')),
+  CONSTRAINT "agente_pilotos_motivo" CHECK ("motivo" IS NULL OR char_length("motivo") <= 300)
+);--> statement-breakpoint
+-- One living pilot (active or paused) per platform.
+CREATE UNIQUE INDEX "agente_pilotos_vivo_por_plataforma" ON "agente_pilotos" USING btree ("plataforma") WHERE "estado" IN ('ativo', 'pausado');--> statement-breakpoint
+
+CREATE TABLE "agente_piloto_alvos" (
+  "id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
+  "piloto_id" uuid NOT NULL,
+  "cliente_id" uuid NOT NULL,
+  -- null = the whole customer.
+  "maquina_id" uuid,
+  CONSTRAINT "agente_piloto_alvos_piloto_fk" FOREIGN KEY ("piloto_id") REFERENCES "public"."agente_pilotos"("id"),
+  CONSTRAINT "agente_piloto_alvos_cliente_fk" FOREIGN KEY ("cliente_id") REFERENCES "public"."clientes"("id"),
+  -- The machine always belongs to the customer of the same row (a null machine skips this check).
+  CONSTRAINT "agente_piloto_alvos_maquina_fk" FOREIGN KEY ("maquina_id", "cliente_id") REFERENCES "public"."maquinas"("id", "cliente_id")
+);--> statement-breakpoint
+CREATE UNIQUE INDEX "agente_piloto_alvos_cliente" ON "agente_piloto_alvos" USING btree ("piloto_id", "cliente_id") WHERE "maquina_id" IS NULL;--> statement-breakpoint
+CREATE UNIQUE INDEX "agente_piloto_alvos_maquina" ON "agente_piloto_alvos" USING btree ("piloto_id", "maquina_id") WHERE "maquina_id" IS NOT NULL;--> statement-breakpoint
+CREATE INDEX "agente_piloto_alvos_cliente_idx" ON "agente_piloto_alvos" USING btree ("cliente_id");--> statement-breakpoint
+
+ALTER TABLE agente_pilotos ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
+ALTER TABLE agente_piloto_alvos ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
+CREATE POLICY agente_pilotos_ler ON agente_pilotos FOR SELECT
+  USING (app_eh_equipe() AND app_tem_permissao('gerenciar_configuracoes'));--> statement-breakpoint
+CREATE POLICY agente_piloto_alvos_ler ON agente_piloto_alvos FOR SELECT
+  USING (app_eh_equipe() AND app_tem_permissao('gerenciar_configuracoes'));--> statement-breakpoint
+-- Read only for the application; writing goes through the functions.
+GRANT SELECT ON agente_pilotos, agente_piloto_alvos TO glpi_app;--> statement-breakpoint
+
+-- Semantic versions as numbers (0.10.0 > 0.9.9). The versions in agente_versoes and agentes.versao already have this format.
+CREATE FUNCTION agente_versao_maior(p_a text, p_b text) RETURNS boolean
+LANGUAGE sql IMMUTABLE PARALLEL SAFE
+AS $$
+  SELECT (split_part(p_a, '.', 1)::int, split_part(p_a, '.', 2)::int, split_part(p_a, '.', 3)::int)
+       > (split_part(p_b, '.', 1)::int, split_part(p_b, '.', 2)::int, split_part(p_b, '.', 3)::int)
+$$;--> statement-breakpoint
+
+-- ---------- The administrator creates a pilot ----------
+CREATE FUNCTION agente_piloto_criar(p_plataforma text, p_versao_id uuid, p_alvos jsonb, p_motivo text) RETURNS uuid
+LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = public, pg_temp
+AS $$
+DECLARE
+  v_versao text;
+  v_estavel text;
+  v_total integer;
+  v_id uuid;
+BEGIN
+  IF NOT (app_eh_equipe() AND app_tem_permissao('gerenciar_configuracoes')) THEN
+    RAISE EXCEPTION 'sem_permissao' USING ERRCODE = '42501';
+  END IF;
+  SELECT versao INTO v_versao FROM agente_versoes WHERE id = p_versao_id AND plataforma = p_plataforma;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'versao_inexistente' USING ERRCODE = '22023';
+  END IF;
+  IF p_motivo IS NULL OR char_length(btrim(p_motivo)) < 3 THEN
+    RAISE EXCEPTION 'motivo_invalido' USING ERRCODE = '22023';
+  END IF;
+  IF p_alvos IS NULL OR jsonb_typeof(p_alvos) <> 'array' THEN
+    RAISE EXCEPTION 'alvos_invalidos' USING ERRCODE = '22023';
+  END IF;
+  v_total := jsonb_array_length(p_alvos);
+  IF v_total NOT BETWEEN 1 AND 200 THEN
+    RAISE EXCEPTION 'alvos_invalidos' USING ERRCODE = '22023';
+  END IF;
+  -- A pilot that is not newer than the stable version is useless (the agent refuses a version that is not greater).
+  SELECT av.versao INTO v_estavel
+  FROM agente_distribuicao d JOIN agente_versoes av ON av.id = d.versao_estavel_id
+  WHERE d.plataforma = p_plataforma;
+  IF v_estavel IS NOT NULL AND NOT agente_versao_maior(v_versao, v_estavel) THEN
+    RAISE EXCEPTION 'piloto_versao_nao_maior' USING ERRCODE = '22023';
+  END IF;
+  IF EXISTS (SELECT 1 FROM agente_pilotos WHERE plataforma = p_plataforma AND estado IN ('ativo', 'pausado')) THEN
+    RAISE EXCEPTION 'piloto_ja_existe' USING ERRCODE = '23505';
+  END IF;
+  INSERT INTO agente_pilotos (plataforma, versao_id, motivo, criado_por_id)
+  VALUES (p_plataforma, p_versao_id, left(btrim(p_motivo), 300), app_usuario_id())
+  RETURNING id INTO v_id;
+  INSERT INTO agente_piloto_alvos (piloto_id, cliente_id, maquina_id)
+  SELECT v_id, x."clienteId", x."maquinaId" FROM jsonb_to_recordset(p_alvos) AS x("clienteId" uuid, "maquinaId" uuid);
+  INSERT INTO auditoria (usuario_id, acao, entidade, entidade_id, detalhes)
+  VALUES (app_usuario_id(), 'agente_piloto_criado', 'agente_pilotos', v_id,
+    -- The audit validator only accepts fixed keys, so the number of targets goes inside 'recurso'.
+    jsonb_build_object('motivo', left(btrim(p_motivo), 300), 'recurso', p_plataforma || ' ' || v_versao || ' (' || v_total || ' alvos)'));
+  RETURN v_id;
+END
+$$;--> statement-breakpoint
+
+-- Shared by retomar, encerrar and promover: locks the pilot and checks the permission and the state.
+CREATE FUNCTION agente_piloto_trancar(p_id uuid, p_estados text[]) RETURNS agente_pilotos
+LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = public, pg_temp
+AS $$
+DECLARE
+  p agente_pilotos;
+BEGIN
+  IF NOT (app_eh_equipe() AND app_tem_permissao('gerenciar_configuracoes')) THEN
+    RAISE EXCEPTION 'sem_permissao' USING ERRCODE = '42501';
+  END IF;
+  SELECT * INTO p FROM agente_pilotos WHERE id = p_id FOR UPDATE;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'piloto_inexistente' USING ERRCODE = '22023';
+  END IF;
+  IF NOT (p.estado = ANY (p_estados)) THEN
+    RAISE EXCEPTION 'piloto_estado_invalido' USING ERRCODE = '22023';
+  END IF;
+  RETURN p;
+END
+$$;--> statement-breakpoint
+
+CREATE FUNCTION agente_piloto_retomar(p_id uuid, p_motivo text) RETURNS void
+LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = public, pg_temp
+AS $$
+DECLARE
+  p agente_pilotos := agente_piloto_trancar(p_id, ARRAY['pausado']);
+BEGIN
+  UPDATE agente_pilotos SET estado = 'ativo', medir_desde = now() WHERE id = p.id;
+  INSERT INTO auditoria (usuario_id, acao, entidade, entidade_id, detalhes)
+  VALUES (app_usuario_id(), 'agente_piloto_retomado', 'agente_pilotos', p.id, jsonb_build_object('motivo', left(coalesce(p_motivo, ''), 300)));
+END
+$$;--> statement-breakpoint
+
+CREATE FUNCTION agente_piloto_encerrar(p_id uuid, p_motivo text) RETURNS void
+LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = public, pg_temp
+AS $$
+DECLARE
+  p agente_pilotos := agente_piloto_trancar(p_id, ARRAY['ativo', 'pausado']);
+BEGIN
+  UPDATE agente_pilotos SET estado = 'encerrado', encerrado_em = now() WHERE id = p.id;
+  INSERT INTO auditoria (usuario_id, acao, entidade, entidade_id, detalhes)
+  VALUES (app_usuario_id(), 'agente_piloto_encerrado', 'agente_pilotos', p.id, jsonb_build_object('motivo', left(coalesce(p_motivo, ''), 300)));
+END
+$$;--> statement-breakpoint
+
+-- The version of the pilot becomes the stable one of the platform (and the pause mark of the stable offer is cleared).
+CREATE FUNCTION agente_piloto_promover(p_id uuid, p_motivo text) RETURNS void
+LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = public, pg_temp
+AS $$
+DECLARE
+  p agente_pilotos := agente_piloto_trancar(p_id, ARRAY['ativo']);
+  v_versao text;
+BEGIN
+  SELECT versao INTO v_versao FROM agente_versoes WHERE id = p.versao_id;
+  INSERT INTO agente_distribuicao (plataforma, versao_estavel_id, alterado_em, alterado_por_id, motivo, pausa_automatica_em)
+  VALUES (p.plataforma, p.versao_id, now(), app_usuario_id(), left(coalesce(p_motivo, ''), 300), NULL)
+  ON CONFLICT (plataforma) DO UPDATE
+    SET versao_estavel_id = EXCLUDED.versao_estavel_id, alterado_em = now(), alterado_por_id = EXCLUDED.alterado_por_id,
+        motivo = EXCLUDED.motivo, pausa_automatica_em = NULL;
+  UPDATE agente_pilotos SET estado = 'promovido', encerrado_em = now() WHERE id = p.id;
+  INSERT INTO auditoria (usuario_id, acao, entidade, entidade_id, detalhes)
+  VALUES (app_usuario_id(), 'agente_piloto_promovido', 'agente_pilotos', p.id,
+    jsonb_build_object('motivo', left(coalesce(p_motivo, ''), 300), 'recurso', p.plataforma || ' ' || v_versao));
+  INSERT INTO auditoria (usuario_id, acao, entidade, entidade_id, detalhes)
+  VALUES (app_usuario_id(), 'agente_distribuicao_alterada', 'agente_distribuicao', p.versao_id,
+    jsonb_build_object('motivo', left(coalesce(p_motivo, ''), 300), 'recurso', p.plataforma || ' ' || v_versao));
+END
+$$;--> statement-breakpoint
+
+-- Choosing the stable version again (or another one) is also how an administrator resumes a stable offer that paused by itself.
+CREATE OR REPLACE FUNCTION agente_distribuicao_definir(p_plataforma text, p_versao_id uuid, p_motivo text) RETURNS void
+LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = public, pg_temp
+AS $$
+DECLARE
+  v_versao text;
+BEGIN
+  IF NOT (app_eh_equipe() AND app_tem_permissao('gerenciar_configuracoes')) THEN
+    RAISE EXCEPTION 'sem_permissao' USING ERRCODE = '42501';
+  END IF;
+  IF p_versao_id IS NOT NULL THEN
+    SELECT versao INTO v_versao FROM agente_versoes WHERE id = p_versao_id AND plataforma = p_plataforma;
+    IF NOT FOUND THEN
+      RAISE EXCEPTION 'versao_inexistente' USING ERRCODE = '22023';
+    END IF;
+  END IF;
+  INSERT INTO agente_distribuicao (plataforma, versao_estavel_id, alterado_em, alterado_por_id, motivo, pausa_automatica_em)
+  VALUES (p_plataforma, p_versao_id, now(), app_usuario_id(), left(p_motivo, 300), NULL)
+  ON CONFLICT (plataforma) DO UPDATE
+    SET versao_estavel_id = EXCLUDED.versao_estavel_id, alterado_em = now(),
+        alterado_por_id = EXCLUDED.alterado_por_id, motivo = EXCLUDED.motivo, pausa_automatica_em = NULL;
+  INSERT INTO auditoria (usuario_id, acao, entidade, entidade_id, detalhes)
+  VALUES (app_usuario_id(), 'agente_distribuicao_alterada', 'agente_distribuicao', p_versao_id,
+    jsonb_build_object('motivo', left(p_motivo, 300), 'recurso', p_plataforma || ' ' || coalesce(v_versao, 'pausada')));
+END
+$$;--> statement-breakpoint
+
+-- ---------- Who can call what ----------
+REVOKE ALL ON FUNCTION agente_versao_maior(text, text), agente_piloto_criar(text, uuid, jsonb, text), agente_piloto_trancar(uuid, text[]),
+  agente_piloto_retomar(uuid, text), agente_piloto_encerrar(uuid, text), agente_piloto_promover(uuid, text) FROM PUBLIC;--> statement-breakpoint
+GRANT EXECUTE ON FUNCTION agente_versao_maior(text, text), agente_piloto_criar(text, uuid, jsonb, text),
+  agente_piloto_retomar(uuid, text), agente_piloto_encerrar(uuid, text), agente_piloto_promover(uuid, text) TO glpi_app;

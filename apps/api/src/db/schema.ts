@@ -781,12 +781,68 @@ export const agenteDistribuicao = pgTable(
     alteradoEm: agora('alterado_em'),
     alteradoPorId: uuid('alterado_por_id').references(() => usuarios.id),
     motivo: text('motivo'),
+    // The stable offer paused by itself (the stable version is kept). Cleared when the administrator chooses the version again.
+    pausaAutomaticaEm: ts('pausa_automatica_em'),
   },
   (t) => [
     check(
       'agente_distribuicao_plataforma',
       sql`${t.plataforma} in ('windows-amd64', 'windows-legado-amd64', 'windows-legado-386')`,
     ),
+  ],
+);
+
+// Pilot release (2026-12-03, migration 0071): a published version offered only to chosen customers and machines. State objects changed
+// only by database functions (every change audited); the application role only reads them.
+export const agentePilotos = pgTable(
+  'agente_pilotos',
+  {
+    id: id(),
+    plataforma: text('plataforma').notNull(),
+    versaoId: uuid('versao_id')
+      .notNull()
+      .references(() => agenteVersoes.id),
+    estado: text('estado').notNull().default('ativo'),
+    motivo: text('motivo'),
+    // Only updates made after this moment count for the automatic pause (creation or the last resume).
+    medirDesde: agora('medir_desde'),
+    criadoPorId: uuid('criado_por_id').references(() => usuarios.id),
+    criadoEm: agora('criado_em'),
+    encerradoEm: ts('encerrado_em'),
+  },
+  (t) => [
+    uniqueIndex('agente_pilotos_vivo_por_plataforma')
+      .on(t.plataforma)
+      .where(sql`${t.estado} in ('ativo', 'pausado')`),
+    check('agente_pilotos_estado', sql`${t.estado} in ('ativo', 'pausado', 'encerrado', 'promovido')`),
+  ],
+);
+
+// A target is a whole customer (maquinaId null: also the machines it gets later) or one machine of that customer.
+export const agentePilotoAlvos = pgTable(
+  'agente_piloto_alvos',
+  {
+    id: id(),
+    pilotoId: uuid('piloto_id')
+      .notNull()
+      .references(() => agentePilotos.id),
+    clienteId: uuid('cliente_id')
+      .notNull()
+      .references(() => clientes.id),
+    maquinaId: uuid('maquina_id'),
+  },
+  (t) => [
+    foreignKey({
+      name: 'agente_piloto_alvos_maquina_fk',
+      columns: [t.maquinaId, t.clienteId],
+      foreignColumns: [maquinas.id, maquinas.clienteId],
+    }),
+    uniqueIndex('agente_piloto_alvos_cliente')
+      .on(t.pilotoId, t.clienteId)
+      .where(sql`${t.maquinaId} is null`),
+    uniqueIndex('agente_piloto_alvos_maquina')
+      .on(t.pilotoId, t.maquinaId)
+      .where(sql`${t.maquinaId} is not null`),
   ],
 );
 

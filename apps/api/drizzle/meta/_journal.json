@@ -498,6 +498,13 @@
       "when": 1795375348532,
       "tag": "0070_alertas_da_frota",
       "breakpoints": true
+    },
+    {
+      "idx": 71,
+      "version": "7",
+      "when": 1795375408532,
+      "tag": "0071_liberacao_em_etapas",
+      "breakpoints": true
     }
   ]
 }
