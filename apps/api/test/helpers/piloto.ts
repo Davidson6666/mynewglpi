@@ -1,9 +1,11 @@
 // Helpers of the pilot release tests: publish a signed version (like the publishing tool) and call the database functions as a user.
+import { randomUUID } from 'node:crypto';
 import { sql } from 'drizzle-orm';
 import type { PlataformaAgente } from '@glpi/shared';
 import { assinarArquivo, gerarParDeChaves, verificarPublicacao } from '../../src/agente/assinatura.js';
 import { gravarVersao } from '../../src/agente/publicacao.js';
-import { comoApp, owner } from './db.js';
+import { agentes } from '../../src/db/schema.js';
+import { comoApp, criarMaquina, owner } from './db.js';
 
 const chaves = gerarParDeChaves();
 
@@ -41,4 +43,28 @@ export async function definirEstavel(versaoId: string | null, plataforma = 'wind
     sql`insert into agente_distribuicao (plataforma, versao_estavel_id) values (${plataforma}, ${versaoId}::uuid)
         on conflict (plataforma) do update set versao_estavel_id = excluded.versao_estavel_id`,
   );
+}
+
+const hex64 = () => (randomUUID() + randomUUID()).replaceAll('-', '');
+const MIN = (n: number) => `${n} minutes`;
+
+/**
+ * A machine of the customer whose agent moved to `versaoAlvo` `atualizouHa` minutes ago. `semSinalHa`: minutes since the last heartbeat
+ * (null = never spoke; omitted = speaking now).
+ */
+export async function maquinaAtualizada(
+  c: { id: string; unidadeId: string },
+  o: { versaoAlvo?: string; atualizouHa?: number; semSinalHa?: number | null; revogado?: boolean } = {},
+) {
+  const m = await criarMaquina(c, { statusAgente: 'com_agente' });
+  const [ag] = await owner.db
+    .insert(agentes)
+    .values({ maquinaId: m.id, clienteId: c.id, tokenHash: hex64(), impressaoHash: hex64(), versao: o.versaoAlvo ?? '0.7.0', plataforma: 'windows-amd64' })
+    .returning();
+  if (o.revogado) await owner.db.execute(sql`update agentes set revogado_em = now(), motivo_revogacao = 'clone' where id = ${ag!.id}::uuid`);
+  const sem = o.semSinalHa === undefined ? 'now()' : o.semSinalHa === null ? 'null' : `now() - interval '${MIN(o.semSinalHa)}'`;
+  await owner.db.execute(sql.raw(`update maquinas set ultimo_contato_em = ${sem} where id = '${m.id}'`));
+  await owner.db.execute(sql`insert into agente_atualizacoes (agente_id, maquina_id, cliente_id, versao_origem, versao_alvo, resultado, motivo, ocorrida_em)
+    values (${ag!.id}::uuid, ${m.id}::uuid, ${c.id}::uuid, '0.5.0', ${o.versaoAlvo ?? '0.7.0'}, 'aplicada', 'ok', now() - ${MIN(o.atualizouHa ?? 30)}::interval)`);
+  return m.id;
 }

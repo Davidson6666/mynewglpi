@@ -338,3 +338,90 @@ END
 $$;--> statement-breakpoint
 
 REVOKE ALL ON FUNCTION agente_versao_para(agentes) FROM PUBLIC;
+--> statement-breakpoint
+
+-- ==========================================================================================
+-- Part 3: the automatic pause (design 2026-12-03). Called every minute by the scheduled jobs (glpi_sistema only). Of the machines that
+-- moved to the offered version in the last 60 minutes (and after the pilot was created or resumed; or after the stable version was
+-- chosen), if 2 or more AND 30% or more have no heartbeat for 20 minutes (or never had one), the offer is paused: the pilot becomes
+-- 'pausado' or the stable offer gets pausa_automatica_em. It ONLY pauses: nothing is undone, removed or downgraded, and the stable
+-- version is kept. Returns one row per NEW pause, so the job tells the Telegram once.
+-- ==========================================================================================
+CREATE FUNCTION agente_liberacao_conferir() RETURNS TABLE (
+  tipo text, referencia_id uuid, plataforma text, versao text, atualizaram integer, sem_sinal integer
+)
+LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = public, pg_temp
+AS $$
+#variable_conflict use_column
+DECLARE
+  -- The numbers of the rule. Changing them is a decision of the David (docs/superpowers/specs/2026-12-03-liberacao-em-etapas-design.md).
+  c_janela constant interval := interval '60 minutes';
+  c_silencio constant interval := interval '20 minutes';
+  c_min_maquinas constant integer := 2;
+  c_min_percentual constant integer := 30;
+  r record;
+  v_atualizaram integer;
+  v_sem integer;
+BEGIN
+  FOR r IN
+    SELECT p.id, p.plataforma AS plat, p.medir_desde AS desde, av.versao AS ver
+    FROM agente_pilotos p JOIN agente_versoes av ON av.id = p.versao_id
+    WHERE p.estado = 'ativo'
+  LOOP
+    SELECT count(*)::integer, (count(*) FILTER (WHERE m.ultimo_contato_em IS NULL OR m.ultimo_contato_em < now() - c_silencio))::integer
+      INTO v_atualizaram, v_sem
+    FROM (
+      SELECT DISTINCT u.maquina_id
+      FROM agente_atualizacoes u JOIN agentes ag ON ag.id = u.agente_id AND ag.revogado_em IS NULL
+      WHERE u.resultado = 'aplicada' AND u.versao_alvo = r.ver AND ag.plataforma = r.plat
+        AND u.ocorrida_em >= greatest(now() - c_janela, r.desde)
+        AND EXISTS (
+          SELECT 1 FROM agente_piloto_alvos t
+          WHERE t.piloto_id = r.id AND t.cliente_id = u.cliente_id AND (t.maquina_id IS NULL OR t.maquina_id = u.maquina_id)
+        )
+    ) x JOIN maquinas m ON m.id = x.maquina_id AND m.ativo;
+    IF v_sem >= c_min_maquinas AND v_sem * 100 >= c_min_percentual * v_atualizaram THEN
+      UPDATE agente_pilotos SET estado = 'pausado' WHERE id = r.id;
+      INSERT INTO auditoria (usuario_id, acao, entidade, entidade_id, detalhes)
+      VALUES (NULL, 'agente_piloto_pausado', 'agente_pilotos', r.id,
+        jsonb_build_object('motivo', 'pausa_automatica',
+          'recurso', r.plat || ' ' || r.ver || ' (' || v_sem || ' de ' || v_atualizaram || ' sem sinal)'));
+      tipo := 'piloto'; referencia_id := r.id; plataforma := r.plat; versao := r.ver; atualizaram := v_atualizaram; sem_sinal := v_sem;
+      RETURN NEXT;
+    END IF;
+  END LOOP;
+
+  FOR r IN
+    SELECT d.plataforma AS plat, d.alterado_em AS desde, av.id AS vid, av.versao AS ver
+    FROM agente_distribuicao d JOIN agente_versoes av ON av.id = d.versao_estavel_id
+    WHERE d.pausa_automatica_em IS NULL
+  LOOP
+    SELECT count(*)::integer, (count(*) FILTER (WHERE m.ultimo_contato_em IS NULL OR m.ultimo_contato_em < now() - c_silencio))::integer
+      INTO v_atualizaram, v_sem
+    FROM (
+      SELECT DISTINCT u.maquina_id
+      FROM agente_atualizacoes u JOIN agentes ag ON ag.id = u.agente_id AND ag.revogado_em IS NULL
+      WHERE u.resultado = 'aplicada' AND u.versao_alvo = r.ver AND ag.plataforma = r.plat
+        AND u.ocorrida_em >= greatest(now() - c_janela, r.desde)
+    ) x JOIN maquinas m ON m.id = x.maquina_id AND m.ativo;
+    IF v_sem >= c_min_maquinas AND v_sem * 100 >= c_min_percentual * v_atualizaram THEN
+      UPDATE agente_distribuicao SET pausa_automatica_em = now() WHERE plataforma = r.plat;
+      INSERT INTO auditoria (usuario_id, acao, entidade, entidade_id, detalhes)
+      VALUES (NULL, 'agente_distribuicao_alterada', 'agente_distribuicao', r.vid,
+        jsonb_build_object('motivo', 'pausa_automatica',
+          'recurso', r.plat || ' ' || r.ver || ' pausada (' || v_sem || ' de ' || v_atualizaram || ' sem sinal)'));
+      tipo := 'estavel'; referencia_id := r.vid; plataforma := r.plat; versao := r.ver; atualizaram := v_atualizaram; sem_sinal := v_sem;
+      RETURN NEXT;
+    END IF;
+  END LOOP;
+END
+$$;--> statement-breakpoint
+
+-- The notice of a pause goes to the same table of fleet alerts: it accepts the new type and key.
+ALTER TABLE alertas_da_frota DROP CONSTRAINT alertas_da_frota_tipo;--> statement-breakpoint
+ALTER TABLE alertas_da_frota ADD CONSTRAINT alertas_da_frota_tipo CHECK (tipo IN ('geral', 'cliente', 'liberacao'));--> statement-breakpoint
+ALTER TABLE alertas_da_frota DROP CONSTRAINT alertas_da_frota_chave;--> statement-breakpoint
+ALTER TABLE alertas_da_frota ADD CONSTRAINT alertas_da_frota_chave CHECK (chave ~ '^(geral|cliente:[0-9a-f-]{36}|liberacao:[0-9a-f-]{36})$');--> statement-breakpoint
+
+REVOKE ALL ON FUNCTION agente_liberacao_conferir() FROM PUBLIC;--> statement-breakpoint
+GRANT EXECUTE ON FUNCTION agente_liberacao_conferir() TO glpi_sistema;
