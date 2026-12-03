@@ -75,6 +75,12 @@ export const ACOES_AUDITORIA = [
   'retencao_executada',
   // Stage 5, step 6: the administrator chose (or paused) the stable version of the agent.
   'agente_distribuicao_alterada',
+  // Pilot release of the agent (2026-12-03): created, paused (by itself), resumed, promoted to stable, ended.
+  'agente_piloto_criado',
+  'agente_piloto_pausado',
+  'agente_piloto_retomado',
+  'agente_piloto_promovido',
+  'agente_piloto_encerrado',
   // Stage 5, step 7: deployment by customer code.
   'implantacao_codigo_gerado',
   'implantacao_codigo_revogado',
