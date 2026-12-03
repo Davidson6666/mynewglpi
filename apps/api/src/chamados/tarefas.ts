@@ -10,6 +10,7 @@ import type { Telegram } from './telegram.js';
 import { verificarAnexosPendentes, type DependenciasVerificacao } from '../anexos/verificacao.js';
 import type { Armazenamento } from '../anexos/armazenamento.js';
 import { limparNfoVencidos } from '../agente/nfo-retencao.js';
+import { vigiarQuedaEmMassa } from '../frota/vigia-queda.js';
 
 /**
  * Scheduled jobs (every minute): SLA alerts, escalations, overdue tickets, auto-close and
@@ -33,6 +34,8 @@ export interface DependenciasTarefas {
   retencaoEventosDias?: number;
   /** The object store of the msinfo32 files: with it, the files that expired are removed. Absent: they stay (the job is off). */
   armazenamentoNfo?: Armazenamento;
+  /** FROTA_VIGIA_ATIVO: the mass-drop watcher of the fleet (it records and, through the Telegram, sends or simulates). Absent: off. */
+  frotaVigiaAtivo?: boolean;
 }
 
 type Marca = { fase: 'primeiro_atendimento' | 'resolucao' | 'sem_responsavel' };
@@ -244,6 +247,9 @@ export async function executarTarefas(d: DependenciasTarefas, agora = new Date()
       sql`select inventario_retencao(${d.retencaoInventarioDias}::integer, 'agendada')`,
     );
   }
+
+  // Fleet mass-drop watcher (2026-12-03). LAST, after the retention: a failure here is reported but never stops another job.
+  if (d.frotaVigiaAtivo) await vigiarQuedaEmMassa({ db, telegram: d.telegram, appUrl: d.appUrl });
 }
 
 const CHAVE_TRAVA = 4_242_001;

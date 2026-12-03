@@ -86,6 +86,9 @@ const schema = z.object({
   // the job records them as simulated and sends nothing. Invitation, password recovery and
   // new-device e-mails are not affected by this switch. No real provider without David's approval.
   AVISOS_EMAIL_ATIVO: z.enum(['true', 'false']).default('false'),
+  // Fleet mass-drop watcher (docs/superpowers/plans/2026-12-03-alertas-da-frota.md). On: samples and records alerts; the Telegram sends
+  // them only when TELEGRAM_ENVIO_ATIVO=true, otherwise they are recorded as simulated.
+  FROTA_VIGIA_ATIVO: z.enum(['true', 'false']).default('true'),
   // Step 12: how to reach the store, shown on the public emergency page. Empty = not set yet.
   CONTATO_TELEFONE: z.preprocess(
     vazioVira,

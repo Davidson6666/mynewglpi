@@ -60,6 +60,7 @@ if (config.DATABASE_SISTEMA_URL) {
       retencaoEventosDias: config.EVENTOS_RETENCAO_DIAS,
       armazenamentoNfo: anexos?.armazenamento,
       avisosEmailAtivo: config.AVISOS_EMAIL_ATIVO === 'true',
+      frotaVigiaAtivo: config.FROTA_VIGIA_ATIVO === 'true',
       // Verification runs only with storage and a scanner; without them files stay pending.
       anexos: anexos && scanner ? { armazenamento: anexos.armazenamento, scanner } : undefined,
     },
