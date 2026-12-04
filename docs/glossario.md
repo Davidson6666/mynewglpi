@@ -188,3 +188,8 @@ Valores aceitos pelas colunas de tipo enumerado. Devem virar enums no código e 
 - **Pacote (de ajustes):** lista com nome e ordem de 1 a 30 ajustes do catálogo, geral ou de um cliente. Tabelas `pacotes_de_ajustes` e `pacote_ajustes_itens`. Um lote guarda uma cópia da lista na hora de lançar: mudar ou apagar o pacote depois não mexe em lote que já saiu.
 - **Lote (de ajustes):** pedido de aplicar ou desfazer uma lista de ajustes em até 100 máquinas de um cliente. Tabelas `lotes_de_ajustes` e `lote_ajustes_maquinas`. Estados do lote: na fila, em andamento, concluído, cancelado. Estados da máquina no lote: na fila, em andamento, concluída, falhou, pulada, cancelada. Uma máquina só fica em um lote ativo por vez.
 - **Pulada:** máquina que ficou fora do lote, com um motivo fixo (offline, ações remotas desligadas, agente legado, desativada ou aguardando aprovação, já em outro lote, limite de ações por hora, sem permissão). Não é falha.
+
+## Ajuda
+
+- **Ajuda (página):** tela `/ajuda`, só da equipe, que explica cada menu do sistema em português simples: para que serve, o que tem na tela, o que mudou (com data) e quem pode usar. O texto fica em `apps/web/src/ajuda/conteudo.ts`. Toda função nova entra lá no mesmo commit (regra do `CLAUDE.md`, seção 10).
+- **Novidades:** painel no topo da Ajuda com as 8 mudanças mais recentes do sistema, cada uma levando à seção do menu.
