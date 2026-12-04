@@ -2055,3 +2055,31 @@ export const maquinaMemoriaManual = pgTable(
     }),
   ],
 );
+
+// Packages of Windows tweaks (2026-12-04, migration 0072): a named, ordered list of tweaks of the catalog. Changed only by database
+// functions (every change audited); the application role only reads them.
+export const pacotesDeAjustes = pgTable('pacotes_de_ajustes', {
+  id: id(),
+  // null = a general package, useful to every customer.
+  clienteId: uuid('cliente_id').references(() => clientes.id),
+  nome: text('nome').notNull(),
+  criadoPorId: uuid('criado_por_id')
+    .notNull()
+    .references(() => usuarios.id),
+  criadoEm: agora('criado_em'),
+  alteradoEm: agora('alterado_em'),
+});
+
+export const pacoteAjustesItens = pgTable(
+  'pacote_ajustes_itens',
+  {
+    pacoteId: uuid('pacote_id')
+      .notNull()
+      .references(() => pacotesDeAjustes.id, { onDelete: 'cascade' }),
+    ajusteId: text('ajuste_id')
+      .notNull()
+      .references(() => ajustesCatalogo.id),
+    posicao: integer('posicao').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.pacoteId, t.ajusteId] })],
+);

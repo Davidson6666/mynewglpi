@@ -505,6 +505,13 @@
       "when": 1795375408532,
       "tag": "0071_liberacao_em_etapas",
       "breakpoints": true
+    },
+    {
+      "idx": 72,
+      "version": "7",
+      "when": 1795461808532,
+      "tag": "0072_lote_de_ajustes",
+      "breakpoints": true
     }
   ]
 }
