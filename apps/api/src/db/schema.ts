@@ -974,6 +974,8 @@ export const acoesRemotas = pgTable(
     // Only papel_de_parede_aplicar (2026-11-06, migration 0056): the picture (of the same customer as the machine) and how it fills the screen.
     imagemId: uuid('imagem_id'),
     estilo: text('estilo'),
+    // The batch of tweaks this action belongs to (migration 0072); null for an action asked one by one.
+    loteId: uuid('lote_id'),
   },
   (t) => [
     foreignKey({
@@ -2082,4 +2084,50 @@ export const pacoteAjustesItens = pgTable(
     posicao: integer('posicao').notNull(),
   },
   (t) => [primaryKey({ columns: [t.pacoteId, t.ajusteId] })],
+);
+
+// Batch of Windows tweaks (2026-12-04, migration 0072): one customer, one action, an ordered copy of the tweaks and up to 100 machines.
+// Changed only by database functions; the application role only reads them. A machine is in at most one ACTIVE batch.
+export const lotesDeAjustes = pgTable('lotes_de_ajustes', {
+  id: id(),
+  clienteId: uuid('cliente_id')
+    .notNull()
+    .references(() => clientes.id),
+  acao: text('acao', { enum: ['aplicar', 'desfazer'] }).notNull(),
+  ajustes: text('ajustes').array().notNull(),
+  estado: text('estado', { enum: ['na_fila', 'em_andamento', 'concluido', 'cancelado'] })
+    .notNull()
+    .default('na_fila'),
+  criadoPorId: uuid('criado_por_id')
+    .notNull()
+    .references(() => usuarios.id),
+  criadoEm: agora('criado_em'),
+  encerradoEm: ts('encerrado_em'),
+});
+
+export const loteAjustesMaquinas = pgTable(
+  'lote_ajustes_maquinas',
+  {
+    loteId: uuid('lote_id')
+      .notNull()
+      .references(() => lotesDeAjustes.id),
+    maquinaId: uuid('maquina_id').notNull(),
+    clienteId: uuid('cliente_id').notNull(),
+    estado: text('estado', { enum: ['na_fila', 'em_andamento', 'concluida', 'falhou', 'pulada', 'cancelada'] })
+      .notNull()
+      .default('na_fila'),
+    motivoPulo: text('motivo_pulo'),
+    motivoFalha: text('motivo_falha'),
+    ajusteAtual: text('ajuste_atual'),
+    posicaoAtual: integer('posicao_atual').notNull().default(0),
+    acaoAtualId: uuid('acao_atual_id').references(() => acoesRemotas.id),
+    atualizadoEm: agora('atualizado_em'),
+  },
+  (t) => [
+    primaryKey({ columns: [t.loteId, t.maquinaId] }),
+    foreignKey({ columns: [t.maquinaId, t.clienteId], foreignColumns: [maquinas.id, maquinas.clienteId] }),
+    uniqueIndex('lote_ajustes_maquinas_ativa')
+      .on(t.maquinaId)
+      .where(sql`${t.estado} in ('na_fila', 'em_andamento')`),
+  ],
 );
