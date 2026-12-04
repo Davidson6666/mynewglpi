@@ -33,3 +33,7 @@ Os ajustes da coluna **Customize Preferences** (tema escuro, mostrar extensões 
 - O estado fica **Parcial** quando há pessoas com a sessão aberta que têm o ajuste e outras que não têm.
 - Sem ninguém com a sessão aberta, o ajuste responde "não se aplica". Alguns efeitos só aparecem depois de a pessoa sair e entrar de novo (aceleração do mouse) ou de reabrir o Explorador de Arquivos.
 - Mais ajustes da máquina: telemetria e relatórios de erro (sem mexer no envio de amostras do antivírus), widgets, detalhes na tela azul, mensagens detalhadas ao ligar, desfoque e tela de bloqueio, caminhos de arquivo longos.
+
+## Pacotes e lotes (2026-12-04)
+
+Na tela **Lotes** (admin e gestor escrevem; quem tem `ver_maquinas` só vê) dá para guardar uma lista de ajustes com nome (**pacote**) e aplicar ou desfazer essa lista em até 100 máquinas de um cliente de uma vez (**lote**). O servidor cuida da fila: uma máquina por vez recebe um ajuste, na ordem, e você pode fechar a tela. Se uma máquina falhar, só ela para; as outras seguem. Máquinas offline, com ações remotas desligadas, com agente legado ou já em outro lote são puladas com o motivo, e "Refazer puladas e com falha" faz um lote novo só com elas. Cancelar o lote tira da fila o que ainda não terminou; o que uma máquina já recebeu continua aplicado. Ajuste avançado ou sem desfazer pede a frase `sim quero aplicar em N máquinas`. Desenho: `docs/superpowers/specs/2026-12-04-lote-de-ajustes-design.md`.

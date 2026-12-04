@@ -182,3 +182,9 @@ Valores aceitos pelas colunas de tipo enumerado. Devem virar enums no código e 
 - **ajuste (do Windows):** mudança de configuração do Windows de uma lista fixa (ex.: `indexacao_desligar`), aplicada e desfeita pelo agente a pedido da equipe. Tabelas `ajustes_catalogo` (a lista) e `ajustes_da_maquina` (o estado de cada máquina). Permissão `aplicar_ajustes`.
 
 - **piloto (do agente):** versão publicada do agente, ainda não estável, oferecida só a clientes inteiros e/ou máquinas escolhidos (de 1 a 200 alvos), um por plataforma. Tabelas `agente_pilotos` e `agente_piloto_alvos`; estados `ativo`, `pausado`, `encerrado`, `promovido`. Pausa sozinho quando as máquinas que atualizaram ficam sem sinal; quem tem `gerenciar_configuracoes` retoma, promove para estável ou encerra (tela "Liberação em etapas", em "Versões do agente").
+
+## Lotes de ajustes
+
+- **Pacote (de ajustes):** lista com nome e ordem de 1 a 30 ajustes do catálogo, geral ou de um cliente. Tabelas `pacotes_de_ajustes` e `pacote_ajustes_itens`. Um lote guarda uma cópia da lista na hora de lançar: mudar ou apagar o pacote depois não mexe em lote que já saiu.
+- **Lote (de ajustes):** pedido de aplicar ou desfazer uma lista de ajustes em até 100 máquinas de um cliente. Tabelas `lotes_de_ajustes` e `lote_ajustes_maquinas`. Estados do lote: na fila, em andamento, concluído, cancelado. Estados da máquina no lote: na fila, em andamento, concluída, falhou, pulada, cancelada. Uma máquina só fica em um lote ativo por vez.
+- **Pulada:** máquina que ficou fora do lote, com um motivo fixo (offline, ações remotas desligadas, agente legado, desativada ou aguardando aprovação, já em outro lote, limite de ações por hora, sem permissão). Não é falha.
