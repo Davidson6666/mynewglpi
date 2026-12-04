@@ -81,6 +81,10 @@ export const ACOES_AUDITORIA = [
   'agente_piloto_retomado',
   'agente_piloto_promovido',
   'agente_piloto_encerrado',
+  'lote_ajustes_lancado',
+  'lote_ajustes_cancelado',
+  'pacote_ajustes_salvo',
+  'pacote_ajustes_apagado',
   // Stage 5, step 7: deployment by customer code.
   'implantacao_codigo_gerado',
   'implantacao_codigo_revogado',

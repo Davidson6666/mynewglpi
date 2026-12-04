@@ -17,6 +17,7 @@ export * from './agente-piloto.js';
 export * from './agente-implantacao.js';
 export * from './acoes-remotas.js';
 export * from './ajustes.js';
+export * from './lote-ajustes.js';
 export * from './nfo.js';
 export * from './pessoas-da-maquina.js';
 export * from './painel.js';
