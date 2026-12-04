@@ -451,4 +451,118 @@ REVOKE ALL ON FUNCTION acao_remota_pedir(uuid, text, integer, text, boolean, boo
 GRANT EXECUTE ON FUNCTION acao_remota_pedir(uuid, text, integer, text, boolean, boolean, text, uuid, text, uuid) TO glpi_app;--> statement-breakpoint
 
 REVOKE ALL ON FUNCTION lote_ajustes_lancar(uuid, text, text[], uuid[]), lote_ajustes_cancelar(uuid), lote_ajustes_refazer(uuid) FROM PUBLIC;--> statement-breakpoint
-GRANT EXECUTE ON FUNCTION lote_ajustes_lancar(uuid, text, text[], uuid[]), lote_ajustes_cancelar(uuid), lote_ajustes_refazer(uuid) TO glpi_app;
+GRANT EXECUTE ON FUNCTION lote_ajustes_lancar(uuid, text, text[], uuid[]), lote_ajustes_cancelar(uuid), lote_ajustes_refazer(uuid) TO glpi_app;--> statement-breakpoint
+
+-- ==========================================================================================
+-- Part 3: the queue. Called once a minute by the scheduled jobs (glpi_sistema only). For every machine that needs work (up to 100 per call):
+--   * no action yet: ask the first tweak; a refusal now leaves the machine "pulada" with the reason (never asked anything yet);
+--   * the last action answered "concluida": ask the next tweak, or finish the machine when the list is over; a refusal now makes it "falhou";
+--   * the last action failed or was refused by the agent: the machine is "falhou" (the others go on);
+--   * the last action was never answered (delivered more than 35 minutes ago, or never delivered and past its deadline): "falhou/sem_resposta";
+--   * another action of the machine is still in progress: wait, change nothing.
+-- It asks the actions as the user who launched the batch (set_config of app.usuario_id), through the SAME function as the single button
+-- (acao_remota_pedir), so permission, portfolio, offline, remote actions switched off and the limit of 20 per hour are checked again each time.
+-- It can act only on rows of the batch tables, which a user created under their own permission.
+-- ==========================================================================================
+CREATE FUNCTION lote_ajustes_avancar() RETURNS integer
+LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = public, pg_temp
+AS $$
+DECLARE
+  c_pendente_max constant interval := interval '35 minutes';
+  r record;
+  v_acao acoes_remotas;
+  v_prox integer;
+  v_novo uuid;
+  v_erro text;
+  v_codigo text;
+  v_n integer := 0;
+BEGIN
+  FOR r IN
+    SELECT lm.lote_id, lm.maquina_id, lm.acao_atual_id, lm.posicao_atual, l.ajustes, l.acao, l.criado_por_id
+    FROM lote_ajustes_maquinas lm
+    JOIN lotes_de_ajustes l ON l.id = lm.lote_id
+    LEFT JOIN acoes_remotas ar ON ar.id = lm.acao_atual_id
+    WHERE lm.estado IN ('na_fila', 'em_andamento') AND l.estado IN ('na_fila', 'em_andamento')
+      AND (lm.acao_atual_id IS NULL OR ar.concluida_em IS NOT NULL
+           OR (ar.entregue_em IS NULL AND ar.expira_em < now()) OR ar.entregue_em < now() - c_pendente_max)
+    ORDER BY lm.atualizado_em, lm.maquina_id
+    LIMIT 100
+    FOR UPDATE OF lm SKIP LOCKED
+  LOOP
+    IF r.acao_atual_id IS NULL THEN
+      v_prox := 1;
+    ELSE
+      SELECT * INTO v_acao FROM acoes_remotas WHERE id = r.acao_atual_id;
+      IF v_acao.concluida_em IS NULL THEN
+        UPDATE lote_ajustes_maquinas SET estado = 'falhou', motivo_falha = 'sem_resposta', atualizado_em = now()
+        WHERE lote_id = r.lote_id AND maquina_id = r.maquina_id;
+        v_n := v_n + 1;
+        CONTINUE;
+      ELSIF v_acao.resultado <> 'concluida' THEN
+        UPDATE lote_ajustes_maquinas SET estado = 'falhou', motivo_falha = coalesce(v_acao.codigo_resultado, v_acao.resultado), atualizado_em = now()
+        WHERE lote_id = r.lote_id AND maquina_id = r.maquina_id;
+        v_n := v_n + 1;
+        CONTINUE;
+      END IF;
+      v_prox := r.posicao_atual + 1;
+      IF v_prox > cardinality(r.ajustes) THEN
+        UPDATE lote_ajustes_maquinas SET estado = 'concluida', atualizado_em = now() WHERE lote_id = r.lote_id AND maquina_id = r.maquina_id;
+        v_n := v_n + 1;
+        CONTINUE;
+      END IF;
+    END IF;
+
+    PERFORM set_config('app.usuario_id', r.criado_por_id::text, true);
+    v_novo := NULL;
+    v_erro := NULL;
+    BEGIN
+      v_novo := acao_remota_pedir(r.maquina_id, CASE r.acao WHEN 'aplicar' THEN 'ajuste_aplicar' ELSE 'ajuste_desfazer' END,
+                                  NULL, NULL, false, false, r.ajustes[v_prox], NULL, NULL, r.lote_id);
+    EXCEPTION WHEN OTHERS THEN
+      v_erro := SQLERRM;
+    END;
+
+    IF v_erro IS NULL THEN
+      UPDATE lote_ajustes_maquinas
+      SET estado = 'em_andamento', posicao_atual = v_prox, ajuste_atual = r.ajustes[v_prox], acao_atual_id = v_novo, atualizado_em = now()
+      WHERE lote_id = r.lote_id AND maquina_id = r.maquina_id;
+      v_n := v_n + 1;
+    ELSIF v_erro = 'acao_em_andamento' THEN
+      -- Another action of the machine is still running: try again on the next minute (and let the other machines go first).
+      UPDATE lote_ajustes_maquinas SET atualizado_em = now() WHERE lote_id = r.lote_id AND maquina_id = r.maquina_id;
+    ELSIF v_prox = 1 THEN
+      -- Nothing was asked of this machine yet: it is left out with the reason, as at launch.
+      v_codigo := CASE v_erro
+        WHEN 'maquina_offline' THEN 'offline'
+        WHEN 'acoes_desligadas' THEN 'acoes_desligadas'
+        WHEN 'agente_legado' THEN 'agente_legado'
+        WHEN 'maquina_indisponivel' THEN 'desativada_ou_aguardando'
+        WHEN 'muitas_acoes' THEN 'limite_de_acoes'
+        WHEN 'sem_permissao' THEN 'sem_permissao'
+        ELSE NULL
+      END;
+      IF v_codigo IS NOT NULL THEN
+        UPDATE lote_ajustes_maquinas SET estado = 'pulada', motivo_pulo = v_codigo, atualizado_em = now() WHERE lote_id = r.lote_id AND maquina_id = r.maquina_id;
+      ELSE
+        UPDATE lote_ajustes_maquinas SET estado = 'falhou', motivo_falha = 'erro_ao_pedir', atualizado_em = now() WHERE lote_id = r.lote_id AND maquina_id = r.maquina_id;
+      END IF;
+      v_n := v_n + 1;
+    ELSE
+      UPDATE lote_ajustes_maquinas
+      SET estado = 'falhou', motivo_falha = CASE WHEN v_erro ~ '^[a-z_]{1,30}$' THEN v_erro ELSE 'erro_ao_pedir' END, atualizado_em = now()
+      WHERE lote_id = r.lote_id AND maquina_id = r.maquina_id;
+      v_n := v_n + 1;
+    END IF;
+  END LOOP;
+
+  UPDATE lotes_de_ajustes l SET estado = 'em_andamento'
+  WHERE l.estado = 'na_fila' AND EXISTS (SELECT 1 FROM lote_ajustes_maquinas lm WHERE lm.lote_id = l.id AND lm.estado = 'em_andamento');
+  UPDATE lotes_de_ajustes l SET estado = 'concluido', encerrado_em = now()
+  WHERE l.estado IN ('na_fila', 'em_andamento')
+    AND NOT EXISTS (SELECT 1 FROM lote_ajustes_maquinas lm WHERE lm.lote_id = l.id AND lm.estado IN ('na_fila', 'em_andamento'));
+  RETURN v_n;
+END
+$$;--> statement-breakpoint
+
+REVOKE ALL ON FUNCTION lote_ajustes_avancar() FROM PUBLIC;--> statement-breakpoint
+GRANT EXECUTE ON FUNCTION lote_ajustes_avancar() TO glpi_sistema;
