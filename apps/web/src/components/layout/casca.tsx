@@ -8,6 +8,7 @@ import { BuscaPortal } from '@/components/portal/busca-portal';
 import { SinoPortal } from '@/components/portal/sino-portal';
 import { api } from '@/lib/api';
 import { limparCachesAoSair } from '@/lib/pwa';
+import { MENU_EQUIPE } from '@/lib/menu-equipe';
 import { encerrarRascunho } from '@/lib/rascunho';
 import { CAMINHO_VISAO, CHAVE_SESSAO, saida, tem } from '@/lib/sessao';
 import { aplicarTema, lerTema, ouvirTemaDeOutrasAbas, type Tema } from '@/lib/tema';
@@ -59,30 +60,7 @@ const classeLink = ({ isActive }: { isActive: boolean }) =>
 /** View switch (who has more than one home view) and the records sections. */
 function Navegacao({ usuario }: { usuario: SessaoUsuario }) {
   if (usuario.tipo === 'cliente') return <NavegacaoPortal usuario={usuario} />;
-  const secoes = [
-    {
-      para: '/clientes',
-      rotulo: 'Clientes',
-      mostrar: tem(usuario, 'ver_clientes_carteira', 'ver_todos_clientes'),
-    },
-    { para: '/carteira', rotulo: 'Carteira', mostrar: tem(usuario, 'gerenciar_carteira') },
-    { para: '/artigos', rotulo: 'Artigos', mostrar: tem(usuario, 'atender_chamados') },
-    {
-      para: '/relatorios',
-      rotulo: 'Relatórios',
-      mostrar: tem(usuario, 'ver_relatorios', 'atender_chamados'),
-    },
-    { para: '/frota', rotulo: 'Frota', mostrar: tem(usuario, 'ver_relatorios') },
-    { para: '/precos', rotulo: 'Preços', mostrar: tem(usuario, 'fazer_orcamentos') },
-    { para: '/problemas', rotulo: 'Problemas', mostrar: tem(usuario, 'ver_maquinas') },
-    { para: '/lotes', rotulo: 'Lotes', mostrar: tem(usuario, 'ver_maquinas') },
-    { para: '/importar', rotulo: 'Importar', mostrar: tem(usuario, 'importar_cadastros') },
-    {
-      para: '/lgpd',
-      rotulo: 'Solicitações LGPD',
-      mostrar: tem(usuario, 'atender_solicitacoes_lgpd'),
-    },
-  ].filter((s) => s.mostrar);
+  const secoes = MENU_EQUIPE.filter((i) => i.permissoes.length === 0 || tem(usuario, ...i.permissoes));
   if (usuario.visoes.length < 2 && secoes.length === 0) return null;
   return (
     <div className="border-t border-border">
