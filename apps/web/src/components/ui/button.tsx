@@ -4,7 +4,7 @@ import { cn } from '@/lib/utils';
 import { Spinner } from './spinner';
 
 // shadcn/ui-style button. One accent (charcoal) for primary actions only (docs/design.md).
-const variantes = cva(
+export const variantes = cva(
   'inline-flex items-center justify-center gap-2 rounded-control font-medium whitespace-nowrap transition-colors disabled:pointer-events-none disabled:opacity-50 min-h-11 sm:min-h-9 px-4 cursor-pointer',
   {
     variants: {

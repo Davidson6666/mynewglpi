@@ -19,6 +19,7 @@ import { IrParaMaquinaDoQr } from './paginas/qr';
 import { PaginaDeProblemas } from './components/diagnostico/diagnostico';
 import { Precos } from './paginas/precos';
 import { Frota } from './paginas/frota';
+import { Ajuda } from './paginas/ajuda';
 import { Lotes } from './paginas/lotes';
 import { Relatorios } from './paginas/relatorios';
 import { Maquina } from './paginas/maquina';
@@ -95,6 +96,12 @@ function ExigePermissao({
 }) {
   const { data } = useSessao();
   return data && tem(data, ...permissoes) ? children : <Navigate to="/" replace />;
+}
+
+/** Pages of the team only: a customer of the portal goes back to the start. */
+function ExigeEquipe({ children }: { children: ReactNode }) {
+  const { data } = useSessao();
+  return data?.tipo === 'equipe' ? children : <Navigate to="/" replace />;
 }
 
 export const roteador = createBrowserRouter([
@@ -377,6 +384,14 @@ export const roteador = createBrowserRouter([
           <ExigePermissao permissoes={['fazer_orcamentos']}>
             <Precos />
           </ExigePermissao>
+        ),
+      },
+      {
+        path: '/ajuda',
+        element: (
+          <ExigeEquipe>
+            <Ajuda />
+          </ExigeEquipe>
         ),
       },
       {
