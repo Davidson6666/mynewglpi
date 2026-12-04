@@ -29,6 +29,7 @@ import {
 import type { DadosPasso10 } from './dados-passo-10.js';
 import type { DadosPasso11 } from './dados-passo-11.js';
 import type { DadosAgente } from './dados-agente.js';
+import type { DadosLotes } from './dados-lotes.js';
 import type { DadosPc } from './dados-pc.js';
 import type { DadosPessoas } from './dados-pessoas.js';
 import {
@@ -40,6 +41,7 @@ import {
   type DadosPasso13,
 } from './dados-passo-13.js';
 import { criarUsuarioComSenha } from '../../api/test/helpers/app.js';
+import { maquinaPronta } from '../../api/test/helpers/lote.js';
 
 const caminho = process.argv[2];
 if (!caminho) throw new Error('Usage: seed-portal.ts <credenciais.json>');
@@ -782,6 +784,23 @@ for (const projeto of ['celular', 'desktop']) {
   };
 }
 
+// Front 4 (2026-12-04): a company with three machines ready for a batch of tweaks, one per project name (lote-de-ajustes.spec.ts). The
+// heartbeat is set a day ahead so the machines stay "online" (the 15 minute rule) however long the suite takes; there is no real agent.
+const dadosLotes: Record<string, DadosLotes> = {};
+for (const projeto of ['celular', 'desktop']) {
+  const empresa = await criarCliente(`Empresa Lotes ${projeto} (fictícia)`);
+  const nomes: string[] = [];
+  for (const n of [1, 2, 3]) {
+    const m = await maquinaPronta(empresa, {});
+    await owner.pool.query(`update maquinas set nome = $2, ultimo_contato_em = now() + interval '1 day' where id = $1`, [
+      m.id,
+      `LOTE${n}-${projeto}`,
+    ]);
+    nomes.push(`LOTE${n}-${projeto}`);
+  }
+  dadosLotes[projeto] = { empresa: empresa.razaoSocial, maquinas: nomes };
+}
+
 // Stage 5, step 6: two published versions of the agent for the administrator's screen (agente-versoes.spec.ts). They are global (no
 // customer), stored the way the publishing tool stores them; the signature text here is a placeholder: the screen never reads it.
 for (const [versao, tamanho] of [
@@ -814,6 +833,7 @@ writeFileSync(
       portalAgente: dadosAgente,
       portalPessoas: dadosPessoas,
       portalPc: dadosPc,
+      portalLotes: dadosLotes,
     },
     null,
     2,

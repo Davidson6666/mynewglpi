@@ -75,6 +75,7 @@ function Navegacao({ usuario }: { usuario: SessaoUsuario }) {
     { para: '/frota', rotulo: 'Frota', mostrar: tem(usuario, 'ver_relatorios') },
     { para: '/precos', rotulo: 'Preços', mostrar: tem(usuario, 'fazer_orcamentos') },
     { para: '/problemas', rotulo: 'Problemas', mostrar: tem(usuario, 'ver_maquinas') },
+    { para: '/lotes', rotulo: 'Lotes', mostrar: tem(usuario, 'ver_maquinas') },
     { para: '/importar', rotulo: 'Importar', mostrar: tem(usuario, 'importar_cadastros') },
     {
       para: '/lgpd',

@@ -19,6 +19,7 @@ import { IrParaMaquinaDoQr } from './paginas/qr';
 import { PaginaDeProblemas } from './components/diagnostico/diagnostico';
 import { Precos } from './paginas/precos';
 import { Frota } from './paginas/frota';
+import { Lotes } from './paginas/lotes';
 import { Relatorios } from './paginas/relatorios';
 import { Maquina } from './paginas/maquina';
 import { Convites } from './paginas/convites';
@@ -375,6 +376,14 @@ export const roteador = createBrowserRouter([
         element: (
           <ExigePermissao permissoes={['fazer_orcamentos']}>
             <Precos />
+          </ExigePermissao>
+        ),
+      },
+      {
+        path: '/lotes',
+        element: (
+          <ExigePermissao permissoes={['ver_maquinas']}>
+            <Lotes />
           </ExigePermissao>
         ),
       },

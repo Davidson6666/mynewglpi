@@ -5,6 +5,7 @@ import type { Perfil } from '@glpi/shared';
 import type { DadosPasso10 } from './dados-passo-10';
 import type { DadosPasso11 } from './dados-passo-11';
 import type { DadosAgente } from './dados-agente';
+import type { DadosLotes } from './dados-lotes';
 import type { DadosPc } from './dados-pc';
 import type { DadosPessoas } from './dados-pessoas';
 import type { DadosPasso13 } from './dados-passo-13';
@@ -39,6 +40,8 @@ interface Credenciais {
   portalPessoas?: Record<string, DadosPessoas>;
   /** Written by seed-portal.ts: the company of the portal of a computer, one per project name. */
   portalPc?: Record<string, DadosPc>;
+  /** Written by seed-portal.ts: the company with three machines ready for a tweak batch, one per project name. */
+  portalLotes?: Record<string, DadosLotes>;
 }
 
 export function credenciais(): Credenciais {
@@ -113,6 +116,13 @@ export function dadosPessoas(projeto: string): DadosPessoas {
 export function dadosPc(projeto: string): DadosPc {
   const dados = credenciais().portalPc?.[projeto];
   if (!dados) throw new Error(`no computer portal data for project ${projeto}`);
+  return dados;
+}
+
+/** The data of the tweak batch screen of one project. */
+export function dadosLotes(projeto: string): DadosLotes {
+  const dados = credenciais().portalLotes?.[projeto];
+  if (!dados) throw new Error(`no tweak batch data for project ${projeto}`);
   return dados;
 }
 
