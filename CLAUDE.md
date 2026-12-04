@@ -129,6 +129,7 @@ Um usuário pode ter mais de um perfil. A tela inicial depende das permissões a
 4. Ao final da etapa, rode a suíte completa, incluindo os testes de isolamento.
 5. Só considere a etapa concluída quando todos os critérios de aceite estiverem atendidos.
 6. Registre no `docs/progresso.md` o que foi feito, decisões tomadas e pendências.
+7. Toda função nova ou mudança visível a quem usa o sistema entra em `apps/web/src/ajuda/conteudo.ts` (a página "Ajuda", em português simples, para quem não acompanha o desenvolvimento) no mesmo commit.
 
 ## 11. Quando parar e perguntar
 
