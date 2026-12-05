@@ -5,6 +5,7 @@ import { ChevronRight, Plus } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router';
 import { EstadoDaMaquina, tempoDesde } from '@/components/maquinas/estado';
+import { ordenar, passaSituacao, type Ordem, type Situacao } from '@/components/maquinas/lista-ordem';
 import { BarraDoLote } from '@/components/maquinas/lote-msinfo';
 import { BadgeNota, MaquinasQueMaisPrecisam } from '@/components/maquinas/nota';
 import { Button } from '@/components/ui/button';
@@ -201,6 +202,8 @@ export function MaquinasAgrupadas({
   const [soLegado, setSoLegado] = useState(false);
   const [versao, setVersao] = useState('');
   const [upgrade, setUpgrade] = useState('');
+  const [situacao, setSituacao] = useState<Situacao>('');
+  const [ordem, setOrdem] = useState<Ordem>('nome');
   const [marcadas, setMarcadas] = useState<Set<string>>(new Set());
   const podeMarcar = podePedirLote || podeDesativar || podeOrcar;
   const q = useQuery({
@@ -220,9 +223,10 @@ export function MaquinasAgrupadas({
   const grupos = useMemo(() => {
     const texto = filtro.trim().toLowerCase();
     // The machines that wait for approval have their own block above (with Aprovar and Recusar): not repeated here.
-    const todas = (q.data ?? []).filter(
+    const todas = ordenar(q.data ?? [], ordem).filter(
       (m) =>
         !(m.pendenteAprovacao && m.ativo) &&
+        passaSituacao(m, situacao) &&
         (!soLegado || m.agenteLegado === true) &&
         (!versao || (versao === SEM_AGENTE ? m.versaoAgente == null : m.versaoAgente === versao)) &&
         (!upgrade ||
@@ -254,7 +258,7 @@ export function MaquinasAgrupadas({
         return { unidade: u, maquinas: daUnidade, setores };
       })
       .filter((g) => g.maquinas.length > 0 || (!texto && g.unidade.ativo));
-  }, [q.data, cliente.unidades, filtro, soLegado, versao, upgrade]);
+  }, [q.data, cliente.unidades, filtro, soLegado, versao, upgrade, situacao, ordem]);
 
   // Only machines that can answer (active, approved) can be marked; the marks that are no longer on the list are dropped.
   const marcaveis = useMemo(
@@ -312,6 +316,36 @@ export function MaquinasAgrupadas({
                 onChange={(e) => setSoLegado(e.target.checked)}
               />
               Só Windows antigo
+            </label>
+          )}
+          {mostraVersoes && (
+            <label className="flex min-h-9 items-center gap-2 text-sm">
+              Situação
+              <select
+                value={situacao}
+                onChange={(e) => setSituacao(e.target.value as Situacao)}
+                className={`${classeInput} w-auto`}
+              >
+                <option value="">Todas</option>
+                <option value="online">Online</option>
+                <option value="offline">Offline</option>
+                <option value="sem_agente">Sem agente</option>
+              </select>
+            </label>
+          )}
+          {mostraVersoes && (
+            <label className="flex min-h-9 items-center gap-2 text-sm">
+              Ordenar por
+              <select
+                value={ordem}
+                onChange={(e) => setOrdem(e.target.value as Ordem)}
+                className={`${classeInput} w-auto`}
+              >
+                <option value="nome">Nome (A a Z)</option>
+                <option value="recentes">Últimas adicionadas</option>
+                <option value="contato">Contato mais recente</option>
+                <option value="sem_contato">Sem contato há mais tempo</option>
+              </select>
             </label>
           )}
           {mostraVersoes && (

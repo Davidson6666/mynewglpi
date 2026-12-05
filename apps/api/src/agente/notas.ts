@@ -115,6 +115,22 @@ export async function maquinasComAgenteLegado(tx: Tx, ids: string[]): Promise<Se
   return new Set(r.rows.map((x) => x.maquina_id));
 }
 
+/** When each of these machines was registered (David, 2026-12-05): the 'maquina_criada' event the database writes for every new machine. Team only. */
+export async function cadastradasEm(tx: Tx, ids: string[]): Promise<Map<string, string>> {
+  const datas = new Map<string, string>();
+  if (ids.length === 0) return datas;
+  const r = await tx.execute<{ maquina_id: string; em: Date }>(sql`
+    select maquina_id, min(ocorrido_em) as em from eventos_maquina
+    where tipo = 'maquina_criada'
+      and maquina_id in (${sql.join(
+        ids.map((id) => sql`${id}::uuid`),
+        sql`, `,
+      )})
+    group by maquina_id`);
+  for (const x of r.rows) datas.set(x.maquina_id, new Date(x.em).toISOString());
+  return datas;
+}
+
 /** The version of the active agent of each of these machines (David, 2026-11-07); a machine without an agent is not in the map. Team only. */
 export async function versoesDosAgentes(tx: Tx, ids: string[]): Promise<Map<string, string>> {
   const versoes = new Map<string, string>();

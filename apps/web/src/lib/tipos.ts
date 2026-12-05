@@ -131,6 +131,8 @@ export interface MaquinaResumo {
   veredito?: import('@glpi/shared').VereditoDeUpgrade | null;
   memoriaSoldada?: boolean | null;
   slotsLivres?: number | null;
+  /** When the machine was registered (team only, 2026-12-05). */
+  cadastradaEm?: string | null;
 }
 
 export interface MaquinaFicha {

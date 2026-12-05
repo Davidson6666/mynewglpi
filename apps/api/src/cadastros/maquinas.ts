@@ -26,6 +26,7 @@ import {
 } from '../db/schema.js';
 import { ErroHttp, MENSAGENS } from '../erros.js';
 import {
+  cadastradasEm,
   maquinasComAgenteLegado,
   notasDasMaquinas,
   upgradesDasMaquinas,
@@ -139,6 +140,7 @@ export function rotasMaquinas(appBase: FastifyInstance): void {
         const legadas = await maquinasComAgenteLegado(tx, ids);
         const versoes = await versoesDosAgentes(tx, ids);
         const upgrades = await upgradesDasMaquinas(tx, ids);
+        const cadastros = await cadastradasEm(tx, ids);
         return lista.map((m) => {
           const n = notas.get(m.id) ?? null;
           const up = upgrades.get(m.id) ?? null;
@@ -151,6 +153,7 @@ export function rotasMaquinas(appBase: FastifyInstance): void {
             slotsLivres: up?.slotsLivres ?? null,
             agenteLegado: legadas.has(m.id),
             versaoAgente: versoes.get(m.id) ?? null,
+            cadastradaEm: cadastros.get(m.id) ?? null,
           };
         });
       });

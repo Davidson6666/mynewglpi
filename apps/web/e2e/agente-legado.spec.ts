@@ -151,6 +151,31 @@ test('o filtro "Versão do agente" mostra só as máquinas da versão escolhida 
   await expect(page.getByRole('link', { name: new RegExp(antigo) }).first()).toBeVisible();
 });
 
+test('os filtros "Situação" e "Ordenar por" da lista de máquinas (David, 2026-12-05)', async ({
+  page,
+  request,
+}, info) => {
+  const { cliente, antigo, novo } = await prepararCliente(page, request, info);
+  await page.goto(`/clientes/${cliente.id}`);
+  await page.getByRole('tab', { name: 'Máquinas' }).click();
+  // The block "Máquinas que mais precisam de atenção" repeats some machines: look only at the units.
+  const links = page.locator('details').getByRole('link', { name: /PC-W/ });
+  // By name "PC-W11" comes before "PC-W7"; the legacy machine was the first to talk, so "Sem contato há mais tempo" puts it first.
+  await expect(links.first()).toContainText(novo);
+  await page.getByLabel('Ordenar por').selectOption('sem_contato');
+  await expect(links.first()).toContainText(antigo);
+
+  // Both machines have an agent and have just talked: online yes, offline and without agent no.
+  const situacao = page.getByLabel('Situação');
+  await situacao.selectOption('offline');
+  await expect(links).toHaveCount(0);
+  await situacao.selectOption('sem_agente');
+  await expect(links).toHaveCount(0);
+  await situacao.selectOption('online');
+  await expect(links).toHaveCount(2);
+  await semRolagemHorizontal(page);
+});
+
 test('a máquina de agente comum não mostra o aviso do agente legado', async ({
   page,
   request,

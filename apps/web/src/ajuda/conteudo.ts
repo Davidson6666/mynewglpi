@@ -112,6 +112,11 @@ export const SECOES_DE_AJUDA: SecaoDeAjuda[] = [
     ],
     mudancas: [
       {
+        data: '2026-12-05',
+        texto:
+          'Na lista de máquinas do cliente, dois filtros novos: Situação (online, offline ou sem agente) e Ordenar por (nome, últimas adicionadas, contato mais recente ou sem contato há mais tempo).',
+      },
+      {
         data: '2026-11-14',
         texto:
           'Novas abas Rede (mapa de rede por unidade e setor) e Backup (situação do backup do cliente). Também ações agendadas e repetidas, por exemplo a limpeza todo mês às 22h.',

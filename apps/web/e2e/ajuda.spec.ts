@@ -17,9 +17,9 @@ test('o administrador abre a Ajuda e vê as novidades e uma seção por menu', a
   const itens = novidades.getByRole('listitem');
   expect(await itens.count()).toBeGreaterThan(0);
   expect(await itens.count()).toBeLessThanOrEqual(8);
-  // The newest change of the system is the batch of tweaks, from 2026-12-04.
-  await expect(itens.first()).toContainText('04/12/2026');
-  await expect(itens.first()).toContainText('Lotes de ajustes');
+  // Every new entry becomes the first one, so the test does not name it: it checks the date and that the batch of tweaks (2026-12-04) is there.
+  await expect(itens.first()).toContainText(/\d{2}\/\d{2}\/\d{4}/);
+  await expect(novidades).toContainText('Lotes de ajustes');
 
   const lotes = page.getByRole('region', { name: 'Lotes de ajustes' });
   for (const bloco of ['Para que serve', 'O que tem na tela', 'O que mudou', 'Quem pode usar']) {
@@ -52,7 +52,13 @@ test('clicar numa novidade leva à seção, e o índice leva a qualquer menu', a
   await abrirAjuda(page);
   const celular = info.project.name === 'celular';
 
-  await page.getByRole('region', { name: 'Novidades' }).getByRole('listitem').first().getByRole('link').click();
+  await page
+    .getByRole('region', { name: 'Novidades' })
+    .getByRole('listitem')
+    .filter({ hasText: 'Lotes de ajustes' })
+    .first()
+    .getByRole('link')
+    .click();
   await expect(page.getByRole('region', { name: 'Lotes de ajustes' })).toBeInViewport();
 
   if (celular) {
