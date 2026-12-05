@@ -162,6 +162,7 @@ test('os filtros "Situação" e "Ordenar por" da lista de máquinas (David, 2026
   const links = page.locator('details').getByRole('link', { name: /PC-W/ });
   // By name "PC-W11" comes before "PC-W7"; the legacy machine was the first to talk, so "Sem contato há mais tempo" puts it first.
   await expect(links.first()).toContainText(novo);
+  await expect(links.first()).toContainText(/cadastrada em \d{2}\/\d{2}\/\d{4}/);
   await page.getByLabel('Ordenar por').selectOption('sem_contato');
   await expect(links.first()).toContainText(antigo);
 

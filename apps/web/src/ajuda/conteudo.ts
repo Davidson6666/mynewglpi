@@ -114,7 +114,7 @@ export const SECOES_DE_AJUDA: SecaoDeAjuda[] = [
       {
         data: '2026-12-05',
         texto:
-          'Na lista de máquinas do cliente, dois filtros novos: Situação (online, offline ou sem agente) e Ordenar por (nome, últimas adicionadas, contato mais recente ou sem contato há mais tempo).',
+          'Na lista de máquinas do cliente, dois filtros novos: Situação (online, offline ou sem agente) e Ordenar por (nome, últimas adicionadas, contato mais recente ou sem contato há mais tempo). Cada máquina mostra a data em que foi cadastrada.',
       },
       {
         data: '2026-11-14',

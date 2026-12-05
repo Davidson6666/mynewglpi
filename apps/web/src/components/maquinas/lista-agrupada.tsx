@@ -12,6 +12,7 @@ import { Button } from '@/components/ui/button';
 import { classeInput } from '@/components/ui/campo';
 import { Carregando, ErroAoCarregar, Vazio } from '@/components/ui/estados';
 import { api, mensagemDeErro } from '@/lib/api';
+import { formatarDataPortal } from '@/lib/utils';
 import type { ClienteDetalhe, MaquinaResumo } from '@/lib/tipos';
 
 /** Value of the version filter for the machines that have no agent. */
@@ -116,9 +117,13 @@ function Linha({
               </span>
             )}
           </span>
-          {(m.usuarioAtual || m.versaoAgente) && (
+          {(m.usuarioAtual || m.versaoAgente || m.cadastradaEm) && (
             <span className="block truncate text-xs text-muted-foreground">
-              {[m.usuarioAtual, m.versaoAgente ? `agente ${m.versaoAgente}` : null]
+              {[
+                m.usuarioAtual,
+                m.versaoAgente ? `agente ${m.versaoAgente}` : null,
+                m.cadastradaEm ? `cadastrada em ${formatarDataPortal(m.cadastradaEm)}` : null,
+              ]
                 .filter(Boolean)
                 .join(' · ')}
             </span>
